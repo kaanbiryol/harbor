@@ -475,3 +475,37 @@ async fn reported_errors_show_one_toast_per_message(cx: &mut TestAppContext) {
     });
     assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
 }
+
+#[gpui::test]
+async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mut TestAppContext) {
+    let (view, cx) = crate::workspace::test_support::open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.auth_status = GitHubAuthStatus::SignedIn {
+                login: Some("octocat".to_string()),
+                source: GitHubAuthSource::GhCli,
+            };
+            view.repository_state.repository_switcher_open = true;
+            view.repository_state
+                .repository_search_input
+                .update(cx, |input, cx| input.focus(window, cx));
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| {
+        view.repository_state.repository_switcher_open = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    cx.update(|window, cx| {
+        assert!(
+            window.is_action_available(&crate::actions::OpenSettings, cx),
+            "menu and keyboard actions should still reach the workspace"
+        );
+    });
+}

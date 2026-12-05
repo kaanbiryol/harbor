@@ -205,6 +205,11 @@ impl AppView {
                 Self::on_pull_request_metadata_input_event,
             ),
         ];
+        // Closing a popover unmounts its focused input and leaves nothing focused, which
+        // takes the workspace out of the dispatch path and disables its shortcuts and menus.
+        subscriptions.push(cx.on_focus_lost(window, |view, window, cx| {
+            window.focus(&view.focus_handle, cx);
+        }));
         subscriptions.push(cx.observe_window_activation(window, |view, window, cx| {
             view.sync_runtime
                 .set_activity(if window.is_window_active() {
