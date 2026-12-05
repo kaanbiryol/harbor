@@ -3,9 +3,9 @@ use crate::gpui_component::{
     menu::{ContextMenuExt, PopupMenuItem},
     tooltip::Tooltip,
 };
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{
-    ChecksSummary, PullRequest, PullRequestState,
+    ChecksSummary, PullRequest, PullRequestState, ReviewDecision,
     pull_request_signals::{
         PullRequestRowRailTone, PullRequestRowSignal, pull_request_row_rail_tone,
         pull_request_row_signal,
@@ -110,12 +110,35 @@ fn pull_request_metadata_label(pr: &PullRequest) -> String {
         .unwrap_or_else(|| format!("#{} · {}", pr.number, pr.author))
 }
 
-fn pull_request_state_pill(state: PullRequestState) -> Option<(&'static str, Tone)> {
-    match state {
+fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
+    match pr.state {
+        PullRequestState::Open if pr.is_draft => Some(("Draft", Tone::Neutral)),
+        PullRequestState::Open if pr.review_decision == Some(ReviewDecision::Approved) => {
+            Some(("Approved", Tone::Success))
+        }
         PullRequestState::Open => None,
         PullRequestState::Closed => Some(("Closed", Tone::Neutral)),
         PullRequestState::Merged => Some(("Merged", Tone::Success)),
     }
+}
+
+fn render_unresolved_threads(count: usize) -> impl IntoElement {
+    let tooltip: SharedString = if count == 1 {
+        "1 unresolved thread".into()
+    } else {
+        format!("{count} unresolved threads").into()
+    };
+
+    div()
+        .id("pr-unresolved-threads")
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_1()
+        .text_color(color::text_muted())
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .child(Icon::new(Octicon::CommentDiscussion).xsmall())
+        .child(count.to_string())
 }
 
 pub(super) fn render_pull_request_row(
@@ -128,6 +151,8 @@ pub(super) fn render_pull_request_row(
     let is_draft = pr.is_draft;
     let check_indicator = pull_request_check_indicator(pr.checks_summary);
     let metadata_label = pull_request_metadata_label(pr);
+    let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
+        .then_some(pr.unresolved_threads);
     let rail_color = row_rail_color(pull_request_row_rail_tone(pr));
     let view = cx.weak_entity();
 
@@ -222,7 +247,7 @@ pub(super) fn render_pull_request_row(
                                     element.opacity(opacity::DEEMPHASIZED_ITEM)
                                 })
                                 .when_some(
-                                    pull_request_state_pill(pr.state),
+                                    pull_request_status_pill(pr),
                                     |element, (label, tone)| {
                                         element
                                             .child(
@@ -235,7 +260,10 @@ pub(super) fn render_pull_request_row(
                                     },
                                 )
                                 .child(div().min_w_0().flex_1().truncate().child(metadata_label)),
-                        ),
+                        )
+                        .when_some(unresolved_threads, |element, count| {
+                            element.child(render_unresolved_threads(count))
+                        }),
                 ),
         )
         .context_menu(move |menu, _, _| {
@@ -315,15 +343,40 @@ mod tests {
         }
     }
 
+    fn pull_request_with(state: PullRequestState) -> PullRequest {
+        let mut pull_request = crate::test_fixtures::pull_request();
+        pull_request.state = state;
+        pull_request
+    }
+
     #[test]
     fn open_pull_request_rows_do_not_show_state_pill() {
-        assert_eq!(pull_request_state_pill(PullRequestState::Open), None);
+        assert_eq!(
+            pull_request_status_pill(&pull_request_with(PullRequestState::Open)),
+            None
+        );
+    }
+
+    #[test]
+    fn open_pull_request_rows_show_draft_before_approval() {
+        let mut pull_request = pull_request_with(PullRequestState::Open);
+        pull_request.review_decision = Some(ReviewDecision::Approved);
+        assert_eq!(
+            pull_request_status_pill(&pull_request),
+            Some(("Approved", Tone::Success))
+        );
+
+        pull_request.is_draft = true;
+        assert_eq!(
+            pull_request_status_pill(&pull_request),
+            Some(("Draft", Tone::Neutral))
+        );
     }
 
     #[test]
     fn closed_pull_request_rows_show_closed_state_pill() {
         assert_eq!(
-            pull_request_state_pill(PullRequestState::Closed),
+            pull_request_status_pill(&pull_request_with(PullRequestState::Closed)),
             Some(("Closed", Tone::Neutral))
         );
     }
@@ -331,7 +384,7 @@ mod tests {
     #[test]
     fn merged_pull_request_rows_show_merged_state_pill() {
         assert_eq!(
-            pull_request_state_pill(PullRequestState::Merged),
+            pull_request_status_pill(&pull_request_with(PullRequestState::Merged)),
             Some(("Merged", Tone::Success))
         );
     }
