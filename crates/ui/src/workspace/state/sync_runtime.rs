@@ -15,7 +15,9 @@ impl SyncRuntimeState {
         self.sync_states.retain(|target, _| {
             matches!(
                 target,
-                SyncTarget::ActiveInbox | SyncTarget::ActiveInboxLight
+                SyncTarget::ActiveInbox
+                    | SyncTarget::ActiveInboxLight
+                    | SyncTarget::InvolvedPullRequests
             )
         });
     }

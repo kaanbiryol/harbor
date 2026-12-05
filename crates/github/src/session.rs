@@ -14,6 +14,10 @@ use harbor_domain::{
     PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId, ReviewCommentRange,
     ReviewThread, Workflow, WorkflowJob, WorkflowRun,
 };
+
+// One search page keeps the background check to a single request per interval.
+const INVOLVED_PULL_REQUEST_LIMIT: usize = 50;
+
 #[derive(Clone, Debug, Default)]
 pub struct GitHubSession {
     state: Arc<Mutex<SessionState>>,
@@ -128,6 +132,12 @@ impl PullRequestInboxSource for GitHubSession {
     ) -> Result<Vec<PullRequestEnrichment>> {
         self.client()?
             .enrich_pull_requests_by_node_ids(node_ids)
+            .await
+    }
+
+    async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
+        self.client()?
+            .list_involved_pull_requests(INVOLVED_PULL_REQUEST_LIMIT)
             .await
     }
 }

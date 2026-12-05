@@ -5,7 +5,10 @@ mod pull_request_detail;
 mod pull_request_reviews;
 mod settings;
 
-pub use changes::{PullRequestChangeEvent, PullRequestChangeKind, detect_pull_request_changes};
+pub use changes::{
+    PullRequestChangeEvent, PullRequestChangeKind, detect_involved_pull_request_changes,
+    detect_pull_request_changes,
+};
 pub use harbor_github::{PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource};
 pub use harbor_storage::{RecentRepository, SqliteStore, StorageError};
 pub use inbox::{

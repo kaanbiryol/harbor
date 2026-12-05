@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use gpui::SharedString;
+use chrono::{DateTime, Utc};
+use gpui::{SharedString, Task};
+use harbor_domain::PullRequest;
 
 use crate::workspace::notifications::NotificationPullRequest;
 
@@ -13,6 +15,14 @@ pub(crate) struct NotificationState {
     /// Pull requests to open when the notification with that tag is clicked.
     pub(crate) click_targets: HashMap<SharedString, NotificationPullRequest>,
     pub(crate) notification_dedupe: NotificationDedupe,
+    /// The last result of the cross-repository check, compared with the next one.
+    pub(crate) involved_pull_requests: Option<InvolvedPullRequests>,
+    pub(crate) involved_check_task: Option<Task<()>>,
+}
+
+pub(crate) struct InvolvedPullRequests {
+    pub(crate) pull_requests: Vec<PullRequest>,
+    pub(crate) checked_at: DateTime<Utc>,
 }
 
 #[derive(Default)]

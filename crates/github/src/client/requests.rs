@@ -592,6 +592,10 @@ pub(super) fn repository_pull_request_search_query(
     )
 }
 
+/// Includes closed and merged pull requests so their final state changes can be noticed.
+pub(super) const INVOLVED_PULL_REQUESTS_SEARCH_QUERY: &str =
+    "is:pr involves:@me archived:false sort:updated-desc";
+
 pub(super) const REPOSITORY_PAGE_SIZE: usize = 100;
 pub(super) const REPOSITORY_PAGE_SIZE_QUERY: &str = "100";
 pub(super) const REVIEW_COMMENT_PAGE_SIZE: usize = 100;

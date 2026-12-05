@@ -29,6 +29,7 @@ impl AppView {
                 cx.background_executor().timer(delay).await;
 
                 if let Err(error) = this.update(cx, |view, cx| {
+                    view.run_scheduled_involved_pull_request_check(cx);
                     view.run_scheduled_active_inbox_sync(cx);
                     view.run_scheduled_selected_pull_request_sync(cx);
                 }) {
@@ -86,9 +87,23 @@ impl AppView {
         }
     }
 
+    fn run_scheduled_involved_pull_request_check(&mut self, cx: &mut Context<Self>) {
+        if self.involved_pull_request_check_decision() == SyncDecision::RunNow {
+            self.check_involved_pull_requests(cx);
+        }
+    }
+
+    fn involved_pull_request_check_decision(&self) -> SyncDecision {
+        if !self.preferences.value.notifications.enabled || !self.github_api.has_auth() {
+            return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
+        }
+        self.sync_decision(SyncTarget::InvolvedPullRequests, SyncReason::Scheduled)
+    }
+
     fn next_sync_delay(&self) -> Duration {
+        let involved_delay = self.involved_pull_request_check_decision().loop_delay();
         if !self.repository_state.has_configured_repo() {
-            return IDLE_SYNC_LOOP_DELAY;
+            return IDLE_SYNC_LOOP_DELAY.min(involved_delay);
         }
 
         let active_inbox_delay = self
@@ -96,7 +111,7 @@ impl AppView {
             .loop_delay();
         let selected_delay = self.next_selected_pull_request_sync_delay();
 
-        active_inbox_delay.min(selected_delay)
+        active_inbox_delay.min(selected_delay).min(involved_delay)
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {
@@ -171,7 +186,8 @@ impl AppView {
             }
             SyncTarget::ActiveInbox
             | SyncTarget::ActiveInboxLight
-            | SyncTarget::SelectedPullRequestMetadata => {}
+            | SyncTarget::SelectedPullRequestMetadata
+            | SyncTarget::InvolvedPullRequests => {}
         }
         self.load_active_panel_data_if_needed(cx);
     }

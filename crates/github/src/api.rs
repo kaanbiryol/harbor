@@ -52,6 +52,9 @@ pub trait PullRequestInboxSource: Send + Sync {
         &self,
         node_ids: &[String],
     ) -> Result<Vec<PullRequestEnrichment>>;
+
+    /// The most recently updated pull requests the viewer is involved in, across repositories.
+    async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>>;
 }
 
 #[async_trait]

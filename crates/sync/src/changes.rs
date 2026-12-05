@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use harbor_domain::{MergeState, PullRequest, PullRequestState, RepoId, ReviewDecision};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -105,13 +106,14 @@ pub fn detect_pull_request_changes(
     current: &[PullRequest],
 ) -> Vec<PullRequestChangeEvent> {
     let mut events = Vec::new();
-    let previous_by_number = previous
+    let previous_by_key = previous
         .iter()
-        .map(|pull_request| (pull_request.number, pull_request))
+        .map(|pull_request| ((&pull_request.repo, pull_request.number), pull_request))
         .collect::<HashMap<_, _>>();
 
     for current_pull_request in current {
-        let Some(previous_pull_request) = previous_by_number.get(&current_pull_request.number)
+        let Some(previous_pull_request) =
+            previous_by_key.get(&(&current_pull_request.repo, current_pull_request.number))
         else {
             events.push(event(
                 current_pull_request,
@@ -135,6 +137,27 @@ pub fn detect_pull_request_changes(
         }
     }
 
+    events
+}
+
+/// The involved search is a window of recently updated pull requests, so an older pull request
+/// entering it is not new. Only ones created after the previous check count as new.
+pub fn detect_involved_pull_request_changes(
+    previous: &[PullRequest],
+    current: &[PullRequest],
+    previous_checked_at: DateTime<Utc>,
+) -> Vec<PullRequestChangeEvent> {
+    let mut events = detect_pull_request_changes(previous, current);
+    events.retain(|event| {
+        event.kind != PullRequestChangeKind::NewPullRequest
+            || current.iter().any(|pull_request| {
+                pull_request.repo == event.repo
+                    && pull_request.number == event.number
+                    && pull_request
+                        .created_at
+                        .is_some_and(|created_at| created_at > previous_checked_at)
+            })
+    });
     events
 }
 
@@ -356,6 +379,37 @@ mod tests {
         assert_eq!(changes[0].number, 8);
         assert_eq!(changes[0].kind, PullRequestChangeKind::HeadChanged);
         assert_eq!(changes[0].version, "def456");
+    }
+
+    #[test]
+    fn matches_pull_requests_by_repository_and_number() {
+        let previous = pull_request(7);
+        let mut other_repository = pull_request(7);
+        other_repository.repo = RepoId::new("acme", "api");
+        other_repository.head_sha = "def456".to_string();
+
+        let changes = detect_pull_request_changes(
+            std::slice::from_ref(&previous),
+            &[previous.clone(), other_repository],
+        );
+
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].repo, RepoId::new("acme", "api"));
+        assert_eq!(changes[0].kind, PullRequestChangeKind::NewPullRequest);
+    }
+
+    #[test]
+    fn involved_changes_only_report_pull_requests_created_since_the_last_check() {
+        let mut older = pull_request(7);
+        older.created_at = Some(time(1));
+        let mut created_since = pull_request(8);
+        created_since.created_at = Some(time(6));
+
+        let changes = detect_involved_pull_request_changes(&[], &[older, created_since], time(5));
+
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].number, 8);
+        assert_eq!(changes[0].kind, PullRequestChangeKind::NewPullRequest);
     }
 
     #[test]

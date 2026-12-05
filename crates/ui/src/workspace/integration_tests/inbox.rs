@@ -595,3 +595,63 @@ fn enrichment(pull_request: &PullRequest) -> PullRequestEnrichment {
         merge_capabilities: pull_request.merge_capabilities,
     }
 }
+
+#[gpui::test]
+async fn involved_pull_request_check_notifies_about_other_repositories(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut other_repository = pull_request();
+    other_repository.repo = harbor_domain::RepoId::new("acme", "api");
+    let mut failed = other_repository.clone();
+    failed.checks_summary.failed = 1;
+    api.push_involved_pull_requests(Ok(vec![other_repository]));
+    api.push_involved_pull_requests(Ok(vec![failed]));
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    assert!(cx.shown_system_notifications().is_empty());
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].title, "Checks failed #7");
+    assert_eq!(
+        api.calls(),
+        vec!["list_involved_pull_requests", "list_involved_pull_requests"]
+    );
+}
+
+#[gpui::test]
+async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    enqueue_successful_detail_load(&api, &pull_request);
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests = vec![pull_request.clone()];
+        view.notification_state.click_targets.insert(
+            "failed".into(),
+            crate::workspace::notifications::NotificationPullRequest {
+                repo: pull_request.repo.clone(),
+                number: pull_request.number,
+                failed_checks: true,
+            },
+        );
+        view.open_notification_pull_request("failed", Some("view-checks"), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(pull_request.number)
+        );
+        assert_eq!(view.active_tab, crate::actions::PanelTab::Checks);
+        assert!(view.notification_state.click_targets.is_empty());
+    });
+}

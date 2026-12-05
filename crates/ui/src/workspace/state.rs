@@ -15,7 +15,7 @@ pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use inbox::{PullRequestInboxState, PullRequestRowEnrichmentKey};
-pub(crate) use notification::NotificationState;
+pub(crate) use notification::{InvolvedPullRequests, NotificationState};
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
 pub(crate) use panel_lists::PanelListState;
 pub(crate) use pull_request_search::PullRequestSearchState;

@@ -204,7 +204,11 @@ impl AppView {
             let view = cx.entity().downgrade();
             move |response, cx| {
                 if let Err(error) = view.update(cx, |view, cx| {
-                    view.open_notification_pull_request(&response.tag, cx);
+                    view.open_notification_pull_request(
+                        &response.tag,
+                        response.action_id.as_deref(),
+                        cx,
+                    );
                 }) {
                     tracing::debug!(%error, "notification clicked after the workspace closed");
                 }

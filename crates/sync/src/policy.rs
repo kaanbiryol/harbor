@@ -16,6 +16,7 @@ pub enum SyncTarget {
     SelectedPullRequestReviews,
     SelectedPullRequestChecks,
     SelectedPullRequestWorkflows,
+    InvolvedPullRequests,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

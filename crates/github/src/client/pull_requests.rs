@@ -13,11 +13,12 @@ use crate::{
 use super::{
     GitHubClient, PullRequestListFilter,
     requests::{
-        MARK_FILE_AS_VIEWED_MUTATION, MERGE_PULL_REQUEST_WHEN_READY_MUTATION,
-        PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
-        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
-        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
-        repository_pull_request_search_query, repository_pull_requests_query,
+        INVOLVED_PULL_REQUESTS_SEARCH_QUERY, MARK_FILE_AS_VIEWED_MUTATION,
+        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, PULL_REQUEST_ENRICHMENT_QUERY,
+        PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
+        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
+        UPDATE_PULL_REQUEST_MUTATION, repository_pull_request_search_query,
+        repository_pull_requests_query,
     },
 };
 
@@ -117,6 +118,18 @@ where
             true,
         )
         .await
+    }
+
+    /// The most recently updated pull requests the viewer is involved in, across repositories.
+    pub async fn list_involved_pull_requests(&self, limit: usize) -> Result<Vec<PullRequest>> {
+        self.request_repository_pull_request_page(
+            INVOLVED_PULL_REQUESTS_SEARCH_QUERY.to_string(),
+            None,
+            limit,
+            false,
+        )
+        .await
+        .map(|page| page.pull_requests)
     }
 
     async fn request_repository_pull_request_page(

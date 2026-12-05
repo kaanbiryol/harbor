@@ -1,11 +1,20 @@
-use harbor_domain::RepoId;
-use harbor_sync::PullRequestChangeEvent;
+use chrono::Utc;
+use harbor_domain::{PullRequest, RepoId};
+use harbor_sync::{
+    PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_involved_pull_request_changes,
+};
 
-use gpui::{Context, SharedString, SystemNotification};
+use gpui::{AppContext, Context, SharedString, SystemNotification, SystemNotificationAction};
 
-use crate::workspace::{AppView, PullRequestInboxMode};
+use crate::actions::PanelTab;
+use crate::workspace::{
+    AppView, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt,
+    state::InvolvedPullRequests,
+};
 
 const GROUPED_NOTIFICATION_PULL_REQUEST_LIMIT: usize = 3;
+const VIEW_CHECKS_ACTION: &str = "view-checks";
+const OPEN_ON_GITHUB_ACTION: &str = "open-on-github";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct HarborNotification {
@@ -21,6 +30,31 @@ pub(crate) struct HarborNotification {
 pub(crate) struct NotificationPullRequest {
     pub(crate) repo: RepoId,
     pub(crate) number: u64,
+    pub(crate) failed_checks: bool,
+}
+
+impl NotificationPullRequest {
+    fn url(&self) -> String {
+        format!(
+            "https://github.com/{}/pull/{}",
+            self.repo.full_name(),
+            self.number
+        )
+    }
+
+    fn actions(&self) -> Vec<SystemNotificationAction> {
+        let view_checks = self.failed_checks.then(|| SystemNotificationAction {
+            id: VIEW_CHECKS_ACTION.into(),
+            label: "View checks".into(),
+        });
+        view_checks
+            .into_iter()
+            .chain([SystemNotificationAction {
+                id: OPEN_ON_GITHUB_ACTION.into(),
+                label: "Open on GitHub".into(),
+            }])
+            .collect()
+    }
 }
 
 impl HarborNotification {
@@ -54,6 +88,9 @@ impl HarborNotification {
                     pull_request: Some(NotificationPullRequest {
                         repo: event.repo.clone(),
                         number: event.number,
+                        failed_checks: events
+                            .iter()
+                            .any(|event| event.kind == PullRequestChangeKind::CheckFailed),
                     }),
                 })
             }
@@ -107,6 +144,11 @@ impl AppView {
             return;
         };
 
+        let actions = notification
+            .pull_request
+            .as_ref()
+            .map(NotificationPullRequest::actions)
+            .unwrap_or_default();
         if let Some(pull_request) = notification.pull_request {
             self.notification_state
                 .click_targets
@@ -116,8 +158,68 @@ impl AppView {
             tag: notification.tag,
             title: notification.summary.into(),
             body: notification.body.into(),
-            actions: Vec::new(),
+            actions,
         });
+    }
+
+    /// Watches pull requests in every repository, not only the open inbox, so notifications
+    /// cover everything the user is involved in.
+    pub(crate) fn check_involved_pull_requests(&mut self, cx: &mut Context<Self>) {
+        let auth_generation = self.auth_generation;
+        let github_api = self.github_api_for_request();
+        let checked_at = Utc::now();
+        self.mark_sync_attempt(SyncTarget::InvolvedPullRequests);
+        self.notification_state.involved_check_task = Some(cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { github_api.list_involved_pull_requests().await })
+                .await;
+            this.update_in_session_or_log(
+                cx,
+                auth_generation,
+                "failed to update involved pull requests",
+                move |view, cx| match result {
+                    Ok(pull_requests) => {
+                        view.mark_sync_success(SyncTarget::InvolvedPullRequests);
+                        view.apply_involved_pull_requests(pull_requests, checked_at, cx);
+                    }
+                    Err(error) => {
+                        view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
+                        tracing::warn!(%error, "involved pull request check failed");
+                    }
+                },
+            );
+        }));
+    }
+
+    fn apply_involved_pull_requests(
+        &mut self,
+        pull_requests: Vec<PullRequest>,
+        checked_at: chrono::DateTime<Utc>,
+        cx: &mut Context<Self>,
+    ) {
+        // The first result only sets the baseline; everything in it predates this session.
+        let Some(previous) =
+            self.notification_state
+                .involved_pull_requests
+                .replace(InvolvedPullRequests {
+                    pull_requests,
+                    checked_at,
+                })
+        else {
+            return;
+        };
+        let current = self
+            .notification_state
+            .involved_pull_requests
+            .as_ref()
+            .map(|involved| involved.pull_requests.as_slice())
+            .unwrap_or_default();
+        let events = detect_involved_pull_request_changes(
+            &previous.pull_requests,
+            current,
+            previous.checked_at,
+        );
+        self.handle_pull_request_change_events(events, cx);
     }
 
     /// Posting right away makes macOS ask for permission while the user is looking at the
@@ -132,15 +234,31 @@ impl AppView {
         });
     }
 
-    pub(crate) fn open_notification_pull_request(&mut self, tag: &str, cx: &mut Context<Self>) {
-        cx.activate(true);
+    pub(crate) fn open_notification_pull_request(
+        &mut self,
+        tag: &str,
+        action_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(target) = self.notification_state.click_targets.remove(tag) else {
+            cx.activate(true);
             return;
         };
-        if let Some(index) = self.pull_requests.iter().position(|pull_request| {
+        let loaded_index = self.pull_requests.iter().position(|pull_request| {
             pull_request.repo == target.repo && pull_request.number == target.number
-        }) {
-            self.select_pull_request(index, cx);
+        });
+        match (action_id, loaded_index) {
+            (Some(OPEN_ON_GITHUB_ACTION), _) => cx.open_url(&target.url()),
+            // Pull requests from other repositories are not loaded, so GitHub shows them instead.
+            (Some(VIEW_CHECKS_ACTION), None) => cx.open_url(&format!("{}/checks", target.url())),
+            (_, None) => cx.open_url(&target.url()),
+            (action_id, Some(index)) => {
+                cx.activate(true);
+                self.select_pull_request(index, cx);
+                if action_id == Some(VIEW_CHECKS_ACTION) {
+                    self.select_panel_tab(PanelTab::Checks, cx);
+                }
+            }
         }
     }
 
@@ -186,6 +304,7 @@ mod tests {
                 pull_request: Some(NotificationPullRequest {
                     repo: RepoId::new("acme", "app"),
                     number: 7,
+                    failed_checks: true,
                 }),
             })
         );
