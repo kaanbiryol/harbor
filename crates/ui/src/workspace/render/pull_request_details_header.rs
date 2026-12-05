@@ -226,6 +226,7 @@ impl AppView {
             })
             .child(
                 Button::new("pull-request-more-actions")
+                    .accessibility_label("More actions")
                     .icon(Octicon::KebabHorizontal)
                     .small()
                     .ghost()
@@ -421,6 +422,7 @@ fn render_merge_queue_status(status: PullRequestMergeQueueStatus) -> impl IntoEl
 
 fn render_merge_bypass_options(bypass_enabled: bool, action_running: bool) -> impl IntoElement {
     Button::new("pull-request-merge-options-trigger")
+        .accessibility_label("Merge options")
         .icon(Octicon::KebabHorizontal)
         .xsmall()
         .compact()

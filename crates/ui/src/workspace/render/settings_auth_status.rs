@@ -71,6 +71,7 @@ pub(super) fn render_auth_switch_status(
                             .gap_2()
                             .child(
                                 Button::new("settings-copy-github-oauth-code")
+                                    .accessibility_label("Copy device code")
                                     .small()
                                     .child("Copy")
                                     .on_click({
@@ -84,6 +85,7 @@ pub(super) fn render_auth_switch_status(
                             )
                             .child(
                                 Button::new("settings-open-github-oauth-code")
+                                    .accessibility_label("Open GitHub verification page")
                                     .small()
                                     .child("Open")
                                     .on_click({

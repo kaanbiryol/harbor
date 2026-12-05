@@ -131,6 +131,7 @@ fn render_add_reaction_popover(
             format!("add-reaction-trigger-{comment_id}-tooltip"),
             "Add reaction",
             Button::new(format!("add-reaction-trigger-{comment_id}"))
+                .accessibility_label("Add reaction")
                 .debug_selector({
                     let selector = format!("add-reaction-trigger-{comment_id}");
                     move || selector.clone()

@@ -50,6 +50,7 @@ impl AppView {
             })
             .trigger({
                 let button = Button::new("changed-file-filters")
+                    .accessibility_label("Filter changed files")
                     .icon(Octicon::Sliders)
                     .small()
                     .compact();

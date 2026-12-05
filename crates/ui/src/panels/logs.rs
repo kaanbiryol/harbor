@@ -117,6 +117,7 @@ fn render_log_header(
                     let url = run.html_url.clone();
                     element.child(
                         Button::new("open-log-run")
+                            .accessibility_label("Open run in GitHub")
                             .icon(Octicon::LinkExternal)
                             .tooltip("Open run in GitHub")
                             .small()
@@ -210,6 +211,7 @@ fn render_log_toolbar(
             )
             .child(
                 Button::new("log-timestamps")
+                    .accessibility_label("Toggle timestamps")
                     .icon(Octicon::Clock)
                     .tooltip("Toggle timestamps")
                     .small()
@@ -305,6 +307,7 @@ fn render_log_toolbar(
             )
             .child(
                 Button::new("copy-workflow-logs")
+                    .accessibility_label("Copy visible logs")
                     .icon(Octicon::Copy)
                     .tooltip("Copy visible logs")
                     .small()

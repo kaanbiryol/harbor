@@ -108,6 +108,7 @@ impl AppView {
             )
             .child(
                 Button::new("open-preferred-terminal")
+                    .accessibility_label(format!("Open PR worktree in {}", terminal.label()))
                     .small()
                     .compact()
                     .icon(Octicon::Terminal)

@@ -79,6 +79,7 @@ impl AppView {
                             .child(self.render_pull_request_inbox_search(cx))
                             .child(
                                 Button::new("refresh-pull-request-inbox")
+                                    .accessibility_label("Refresh pull requests")
                                     .ghost()
                                     .small()
                                     .compact()

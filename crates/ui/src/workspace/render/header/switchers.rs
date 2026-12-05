@@ -53,6 +53,7 @@ impl AppView {
         let repository_switcher_disabled = self.github_auth_gate_visible();
 
         let repository_switcher_trigger = Button::new("repository-switcher")
+            .accessibility_label("Switch repository")
             .small()
             .compact()
             .dropdown_caret(!repository_switcher_disabled)

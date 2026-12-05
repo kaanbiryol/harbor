@@ -106,6 +106,7 @@ impl AppView {
                     )
                     .child(
                         Button::new("close-pull-request-stack")
+                            .accessibility_label("Close stack")
                             .icon(Octicon::X)
                             .xsmall()
                             .ghost()

@@ -49,6 +49,7 @@ pub(crate) fn render_review_comment_actions_menu(
             format!("comment-actions-trigger-{comment_id}-tooltip"),
             "Comment actions",
             Button::new(format!("comment-actions-trigger-{comment_id}"))
+                .accessibility_label("Comment actions")
                 .icon(Octicon::KebabHorizontal)
                 .xsmall()
                 .compact()
@@ -73,6 +74,7 @@ pub(crate) fn render_review_comment_actions_menu(
                         move |element, comment_url| {
                             element.child(
                                 Button::new(format!("copy-comment-link-{comment_id}"))
+                                    .accessibility_label("Copy link")
                                     .small()
                                     .ghost()
                                     .w_full()
@@ -108,6 +110,7 @@ pub(crate) fn render_review_comment_actions_menu(
                         let comment_body = comment_body.clone();
                         let popover = popover.clone();
                         Button::new(format!("quote-reply-comment-{comment_id}"))
+                            .accessibility_label("Quote reply")
                             .small()
                             .ghost()
                             .w_full()
@@ -147,6 +150,7 @@ pub(crate) fn render_review_comment_actions_menu(
                         move |element| {
                             element.child(
                                 Button::new(format!("edit-comment-{comment_id}"))
+                                    .accessibility_label("Edit comment")
                                     .small()
                                     .ghost()
                                     .w_full()
@@ -191,6 +195,7 @@ pub(crate) fn render_review_comment_actions_menu(
                         move |element| {
                             element.child(
                                 Button::new(format!("delete-comment-{comment_id}"))
+                                    .accessibility_label("Delete comment")
                                     .small()
                                     .ghost()
                                     .w_full()

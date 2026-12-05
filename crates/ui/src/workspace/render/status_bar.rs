@@ -69,6 +69,7 @@ impl AppView {
             .border_color(color::border())
             .child(
                 Button::new("toggle-pull-request-inbox")
+                    .accessibility_label(inbox_toggle_tooltip)
                     .ghost()
                     .small()
                     .compact()

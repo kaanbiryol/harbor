@@ -52,6 +52,7 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
         oauth_reason.as_deref(),
         render_auth_method_action(
             "settings-switch-github-oauth",
+            "Switch to GitHub sign-in",
             current_source == Some(GitHubAuthSource::OAuth),
             oauth_reason.is_some(),
             {
@@ -73,6 +74,7 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
         cli_reason.as_deref(),
         render_auth_method_action(
             "settings-switch-github-cli",
+            "Switch to GitHub CLI",
             current_source == Some(GitHubAuthSource::GhCli),
             cli_reason.is_some(),
             move |_, window, cx| {
@@ -88,6 +90,7 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
 
 fn render_auth_method_action(
     id: &'static str,
+    accessibility_label: &'static str,
     selected: bool,
     disabled: bool,
     on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
@@ -96,6 +99,7 @@ fn render_auth_method_action(
         render_current_auth_badge().into_any_element()
     } else {
         Button::new(id)
+            .accessibility_label(accessibility_label)
             .small()
             .outline()
             .child("Switch")

@@ -281,6 +281,11 @@ pub(crate) fn render_error_panel_card(message: impl Into<String>) -> impl IntoEl
 
 pub(crate) fn render_file_review_button(id: impl Into<ElementId>, reviewed: bool) -> Button {
     Button::new(id)
+        .accessibility_label(if reviewed {
+            "Mark as unreviewed"
+        } else {
+            "Mark as reviewed"
+        })
         .icon(if reviewed {
             Icon::new(Octicon::Check).text_color(color::text_muted())
         } else {

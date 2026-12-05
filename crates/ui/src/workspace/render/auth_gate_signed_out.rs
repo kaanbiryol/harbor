@@ -81,6 +81,7 @@ impl AppView {
                             )
                             .child(
                                 Button::new("github-auth-empty-state-sign-in")
+                                    .accessibility_label("Continue with GitHub")
                                     .primary()
                                     .large()
                                     .icon(Octicon::MarkGithub)
@@ -96,6 +97,7 @@ impl AppView {
                             })
                             .child(
                                 Button::new("github-auth-empty-state-gh-cli")
+                                    .accessibility_label("Use GitHub CLI")
                                     .large()
                                     .icon(Octicon::Terminal)
                                     .child("Use GitHub CLI")

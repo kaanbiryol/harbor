@@ -81,6 +81,7 @@ impl AppView {
                     "search-pull-request-inbox-tooltip",
                     "Search pull requests",
                     Button::new("search-pull-request-inbox")
+                        .accessibility_label("Search pull requests")
                         .ghost()
                         .small()
                         .compact()

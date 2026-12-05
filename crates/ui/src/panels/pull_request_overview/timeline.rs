@@ -294,6 +294,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                         .gap_2()
                         .child(
                             Button::new(format!("overview-reply-field-{reply_field_thread_id}"))
+                                .accessibility_label("Reply")
                                 .debug_selector({
                                     let selector =
                                         format!("overview-reply-field-{reply_field_thread_id}");

@@ -55,6 +55,7 @@ impl AppView {
             })
             .trigger({
                 let button = Button::new("filter-pull-request-inbox")
+                    .accessibility_label("Filter pull requests")
                     .small()
                     .compact()
                     .icon(Octicon::Sliders)
@@ -133,6 +134,7 @@ impl AppView {
                         );
 
                         Button::new(chip_id)
+                            .accessibility_label(format!("Remove filter {label}"))
                             .small()
                             .outline()
                             .max_w(px(232.))

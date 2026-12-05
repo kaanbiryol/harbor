@@ -49,6 +49,7 @@ fn render_github_auth_trigger(status: &GitHubAuthStatus) -> ImmediateTooltip<But
     let (button, tooltip) = match status {
         GitHubAuthStatus::SignedIn { login, .. } => (
             Button::new("github-account")
+                .accessibility_label("GitHub account")
                 .ghost()
                 .small()
                 .compact()
@@ -58,6 +59,7 @@ fn render_github_auth_trigger(status: &GitHubAuthStatus) -> ImmediateTooltip<But
         ),
         _ => (
             Button::new("github-auth")
+                .accessibility_label(status.label())
                 .ghost()
                 .small()
                 .compact()
@@ -138,6 +140,7 @@ fn render_github_device_code_popover(
                 .gap_2()
                 .child(
                     Button::new("copy-github-device-code")
+                        .accessibility_label("Copy device code")
                         .small()
                         .child("Copy")
                         .on_click({
@@ -151,6 +154,7 @@ fn render_github_device_code_popover(
                 )
                 .child(
                     Button::new("open-github-device-code")
+                        .accessibility_label("Open GitHub verification page")
                         .small()
                         .child("Open")
                         .on_click({

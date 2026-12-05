@@ -83,6 +83,7 @@ fn render_github_settings_account(view_state: &AppView, view: Entity<AppView>) -
             |element| {
                 element.child(
                     Button::new("settings-github-sign-out")
+                        .accessibility_label("Sign out of GitHub")
                         .small()
                         .ghost()
                         .child("Sign out")

@@ -155,6 +155,7 @@ impl AppView {
                         })
                         .when_some(button, |element, (label, action)| {
                             let button = Button::new("github-auth-empty-state-action")
+                                .accessibility_label(label)
                                 .icon(Octicon::MarkGithub)
                                 .child(label)
                                 .on_click(cx.listener(move |view, _, window, cx| match action {

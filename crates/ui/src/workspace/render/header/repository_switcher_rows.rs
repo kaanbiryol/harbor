@@ -116,6 +116,11 @@ pub(super) fn render_switcher_repository_row(
                 })
                 .child(
                     Button::new(format!("pin-{}", repository.full_name()))
+                        .accessibility_label(if pinned {
+                            "Unpin repository"
+                        } else {
+                            "Pin repository"
+                        })
                         .xsmall()
                         .ghost()
                         .icon(pin_icon)

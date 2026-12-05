@@ -181,6 +181,7 @@ impl AppView {
             .when(!editing, |element| {
                 element.child(
                     Button::new("edit-pull-request-description")
+                        .accessibility_label("Edit description")
                         .icon(Octicon::Pencil)
                         .xsmall()
                         .ghost()

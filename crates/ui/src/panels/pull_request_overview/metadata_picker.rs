@@ -124,6 +124,7 @@ impl AppView {
                         format!("open-add-{field_name}-tooltip"),
                         format!("Add {field_name}"),
                         Button::new(format!("open-add-{field_name}"))
+                            .accessibility_label(format!("Add {field_name}"))
                             .icon(Octicon::Plus)
                             .xsmall()
                             .compact()
