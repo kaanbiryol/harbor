@@ -237,6 +237,9 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.clear_authenticated_github_content();
+        // Stored repositories load only after the account lookup returns, so keep
+        // the workspace in its loading state instead of flashing an empty one.
+        self.repository_state.start_loading();
         self.auth_status = GitHubAuthStatus::SignedIn {
             login: None,
             source,
@@ -303,6 +306,8 @@ impl AppView {
                     Ok(login) => {
                         if let GitHubAuthStatus::SignedIn { source, .. } = view.auth_status {
                             if !view.github_api.has_auth() {
+                                view.repository_state.finish_loading();
+                                cx.notify();
                                 return;
                             }
                             view.auth_status = GitHubAuthStatus::SignedIn {

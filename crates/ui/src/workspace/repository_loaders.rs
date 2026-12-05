@@ -12,6 +12,7 @@ impl AppView {
         let auth_generation = self.auth_generation;
         let configured_repo = self.repository_state.configured_repo_cloned();
         let Some(store) = self.repository_state.store() else {
+            self.repository_state.finish_loading();
             if self.repository_state.error().is_none() {
                 self.repository_state
                     .clear_store_with_error("storage was not initialized");

@@ -97,3 +97,18 @@ async fn delayed_account_response_cannot_replace_new_session(cx: &mut TestAppCon
         assert!(matches!(&view.auth_status, GitHubAuthStatus::SignedIn { login: Some(login), .. } if login == "new-account"));
     });
 }
+
+#[gpui::test]
+async fn sign_in_stays_loading_until_account_resolves(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let account = api.pending_current_user();
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    view_entity.update(cx, |view, cx| {
+        view.finish_authenticated_github_sign_in(GitHubAuthSource::GhCli, cx);
+    });
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert!(view.pull_request_workspace_loading());
+    });
+    drop(account);
+}
