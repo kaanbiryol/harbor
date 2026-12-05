@@ -11,7 +11,7 @@ use gpui_kit::component as gpui_component;
 use gpui_reqwest_client as reqwest_client;
 use harbor_github::GitHubSession;
 use harbor_storage::{SqliteStore, StorageConfig};
-use harbor_ui::{AppView, bind_keys};
+use harbor_ui::{AppView, bind_keys, set_app_menus};
 use std::sync::Arc;
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -38,6 +38,7 @@ fn main() {
         theme.focus_ring = false;
         theme.ring = gpui::rgb(0x8ab4f8).into();
         bind_keys(cx);
+        set_app_menus(cx);
 
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
 

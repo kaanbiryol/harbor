@@ -1,4 +1,8 @@
-use gpui::{Action, App, KeyBinding, SharedString, actions};
+use gpui::{
+    Action, App, KeyBinding, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions,
+};
+
+use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use harbor_domain::MergeMethod;
 
 use crate::icons::Octicon;
@@ -113,6 +117,24 @@ actions!(
     ]
 );
 
+actions!(
+    harbor_app,
+    [
+        /// Quits Harbor.
+        Quit,
+        /// Hides Harbor.
+        Hide,
+        /// Hides all other applications.
+        HideOtherApps,
+        /// Shows all hidden applications.
+        ShowAllApps,
+        /// Minimizes the active window.
+        MinimizeWindow,
+        /// Zooms the active window.
+        ZoomWindow
+    ]
+);
+
 /// Opens a link clicked in rendered Markdown, showing a pull request Harbor
 /// has loaded in place instead of in the browser.
 #[derive(Clone, PartialEq, Action)]
@@ -141,7 +163,67 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOtherApps, None),
+        KeyBinding::new("cmd-m", MinimizeWindow, None),
     ]);
+}
+
+/// Installs the macOS menu bar and the app-level actions it dispatches.
+pub fn set_app_menus(cx: &mut App) {
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &MinimizeWindow, cx| {
+        update_active_window(cx, |window| window.minimize_window());
+    });
+    cx.on_action(|_: &ZoomWindow, cx| {
+        update_active_window(cx, |window| window.zoom_window());
+    });
+    cx.set_menus([
+        Menu::new("Harbor").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide Harbor", Hide),
+            MenuItem::action("Hide Others", HideOtherApps),
+            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::separator(),
+            MenuItem::action("Quit Harbor", Quit),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Command Palette…", OpenCommandPalette),
+            MenuItem::action("Search Pull Requests…", OpenPullRequestSearch),
+            MenuItem::action("Toggle Pull Request Inbox", TogglePullRequestInbox),
+            MenuItem::separator(),
+            MenuItem::action("Refresh", RefreshSelectedPullRequest),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", MinimizeWindow),
+            MenuItem::action("Zoom", ZoomWindow),
+        ]),
+    ]);
+}
+
+fn update_active_window(cx: &mut App, update: impl FnOnce(&mut gpui::Window)) {
+    let Some(window) = cx.active_window() else {
+        return;
+    };
+    if let Err(error) = window.update(cx, |_, window, _| update(window)) {
+        tracing::debug!(%error, "failed to update active window");
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

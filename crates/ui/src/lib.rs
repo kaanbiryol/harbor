@@ -14,7 +14,7 @@ mod test_fixtures;
 mod visual;
 mod workspace;
 
-pub use actions::bind_keys;
+pub use actions::{bind_keys, set_app_menus};
 pub use workspace::{AppView, GitHubAuthSource};
 
 mod workflow_logs;
