@@ -20,7 +20,6 @@ use super::{
     OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestFilters, ReviewComposerState,
     ReviewRuntimeState, SettingsSection,
     external_apps::ExternalAppAvailability,
-    notifications::{NativeNotificationSink, NotificationSink},
     state::{
         ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
         PullRequestDetailUiState, PullRequestInboxState, PullRequestSearchState,
@@ -36,14 +35,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_startup_tasks_and_github_api(
-            window,
-            cx,
-            true,
-            github_api,
-            storage,
-            Arc::new(NativeNotificationSink::new()),
-        )
+        Self::new_with_startup_tasks_and_github_api(window, cx, true, github_api, storage)
     }
 
     #[cfg(test)]
@@ -67,7 +59,6 @@ impl AppView {
             false,
             github_api,
             Some(Err("storage is disabled in this test".to_string())),
-            Arc::new(super::notifications::RecordingNotificationSink::default()),
         )
     }
 
@@ -77,7 +68,6 @@ impl AppView {
         start_startup_tasks: bool,
         github_api: Arc<dyn GitHubApi>,
         storage: Option<std::result::Result<SqliteStore, String>>,
-        notification_sink: Arc<dyn NotificationSink>,
     ) -> Self {
         let pull_requests = Vec::new();
         let files = Vec::new();
@@ -210,6 +200,16 @@ impl AppView {
         subscriptions.push(cx.on_focus_lost(window, |view, window, cx| {
             window.focus(&view.focus_handle, cx);
         }));
+        cx.on_system_notification_response({
+            let view = cx.entity().downgrade();
+            move |response, cx| {
+                if let Err(error) = view.update(cx, |view, cx| {
+                    view.open_notification_pull_request(&response.tag, cx);
+                }) {
+                    tracing::debug!(%error, "notification clicked after the workspace closed");
+                }
+            }
+        });
         subscriptions.push(cx.observe_window_activation(window, |view, window, cx| {
             view.sync_runtime
                 .set_activity(if window.is_window_active() {
@@ -270,10 +270,7 @@ impl AppView {
                     pending_review_body_input,
                 ),
             ),
-            notification_state: NotificationState {
-                notification_sink,
-                notification_dedupe: Default::default(),
-            },
+            notification_state: NotificationState::default(),
             sync_runtime: SyncRuntimeState::new(
                 if window.is_window_active() {
                     ActivityState::Focused

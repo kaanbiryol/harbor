@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{SystemNotificationResponse, TestAppContext};
 use harbor_domain::{ChecksSummary, MergeState, PullRequest, PullRequestState};
 use harbor_github::{
     ConditionalFetch, PullRequestEnrichment, PullRequestPage, PullRequestPageCursor,
@@ -9,11 +9,7 @@ use harbor_github::{
 use crate::{
     actions::OpenMarkdownLink,
     test_fixtures::pull_request,
-    workspace::{
-        PullRequestInboxCacheKey, PullRequestInboxMode,
-        notifications::{NotificationResponse, RecordingNotificationSink},
-        test_support::FakeGitHubApi,
-    },
+    workspace::{PullRequestInboxCacheKey, PullRequestInboxMode, test_support::FakeGitHubApi},
 };
 
 use super::{enqueue_successful_detail_load, github_error, init_workspace_service_test};
@@ -66,7 +62,6 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
 #[gpui::test]
 async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let notifications = Arc::new(RecordingNotificationSink::default());
     let pull_requests = (1..=25)
         .map(|number| {
             let mut pull_request = pull_request();
@@ -96,10 +91,10 @@ async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut
         validator: None,
     }));
     api.push_pull_request_enrichments(Ok(enrichments));
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.notification_state.notification_sink = notifications.clone();
         view.repository_state
             .select_repository(pull_requests[0].repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
@@ -124,23 +119,21 @@ async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut
         ]
     );
     assert_eq!(api.light_pull_request_requests(), vec![(None, 25, false)]);
-    let notifications = notifications.notifications.lock().unwrap();
+    let notifications = cx.shown_system_notifications();
     assert_eq!(notifications.len(), 1);
-    assert_eq!(notifications[0].summary, "25 pull requests updated");
+    assert_eq!(notifications[0].title, "25 pull requests updated");
     assert_eq!(
         notifications[0].body,
         "#1 Checks failed: Add feature\n#2 Checks failed: Add feature\n#3 Checks failed: Add feature\nand 22 more"
     );
-    assert_eq!(notifications[0].pull_request, None);
+    view_entity.read_with(cx, |view, _| {
+        assert!(view.notification_state.click_targets.is_empty());
+    });
 }
 
 #[gpui::test]
 async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let notifications = Arc::new(RecordingNotificationSink {
-        response: NotificationResponse::Clicked,
-        ..Default::default()
-    });
     let first_pull_request = pull_request();
     let mut second_pull_request = pull_request();
     second_pull_request.number = 8;
@@ -157,10 +150,10 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
     }));
     api.push_pull_request_enrichments(Ok(refreshed.iter().map(enrichment).collect()));
     enqueue_successful_detail_load(&api, &refreshed_second_pull_request);
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.notification_state.notification_sink = notifications.clone();
         view.repository_state
             .select_repository(first_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
@@ -169,9 +162,23 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
     });
     cx.run_until_parked();
 
-    let recorded = notifications.notifications.lock().unwrap().clone();
+    let recorded = cx.shown_system_notifications();
     assert_eq!(recorded.len(), 1);
-    assert_eq!(recorded[0].summary, "Pull request updated #8");
+    assert_eq!(recorded[0].title, "Pull request updated #8");
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(first_pull_request.number)
+        );
+    });
+
+    cx.simulate_system_notification_response(SystemNotificationResponse {
+        tag: recorded[0].tag.clone(),
+        action_id: None,
+    });
+    cx.run_until_parked();
+
     view_entity.read_with(cx, |view, _| {
         assert_eq!(
             view.selected_pull_request()

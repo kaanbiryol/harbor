@@ -3558,7 +3558,6 @@ dependencies = [
  "harbor-storage",
  "harbor-sync",
  "markdown",
- "notify-rust",
  "tracing",
  "tree-sitter-swift",
 ]

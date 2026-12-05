@@ -131,7 +131,7 @@ impl AppView {
         self.sync_runtime.clear();
         self.action_runtime = Default::default();
         self.pull_request_metadata_options = Default::default();
-        self.notification_state.notification_dedupe.clear();
+        self.notification_state = Default::default();
         self.tasks.cancel_pull_request_list_task();
         self.clear_pull_request_search();
         self.tasks.cancel_selected_pull_request_tasks();

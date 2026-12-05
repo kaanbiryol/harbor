@@ -1,16 +1,17 @@
-use std::{
-    collections::{HashSet, VecDeque},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::workspace::notifications::NotificationSink;
+use gpui::SharedString;
+
+use crate::workspace::notifications::NotificationPullRequest;
 
 // Keys embed versions like head SHAs and timestamps, so old keys stop matching new events
 // and only the most recent ones are worth remembering.
 const NOTIFICATION_DEDUPE_CAPACITY: usize = 1024;
 
+#[derive(Default)]
 pub(crate) struct NotificationState {
-    pub(crate) notification_sink: Arc<dyn NotificationSink>,
+    /// Pull requests to open when the notification with that tag is clicked.
+    pub(crate) click_targets: HashMap<SharedString, NotificationPullRequest>,
     pub(crate) notification_dedupe: NotificationDedupe,
 }
 
@@ -34,11 +35,6 @@ impl NotificationDedupe {
         self.keys.insert(key.clone());
         self.insertion_order.push_back(key);
         true
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.keys.clear();
-        self.insertion_order.clear();
     }
 }
 

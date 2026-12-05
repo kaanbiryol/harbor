@@ -1,24 +1,16 @@
 use harbor_domain::RepoId;
 use harbor_sync::PullRequestChangeEvent;
 
-use futures::{FutureExt, channel::oneshot, future::BoxFuture};
-use gpui::Context;
-use std::sync::OnceLock;
+use gpui::{Context, SharedString, SystemNotification};
 
-use crate::workspace::{AppView, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt};
+use crate::workspace::{AppView, PullRequestInboxMode};
 
-// Must match CFBundleIdentifier in script/package-macos.
-#[cfg(target_os = "macos")]
-const MACOS_HARBOR_BUNDLE_IDENTIFIER: &str = "com.kaanbiryol.harbor";
-// Unbundled builds have no identity of their own, and macOS only delivers notifications
-// on behalf of an installed application.
-#[cfg(target_os = "macos")]
-const MACOS_UNBUNDLED_NOTIFICATION_BUNDLE_IDENTIFIER: &str = "com.apple.finder";
 const GROUPED_NOTIFICATION_PULL_REQUEST_LIMIT: usize = 3;
-const NOTIFICATION_DEFAULT_ACTION: &str = "default";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct HarborNotification {
+    /// Unique per notification, so a later notification never replaces an earlier one.
+    pub(crate) tag: SharedString,
     pub(crate) summary: String,
     pub(crate) body: String,
     /// Set when every grouped change belongs to one pull request, so a click can open it.
@@ -29,13 +21,6 @@ pub(crate) struct HarborNotification {
 pub(crate) struct NotificationPullRequest {
     pub(crate) repo: RepoId,
     pub(crate) number: u64,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum NotificationResponse {
-    Clicked,
-    #[default]
-    Closed,
 }
 
 impl HarborNotification {
@@ -51,6 +36,7 @@ impl HarborNotification {
             }
         }
 
+        let tag = SharedString::from(events.first()?.dedupe_key());
         match groups.as_slice() {
             [] => None,
             [(event, labels)] => {
@@ -62,6 +48,7 @@ impl HarborNotification {
                     ),
                 };
                 Some(Self {
+                    tag,
                     summary,
                     body,
                     pull_request: Some(NotificationPullRequest {
@@ -85,6 +72,7 @@ impl HarborNotification {
                     lines.push(format!("and {remaining} more"));
                 }
                 Some(Self {
+                    tag,
                     summary: format!("{} pull requests updated", groups.len()),
                     body: lines.join("\n"),
                     pull_request: None,
@@ -94,146 +82,12 @@ impl HarborNotification {
     }
 }
 
-pub(crate) trait NotificationSink: Send + Sync {
-    /// Shows the notification and resolves once the user clicks or closes it.
-    fn notify(
-        &self,
-        notification: HarborNotification,
-    ) -> BoxFuture<'static, std::result::Result<NotificationResponse, String>>;
-}
-
-#[cfg(test)]
-#[derive(Default)]
-pub(crate) struct RecordingNotificationSink {
-    pub(crate) notifications: std::sync::Mutex<Vec<HarborNotification>>,
-    pub(crate) response: NotificationResponse,
-}
-
-#[cfg(test)]
-impl NotificationSink for RecordingNotificationSink {
-    fn notify(
-        &self,
-        notification: HarborNotification,
-    ) -> BoxFuture<'static, std::result::Result<NotificationResponse, String>> {
-        let result = self
-            .notifications
-            .lock()
-            .map(|mut notifications| {
-                notifications.push(notification);
-                self.response
-            })
-            .map_err(|error| error.to_string());
-        futures::future::ready(result).boxed()
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct NativeNotificationSink;
-
-impl NativeNotificationSink {
-    pub(crate) fn new() -> Self {
-        Self
-    }
-}
-
-impl NotificationSink for NativeNotificationSink {
-    fn notify(
-        &self,
-        notification: HarborNotification,
-    ) -> BoxFuture<'static, std::result::Result<NotificationResponse, String>> {
-        let (sender, receiver) = oneshot::channel();
-        // Waiting for a response can block until the user clears the notification, so each
-        // one gets its own thread instead of occupying a shared executor worker.
-        let spawned = std::thread::Builder::new()
-            .name("harbor-notification".to_string())
-            .spawn(move || {
-                if sender
-                    .send(show_native_notification(&notification))
-                    .is_err()
-                {
-                    tracing::debug!("notification response arrived after its receiver dropped");
-                }
-            });
-
-        async move {
-            spawned.map_err(|error| format!("Failed to start notification thread: {error}"))?;
-            receiver
-                .await
-                .map_err(|_| "Notification thread stopped without a response".to_string())?
-        }
-        .boxed()
-    }
-}
-
-fn show_native_notification(
-    notification: &HarborNotification,
-) -> std::result::Result<NotificationResponse, String> {
-    configure_native_notifications()?;
-
-    let handle = notify_rust::Notification::new()
-        .appname("Harbor")
-        .summary(&notification.summary)
-        .body(&notification.body)
-        .show()
-        .map_err(|error| error.to_string())?;
-
-    let mut response = NotificationResponse::Closed;
-    handle.wait_for_action(|action| {
-        if action == NOTIFICATION_DEFAULT_ACTION {
-            response = NotificationResponse::Clicked;
-        }
-    });
-    Ok(response)
-}
-
-fn configure_native_notifications() -> std::result::Result<(), String> {
-    static CONFIGURATION: OnceLock<std::result::Result<(), String>> = OnceLock::new();
-
-    CONFIGURATION
-        .get_or_init(configure_native_notifications_once)
-        .clone()
-}
-
-#[cfg(target_os = "macos")]
-fn configure_native_notifications_once() -> std::result::Result<(), String> {
-    let bundle_identifier = if is_running_from_app_bundle() {
-        MACOS_HARBOR_BUNDLE_IDENTIFIER
-    } else {
-        MACOS_UNBUNDLED_NOTIFICATION_BUNDLE_IDENTIFIER
-    };
-    notify_rust::set_application(bundle_identifier)
-        .map_err(|error| format!("Failed to configure macOS notification application: {error}"))
-}
-
-// Claiming Harbor's identity from an unbundled build would make clicks launch an installed
-// Harbor.app instead of returning to this process.
-#[cfg(target_os = "macos")]
-fn is_running_from_app_bundle() -> bool {
-    std::env::current_exe().is_ok_and(|executable| {
-        executable
-            .parent()
-            .filter(|directory| directory.ends_with("Contents/MacOS"))
-            .and_then(|directory| directory.parent()?.parent())
-            .is_some_and(|bundle| {
-                bundle
-                    .extension()
-                    .is_some_and(|extension| extension == "app")
-            })
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
-fn configure_native_notifications_once() -> std::result::Result<(), String> {
-    Ok(())
-}
-
 impl AppView {
     pub(crate) fn handle_pull_request_change_events(
         &mut self,
         events: Vec<PullRequestChangeEvent>,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         let preferences = &self.preferences.value.notifications;
         if !self.sync_runtime.is_background() || !preferences.enabled {
             return;
@@ -253,44 +107,26 @@ impl AppView {
             return;
         };
 
-        let pull_request = notification.pull_request.clone();
-        let response = self
-            .notification_state
-            .notification_sink
-            .notify(notification);
-        cx.spawn(async move |this, cx| {
-            let response = response.await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update notification state",
-                move |view, cx| match response {
-                    Ok(NotificationResponse::Clicked) => {
-                        view.open_notification_pull_request(pull_request, cx);
-                    }
-                    Ok(NotificationResponse::Closed) => {}
-                    Err(error) => {
-                        let message = format!("Failed to send notification: {error}");
-                        view.repository_state.set_error(message.clone());
-                        view.report_error(message, cx);
-                        cx.notify();
-                    }
-                },
-            );
-        })
-        .detach();
+        if let Some(pull_request) = notification.pull_request {
+            self.notification_state
+                .click_targets
+                .insert(notification.tag.clone(), pull_request);
+        }
+        cx.show_system_notification(SystemNotification {
+            tag: notification.tag,
+            title: notification.summary.into(),
+            body: notification.body.into(),
+            actions: Vec::new(),
+        });
     }
 
-    fn open_notification_pull_request(
-        &mut self,
-        pull_request: Option<NotificationPullRequest>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn open_notification_pull_request(&mut self, tag: &str, cx: &mut Context<Self>) {
         cx.activate(true);
-        if let Some(index) = pull_request.and_then(|target| {
-            self.pull_requests.iter().position(|pull_request| {
-                pull_request.repo == target.repo && pull_request.number == target.number
-            })
+        let Some(target) = self.notification_state.click_targets.remove(tag) else {
+            return;
+        };
+        if let Some(index) = self.pull_requests.iter().position(|pull_request| {
+            pull_request.repo == target.repo && pull_request.number == target.number
         }) {
             self.select_pull_request(index, cx);
         }
@@ -332,6 +168,7 @@ mod tests {
         assert_eq!(
             notification,
             Some(HarborNotification {
+                tag: "acme/app#7:CheckFailed:v1".into(),
                 summary: "2 updates on #7".to_string(),
                 body: "acme/app: Title 7\nChecks failed, Pull request updated".to_string(),
                 pull_request: Some(NotificationPullRequest {
@@ -353,6 +190,7 @@ mod tests {
         assert_eq!(
             notification,
             Some(HarborNotification {
+                tag: "acme/app#7:CheckFailed:v1".into(),
                 summary: "2 pull requests updated".to_string(),
                 body: "#7 Checks failed, Pull request updated: Title 7\n#8 Pull request approved: Title 8"
                     .to_string(),
