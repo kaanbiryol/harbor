@@ -8,7 +8,7 @@ use harbor_domain::{
     RepoId, Workflow, WorkflowConclusion, WorkflowRun, WorkflowStatus, workflow_outcome_label,
 };
 
-use crate::date_time::{full_time_label, natural_time_label, short_duration_label};
+use crate::date_time::{natural_time_label, short_duration_label};
 use crate::icons::Octicon;
 use crate::visual::{Tone, color, tone_colors};
 use crate::workspace::AppView;
@@ -269,7 +269,7 @@ fn render_repository_workflow_run(run: &WorkflowRun) -> impl IntoElement {
                 .text_xs()
                 .text_color(color::text_muted())
                 .child(natural_time_label(run.created_at))
-                .child(run_duration_label(run)),
+                .when_some(run_duration_label(run), |this, label| this.child(label)),
         )
 }
 
@@ -307,15 +307,18 @@ fn repository_run_metadata(run: &WorkflowRun) -> String {
     format!("{workflow}{number}: {}{actor}{attempt}", run.event)
 }
 
-fn run_duration_label(run: &WorkflowRun) -> String {
-    let start = run.run_started_at.unwrap_or(run.created_at);
-    let duration = run.updated_at.signed_duration_since(start);
-
-    if duration < Duration::zero() {
-        return full_time_label(run.created_at);
+// GitHub keeps bumping `updated_at` after a run finishes (for example when its
+// logs expire), so a span longer than GitHub's 35-day workflow run limit is not
+// a real duration.
+fn run_duration_label(run: &WorkflowRun) -> Option<String> {
+    if run.status != WorkflowStatus::Completed {
+        return None;
     }
 
-    short_duration_label(duration)
+    let start = run.run_started_at.unwrap_or(run.created_at);
+    let duration = run.updated_at.signed_duration_since(start);
+    (duration >= Duration::zero() && duration <= Duration::days(35))
+        .then(|| short_duration_label(duration))
 }
 
 pub(crate) fn workflow_conclusion_tone(
@@ -382,6 +385,20 @@ mod tests {
 
     #[test]
     fn formats_run_duration_from_start_time() {
-        assert_eq!(run_duration_label(&run()), "1m");
+        assert_eq!(run_duration_label(&run()).as_deref(), Some("1m"));
+    }
+
+    #[test]
+    fn hides_duration_when_updated_long_after_completion() {
+        let mut run = run();
+        run.updated_at = run.created_at + Duration::days(206);
+        assert_eq!(run_duration_label(&run), None);
+    }
+
+    #[test]
+    fn hides_duration_for_unfinished_runs() {
+        let mut run = run();
+        run.status = WorkflowStatus::InProgress;
+        assert_eq!(run_duration_label(&run), None);
     }
 }
