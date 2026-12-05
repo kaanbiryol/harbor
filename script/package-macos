@@ -6,6 +6,11 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
     exit 1
 fi
 
+if ! command -v codesign >/dev/null 2>&1; then
+    echo "macOS packaging requires codesign." >&2
+    exit 1
+fi
+
 if ! command -v ditto >/dev/null 2>&1; then
     echo "macOS packaging requires ditto." >&2
     exit 1
@@ -79,6 +84,10 @@ cat >"$contents_dir/Info.plist" <<PLIST
 PLIST
 
 xattr -cr "$app_dir"
+# The linker signs only the executable, which leaves the bundle's signature invalid and
+# makes macOS refuse bundle-level services such as notification permission.
+codesign --force --sign - "$app_dir"
+codesign --verify --deep --strict "$app_dir"
 
 (
     cd "$target_dir"
