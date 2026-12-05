@@ -98,6 +98,13 @@ pub(super) fn render_preferences(
         SettingsSection::Notifications => {
             let notifications = &preferences.notifications;
             let events_disabled = disabled || !notifications.enabled;
+            let delivery = match preferences.background_refresh.duration() {
+                Some(_) => format!(
+                    "Checked {} while Harbor is in the background. Change this in General.",
+                    preferences.background_refresh.label().to_lowercase()
+                ),
+                None => "Background refresh is off, so notifications can't arrive. Turn it on in General.".to_string(),
+            };
             let event = |id, title, description, checked, update: fn(&mut AppPreferences, bool)| {
                 row(
                     title,
@@ -110,7 +117,7 @@ pub(super) fn render_preferences(
                     None,
                     [row(
                         "Desktop notifications",
-                        "Notify you about changes while Harbor is in the background.",
+                        delivery,
                         toggle(
                             "settings-notifications",
                             "Desktop notifications",

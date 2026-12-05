@@ -85,7 +85,7 @@ impl Default for SyncPolicy {
     fn default() -> Self {
         Self {
             focused_interval: Duration::from_secs(300),
-            background_interval: Duration::from_secs(1_800),
+            background_interval: Duration::from_secs(300),
         }
     }
 }
@@ -244,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn background_sync_refreshes_every_thirty_minutes() {
+    fn background_sync_refreshes_every_five_minutes() {
         let policy = SyncPolicy::default();
         let now = time(10);
 
@@ -253,7 +253,7 @@ mod tests {
                 SyncReason::Scheduled,
                 ActivityState::Background,
                 &SyncState {
-                    last_successful_fetch_at: Some(now - chrono::Duration::seconds(1_740)),
+                    last_successful_fetch_at: Some(now - chrono::Duration::seconds(240)),
                     ..SyncState::default()
                 },
                 now,
@@ -265,7 +265,7 @@ mod tests {
                 SyncReason::Scheduled,
                 ActivityState::Background,
                 &SyncState {
-                    last_successful_fetch_at: Some(now - chrono::Duration::seconds(1_800)),
+                    last_successful_fetch_at: Some(now - chrono::Duration::seconds(300)),
                     ..SyncState::default()
                 },
                 now,

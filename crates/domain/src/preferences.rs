@@ -20,7 +20,7 @@ impl Default for AppPreferences {
         Self {
             notifications: NotificationPreferences::default(),
             focused_refresh: RefreshInterval::FiveMinutes,
-            background_refresh: RefreshInterval::ThirtyMinutes,
+            background_refresh: RefreshInterval::FiveMinutes,
             code_font_size: 12.5,
             wrap_diff_lines: true,
             editor: PreferredEditor::VsCode,
