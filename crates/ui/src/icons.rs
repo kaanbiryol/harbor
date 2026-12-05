@@ -5,6 +5,7 @@ use gpui::SharedString;
 pub(crate) enum Octicon {
     Alert,
     ArrowRight,
+    Bell,
     Check,
     CheckCircle,
     ChevronDown,
@@ -49,6 +50,7 @@ impl IconNamed for Octicon {
         match self {
             Self::Alert => "icons/alert-16.svg",
             Self::ArrowRight => "icons/arrow-right-16.svg",
+            Self::Bell => "icons/bell-16.svg",
             Self::Check => "icons/check-16.svg",
             Self::CheckCircle => "icons/check-circle-16.svg",
             Self::ChevronDown => "icons/chevron-down-16.svg",

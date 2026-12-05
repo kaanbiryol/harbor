@@ -4,6 +4,7 @@ use crate::gpui_component::{
 };
 use gpui::{Entity, IntoElement, div, prelude::*, px};
 
+use super::settings::preferences::group;
 use crate::{
     actions::SignOutOfGitHub,
     icons::Octicon,
@@ -43,9 +44,10 @@ fn render_github_settings_account(view_state: &AppView, view: Entity<AppView>) -
     };
     let account_label = login.unwrap_or_else(|| "GitHub account".to_string());
 
-    div()
+    let account = div()
         .min_w_0()
-        .pb_4()
+        .px_3()
+        .py_3()
         .flex()
         .items_center()
         .justify_between()
@@ -97,5 +99,7 @@ fn render_github_settings_account(view_state: &AppView, view: Entity<AppView>) -
                         }),
                 )
             },
-        )
+        );
+
+    group(Some("Account"), [account.into_any_element()])
 }

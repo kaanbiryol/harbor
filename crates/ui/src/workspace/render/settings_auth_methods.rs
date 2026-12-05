@@ -1,6 +1,7 @@
 use crate::gpui_component::{Disableable, Icon, Sizable, StyledExt, button::Button};
 use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
 
+use super::settings::preferences::group;
 use crate::{
     actions::{SwitchGitHubAuthToGhCli, SwitchGitHubAuthToOAuth},
     icons::Octicon,
@@ -35,16 +36,7 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
             .map(str::to_string)
     };
 
-    let mut rows = div().flex().flex_col().child(
-        div()
-            .pb_1()
-            .text_xs()
-            .font_medium()
-            .text_color(color::text_muted())
-            .child("Sign-in method"),
-    );
-
-    rows = rows.child(render_auth_method_row(
+    let oauth_row = render_auth_method_row(
         Octicon::MarkGithub,
         "GitHub OAuth",
         "Device login. Harbor stores the OAuth token in app credentials.",
@@ -64,9 +56,9 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
                 }
             },
         ),
-    ));
+    );
 
-    rows = rows.child(render_auth_method_row(
+    let cli_row = render_auth_method_row(
         Octicon::Terminal,
         "GitHub CLI",
         "Reuse your authenticated gh session. Harbor does not copy its token.",
@@ -83,9 +75,12 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
                 });
             },
         ),
-    ));
+    );
 
-    rows
+    group(
+        Some("Sign-in method"),
+        [oauth_row.into_any_element(), cli_row.into_any_element()],
+    )
 }
 
 fn render_auth_method_action(
@@ -133,9 +128,8 @@ fn render_auth_method_row(
     action: impl IntoElement,
 ) -> impl IntoElement {
     div()
-        .border_t_1()
-        .border_color(color::border_subtle())
-        .py_3()
+        .px_3()
+        .py_2p5()
         .flex()
         .items_center()
         .justify_between()

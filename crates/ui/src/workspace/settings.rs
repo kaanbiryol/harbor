@@ -6,6 +6,7 @@ use harbor_sync::SyncPolicy;
 
 use crate::{
     actions::{CloseSettings, OpenSettings},
+    icons::Octicon,
     panels::hint_diff_row_heights,
     workspace::{AppView, GitHubAuthSource},
 };
@@ -32,6 +33,15 @@ impl SettingsSection {
             Self::Notifications => "Notifications",
             Self::LocalDevelopment => "Local development",
             Self::GitHub => "GitHub",
+        }
+    }
+
+    pub(crate) fn icon(self) -> Octicon {
+        match self {
+            Self::General => Octicon::Gear,
+            Self::Notifications => Octicon::Bell,
+            Self::LocalDevelopment => Octicon::Terminal,
+            Self::GitHub => Octicon::MarkGithub,
         }
     }
 }

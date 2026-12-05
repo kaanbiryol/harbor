@@ -1,6 +1,6 @@
 use crate::gpui_component::{
-    Root, Sizable, WindowExt,
-    tab::{Tab, TabBar},
+    Icon, Root, Selectable, Sizable, StyledExt, WindowExt,
+    button::{Button, ButtonVariants},
 };
 use gpui::{App, Context, Entity, IntoElement, Window, div, prelude::*, px};
 
@@ -9,7 +9,7 @@ use crate::{
     workspace::{AppView, SettingsSection},
 };
 
-mod preferences;
+pub(super) mod preferences;
 
 impl AppView {
     pub(crate) fn open_settings_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -22,8 +22,7 @@ impl AppView {
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
                 .title("Settings")
-                .w(px(680.))
-                .max_h(px(640.))
+                .w(px(760.))
                 .on_close({
                     let on_close_view = on_close_view.clone();
                     move |_, _, cx| {
@@ -53,45 +52,84 @@ fn render_settings_dialog_content(view: Entity<AppView>, cx: &mut App) -> impl I
         SettingsSection::GitHub => render_github_settings(view.clone(), cx).into_any_element(),
         _ => preferences::render_preferences(view.clone(), section, cx),
     };
+
+    // A fixed height keeps the dialog from resizing as sections switch.
     div()
+        .h(px(480.))
         .min_w_0()
         .flex()
-        .flex_col()
-        .gap_4()
-        .child(
-            TabBar::new("settings-tabs")
-                .small()
-                .underline()
-                .w_full()
-                .selected_index(
-                    SettingsSection::ALL
-                        .iter()
-                        .position(|value| *value == section)
-                        .unwrap_or(0),
-                )
-                .children(SettingsSection::ALL.map(|section| Tab::new().label(section.label())))
-                .on_click(move |index, _, cx| {
-                    if let Some(section) = SettingsSection::ALL.get(*index).copied() {
-                        view.update(cx, |view, cx| {
-                            view.settings_section = section;
-                            cx.notify();
-                        });
-                    }
-                }),
-        )
-        .when(loading, |element| {
-            element.child(div().text_sm().child("Loading settings…"))
-        })
-        .when_some(error, |element, error| {
-            element.child(div().text_sm().text_color(color::danger()).child(error))
-        })
+        .gap_5()
         .child(
             div()
-                .id("settings-section-content")
-                .debug_selector(|| "settings-section-content".to_string())
-                .max_h(px(440.))
-                .overflow_y_scroll()
-                .child(content),
+                .w(px(180.))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .pr_3()
+                .border_r_1()
+                .border_color(color::border_subtle())
+                .children(SettingsSection::ALL.map(|item| {
+                    let view = view.clone();
+                    // Button centers its own icon and label, so lay them out in a
+                    // full-width child to align sidebar entries to the left.
+                    Button::new(("settings-section", item as usize))
+                        .accessibility_label(item.label())
+                        .ghost()
+                        .w_full()
+                        .selected(item == section)
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(item.icon()).small())
+                                .child(item.label()),
+                        )
+                        .on_click(move |_, _, cx| {
+                            view.update(cx, |view, cx| {
+                                view.settings_section = item;
+                                cx.notify();
+                            });
+                        })
+                })),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    div()
+                        .text_lg()
+                        .font_semibold()
+                        .text_color(color::text_primary())
+                        .child(section.label()),
+                )
+                .when(loading, |element| {
+                    element.child(
+                        div()
+                            .text_sm()
+                            .text_color(color::text_muted())
+                            .child("Loading settings…"),
+                    )
+                })
+                .when_some(error, |element, error| {
+                    element.child(div().text_sm().text_color(color::danger()).child(error))
+                })
+                .child(
+                    div()
+                        .id("settings-section-content")
+                        .debug_selector(|| "settings-section-content".to_string())
+                        .flex_1()
+                        .min_h_0()
+                        .pr_1()
+                        .overflow_y_scroll()
+                        .child(content),
+                ),
         )
 }
 
@@ -102,7 +140,7 @@ fn render_github_settings(view: Entity<AppView>, cx: &mut App) -> impl IntoEleme
         .min_w_0()
         .flex()
         .flex_col()
-        .gap_3()
+        .gap_5()
         .child(view_state.render_github_settings_account_for_dialog(view.clone()));
 
     if let Some(status) = auth_switch_status {
