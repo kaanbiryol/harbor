@@ -4,7 +4,10 @@ use crate::gpui_component::{
     Root, WindowExt,
     command::{Command, CommandGroup, CommandItem},
 };
-use gpui::{Action, Context, Focusable, ParentElement, SharedString, Styled, Window, px};
+use gpui::{
+    Action, Context, Focusable, InteractiveElement, ParentElement, SharedString, Styled, Window,
+    div, px,
+};
 use harbor_git::ExternalApp;
 
 use crate::actions::*;
@@ -176,7 +179,9 @@ impl AppView {
                             ))
                         },
                     );
-                    content.child(command)
+                    // The dialog layer sits outside the workspace, so without the
+                    // workspace key context the palette finds no keybinding hints.
+                    content.child(div().key_context(KEY_CONTEXT).child(command))
                 })
         });
     }
