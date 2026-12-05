@@ -6,7 +6,7 @@ use crate::gpui_component::{
 };
 use gpui::{Anchor, Context, IntoElement, div, prelude::*, px};
 use harbor_domain::{
-    MergeMethod, PullRequest,
+    MergeMethod, MergeQueueState, PullRequest,
     pull_request_signals::{
         MergeActionPlan, MergeBypassPlacement, MergeControl, merge_action_plan,
     },
@@ -46,6 +46,12 @@ impl AppView {
             tooltip: merge_tooltip,
             bypass_placement,
         } = merge_action_plan(pr, self.merge_bypass_enabled, pull_request_action_running);
+        let merge_blocker = (pr.stack.is_none()
+            && merge_action_disabled
+            && !pull_request_action_running
+            && pr.merge_capabilities.queue_state != MergeQueueState::Unknown
+            && !matches!(merge_control, MergeControl::QueueStatus(_)))
+        .then(|| merge_tooltip.clone());
         let draft_action_label = if pr.is_draft {
             "Mark ready for review"
         } else {
@@ -346,7 +352,26 @@ impl AppView {
                                 },
                             ),
                     )
-                    .child(header_actions),
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .gap_1()
+                            .child(header_actions)
+                            .when_some(merge_blocker, |actions, blocker| {
+                                actions.child(
+                                    div()
+                                        .debug_selector(|| "merge-blocker-reason".to_string())
+                                        .max_w(px(260.))
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child(blocker),
+                                )
+                            }),
+                    ),
             )
             .when_some(
                 self.review_state.pending_review_cloned(),

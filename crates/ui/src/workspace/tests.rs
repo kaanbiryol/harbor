@@ -475,3 +475,43 @@ async fn reported_errors_show_one_toast_per_message(cx: &mut TestAppContext) {
     });
     assert_eq!(cx.update(|window, cx| window.notifications(cx).len()), 1);
 }
+
+#[gpui::test]
+async fn disabled_merge_button_shows_its_blocker(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::gpui_component::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
+    });
+
+    let mut view_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
+        view_entity = Some(view.clone());
+        view.update(cx, |view, cx| {
+            let mut pull_request = pull_request();
+            pull_request.merge_state = Some(harbor_domain::MergeState::Clean);
+            pull_request.merge_capabilities.queue_state = harbor_domain::MergeQueueState::Disabled;
+            view.auth_status = GitHubAuthStatus::SignedIn {
+                login: Some("octocat".to_string()),
+                source: GitHubAuthSource::GhCli,
+            };
+            view.repository_state
+                .select_repository(pull_request.repo.clone());
+            view.pull_requests = vec![pull_request];
+            cx.notify();
+        });
+        Root::new(view, window, cx)
+    });
+    let view_entity = view_entity.expect("test AppView should be created");
+
+    cx.refresh().expect("mergeable pull request should render");
+    assert!(cx.debug_bounds("merge-blocker-reason").is_none());
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests[0].merge_state = Some(harbor_domain::MergeState::Dirty);
+        cx.notify();
+    });
+    cx.refresh()
+        .expect("conflicting pull request should render");
+    assert!(cx.debug_bounds("merge-blocker-reason").is_some());
+}
