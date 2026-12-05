@@ -175,6 +175,9 @@ impl AppView {
         }
         self.preferences.revision += 1;
         self.apply_preferences(&previous, cx);
+        if !previous.notifications.enabled && self.preferences.value.notifications.enabled {
+            self.confirm_notifications_enabled(cx);
+        }
         self.save_preferences(cx);
         cx.notify();
     }

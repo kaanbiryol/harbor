@@ -120,6 +120,18 @@ impl AppView {
         });
     }
 
+    /// Posting right away makes macOS ask for permission while the user is looking at the
+    /// setting, instead of on the first real change much later.
+    pub(crate) fn confirm_notifications_enabled(&self, cx: &mut Context<Self>) {
+        cx.show_system_notification(SystemNotification {
+            tag: "notifications-enabled".into(),
+            title: "Notifications are on".into(),
+            body: "Harbor will notify you about pull request changes while it's in the background."
+                .into(),
+            actions: Vec::new(),
+        });
+    }
+
     pub(crate) fn open_notification_pull_request(&mut self, tag: &str, cx: &mut Context<Self>) {
         cx.activate(true);
         let Some(target) = self.notification_state.click_targets.remove(tag) else {
@@ -198,6 +210,30 @@ mod tests {
             })
         );
         assert_eq!(HarborNotification::from_pull_request_changes(&[]), None);
+    }
+
+    #[gpui::test]
+    fn turning_notifications_on_posts_a_confirmation(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            crate::gpui_component::init(cx);
+            cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor");
+        });
+        let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
+        view.update(cx, |view, cx| {
+            view.update_preferences(|preferences| preferences.notifications.enabled = false, cx);
+            view.update_preferences(
+                |preferences| preferences.notifications.checks_passed = false,
+                cx,
+            );
+        });
+        assert!(cx.shown_system_notifications().is_empty());
+
+        view.update(cx, |view, cx| {
+            view.update_preferences(|preferences| preferences.notifications.enabled = true, cx);
+        });
+        let shown = cx.shown_system_notifications();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].title, "Notifications are on");
     }
 
     fn event(number: u64, kind: PullRequestChangeKind) -> PullRequestChangeEvent {
