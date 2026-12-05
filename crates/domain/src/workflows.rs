@@ -141,3 +141,66 @@ pub struct WorkflowStep {
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
 }
+
+/// Removes `${{ ... }}` expressions GitHub left unexpanded, which happens when a
+/// matrix job is skipped before its matrix is evaluated.
+pub fn job_display_name(name: &str) -> std::borrow::Cow<'_, str> {
+    if !name.contains("${{") {
+        return name.into();
+    }
+
+    let mut stripped = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some(start) = rest.find("${{") {
+        stripped.push_str(&rest[..start]);
+        match rest[start..].find("}}") {
+            Some(end) => rest = &rest[start + end + 2..],
+            None => {
+                rest = &rest[start..];
+                break;
+            }
+        }
+    }
+    stripped.push_str(rest);
+
+    let collapsed = stripped
+        .replace("()", "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let trimmed = collapsed.trim_matches(|character: char| {
+        character.is_whitespace() || matches!(character, '/' | '-' | ',')
+    });
+    if trimmed.is_empty() {
+        name.into()
+    } else {
+        trimmed.to_string().into()
+    }
+}
+
+#[cfg(test)]
+mod job_display_name_tests {
+    use super::job_display_name;
+
+    #[test]
+    fn strips_unexpanded_matrix_expressions() {
+        assert_eq!(
+            job_display_name("partial matrix / shard ${{ matrix.shard }}"),
+            "partial matrix / shard"
+        );
+        assert_eq!(
+            job_display_name("workflow 105 jobs / ${{ matrix.index }}"),
+            "workflow 105 jobs"
+        );
+        assert_eq!(job_display_name("build (${{ matrix.os }})"), "build");
+    }
+
+    #[test]
+    fn keeps_names_without_expressions_or_with_nothing_left() {
+        assert_eq!(job_display_name("build (ubuntu)"), "build (ubuntu)");
+        assert_eq!(
+            job_display_name("${{ matrix.index }}"),
+            "${{ matrix.index }}"
+        );
+    }
+}

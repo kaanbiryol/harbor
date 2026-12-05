@@ -193,16 +193,15 @@ fn check_group_name(check_name: &str) -> &str {
 }
 
 pub fn check_run_display_name(check_run: &CheckRun) -> String {
-    check_run
-        .name
-        .split_once(" / ")
+    let name = crate::job_display_name(&check_run.name);
+    name.split_once(" / ")
         .and_then(|(group_name, check_name)| {
             let group_name = group_name.trim();
             let check_name = check_name.trim();
             (group_name == check_group_name(&check_run.name) && !check_name.is_empty())
                 .then_some(check_name.to_string())
         })
-        .unwrap_or_else(|| check_run.name.clone())
+        .unwrap_or_else(|| name.to_string())
 }
 
 #[cfg(test)]

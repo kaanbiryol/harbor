@@ -23,7 +23,7 @@ pub use stacks::{
 };
 pub use workflows::{
     Workflow, WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStatus,
-    WorkflowStep, workflow_outcome_label,
+    WorkflowStep, job_display_name, workflow_outcome_label,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

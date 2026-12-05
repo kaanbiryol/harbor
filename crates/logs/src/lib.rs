@@ -1,7 +1,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use harbor_domain::{
-    WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowStatus, workflow_outcome_label,
+    WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowStatus, job_display_name,
+    workflow_outcome_label,
 };
 use serde::{Deserialize, Serialize};
 
@@ -363,7 +364,7 @@ pub fn navigation_rows(
                 run_id: run.id,
                 job: Some(job.name.clone()),
                 step: None,
-                label: job.name.clone(),
+                label: job_display_name(&job.name).into_owned(),
                 detail: workflow_outcome_label(job.status, job.conclusion).to_string(),
                 status: job.status,
                 conclusion: job.conclusion,
