@@ -326,28 +326,45 @@ impl WorkflowLogView {
 
 fn workflow_log_error_message(error: &harbor_github::GitHubError) -> String {
     use harbor_github::GitHubError;
-    match error {
+    let detail = match error {
         GitHubError::Unauthenticated | GitHubError::UnauthenticatedCli => {
-            "Sign in to GitHub to load workflow logs.".into()
+            return "Sign in to GitHub to load workflow logs.".into();
         }
-        _ => {
-            let message = error.to_string();
-            let lower = message.to_ascii_lowercase();
-            if lower.contains("403") || lower.contains("forbidden") {
-                format!(
-                    "Access to workflow logs was denied. Check repository and Actions permissions. {message}"
-                )
-            } else if lower.contains("404")
-                || lower.contains("410")
-                || lower.contains("log not found")
-                || lower.contains("logs not found")
-            {
-                format!(
-                    "Workflow logs are unavailable. They may have expired or been deleted, or this account may lack access. {message}"
-                )
-            } else {
-                format!("Failed to load workflow logs: {message}")
-            }
+        GitHubError::RateLimited(_) | GitHubError::SecondaryRateLimited(_) => {
+            return "GitHub rate limit reached. Try loading logs again in a few minutes.".into();
         }
+        GitHubError::Transport(message) => message.clone(),
+        _ => error.to_string(),
+    };
+    let lower = detail.to_ascii_lowercase();
+    if lower.contains("http 410") || lower.contains("http 404") || lower.contains("log not found") {
+        "Logs for this run are no longer available. GitHub deletes workflow logs after the repository's retention period.".into()
+    } else if lower.contains("http 403") || lower.contains("forbidden") {
+        "You don't have access to this run's logs. Check repository and Actions permissions.".into()
+    } else if lower.contains("http 5") {
+        "GitHub couldn't return logs for this run. Try again in a moment.".into()
+    } else {
+        format!("Couldn't load workflow logs: {detail}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::workflow_log_error_message;
+    use harbor_github::GitHubError;
+
+    #[test]
+    fn explains_expired_logs_instead_of_raw_server_error() {
+        let message =
+            workflow_log_error_message(&GitHubError::Transport("Server Error (HTTP 410)".into()));
+        assert!(message.starts_with("Logs for this run are no longer available"));
+        assert!(!message.contains("transport"));
+    }
+
+    #[test]
+    fn keeps_unrecognized_detail_without_transport_prefix() {
+        let message =
+            workflow_log_error_message(&GitHubError::Transport("connection reset".into()));
+        assert_eq!(message, "Couldn't load workflow logs: connection reset");
     }
 }

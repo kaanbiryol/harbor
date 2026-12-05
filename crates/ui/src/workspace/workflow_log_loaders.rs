@@ -13,10 +13,13 @@ impl AppView {
     ) -> Option<Entity<WorkflowLogView>> {
         let key = self.selected_pull_request_detail_key()?;
         let runs = self.detail_state.shared_workflow_runs();
+        let runs_loading =
+            self.detail_state.workflows_loading() || self.detail_state.should_load_workflows();
         if let Some(logs) = &self.workflow_logs {
             logs.update(cx, |logs, cx| {
                 logs.code_font_size = self.preferences.value.code_font_size;
                 logs.set_runs(runs, cx);
+                logs.set_runs_loading(runs_loading, cx);
             });
             return Some(logs.clone());
         }
@@ -29,6 +32,7 @@ impl AppView {
         let logs = cx.new(|cx| {
             let mut logs = WorkflowLogView::new(github_api, repository, input, font_size, cx);
             logs.set_runs(runs, cx);
+            logs.runs_loading = runs_loading;
             logs.jobs = jobs;
             logs.state.restore_chunk(chunk);
             logs.filter_workflow_logs(cx);

@@ -91,7 +91,8 @@ fn render_log_header(
                 .gap_2()
                 .child(render_panel_header(
                     "Logs",
-                    Some(format!("{} workflows", view.runs.as_slice().len())),
+                    (!view.runs_loading)
+                        .then(|| format!("{} workflows", view.runs.as_slice().len())),
                 ))
                 .child(div().flex_1())
                 .when(!all_skipped, |element| {
@@ -329,6 +330,7 @@ fn render_log_output(
 ) -> impl IntoElement {
     let state = &view.state;
     let run = view.selected_workflow_run_for_logs();
+    let waiting_for_runs = run.is_none() && view.runs_loading;
     let chunk = state.chunk();
     let scroll = state.list_scroll.clone();
     let line_count = state.visible_lines.len();
@@ -365,7 +367,7 @@ fn render_log_output(
                         .child(output_title),
                 )
                 .child(div().text_xs().text_color(color::text_muted()).child(
-                    if state.is_loading() {
+                    if state.is_loading() || waiting_for_runs {
                         if chunk.is_some() {
                             "Refreshing…".into()
                         } else {
@@ -380,13 +382,16 @@ fn render_log_output(
                     },
                 )),
         )
-        .when(state.is_loading() && chunk.is_none(), |element| {
-            element.child(super::render_loading_panel_skeleton(
-                "logs-loading-skeleton",
-                12,
-                22.0,
-            ))
-        })
+        .when(
+            (state.is_loading() && chunk.is_none()) || waiting_for_runs,
+            |element| {
+                element.child(super::render_loading_panel_skeleton(
+                    "logs-loading-skeleton",
+                    12,
+                    22.0,
+                ))
+            },
+        )
         .when(line_count > 0, |element| {
             element.child(
                 div()
@@ -438,6 +443,7 @@ fn render_log_output(
         })
         .when(
             line_count == 0
+                && !waiting_for_runs
                 && !state.is_loading()
                 && !state.is_filtering
                 && state.error().is_none(),

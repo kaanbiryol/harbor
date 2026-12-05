@@ -15,6 +15,7 @@ pub(crate) struct WorkflowLogView {
     github_api: Arc<dyn GitHubWorkflowApi>,
     repository: RepoId,
     pub(crate) runs: Arc<Vec<WorkflowRun>>,
+    pub(crate) runs_loading: bool,
     pub(crate) jobs: Arc<Vec<WorkflowJob>>,
     pub(crate) state: WorkflowLogState,
     pub(crate) code_font_size: f32,
@@ -50,6 +51,7 @@ impl WorkflowLogView {
             state,
             code_font_size,
             runs: Arc::new(Vec::new()),
+            runs_loading: false,
             jobs: Arc::new(Vec::new()),
             status: String::new(),
         }
@@ -70,6 +72,13 @@ impl WorkflowLogView {
         }
         self.runs = runs;
         cx.notify();
+    }
+
+    pub(crate) fn set_runs_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
+        if self.runs_loading != loading {
+            self.runs_loading = loading;
+            cx.notify();
+        }
     }
 
     pub(crate) fn selected_workflow_run_for_logs(&self) -> Option<&WorkflowRun> {

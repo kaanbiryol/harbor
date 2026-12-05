@@ -74,7 +74,7 @@ pub(super) fn map_octocrab_error(error: octocrab::Error) -> GitHubError {
             if message.to_ascii_lowercase().contains("rate limit") {
                 rate_limit_error(message, metadata)
             } else {
-                GitHubError::Transport(source.message.clone())
+                GitHubError::Transport(format!("{message} (HTTP {})", source.status_code.as_u16()))
             }
         }
         _ => GitHubError::Transport(error.to_string()),
@@ -105,7 +105,7 @@ pub(super) fn map_http_failure(
     } else if message.is_empty() {
         GitHubError::Transport(format!("github request failed with HTTP {status}"))
     } else {
-        GitHubError::Transport(message)
+        GitHubError::Transport(format!("{message} (HTTP {})", status.as_u16()))
     }
 }
 
