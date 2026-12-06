@@ -55,7 +55,7 @@ pub fn parse_workflow_log_with_jobs(run_id: u64, text: &str, jobs: &[WorkflowJob
     let mut jobs_by_name = std::collections::HashMap::new();
     for job in jobs {
         jobs_by_name.insert(job.name.clone(), job);
-        jobs_by_name.insert(job.name.replace('/', "_"), job);
+        jobs_by_name.insert(archive_name(&job.name), job);
     }
     for line in &mut chunk.lines {
         let Some(job) = line.job.as_ref().and_then(|name| jobs_by_name.get(name)) else {
@@ -64,7 +64,7 @@ pub fn parse_workflow_log_with_jobs(run_id: u64, text: &str, jobs: &[WorkflowJob
         if let Some(step) = job.steps.iter().find(|step| {
             line.step
                 .as_ref()
-                .is_some_and(|name| *name == step.name || *name == step.name.replace('/', "_"))
+                .is_some_and(|name| *name == step.name || *name == archive_name(&step.name))
         }) {
             line.step = Some(step.name.clone());
         } else if matches!(line.step.as_deref(), Some("Output" | "UNKNOWN STEP") | None) {
@@ -94,13 +94,18 @@ pub fn parse_workflow_log_with_jobs(run_id: u64, text: &str, jobs: &[WorkflowJob
     chunk
 }
 
-pub struct WorkflowLogParser {
+/// Log archives store job and step files with `/` replaced, so names must be matched that way.
+fn archive_name(name: &str) -> String {
+    name.replace('/', "_")
+}
+
+struct WorkflowLogParser {
     chunk: LogChunk,
     pending: String,
 }
 
 impl WorkflowLogParser {
-    pub fn new(run_id: u64) -> Self {
+    fn new(run_id: u64) -> Self {
         Self {
             chunk: LogChunk {
                 format_version: 1,
@@ -114,7 +119,7 @@ impl WorkflowLogParser {
         }
     }
 
-    pub fn push(&mut self, text: &str) {
+    fn push(&mut self, text: &str) {
         self.pending.push_str(text);
         let Some(complete_len) = self.pending.rfind('\n').map(|index| index + 1) else {
             return;
@@ -127,7 +132,7 @@ impl WorkflowLogParser {
         }
     }
 
-    pub fn finish(mut self) -> LogChunk {
+    fn finish(mut self) -> LogChunk {
         if !self.pending.is_empty() {
             let line = std::mem::take(&mut self.pending);
             self.push_line(line);
@@ -246,7 +251,7 @@ pub fn filter_log_lines(
     query: &str,
 ) -> Vec<usize> {
     let query = query.to_lowercase();
-    let archive_job = section.map(|(job, _)| job.replace('/', "_"));
+    let archive_job = section.map(|(job, _)| archive_name(job));
     chunk
         .lines
         .iter()
