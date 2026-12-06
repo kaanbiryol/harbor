@@ -5,11 +5,12 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Context, div, prelude::*, px};
 use harbor_domain::DiffFile;
 
+use crate::panels::leading_truncated_path;
 use crate::{
     file_icons::render_file_icon,
     icons::Octicon,
     panels::{render_diff_stats, render_file_review_button},
-    visual::{color, layout, leading_truncated_path},
+    visual::{color, layout},
     workspace::{
         AppView, ChangedFileFolderRow, ChangedFileRow, async_updates::AppViewAsyncUpdateExt,
     },

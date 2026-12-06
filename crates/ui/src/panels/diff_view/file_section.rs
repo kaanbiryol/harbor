@@ -5,12 +5,13 @@ use harbor_domain::DiffFile;
 use crate::{
     file_icons::render_file_icon,
     icons::Octicon,
-    visual::{color, font, leading_truncated_path},
+    visual::{color, font},
     workspace::AppView,
 };
 
 use super::super::{render_diff_stats, render_file_review_button};
 use super::{DIFF_FILE_HEADER_HEIGHT, DIFF_ROW_HEIGHT};
+use crate::panels::leading_truncated_path;
 
 pub(super) fn render_diff_file_section_header(
     file_index: usize,
