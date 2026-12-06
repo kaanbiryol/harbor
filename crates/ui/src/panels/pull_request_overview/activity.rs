@@ -27,22 +27,25 @@ impl AppView {
         body: &str,
         cx: &mut Context<Self>,
     ) -> Entity<crate::gpui_component::text::TextViewState> {
-        let source = review_markdown_body(body);
+        // Keyed on the raw body so unchanged comments skip markdown normalization on every render.
         if let Some(entry) = self.overview_state.markdown_state_mut(&key) {
-            if entry.source != source {
-                entry.source.clone_from(&source);
+            if entry.source != body {
+                body.clone_into(&mut entry.source);
+                let markdown = review_markdown_body(body);
                 entry
                     .state
-                    .update(cx, |state, cx| state.set_text(&source, cx));
+                    .update(cx, |state, cx| state.set_text(&markdown, cx));
             }
             return entry.state.clone();
         }
 
-        let state = cx.new(|cx| crate::gpui_component::text::TextViewState::markdown(&source, cx));
+        let markdown = review_markdown_body(body);
+        let state =
+            cx.new(|cx| crate::gpui_component::text::TextViewState::markdown(&markdown, cx));
         self.overview_state.insert_markdown_state(
             key,
             OverviewMarkdownState {
-                source,
+                source: body.to_string(),
                 state: state.clone(),
             },
         );
