@@ -3,7 +3,7 @@ use gpui::{Context, Entity, Window};
 use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson};
 
 use crate::{
-    actions::{PullRequestMetadataField, PullRequestMetadataRequest},
+    actions::PullRequestMetadataField,
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
 };
 
@@ -296,6 +296,29 @@ fn pull_request_has_metadata_value(
             .labels
             .iter()
             .any(|label| label.name.eq_ignore_ascii_case(value)),
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PullRequestMetadataRequest {
+    pub(crate) field: PullRequestMetadataField,
+    pub(crate) owner: String,
+    pub(crate) repo: String,
+    pub(crate) number: u64,
+    pub(crate) value: String,
+}
+
+impl PullRequestMetadataRequest {
+    pub(crate) fn start_status(&self) -> String {
+        format!("Adding {} {}", self.field.name(), self.value)
+    }
+
+    pub(crate) fn success_status(&self) -> String {
+        format!("Added {} {}", self.field.name(), self.value)
+    }
+
+    pub(crate) fn failure_label(&self) -> String {
+        format!("add {} {}", self.field.name(), self.value)
     }
 }
 

@@ -7,8 +7,8 @@ use crate::{
     actions::{
         ApprovePullRequest, DEFAULT_REQUEST_CHANGES_BODY, MergePullRequest,
         MergePullRequestWithMergeCommit, OpenApproveCommentDialog, OpenRequestChangesCommentDialog,
-        PanelTab, PullRequestAction, PullRequestActionRequest, RebasePullRequest, RequestChanges,
-        ToggleMergeRequirementsBypass, WorkflowAction, WorkflowActionRequest,
+        PanelTab, PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
+        ToggleMergeRequirementsBypass, WorkflowAction,
     },
     panels::{
         merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
@@ -582,5 +582,149 @@ impl AppView {
         }
 
         self.set_merge_bypass_enabled(!self.merge_bypass_enabled, cx);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum WorkflowActionRequest {
+    DispatchBuild {
+        owner: String,
+        repo: String,
+        workflow_id: u64,
+        git_ref: String,
+        workflow_name: String,
+    },
+    RerunFailedJobs {
+        owner: String,
+        repo: String,
+        run_id: u64,
+        workflow_name: String,
+    },
+}
+
+impl WorkflowActionRequest {
+    pub(crate) fn start_status(&self) -> String {
+        match self {
+            Self::DispatchBuild {
+                workflow_name,
+                git_ref,
+                ..
+            } => format!("Dispatching {workflow_name} on {git_ref}"),
+            Self::RerunFailedJobs { workflow_name, .. } => {
+                format!("Requesting failed job rerun for {workflow_name}")
+            }
+        }
+    }
+
+    pub(crate) fn success_status(&self) -> String {
+        match self {
+            Self::DispatchBuild {
+                workflow_name,
+                git_ref,
+                ..
+            } => format!("Dispatched {workflow_name} on {git_ref}"),
+            Self::RerunFailedJobs { workflow_name, .. } => {
+                format!("Requested failed job rerun for {workflow_name}")
+            }
+        }
+    }
+
+    pub(crate) fn failure_label(&self) -> &'static str {
+        match self {
+            Self::DispatchBuild { .. } => "dispatch workflow",
+            Self::RerunFailedJobs { .. } => "rerun failed jobs",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum PullRequestActionRequest {
+    Comment {
+        owner: String,
+        repo: String,
+        number: u64,
+        body: String,
+    },
+    Approve {
+        owner: String,
+        repo: String,
+        number: u64,
+        body: Option<String>,
+    },
+    RequestChanges {
+        owner: String,
+        repo: String,
+        number: u64,
+        body: String,
+    },
+    Merge {
+        owner: String,
+        repo: String,
+        number: u64,
+        head_sha: String,
+        method: MergeMethod,
+    },
+    MergeWhenReady {
+        number: u64,
+        pull_request_node_id: String,
+        head_sha: String,
+    },
+}
+
+impl PullRequestActionRequest {
+    pub(crate) fn kind(&self) -> PullRequestActionKind {
+        match self {
+            Self::Comment { .. } => PullRequestActionKind::Comment,
+            Self::Approve { .. } | Self::RequestChanges { .. } => PullRequestActionKind::Review,
+            Self::Merge { .. } | Self::MergeWhenReady { .. } => PullRequestActionKind::Merge,
+        }
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        match self {
+            Self::Comment { number, .. }
+            | Self::Approve { number, .. }
+            | Self::RequestChanges { number, .. }
+            | Self::Merge { number, .. }
+            | Self::MergeWhenReady { number, .. } => *number,
+        }
+    }
+
+    pub(crate) fn start_status(&self) -> String {
+        match self {
+            Self::Comment { .. } => format!("Posting comment on PR #{}", self.number()),
+            Self::Approve { .. } => format!("Approving PR #{}", self.number()),
+            Self::RequestChanges { .. } => {
+                format!("Requesting changes on PR #{}", self.number())
+            }
+            Self::Merge { .. } => format!("Merging PR #{}", self.number()),
+            Self::MergeWhenReady { .. } => {
+                format!("Setting PR #{} to merge when ready", self.number())
+            }
+        }
+    }
+
+    pub(crate) fn success_status(&self) -> String {
+        match self {
+            Self::Comment { .. } => format!("Posted comment on PR #{}", self.number()),
+            Self::Approve { .. } => format!("Approved PR #{}", self.number()),
+            Self::RequestChanges { .. } => {
+                format!("Requested changes on PR #{}", self.number())
+            }
+            Self::Merge { .. } => format!("Merged PR #{}", self.number()),
+            Self::MergeWhenReady { .. } => {
+                format!("PR #{} will merge when ready", self.number())
+            }
+        }
+    }
+
+    pub(crate) fn failure_label(&self) -> &'static str {
+        match self {
+            Self::Comment { .. } => "post pull request comment",
+            Self::Approve { .. } => "approve pull request",
+            Self::RequestChanges { .. } => "request changes",
+            Self::Merge { .. } => "merge pull request",
+            Self::MergeWhenReady { .. } => "set pull request to merge when ready",
+        }
     }
 }
