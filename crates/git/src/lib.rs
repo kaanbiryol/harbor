@@ -16,8 +16,6 @@ pub type Result<T> = std::result::Result<T, GitError>;
 
 #[derive(Debug, Error)]
 pub enum GitError {
-    #[error("local repository was not configured")]
-    MissingRepository,
     #[error("local repository path is invalid: {0}")]
     InvalidRepositoryPath(String),
     #[error("no GitHub remote matching {owner}/{repo} was found")]
@@ -43,12 +41,6 @@ pub struct LocalRepository {
     pub remote_name: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LocalCheckout {
-    pub repo_path: PathBuf,
-    pub branch: String,
-}
-
 pub fn validate_repository_path(path: &Path, owner: &str, repo: &str) -> Result<LocalRepository> {
     if !path.exists() {
         return Err(GitError::InvalidRepositoryPath(format!(
@@ -72,15 +64,6 @@ pub fn validate_repository_path(path: &Path, owner: &str, repo: &str) -> Result<
         repo_path,
         remote_name,
     })
-}
-
-pub fn create_or_update_pr_worktree(
-    repo_path: &Path,
-    owner: &str,
-    repo: &str,
-    number: u64,
-) -> Result<PathBuf> {
-    create_or_update_pr_worktree_in(repo_path, owner, repo, number, None)
 }
 
 /// Prepares a PR worktree under a custom root, or uses Harbor's default location.
@@ -123,7 +106,7 @@ pub fn create_or_update_pr_worktree_in(
         }
     }
 
-    git_success(
+    git_stdout(
         &local_repository.repo_path,
         [
             OsString::from("fetch"),
@@ -137,7 +120,7 @@ pub fn create_or_update_pr_worktree_in(
             return Err(GitError::DirtyWorktree(worktree_path));
         }
 
-        git_success(
+        git_stdout(
             &worktree_path,
             [
                 OsString::from("checkout"),
@@ -156,7 +139,7 @@ pub fn create_or_update_pr_worktree_in(
             ))
         })?;
 
-        git_success(
+        git_stdout(
             &local_repository.repo_path,
             [
                 OsString::from("worktree"),
@@ -171,7 +154,7 @@ pub fn create_or_update_pr_worktree_in(
     Ok(worktree_path)
 }
 
-pub fn managed_worktree_path(
+fn managed_worktree_path(
     repo_path: &Path,
     owner: &str,
     repo: &str,
@@ -191,7 +174,7 @@ pub fn managed_worktree_path(
         .join(format!("pr-{number}")))
 }
 
-pub fn remote_matches_repository(url: &str, owner: &str, repo: &str) -> bool {
+fn remote_matches_repository(url: &str, owner: &str, repo: &str) -> bool {
     let Some(path) = github_remote_path(url) else {
         return false;
     };
@@ -209,7 +192,7 @@ pub fn remote_matches_repository(url: &str, owner: &str, repo: &str) -> bool {
         && remote_repo.eq_ignore_ascii_case(repo)
 }
 
-pub fn worktree_has_changes(worktree_path: &Path) -> Result<bool> {
+fn worktree_has_changes(worktree_path: &Path) -> Result<bool> {
     let status = git_stdout(
         worktree_path,
         ["status", "--porcelain", "--untracked-files=normal"],
@@ -244,19 +227,6 @@ where
     let output = git_output(repo_path, args)?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(GitError::Command(command_output_message("git", &output)))
-    }
-}
-
-fn git_success<I, S>(repo_path: &Path, args: I) -> Result<()>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    let output = git_output(repo_path, args)?;
-    if output.status.success() {
-        Ok(())
     } else {
         Err(GitError::Command(command_output_message("git", &output)))
     }
@@ -432,7 +402,7 @@ mod tests {
         let fixture = LocalGitFixture::new("worktree-update");
         let first_sha = fixture.commit_and_publish_pull_request("first\n");
 
-        let worktree = create_or_update_pr_worktree(&fixture.source, "acme", "app", 7)
+        let worktree = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
             .expect("create pull request worktree");
         assert_eq!(
             git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("worktree head"),
@@ -440,8 +410,9 @@ mod tests {
         );
 
         let second_sha = fixture.commit_and_publish_pull_request("second\n");
-        let updated_worktree = create_or_update_pr_worktree(&fixture.source, "acme", "app", 7)
-            .expect("update pull request worktree");
+        let updated_worktree =
+            create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+                .expect("update pull request worktree");
         assert_eq!(updated_worktree, worktree);
         assert_eq!(
             git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("updated worktree head"),
@@ -455,11 +426,11 @@ mod tests {
     fn refuses_to_update_a_dirty_pull_request_worktree() {
         let fixture = LocalGitFixture::new("dirty-worktree");
         fixture.commit_and_publish_pull_request("first\n");
-        let worktree = create_or_update_pr_worktree(&fixture.source, "acme", "app", 7)
+        let worktree = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
             .expect("create pull request worktree");
         std::fs::write(worktree.join("README.md"), "dirty\n").expect("dirty worktree file");
 
-        let result = create_or_update_pr_worktree(&fixture.source, "acme", "app", 7);
+        let result = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None);
         assert_eq!(
             result.expect_err("dirty worktree should fail").to_string(),
             format!("managed worktree has local changes: {}", worktree.display())
