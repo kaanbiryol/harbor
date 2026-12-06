@@ -27,8 +27,7 @@ impl AppView {
             });
         self.sync_diff_list_items(cx);
         self.remeasure_overview_thread_item(&overview_thread_id);
-        self.status = "Opened review thread reply".to_string();
-        cx.notify();
+        self.set_status("Opened review thread reply".to_string(), cx);
     }
 
     pub(crate) fn open_review_thread_quote_reply(
@@ -47,8 +46,7 @@ impl AppView {
                 input.set_value(quoted_body, window, cx);
                 input.focus(window, cx);
             });
-        self.status = "Opened quoted review reply".to_string();
-        cx.notify();
+        self.set_status("Opened quoted review reply".to_string(), cx);
     }
 
     pub(crate) fn cancel_review_thread_reply(
@@ -73,8 +71,7 @@ impl AppView {
         if let Some(thread_id) = overview_thread_id.as_deref() {
             self.remeasure_overview_thread_item(thread_id);
         }
-        self.status = "Cancelled review thread reply".to_string();
-        cx.notify();
+        self.set_status("Cancelled review thread reply".to_string(), cx);
     }
 
     pub(crate) fn submit_review_thread_reply(&mut self, thread_id: String, cx: &mut Context<Self>) {
@@ -82,8 +79,7 @@ impl AppView {
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Select a pull request before replying");
-            self.status = "Select a pull request before replying".to_string();
-            cx.notify();
+            self.set_status("Select a pull request before replying".to_string(), cx);
             return;
         };
 
@@ -98,8 +94,7 @@ impl AppView {
         if body.is_empty() {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Enter a reply before sending");
-            self.status = "Enter a reply before sending".to_string();
-            cx.notify();
+            self.set_status("Enter a reply before sending".to_string(), cx);
             return;
         }
 
@@ -122,8 +117,7 @@ impl AppView {
         {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");
-            self.status = "Review thread is no longer loaded".to_string();
-            cx.notify();
+            self.set_status("Review thread is no longer loaded".to_string(), cx);
             return;
         }
 
@@ -145,8 +139,7 @@ impl AppView {
         ) else {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");
-            self.status = "Review thread is no longer loaded".to_string();
-            cx.notify();
+            self.set_status("Review thread is no longer loaded".to_string(), cx);
             return;
         };
 
@@ -246,8 +239,7 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         if self.review_state.thread_action_running() {
-            self.status = "A review thread action is already running".to_string();
-            cx.notify();
+            self.set_status("A review thread action is already running".to_string(), cx);
             return;
         }
 
@@ -256,8 +248,10 @@ impl AppView {
                 thread_id,
                 "Select a pull request before updating a thread",
             );
-            self.status = "Select a pull request before updating a thread".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a pull request before updating a thread".to_string(),
+                cx,
+            );
             return;
         };
 
@@ -282,12 +276,14 @@ impl AppView {
         self.review_state
             .start_review_thread_action(thread_id.clone());
         self.remeasure_overview_thread_item(&thread_id);
-        self.status = if resolved {
-            format!("Resolving review thread on PR #{}", pr.number)
-        } else {
-            format!("Reopening review thread on PR #{}", pr.number)
-        };
-        cx.notify();
+        self.set_status(
+            if resolved {
+                format!("Resolving review thread on PR #{}", pr.number)
+            } else {
+                format!("Reopening review thread on PR #{}", pr.number)
+            },
+            cx,
+        );
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
 

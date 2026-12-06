@@ -16,24 +16,24 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         if self.review_state.reaction_action_running() {
-            self.status = "A review reaction action is already running".to_string();
-            cx.notify();
+            self.set_status(
+                "A review reaction action is already running".to_string(),
+                cx,
+            );
             return;
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.review_state
                 .set_review_reaction_error(comment_id, "Select a pull request before reacting");
-            self.status = "Select a pull request before reacting".to_string();
-            cx.notify();
+            self.set_status("Select a pull request before reacting".to_string(), cx);
             return;
         };
 
         let Some(comment) = self.review_state.review_comment(&comment_id) else {
             self.review_state
                 .set_review_reaction_error(comment_id, "Review comment is no longer loaded");
-            self.status = "Review comment is no longer loaded".to_string();
-            cx.notify();
+            self.set_status("Review comment is no longer loaded".to_string(), cx);
             return;
         };
 
@@ -42,8 +42,10 @@ impl AppView {
                 comment_id,
                 "GitHub does not allow you to react to this comment",
             );
-            self.status = "GitHub does not allow you to react to this comment".to_string();
-            cx.notify();
+            self.set_status(
+                "GitHub does not allow you to react to this comment".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -61,8 +63,7 @@ impl AppView {
                 content,
             });
         self.remeasure_overview_thread_item_for_comment(&comment_id);
-        self.status = format!("Updating reaction on PR #{}", pr.number);
-        cx.notify();
+        self.set_status(format!("Updating reaction on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
         let overview_comment_id = comment_id.clone();
 

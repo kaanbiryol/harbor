@@ -150,8 +150,7 @@ impl AppView {
         if let Some(blocker) = stack.merge_blocker() {
             self.action_runtime
                 .set_pull_request_action_error(blocker.clone());
-            self.status = blocker;
-            cx.notify();
+            self.set_status(blocker, cx);
             return;
         }
         let Some(top) = stack.top_open_pull_request() else {
@@ -170,11 +169,13 @@ impl AppView {
         let auth_generation = self.auth_generation;
         self.action_runtime
             .start_pull_request_action(PullRequestActionKind::Merge);
-        self.status = match action {
-            StackMergeAction::Enqueue => format!("Enqueueing stack #{stack_number}…"),
-            StackMergeAction::Merge(_) => format!("Merging stack #{stack_number}…"),
-        };
-        cx.notify();
+        self.set_status(
+            match action {
+                StackMergeAction::Enqueue => format!("Enqueueing stack #{stack_number}…"),
+                StackMergeAction::Merge(_) => format!("Merging stack #{stack_number}…"),
+            },
+            cx,
+        );
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {

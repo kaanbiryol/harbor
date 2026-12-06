@@ -158,8 +158,7 @@ impl AppView {
         if window.root::<Root>().flatten().is_some() {
             window.close_dialog(cx);
         }
-        self.status = "Closed settings".to_string();
-        cx.notify();
+        self.set_status("Closed settings".to_string(), cx);
     }
 
     pub(crate) fn update_preferences(

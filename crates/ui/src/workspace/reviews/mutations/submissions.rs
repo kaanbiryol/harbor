@@ -13,8 +13,7 @@ use crate::{
 impl AppView {
     fn reject_review_comment(&mut self, message: &'static str, cx: &mut Context<Self>) {
         self.review_state.set_review_comment_error(message);
-        self.status = message.to_string();
-        cx.notify();
+        self.set_status(message.to_string(), cx);
     }
 
     pub(crate) fn submit_review_comment(
@@ -24,8 +23,10 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         if self.review_state.is_submitting_review_comment() {
-            self.status = "A review comment is already being submitted".to_string();
-            cx.notify();
+            self.set_status(
+                "A review comment is already being submitted".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -75,8 +76,10 @@ impl AppView {
         if submission == ReviewCommentSubmission::StartReview && pr.node_id.is_empty() {
             self.review_state
                 .set_review_comment_error("GitHub did not return a pull request node id");
-            self.status = "Cannot start review without a pull request node id".to_string();
-            cx.notify();
+            self.set_status(
+                "Cannot start review without a pull request node id".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -237,23 +240,23 @@ impl AppView {
         if self.review_state.is_submitting_pending_review()
             || self.action_runtime.pull_request_action_running()
         {
-            self.status = "A pull request action is already running".to_string();
-            cx.notify();
+            self.set_status("A pull request action is already running".to_string(), cx);
             return;
         }
 
         let Some(pending_review) = self.review_state.pending_review_cloned() else {
             self.review_state
                 .set_pending_review_error("No pending review to submit");
-            self.status = "No pending review to submit".to_string();
-            cx.notify();
+            self.set_status("No pending review to submit".to_string(), cx);
             return;
         };
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.review_state
                 .set_pending_review_error("Select a pull request before submitting a review");
-            self.status = "Select a pull request before submitting a review".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a pull request before submitting a review".to_string(),
+                cx,
+            );
             return;
         };
 
@@ -270,8 +273,10 @@ impl AppView {
         {
             self.review_state
                 .set_pending_review_error("Add a review summary or at least one pending comment");
-            self.status = "Add a review summary or at least one pending comment".to_string();
-            cx.notify();
+            self.set_status(
+                "Add a review summary or at least one pending comment".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -288,8 +293,10 @@ impl AppView {
         self.review_state.start_pending_review_submission();
         self.action_runtime
             .start_pull_request_action(crate::actions::PullRequestActionKind::Review);
-        self.status = format!("Submitting pending review on PR #{}", pr.number);
-        cx.notify();
+        self.set_status(
+            format!("Submitting pending review on PR #{}", pr.number),
+            cx,
+        );
         let github_api = self.github_api_for_request();
 
         cx.spawn_in(window, async move |this, cx| {

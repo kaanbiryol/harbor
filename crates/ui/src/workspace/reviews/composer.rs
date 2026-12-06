@@ -244,8 +244,7 @@ impl AppView {
             .start_line_selection(target);
         self.review_state.clear_review_comment_error();
         self.active_tab = PanelTab::Diff;
-        self.status = "Started review line selection".to_string();
-        cx.notify();
+        self.set_status("Started review line selection".to_string(), cx);
     }
 
     pub(crate) fn extend_review_line_selection(
@@ -309,8 +308,7 @@ impl AppView {
                 input.set_value("", window, cx);
             });
         self.sync_diff_list_items(cx);
-        self.status = "Cancelled review comment".to_string();
-        cx.notify();
+        self.set_status("Cancelled review comment".to_string(), cx);
     }
 
     pub(crate) fn on_review_input_event(

@@ -451,8 +451,7 @@ fn render_copy_button(
                 .value(clipboard_value)
                 .on_copied(move |_, _, cx| {
                     if let Err(error) = view.update(cx, |view, cx| {
-                        view.status = status.clone();
-                        cx.notify();
+                        view.set_status(status.clone(), cx);
                     }) {
                         log_entity_update_error("failed to update clipboard copy status", error);
                     }

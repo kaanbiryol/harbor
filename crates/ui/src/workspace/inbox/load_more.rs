@@ -23,11 +23,13 @@ impl AppView {
             return;
         };
         let Some(page_cursor) = self.pull_request_inbox.next_page_cursor() else {
-            self.status = format!(
-                "All {} are loaded",
-                self.pull_request_inbox.mode().status_label()
+            self.set_status(
+                format!(
+                    "All {} are loaded",
+                    self.pull_request_inbox.mode().status_label()
+                ),
+                cx,
             );
-            cx.notify();
             return;
         };
 

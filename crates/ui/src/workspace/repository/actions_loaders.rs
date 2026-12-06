@@ -16,8 +16,7 @@ impl AppView {
         }
 
         let Some(repository) = self.current_repository().cloned() else {
-            self.status = "Select a repository before loading Actions".to_string();
-            cx.notify();
+            self.set_status("Select a repository before loading Actions".to_string(), cx);
             return;
         };
 
@@ -222,13 +221,14 @@ impl AppView {
         }
 
         let Some(repository) = self.current_repository().cloned() else {
-            self.status = "Select a repository before loading more workflow runs".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a repository before loading more workflow runs".to_string(),
+                cx,
+            );
             return;
         };
         let Some(page) = self.repository_actions_state.next_workflow_run_page() else {
-            self.status = "All workflow runs are loaded".to_string();
-            cx.notify();
+            self.set_status("All workflow runs are loaded".to_string(), cx);
             return;
         };
 

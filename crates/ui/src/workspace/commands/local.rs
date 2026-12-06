@@ -18,8 +18,10 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(repository) = self.current_repository().cloned() else {
-            self.status = "Select a repository before choosing a local checkout".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a repository before choosing a local checkout".to_string(),
+                cx,
+            );
             return;
         };
 
@@ -65,11 +67,13 @@ impl AppView {
         let repo_name = repository.name.clone();
         let path_for_status = path.display().to_string();
 
-        self.status = format!(
-            "Validating local checkout for {} at {path_for_status}",
-            repository.full_name()
+        self.set_status(
+            format!(
+                "Validating local checkout for {} at {path_for_status}",
+                repository.full_name()
+            ),
+            cx,
         );
-        cx.notify();
 
         let task = cx.background_spawn(async move {
             let local_repository = harbor_git::validate_repository_path(&path, &owner, &repo_name)
@@ -126,22 +130,22 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.status = "Select a pull request before checkout".to_string();
-            cx.notify();
+            self.set_status("Select a pull request before checkout".to_string(), cx);
             return;
         };
 
         let Some(repo_path) = self.repository_state.local_path(&pr.repo).cloned() else {
-            self.status = format!(
-                "Choose a local checkout for {} before checkout",
-                pr.repo.full_name()
+            self.set_status(
+                format!(
+                    "Choose a local checkout for {} before checkout",
+                    pr.repo.full_name()
+                ),
+                cx,
             );
-            cx.notify();
             return;
         };
 
-        self.status = format!("Preparing PR #{} worktree", pr.number);
-        cx.notify();
+        self.set_status(format!("Preparing PR #{} worktree", pr.number), cx);
 
         let worktree_directory = self.preferences.value.worktree_directory.clone();
         let task = cx.background_spawn(async move {

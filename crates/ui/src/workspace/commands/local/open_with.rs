@@ -87,35 +87,43 @@ impl AppView {
 
     pub(crate) fn open_with_app(&mut self, app: ExternalApp, cx: &mut Context<Self>) {
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.status = "Select a pull request before using Open With".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a pull request before using Open With".to_string(),
+                cx,
+            );
             return;
         };
 
         let Some(repo_path) = self.repository_state.local_path(&pr.repo).cloned() else {
-            self.status = format!(
-                "Choose a local checkout for {} before opening with {}",
-                pr.repo.full_name(),
-                app.label()
+            self.set_status(
+                format!(
+                    "Choose a local checkout for {} before opening with {}",
+                    pr.repo.full_name(),
+                    app.label()
+                ),
+                cx,
             );
-            cx.notify();
             return;
         };
 
         if !self.external_app_is_available(app) {
-            self.status = if self.is_loading_external_app_availability() {
-                "Detecting installed applications before opening".to_string()
-            } else {
-                format!("{} is not installed", app.label())
-            };
-            cx.notify();
+            self.set_status(
+                if self.is_loading_external_app_availability() {
+                    "Detecting installed applications before opening".to_string()
+                } else {
+                    format!("{} is not installed", app.label())
+                },
+                cx,
+            );
             return;
         }
 
         let active_file = self.active_file().cloned();
         let app_label = app.label();
-        self.status = format!("Preparing PR #{} worktree for {app_label}", pr.number);
-        cx.notify();
+        self.set_status(
+            format!("Preparing PR #{} worktree for {app_label}", pr.number),
+            cx,
+        );
 
         let worktree_directory = self.preferences.value.worktree_directory.clone();
         let task = cx.background_spawn(async move {

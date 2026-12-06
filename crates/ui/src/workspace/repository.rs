@@ -19,8 +19,7 @@ impl AppView {
                 self.repository_state
                     .clear_store_with_error("storage was not initialized");
             }
-            self.status = "Failed to initialize repository storage".to_string();
-            cx.notify();
+            self.set_status("Failed to initialize repository storage".to_string(), cx);
             return;
         };
         self.repository_state.start_loading();

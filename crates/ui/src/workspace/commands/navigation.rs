@@ -14,8 +14,7 @@ impl AppView {
     ) {
         let visible_files = self.visible_file_indices(cx);
         if visible_files.is_empty() {
-            self.status = "No changed files to select".to_string();
-            cx.notify();
+            self.set_status("No changed files to select".to_string(), cx);
             return;
         }
 
@@ -35,8 +34,7 @@ impl AppView {
     ) {
         let visible_files = self.visible_file_indices(cx);
         if visible_files.is_empty() {
-            self.status = "No changed files to select".to_string();
-            cx.notify();
+            self.set_status("No changed files to select".to_string(), cx);
             return;
         }
 
@@ -59,8 +57,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some((file_index, hunk_index)) = self.next_visible_diff_hunk(cx) else {
-            self.status = "No diff sections for visible files".to_string();
-            cx.notify();
+            self.set_status("No diff sections for visible files".to_string(), cx);
             return;
         };
 
@@ -75,8 +72,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some((file_index, hunk_index)) = self.previous_visible_diff_hunk(cx) else {
-            self.status = "No diff sections for visible files".to_string();
-            cx.notify();
+            self.set_status("No diff sections for visible files".to_string(), cx);
             return;
         };
 
@@ -232,14 +228,12 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(path) = self.active_file().map(|file| file.path.clone()) else {
-            self.status = "No active file path to copy".to_string();
-            cx.notify();
+            self.set_status("No active file path to copy".to_string(), cx);
             return;
         };
 
         cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
-        self.status = format!("Copied {path}");
-        cx.notify();
+        self.set_status(format!("Copied {path}"), cx);
     }
 
     pub(in crate::workspace) fn open_active_file_on_github(
@@ -249,27 +243,30 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(pr) = self.selected_pull_request() else {
-            self.status = "No pull request selected".to_string();
-            cx.notify();
+            self.set_status("No pull request selected".to_string(), cx);
             return;
         };
 
         let Some(file) = self.active_file() else {
             cx.open_url(&format!("{}/files", pr.url));
-            self.status = format!("Opened GitHub files view for PR #{}", pr.number);
-            cx.notify();
+            self.set_status(
+                format!("Opened GitHub files view for PR #{}", pr.number),
+                cx,
+            );
             return;
         };
 
         let url = github_file_url(pr, file).unwrap_or_else(|| format!("{}/files", pr.url));
         let path = file.path.clone();
         cx.open_url(&url);
-        self.status = if file.status == FileStatus::Removed {
-            format!("Opened GitHub files view because {path} was removed")
-        } else {
-            format!("Opened {path} on GitHub")
-        };
-        cx.notify();
+        self.set_status(
+            if file.status == FileStatus::Removed {
+                format!("Opened GitHub files view because {path} was removed")
+            } else {
+                format!("Opened {path} on GitHub")
+            },
+            cx,
+        );
     }
 }
 
@@ -317,8 +314,7 @@ impl AppView {
         };
         let url = github_file_url(pr, file).unwrap_or_else(|| format!("{}/files", pr.url));
         cx.open_url(&url);
-        self.status = format!("Opened {} on GitHub", file.path);
-        cx.notify();
+        self.set_status(format!("Opened {} on GitHub", file.path), cx);
     }
 }
 

@@ -30,8 +30,10 @@ impl AppView {
             if !self.github_api.has_auth() {
                 self.show_github_sign_in_required();
             }
-            self.status = format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub");
-            cx.notify();
+            self.set_status(
+                format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub"),
+                cx,
+            );
             return;
         };
 
@@ -82,16 +84,14 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.current_github_auth_source() == Some(GitHubAuthSource::OAuth) {
-            self.status = "GitHub OAuth is already selected".to_string();
-            cx.notify();
+            self.set_status("GitHub OAuth is already selected".to_string(), cx);
             return;
         }
 
         let Some(client_id) = github_oauth_client_id() else {
             let message = format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub");
             self.auth_switch_status = Some(AuthSwitchStatus::Failed(message.clone()));
-            self.status = message;
-            cx.notify();
+            self.set_status(message, cx);
             return;
         };
 
@@ -140,16 +140,14 @@ impl AppView {
         } = &self.auth_status
         {
             cx.open_url(verification_uri);
-            self.status = "Opened GitHub device verification".to_string();
-            cx.notify();
+            self.set_status("Opened GitHub device verification".to_string(), cx);
         }
     }
 
     pub(crate) fn copy_github_device_code(&mut self, cx: &mut Context<Self>) {
         if let GitHubAuthStatus::SigningIn { user_code, .. } = &self.auth_status {
             cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()));
-            self.status = "Copied GitHub device code".to_string();
-            cx.notify();
+            self.set_status("Copied GitHub device code".to_string(), cx);
         }
     }
 
@@ -159,16 +157,14 @@ impl AppView {
         }) = &self.auth_switch_status
         {
             cx.open_url(verification_uri);
-            self.status = "Opened GitHub device verification".to_string();
-            cx.notify();
+            self.set_status("Opened GitHub device verification".to_string(), cx);
         }
     }
 
     pub(crate) fn copy_github_auth_switch_device_code(&mut self, cx: &mut Context<Self>) {
         if let Some(AuthSwitchStatus::WaitingOAuth { user_code, .. }) = &self.auth_switch_status {
             cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()));
-            self.status = "Copied GitHub device code".to_string();
-            cx.notify();
+            self.set_status("Copied GitHub device code".to_string(), cx);
         }
     }
 

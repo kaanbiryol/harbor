@@ -76,8 +76,7 @@ impl AppView {
         self.active_tab = PanelTab::Actions;
 
         if self.action_runtime.workflow_action_running() {
-            self.status = "A workflow action is already running".to_string();
-            cx.notify();
+            self.set_status("A workflow action is already running".to_string(), cx);
             return;
         }
 
@@ -86,15 +85,13 @@ impl AppView {
             Err(message) => {
                 self.action_runtime
                     .set_workflow_action_error(message.clone());
-                self.status = message;
-                cx.notify();
+                self.set_status(message, cx);
                 return;
             }
         };
 
         self.action_runtime.start_workflow_action(action);
-        self.status = request.start_status();
-        cx.notify();
+        self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {
@@ -265,8 +262,7 @@ impl AppView {
         }
 
         if self.action_runtime.pull_request_action_running() {
-            self.status = "A pull request action is already running".to_string();
-            cx.notify();
+            self.set_status("A pull request action is already running".to_string(), cx);
             return;
         }
 
@@ -275,16 +271,14 @@ impl AppView {
             Err(message) => {
                 self.action_runtime
                     .set_pull_request_action_error(message.clone());
-                self.status = message;
-                cx.notify();
+                self.set_status(message, cx);
                 return;
             }
         };
 
         self.action_runtime
             .start_pull_request_action(request.kind());
-        self.status = request.start_status();
-        cx.notify();
+        self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {
@@ -436,14 +430,12 @@ impl AppView {
         self.review_action_comment.input.update(cx, |input, cx| {
             input.focus(window, cx);
         });
-        self.status = format!("Opened {}", target.title().to_lowercase());
-        cx.notify();
+        self.set_status(format!("Opened {}", target.title().to_lowercase()), cx);
     }
 
     pub(crate) fn close_review_action_comment_dialog(&mut self, cx: &mut Context<Self>) {
         self.review_action_comment.target = None;
-        self.status = "Closed comment dialog".to_string();
-        cx.notify();
+        self.set_status("Closed comment dialog".to_string(), cx);
     }
 
     pub(crate) fn submit_review_action_comment_dialog(
@@ -452,8 +444,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(target) = self.review_action_comment.target else {
-            self.status = "No review action comment to submit".to_string();
-            cx.notify();
+            self.set_status("No review action comment to submit".to_string(), cx);
             return;
         };
 
@@ -465,8 +456,7 @@ impl AppView {
             .trim()
             .to_string();
         if target.requires_body() && body.is_empty() {
-            self.status = target.empty_body_status().to_string();
-            cx.notify();
+            self.set_status(target.empty_body_status().to_string(), cx);
             return;
         }
 
@@ -492,8 +482,7 @@ impl AppView {
             .trim()
             .to_string();
         if body.is_empty() {
-            self.status = "Enter a comment before posting".to_string();
-            cx.notify();
+            self.set_status("Enter a comment before posting".to_string(), cx);
             return;
         }
 

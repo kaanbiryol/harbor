@@ -14,16 +14,14 @@ impl AppView {
         self.selected.active_commit_sha = None;
         if self.restore_selected_pull_request_detail_snapshot(cx) {
             self.active_tab = PanelTab::Diff;
-            self.status = "Showing full pull request diff".to_string();
-            cx.notify();
+            self.set_status("Showing full pull request diff".to_string(), cx);
             return;
         }
 
         self.selected.detail.reset_for_selection();
         self.active_tab = PanelTab::Diff;
         self.load_active_panel_data_if_needed(cx);
-        self.status = "Loading full pull request diff".to_string();
-        cx.notify();
+        self.set_status("Loading full pull request diff".to_string(), cx);
     }
 
     pub(crate) fn select_commit(&mut self, sha: String, cx: &mut Context<Self>) {
@@ -82,14 +80,12 @@ impl AppView {
                                 view.sync_reviewed_file_paths_from_files();
                                 view.sync_diff_list_items(cx);
                                 view.reset_diff_list_scroll();
-                                view.status = format!("Showing commit {short_sha}");
-                                cx.notify();
+                                view.set_status(format!("Showing commit {short_sha}"), cx);
                                 true
                             }
                             Err(error) => {
                                 view.selected.detail.files_load.fail(error.to_string());
-                                view.status = format!("Failed to load commit {short_sha}");
-                                cx.notify();
+                                view.set_status(format!("Failed to load commit {short_sha}"), cx);
                                 false
                             }
                         }

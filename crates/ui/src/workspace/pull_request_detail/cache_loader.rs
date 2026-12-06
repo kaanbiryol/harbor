@@ -143,8 +143,10 @@ impl AppView {
                             }
 
                             if applied_any {
-                                view.status = format!("Showing cached PR #{} details", load.number);
-                                cx.notify();
+                                view.set_status(
+                                    format!("Showing cached PR #{} details", load.number),
+                                    cx,
+                                );
                             }
 
                             files_for_syntax

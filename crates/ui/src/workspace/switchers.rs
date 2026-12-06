@@ -154,12 +154,14 @@ impl AppView {
             &choices,
             self.repository_state.repository_switcher_selection,
         ) else {
-            self.status = if self.repository_state.is_loading() {
-                "Loading repositories…".to_string()
-            } else {
-                "Type owner/repo to open a repository".to_string()
-            };
-            cx.notify();
+            self.set_status(
+                if self.repository_state.is_loading() {
+                    "Loading repositories…".to_string()
+                } else {
+                    "Type owner/repo to open a repository".to_string()
+                },
+                cx,
+            );
             return;
         };
 
@@ -180,12 +182,14 @@ impl AppView {
             )
             .cloned()
         else {
-            self.status = if self.has_active_pull_request_filters() {
-                "No pull requests match filters".to_string()
-            } else {
-                "No pull requests match search".to_string()
-            };
-            cx.notify();
+            self.set_status(
+                if self.has_active_pull_request_filters() {
+                    "No pull requests match filters".to_string()
+                } else {
+                    "No pull requests match search".to_string()
+                },
+                cx,
+            );
             return;
         };
 

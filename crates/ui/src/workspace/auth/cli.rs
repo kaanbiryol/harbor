@@ -29,8 +29,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.current_github_auth_source() == Some(GitHubAuthSource::GhCli) {
-            self.status = "GitHub CLI is already selected".to_string();
-            cx.notify();
+            self.set_status("GitHub CLI is already selected".to_string(), cx);
             return;
         }
 
@@ -156,10 +155,9 @@ impl AppView {
                         let message = error.to_string();
                         if !is_missing_credential_error(&message) {
                             view.auth_status = GitHubAuthStatus::Failed(message.clone());
-                            view.status = format!(
+                            view.set_status(format!(
                                 "Signed in with GitHub CLI, but failed to remove saved token: {message}"
-                            );
-                            cx.notify();
+                            ), cx);
                             return;
                         }
                     }

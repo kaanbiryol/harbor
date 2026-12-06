@@ -14,8 +14,10 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(pull_request) = self.selected_pull_request() else {
-            self.status = "Select a pull request before editing its description".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a pull request before editing its description".to_string(),
+                cx,
+            );
             return;
         };
         let body = pull_request.body.clone().unwrap_or_default();
@@ -29,8 +31,7 @@ impl AppView {
                 input.set_value(body, window, cx);
                 input.focus(window, cx);
             });
-        self.status = "Editing pull request description".to_string();
-        cx.notify();
+        self.set_status("Editing pull request description".to_string(), cx);
     }
 
     pub(crate) fn cancel_pull_request_description_edit(
@@ -51,8 +52,7 @@ impl AppView {
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.status = "Cancelled pull request description edit".to_string();
-        cx.notify();
+        self.set_status("Cancelled pull request description edit".to_string(), cx);
     }
 
     pub(crate) fn save_pull_request_description(
@@ -148,13 +148,17 @@ impl AppView {
             .action_runtime
             .pull_request_description_action_running()
         {
-            self.status = "The pull request description is already being saved".to_string();
-            cx.notify();
+            self.set_status(
+                "The pull request description is already being saved".to_string(),
+                cx,
+            );
             return;
         }
         let Some(pull_request) = self.selected_pull_request() else {
-            self.status = "Select a pull request before saving its description".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a pull request before saving its description".to_string(),
+                cx,
+            );
             return;
         };
         let pull_request_node_id = pull_request.node_id.clone();
@@ -162,8 +166,10 @@ impl AppView {
         let detail_key = self.selected_pull_request_detail_key();
 
         self.action_runtime.start_pull_request_description_action();
-        self.status = format!("Saving description for PR #{pull_request_number}");
-        cx.notify();
+        self.set_status(
+            format!("Saving description for PR #{pull_request_number}"),
+            cx,
+        );
         let github_api = self.github_api_for_request();
 
         cx.spawn_in(window, async move |this, cx| {

@@ -262,8 +262,7 @@ impl AppView {
 
     pub(crate) fn toggle_diff_file_section(&mut self, file_index: usize, cx: &mut Context<Self>) {
         let Some(file) = self.selected.detail.files().get(file_index) else {
-            self.status = "No changed file section to toggle".to_string();
-            cx.notify();
+            self.set_status("No changed file section to toggle".to_string(), cx);
             return;
         };
 
@@ -336,8 +335,7 @@ impl AppView {
 
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
-        self.status = status;
-        cx.notify();
+        self.set_status(status, cx);
     }
 
     pub(crate) fn toggle_changed_file_reviewed(
@@ -353,14 +351,15 @@ impl AppView {
             .get(file_index)
             .map(|file| file.path.clone())
         else {
-            self.status = "No changed file to mark reviewed".to_string();
-            cx.notify();
+            self.set_status("No changed file to mark reviewed".to_string(), cx);
             return;
         };
 
         let Some(pull_request) = self.selected_pull_request().cloned() else {
-            self.status = "No pull request selected for file viewed sync".to_string();
-            cx.notify();
+            self.set_status(
+                "No pull request selected for file viewed sync".to_string(),
+                cx,
+            );
             return;
         };
         if pull_request.node_id.is_empty() {
@@ -429,12 +428,14 @@ impl AppView {
         let total_count = self.selected.detail.files().len();
 
         self.sync_diff_list_items(cx);
-        self.status = if reviewed {
-            format!("Marked {path} as reviewed ({reviewed_count}/{total_count})")
-        } else {
-            format!("Marked {path} as unreviewed ({reviewed_count}/{total_count})")
-        };
-        cx.notify();
+        self.set_status(
+            if reviewed {
+                format!("Marked {path} as reviewed ({reviewed_count}/{total_count})")
+            } else {
+                format!("Marked {path} as unreviewed ({reviewed_count}/{total_count})")
+            },
+            cx,
+        );
     }
 
     pub(crate) fn toggle_changed_file_type_filter(
@@ -460,12 +461,14 @@ impl AppView {
 
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
-        self.status = if included {
-            format!("Included {file_type} files ({visible_count} visible)")
-        } else {
-            format!("Excluded {file_type} files ({visible_count} visible)")
-        };
-        cx.notify();
+        self.set_status(
+            if included {
+                format!("Included {file_type} files ({visible_count} visible)")
+            } else {
+                format!("Excluded {file_type} files ({visible_count} visible)")
+            },
+            cx,
+        );
     }
 
     pub(crate) fn include_all_changed_file_types(&mut self, cx: &mut Context<Self>) {
@@ -476,8 +479,10 @@ impl AppView {
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
-        self.status = format!("Included all file types ({visible_count} visible)");
-        cx.notify();
+        self.set_status(
+            format!("Included all file types ({visible_count} visible)"),
+            cx,
+        );
     }
 
     pub(crate) fn show_all_changed_files(&mut self, cx: &mut Context<Self>) {
@@ -485,14 +490,18 @@ impl AppView {
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
-        self.status = format!("Showing all changed files ({visible_count} visible)");
-        cx.notify();
+        self.set_status(
+            format!("Showing all changed files ({visible_count} visible)"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_files_owned_by_current_user_filter(&mut self, cx: &mut Context<Self>) {
         if !self.has_owned_file_filter_data() {
-            self.status = "No owned-file metadata is available for this pull request".to_string();
-            cx.notify();
+            self.set_status(
+                "No owned-file metadata is available for this pull request".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -502,12 +511,14 @@ impl AppView {
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
 
-        self.status = if self.selected.changed_files.show_files_owned_by_current_user {
-            format!("Showing {visible_count} files owned by you")
-        } else {
-            format!("Showing {visible_count} changed files")
-        };
-        cx.notify();
+        self.set_status(
+            if self.selected.changed_files.show_files_owned_by_current_user {
+                format!("Showing {visible_count} files owned by you")
+            } else {
+                format!("Showing {visible_count} changed files")
+            },
+            cx,
+        );
     }
 
     pub(crate) fn refresh_owned_file_filters(&mut self, cx: &mut Context<Self>) {

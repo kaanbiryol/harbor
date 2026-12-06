@@ -123,24 +123,24 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         if self.action_runtime.pull_request_metadata_action_running() {
-            self.status = "A pull request metadata update is already running".to_string();
-            cx.notify();
+            self.set_status(
+                "A pull request metadata update is already running".to_string(),
+                cx,
+            );
             return;
         }
 
         let request = match self.pull_request_metadata_request(field, cx) {
             Ok(request) => request,
             Err(message) => {
-                self.status = message;
-                cx.notify();
+                self.set_status(message, cx);
                 return;
             }
         };
 
         self.action_runtime
             .start_pull_request_metadata_action(field);
-        self.status = request.start_status();
-        cx.notify();
+        self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn_in(window, async move |this, cx| {

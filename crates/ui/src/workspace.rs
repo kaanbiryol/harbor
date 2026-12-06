@@ -139,8 +139,7 @@ impl AppView {
     pub(crate) fn report_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         let message = message.into();
         self.pending_error_toasts.push(message.clone().into());
-        self.status = message;
-        cx.notify();
+        self.set_status(message, cx);
     }
 
     fn report_cache_error(&mut self, error: Option<harbor_sync::StorageError>) {
@@ -151,12 +150,14 @@ impl AppView {
 
     pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.selected.merge_bypass_enabled = enabled;
-        self.status = if enabled {
-            "Merge requirement bypass enabled".to_string()
-        } else {
-            "Merge requirement bypass disabled".to_string()
-        };
-        cx.notify();
+        self.set_status(
+            if enabled {
+                "Merge requirement bypass enabled".to_string()
+            } else {
+                "Merge requirement bypass disabled".to_string()
+            },
+            cx,
+        );
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
@@ -198,8 +199,7 @@ impl AppView {
         self.panel_list_state
             .checks
             .scroll_to(ListOffset::default());
-        self.status = filter.status_message().to_string();
-        cx.notify();
+        self.set_status(filter.status_message().to_string(), cx);
     }
 
     pub(crate) fn toggle_check_group(&mut self, group_name: String, cx: &mut Context<Self>) {
@@ -217,8 +217,7 @@ impl AppView {
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.pull_request_inbox.pull_requests.len() {
-            self.status = "No pull requests to select".to_string();
-            cx.notify();
+            self.set_status("No pull requests to select".to_string(), cx);
             return;
         }
 

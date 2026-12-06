@@ -25,8 +25,7 @@ impl AppView {
             });
         self.sync_diff_list_items(cx);
         self.remeasure_overview_thread_item_for_comment(&comment_id);
-        self.status = "Opened review comment editor".to_string();
-        cx.notify();
+        self.set_status("Opened review comment editor".to_string(), cx);
     }
 
     pub(crate) fn cancel_review_comment_edit(
@@ -51,8 +50,7 @@ impl AppView {
         if let Some(comment_id) = active_comment_id {
             self.remeasure_overview_thread_item_for_comment(&comment_id);
         }
-        self.status = "Cancelled review comment edit".to_string();
-        cx.notify();
+        self.set_status("Cancelled review comment edit".to_string(), cx);
     }
 
     pub(crate) fn submit_review_comment_edit(
@@ -62,24 +60,24 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         if self.review_state.is_submitting_review_comment_edit() {
-            self.status = "A review comment edit is already being submitted".to_string();
-            cx.notify();
+            self.set_status(
+                "A review comment edit is already being submitted".to_string(),
+                cx,
+            );
             return;
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.review_state
                 .set_review_comment_edit_error(comment_id, "Select a pull request before editing");
-            self.status = "Select a pull request before editing".to_string();
-            cx.notify();
+            self.set_status("Select a pull request before editing".to_string(), cx);
             return;
         };
 
         let Some(comment) = self.review_state.review_comment(&comment_id) else {
             self.review_state
                 .set_review_comment_edit_error(comment_id, "Review comment is no longer loaded");
-            self.status = "Review comment is no longer loaded".to_string();
-            cx.notify();
+            self.set_status("Review comment is no longer loaded".to_string(), cx);
             return;
         };
 
@@ -88,8 +86,10 @@ impl AppView {
                 comment_id,
                 "GitHub does not allow you to edit this comment",
             );
-            self.status = "GitHub does not allow you to edit this comment".to_string();
-            cx.notify();
+            self.set_status(
+                "GitHub does not allow you to edit this comment".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -104,15 +104,13 @@ impl AppView {
         if body.is_empty() {
             self.review_state
                 .set_review_comment_edit_error(comment_id, "Enter a comment before saving");
-            self.status = "Enter a comment before saving".to_string();
-            cx.notify();
+            self.set_status("Enter a comment before saving".to_string(), cx);
             return;
         }
 
         self.review_state
             .start_review_comment_edit_submission(comment_id.clone());
-        self.status = format!("Updating review comment on PR #{}", pr.number);
-        cx.notify();
+        self.set_status(format!("Updating review comment on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {
@@ -154,8 +152,7 @@ impl AppView {
     pub(crate) fn delete_review_comment(&mut self, comment_id: String, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
         if self.review_state.comment_action_running() {
-            self.status = "A review comment action is already running".to_string();
-            cx.notify();
+            self.set_status("A review comment action is already running".to_string(), cx);
             return;
         }
 
@@ -164,16 +161,14 @@ impl AppView {
                 comment_id,
                 "Select a pull request before deleting",
             );
-            self.status = "Select a pull request before deleting".to_string();
-            cx.notify();
+            self.set_status("Select a pull request before deleting".to_string(), cx);
             return;
         };
 
         let Some(comment) = self.review_state.review_comment(&comment_id) else {
             self.review_state
                 .set_review_comment_action_error(comment_id, "Review comment is no longer loaded");
-            self.status = "Review comment is no longer loaded".to_string();
-            cx.notify();
+            self.set_status("Review comment is no longer loaded".to_string(), cx);
             return;
         };
 
@@ -182,15 +177,16 @@ impl AppView {
                 comment_id,
                 "GitHub does not allow you to delete this comment",
             );
-            self.status = "GitHub does not allow you to delete this comment".to_string();
-            cx.notify();
+            self.set_status(
+                "GitHub does not allow you to delete this comment".to_string(),
+                cx,
+            );
             return;
         }
 
         self.review_state
             .start_review_comment_action(comment_id.clone());
-        self.status = format!("Deleting review comment on PR #{}", pr.number);
-        cx.notify();
+        self.set_status(format!("Deleting review comment on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {

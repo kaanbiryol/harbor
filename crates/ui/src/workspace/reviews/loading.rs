@@ -115,8 +115,7 @@ impl AppView {
         let number = pull_request.number;
 
         self.review_state.start_reviews_load();
-        self.status = format!("Refreshing review data for PR #{number}");
-        cx.notify();
+        self.set_status(format!("Refreshing review data for PR #{number}"), cx);
 
         let review_data_generation = self.review_state.next_review_data_generation();
         let target =

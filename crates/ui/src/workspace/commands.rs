@@ -25,11 +25,9 @@ impl AppView {
             let next = visible_indices[(current_position + 1) % visible_indices.len()];
             self.select_pull_request(next, cx);
         } else if self.has_active_pull_request_filters() {
-            self.status = "No pull requests match filters".to_string();
-            cx.notify();
+            self.set_status("No pull requests match filters".to_string(), cx);
         } else {
-            self.status = "No pull requests to select".to_string();
-            cx.notify();
+            self.set_status("No pull requests to select".to_string(), cx);
         }
     }
 
@@ -52,11 +50,9 @@ impl AppView {
             };
             self.select_pull_request(visible_indices[previous_position], cx);
         } else if self.has_active_pull_request_filters() {
-            self.status = "No pull requests match filters".to_string();
-            cx.notify();
+            self.set_status("No pull requests match filters".to_string(), cx);
         } else {
-            self.status = "No pull requests to select".to_string();
-            cx.notify();
+            self.set_status("No pull requests to select".to_string(), cx);
         }
     }
 
@@ -88,16 +84,14 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(pr) = self.selected_pull_request() else {
-            self.status = "No pull request selected".to_string();
-            cx.notify();
+            self.set_status("No pull request selected".to_string(), cx);
             return;
         };
 
         let url = pr.url.clone();
         let number = pr.number;
         cx.open_url(&url);
-        self.status = format!("Opened PR #{number} in browser");
-        cx.notify();
+        self.set_status(format!("Opened PR #{number} in browser"), cx);
     }
 
     pub(crate) fn copy_to_clipboard(
@@ -107,8 +101,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.status = format!("Copied {description}");
-        cx.notify();
+        self.set_status(format!("Copied {description}"), cx);
     }
 
     pub(crate) fn open_pull_request_at(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -116,8 +109,7 @@ impl AppView {
             return;
         };
         cx.open_url(&pr.url);
-        self.status = format!("Opened PR #{} in browser", pr.number);
-        cx.notify();
+        self.set_status(format!("Opened PR #{} in browser", pr.number), cx);
     }
 
     pub(crate) fn copy_pull_request_link_at(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -152,8 +144,10 @@ impl AppView {
             return;
         };
         cx.open_url(&format!("{}/commits/{sha}", pr.url));
-        self.status = format!("Opened commit {} on GitHub", short_commit_sha(sha));
-        cx.notify();
+        self.set_status(
+            format!("Opened commit {} on GitHub", short_commit_sha(sha)),
+            cx,
+        );
     }
 
     pub(crate) fn copy_commit_sha(&mut self, sha: &str, cx: &mut Context<Self>) {

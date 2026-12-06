@@ -81,12 +81,14 @@ impl AppView {
         self.file_filter_popover_open = false;
         self.selected.detail.stack_expanded = false;
         self.review_action_comment.target = None;
-        self.status = if self.pull_request_inbox.is_visible() {
-            "Pull request inbox shown".to_string()
-        } else {
-            "Pull request inbox hidden".to_string()
-        };
-        cx.notify();
+        self.set_status(
+            if self.pull_request_inbox.is_visible() {
+                "Pull request inbox shown".to_string()
+            } else {
+                "Pull request inbox hidden".to_string()
+            },
+            cx,
+        );
     }
 
     pub(crate) fn select_panel_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
@@ -127,12 +129,14 @@ impl AppView {
                 });
             self.reset_repository_switcher_selection(cx);
         }
-        self.status = if self.repository_state.repository_switcher_open {
-            "Repository switcher opened".to_string()
-        } else {
-            "Repository switcher closed".to_string()
-        };
-        cx.notify();
+        self.set_status(
+            if self.repository_state.repository_switcher_open {
+                "Repository switcher opened".to_string()
+            } else {
+                "Repository switcher closed".to_string()
+            },
+            cx,
+        );
     }
 
     pub(in crate::workspace) fn open_pull_request_search(
@@ -142,8 +146,10 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.current_repository().is_none() {
-            self.status = "Select a repository before searching pull requests".to_string();
-            cx.notify();
+            self.set_status(
+                "Select a repository before searching pull requests".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -158,8 +164,7 @@ impl AppView {
             input.focus(window, cx);
         });
         self.reset_pull_request_switcher_selection(cx);
-        self.status = "Pull request search opened".to_string();
-        cx.notify();
+        self.set_status("Pull request search opened".to_string(), cx);
     }
 
     pub(in crate::workspace) fn close_panel(
@@ -180,8 +185,7 @@ impl AppView {
         self.file_filter_popover_open = false;
         self.selected.detail.stack_expanded = false;
         self.review_action_comment.target = None;
-        self.status = "Closed transient UI".to_string();
-        cx.notify();
+        self.set_status("Closed transient UI".to_string(), cx);
     }
 
     pub(crate) fn select_repository_from_switcher(
@@ -191,8 +195,7 @@ impl AppView {
     ) {
         let selected_repository = repository.full_name();
         if self.repository_state.configured_repo() == Some(&repository) {
-            self.status = format!("Selected repository {selected_repository}");
-            cx.notify();
+            self.set_status(format!("Selected repository {selected_repository}"), cx);
             return;
         }
 
@@ -210,11 +213,13 @@ impl AppView {
         self.inbox_ui.search_open = false;
         self.inbox_ui.filter_popover_open = false;
         self.review_action_comment.target = None;
-        self.status = if self.file_filter_popover_open {
-            "Opened changed-file filters".to_string()
-        } else {
-            "Closed changed-file filters".to_string()
-        };
-        cx.notify();
+        self.set_status(
+            if self.file_filter_popover_open {
+                "Opened changed-file filters".to_string()
+            } else {
+                "Closed changed-file filters".to_string()
+            },
+            cx,
+        );
     }
 }
