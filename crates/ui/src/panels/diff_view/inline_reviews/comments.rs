@@ -56,7 +56,6 @@ pub(super) struct ReviewCommentRenderState<'a> {
 pub(crate) struct ReviewCommentUiState {
     pub(crate) can_update: bool,
     pub(crate) can_delete: bool,
-    pub(crate) show_actions: bool,
     pub(crate) active_edit: bool,
     pub(crate) edit_submitting: bool,
     pub(crate) action_running: bool,
@@ -197,27 +196,20 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
                                     )
                                 }),
                         )
-                        .when(ui_state.show_actions, {
-                            let view_entity = view_entity.clone();
-                            let comment_id = comment_id.clone();
-                            let comment_body = comment_body.clone();
-                            move |element| {
-                                element.child(render_review_comment_actions_menu(
-                                    ReviewCommentActionsMenuState {
-                                        comment_id: comment_id.clone(),
-                                        thread_id: thread_id.to_string(),
-                                        comment_body: comment_body.clone(),
-                                        comment_url: comment.url.clone(),
-                                        can_update: ui_state.can_update,
-                                        can_delete: ui_state.can_delete,
-                                        active_edit: ui_state.active_edit,
-                                        edit_submitting: ui_state.edit_submitting,
-                                        action_running: ui_state.action_running,
-                                        view_entity: view_entity.clone(),
-                                    },
-                                ))
-                            }
-                        }),
+                        .child(render_review_comment_actions_menu(
+                            ReviewCommentActionsMenuState {
+                                comment_id: comment_id.clone(),
+                                thread_id: thread_id.to_string(),
+                                comment_body: comment_body.clone(),
+                                comment_url: comment.url.clone(),
+                                can_update: ui_state.can_update,
+                                can_delete: ui_state.can_delete,
+                                active_edit: ui_state.active_edit,
+                                edit_submitting: ui_state.edit_submitting,
+                                action_running: ui_state.action_running,
+                                view_entity: view_entity.clone(),
+                            },
+                        )),
                 )
                 .when(!ui_state.active_edit, |element| {
                     element.child(render_review_comment_body(
@@ -313,7 +305,6 @@ pub(crate) fn review_comment_ui_state(
     ReviewCommentUiState {
         can_update,
         can_delete,
-        show_actions: true,
         active_edit,
         edit_submitting: active_edit && is_submitting_edit,
         action_running: action_comment_id == Some(comment.id.as_str()),
@@ -338,7 +329,6 @@ mod tests {
 
         assert!(state.can_update);
         assert!(!state.can_delete);
-        assert!(state.show_actions);
         assert!(state.active_edit);
         assert!(state.edit_submitting);
         assert!(!state.action_running);

@@ -55,8 +55,6 @@ pub(crate) struct ReviewThreadActionsState {
     pub(crate) is_resolved: bool,
     pub(crate) action_running: bool,
     pub(crate) can_toggle_resolution: bool,
-    pub(crate) show_reply_button: bool,
-    pub(crate) show_toggle_icon: bool,
     pub(crate) view_entity: Entity<AppView>,
 }
 
@@ -133,8 +131,6 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
         is_resolved,
         action_running,
         can_toggle_resolution,
-        show_reply_button,
-        show_toggle_icon,
         view_entity,
     } = state;
     let toggle_label = if is_resolved { "Reopen" } else { "Resolve" };
@@ -155,24 +151,22 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
         .flex()
         .items_center()
         .gap_2()
-        .when(show_reply_button, |element| {
-            element.child(
-                reply_button
-                    .debug_selector({
-                        let selector = ids.reply_debug_selector.clone();
-                        move || selector.clone()
-                    })
-                    .on_click({
-                        let view_entity = view_entity.clone();
-                        let thread_id = thread_id.clone();
-                        move |_, window, cx| {
-                            view_entity.update(cx, |view, cx| {
-                                view.open_review_thread_reply(thread_id.clone(), window, cx);
-                            });
-                        }
-                    }),
-            )
-        })
+        .child(
+            reply_button
+                .debug_selector({
+                    let selector = ids.reply_debug_selector.clone();
+                    move || selector.clone()
+                })
+                .on_click({
+                    let view_entity = view_entity.clone();
+                    let thread_id = thread_id.clone();
+                    move |_, window, cx| {
+                        view_entity.update(cx, |view, cx| {
+                            view.open_review_thread_reply(thread_id.clone(), window, cx);
+                        });
+                    }
+                }),
+        )
         .child({
             let button = Button::new(ids.toggle_button)
                 .label(toggle_label)
@@ -184,15 +178,11 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
             } else {
                 button.outline()
             };
-            let button = if show_toggle_icon {
-                button.icon(if is_resolved {
-                    Octicon::Undo
-                } else {
-                    Octicon::CheckCircle
-                })
+            let button = button.icon(if is_resolved {
+                Octicon::Undo
             } else {
-                button
-            };
+                Octicon::CheckCircle
+            });
 
             button
                 .debug_selector({
