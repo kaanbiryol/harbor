@@ -142,7 +142,11 @@ impl AppView {
                 "pull-request-conflicts-summary-row",
                 "Conflicts",
                 conflicts_label,
-                Octicon::CheckCircle,
+                if conflicts_tone == Tone::Success {
+                    Octicon::CheckCircle
+                } else {
+                    Octicon::Alert
+                },
                 conflicts_tone,
             ))
             .into_any_element()
