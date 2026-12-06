@@ -133,7 +133,8 @@ impl RepositoryUiState {
         self.repository_notice = None;
     }
 
-    pub(crate) fn clear_visible_repositories(&mut self) {
+    pub(crate) fn clear(&mut self) {
+        self.is_loading_repositories = false;
         self.repositories.clear();
         self.pinned_repositories.clear();
         self.configured_repo = None;

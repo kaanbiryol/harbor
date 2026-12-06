@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
 use crate::{
@@ -85,26 +83,21 @@ impl AppView {
     pub(super) fn clear_authenticated_github_content(&mut self) {
         self.auth_generation = self.auth_generation.wrapping_add(1);
         self.account = AccountState::default();
-        self.tasks.cancel_repository_task();
+        self.tasks.cancel_account_tasks();
         self.diff_display = Default::default();
         self.sync_runtime.clear();
         self.action_runtime = Default::default();
         self.pull_request_editor.metadata_options = Default::default();
-        self.tasks.cancel_pull_request_list_task();
         self.clear_pull_request_search();
-        self.tasks.cancel_selected_pull_request_tasks();
-        self.tasks.cancel_repository_actions_tasks();
-        self.repository_state.clear_visible_repositories();
+        self.repository_state.clear();
         self.repository_actions_state.clear();
-        self.repository_state.finish_loading();
         self.pull_request_inbox.reset_load();
-        self.pull_request_inbox.clear_page_info();
-        self.pull_request_inbox.pull_requests.clear();
+        self.pull_request_inbox.clear_rows();
         self.reset_pull_request_filters();
         self.selection_state.reset_pull_request_index();
         self.clear_selected_pull_request_detail_state();
         self.overview_state.clear_cached_content();
-        self.diff_list_items = Arc::from([]);
+        self.clear_diff_list_items();
         self.active_tab = PanelTab::Overview;
         self.inbox_ui.switcher_selection = 0;
         self.inbox_ui

@@ -147,8 +147,7 @@ impl AppView {
         self.repository_state.select_repository(repo.clone());
         self.pull_request_inbox.set_mode(mode);
         if !same_inbox {
-            self.pull_request_inbox.clear_page_info();
-            self.pull_request_inbox.pull_requests.clear();
+            self.pull_request_inbox.clear_rows();
             self.selection_state.reset_pull_request_index();
             self.inbox_ui
                 .list_scroll

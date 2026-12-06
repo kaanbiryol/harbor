@@ -34,8 +34,12 @@ pub(crate) struct WorkspaceTasks {
 }
 
 impl WorkspaceTasks {
-    pub(crate) fn cancel_repository_task(&mut self) {
+    /// Cancels every task that loads data for the signed-in account.
+    pub(crate) fn cancel_account_tasks(&mut self) {
         self.repository_task = None;
+        self.pull_request_list_task = None;
+        self.selected_pull_request_tasks.clear();
+        self.repository_actions_tasks.clear();
     }
 
     pub(crate) fn cancel_selected_pull_request_tasks(&mut self) {

@@ -130,6 +130,10 @@ impl AppView {
         }
     }
 
+    pub(super) fn clear_diff_list_items(&mut self) {
+        sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, Vec::new());
+    }
+
     pub(super) fn scroll_diff_list_to_item(&mut self, item_index: usize) {
         self.diff_list_state.scroll_to(ListOffset {
             item_ix: item_index,

@@ -92,8 +92,9 @@ impl PullRequestInboxState {
         self.page_info = page_info;
     }
 
-    pub(crate) fn clear_page_info(&mut self) {
+    pub(crate) fn clear_rows(&mut self) {
         self.page_info = PullRequestInboxPageInfo::default();
+        self.pull_requests.clear();
     }
 
     pub(crate) fn total_count(&self) -> Option<usize> {
