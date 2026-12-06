@@ -19,6 +19,7 @@ use super::{
     },
     reactions::render_review_reactions,
 };
+use crate::panels::render_inline_error;
 
 #[derive(Clone)]
 pub(in crate::panels::diff_view) struct ReviewCommentListRenderState<'a> {
@@ -77,18 +78,11 @@ impl<'a> ReviewCommentRenderState<'a> {
             list_state.is_submitting_edit,
             list_state.action_comment_id,
         );
-        let edit_error = list_state
-            .edit_error
-            .filter(|error| error.comment_id == comment.id)
-            .map(|error| error.message.clone());
-        let action_error = list_state
-            .comment_action_error
-            .filter(|error| error.comment_id == comment.id)
-            .map(|error| error.message.clone());
-        let reaction_error = list_state
-            .reaction_error
-            .filter(|error| error.comment_id == comment.id)
-            .map(|error| error.message.clone());
+        let edit_error = ReviewCommentUiError::message_for(list_state.edit_error, &comment.id);
+        let action_error =
+            ReviewCommentUiError::message_for(list_state.comment_action_error, &comment.id);
+        let reaction_error =
+            ReviewCommentUiError::message_for(list_state.reaction_error, &comment.id);
 
         Self {
             comment,
@@ -253,22 +247,10 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
                     view_entity.clone(),
                 ))
                 .when_some(action_error, |element, error| {
-                    element.child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
+                    element.child(render_inline_error(error).pt_1())
                 })
                 .when_some(reaction_error, |element, error| {
-                    element.child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
+                    element.child(render_inline_error(error).pt_1())
                 }),
         )
         .into_any_element()

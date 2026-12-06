@@ -13,7 +13,7 @@ use crate::workspace::AppView;
 
 use super::super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton,
+    render_inline_error, render_loading_panel_skeleton,
 };
 
 pub(super) struct RepositoryWorkflowRunsRenderInput<'a> {
@@ -191,12 +191,9 @@ pub(super) fn render_repository_workflow_runs(
                                 .when_some(
                                     load_more_error.map(str::to_string),
                                     |element, error| {
-                                        element.child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(color::danger())
-                                                .child(format!("Load more failed: {error}")),
-                                        )
+                                        element.child(render_inline_error(format!(
+                                            "Load more failed: {error}"
+                                        )))
                                     },
                                 ),
                         )

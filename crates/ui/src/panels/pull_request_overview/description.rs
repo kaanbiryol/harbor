@@ -4,6 +4,7 @@ use crate::gpui_component::{ActiveTheme, input::Textarea};
 
 use super::*;
 use crate::icons::Octicon;
+use crate::panels::render_inline_error;
 use crate::panels::{overview_markdown_blocks, render_review_markdown_state};
 use crate::workspace::{
     OverviewMarkdownState, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt,
@@ -258,13 +259,7 @@ impl AppView {
                     .child(Textarea::new(&description_input)),
             )
             .when_some(error, |element, error| {
-                element.child(
-                    div()
-                        .pt_2()
-                        .text_xs()
-                        .text_color(color::danger())
-                        .child(error),
-                )
+                element.child(render_inline_error(error).pt_2())
             })
             .child(
                 div()

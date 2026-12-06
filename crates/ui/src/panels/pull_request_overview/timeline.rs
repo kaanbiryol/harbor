@@ -30,6 +30,7 @@ use crate::{
 };
 
 use super::model::OverviewTimelineMessage;
+use crate::panels::render_inline_error;
 
 pub(super) struct OverviewThreadRenderState<'a> {
     pub(super) thread: &'a ReviewThread,
@@ -79,12 +80,8 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         is_submitting_reply,
         action_thread_id,
     );
-    let reply_error = reply_error
-        .filter(|error| error.thread_id == thread.id)
-        .map(|error| error.message.clone());
-    let action_error = action_error
-        .filter(|error| error.thread_id == thread.id)
-        .map(|error| error.message.clone());
+    let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
+    let action_error = ReviewThreadUiError::message_for(action_error, &thread.id);
     let diff_preview = expanded.then_some(diff_preview).flatten();
     let (directory, file_name) = match thread.path.rsplit_once('/') {
         Some((directory, file_name)) => (Some(format!("{directory}/")), file_name.to_string()),
@@ -344,14 +341,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                 )
             })
             .when_some(action_error, |element, error| {
-                element.child(
-                    div()
-                        .px_3()
-                        .pb_2()
-                        .text_xs()
-                        .text_color(color::danger())
-                        .child(error),
-                )
+                element.child(render_inline_error(error).px_3().pb_2())
             })
             .into_any_element(),
         true,
@@ -396,15 +386,9 @@ pub(super) fn render_overview_thread_comment(
         view_entity,
     } = state;
     let selector = format!("overview-thread-comment-{thread_id}-{index}");
-    let reaction_error = reaction_error
-        .filter(|error| error.comment_id == comment.id)
-        .map(|error| error.message.clone());
-    let edit_error = edit_error
-        .filter(|error| error.comment_id == comment.id)
-        .map(|error| error.message.clone());
-    let action_error = action_error
-        .filter(|error| error.comment_id == comment.id)
-        .map(|error| error.message.clone());
+    let reaction_error = ReviewCommentUiError::message_for(reaction_error, &comment.id);
+    let edit_error = ReviewCommentUiError::message_for(edit_error, &comment.id);
+    let action_error = ReviewCommentUiError::message_for(action_error, &comment.id);
     let ui_state = review_comment_ui_state(
         comment,
         active_comment_edit,
@@ -494,13 +478,7 @@ pub(super) fn render_overview_thread_comment(
                     ))
                 })
                 .when_some(action_error, |element, error| {
-                    element.child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
+                    element.child(render_inline_error(error).pt_1())
                 })
                 .child(render_review_reactions(
                     comment,
@@ -508,13 +486,7 @@ pub(super) fn render_overview_thread_comment(
                     view_entity,
                 ))
                 .when_some(reaction_error, |element, error| {
-                    element.child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
+                    element.child(render_inline_error(error).pt_1())
                 }),
         )
         .into_any_element()

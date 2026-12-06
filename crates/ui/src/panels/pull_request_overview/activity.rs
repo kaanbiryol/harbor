@@ -18,6 +18,7 @@ use crate::{
 
 use super::{model::*, timeline::*};
 use crate::panels::people::render_avatar;
+use crate::panels::render_inline_error;
 
 impl AppView {
     pub(super) fn ensure_overview_markdown_state(
@@ -378,7 +379,7 @@ impl AppView {
                         ),
                 )
                 .when_some(action_error, |element, error| {
-                    element.child(div().text_xs().text_color(color::danger()).child(error))
+                    element.child(render_inline_error(error))
                 })
                 .child(
                     div().flex().justify_end().child(

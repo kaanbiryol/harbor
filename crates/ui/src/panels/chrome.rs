@@ -378,6 +378,13 @@ pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> 
     .child(label.into())
 }
 
+pub(crate) fn render_inline_error(message: impl Into<SharedString>) -> Div {
+    div()
+        .text_xs()
+        .text_color(color::danger())
+        .child(message.into())
+}
+
 pub(crate) fn ci_status_tone(
     conclusion: Option<impl Into<CheckConclusion>>,
     status: impl Into<CheckStatus>,

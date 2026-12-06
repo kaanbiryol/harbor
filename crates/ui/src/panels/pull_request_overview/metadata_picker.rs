@@ -4,6 +4,7 @@ use crate::gpui_component::{
     scroll::ScrollableElement, spinner::Spinner,
 };
 use crate::panels::people::render_initial_avatar;
+use crate::panels::render_inline_error;
 use crate::{
     actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
@@ -166,14 +167,8 @@ impl AppView {
                                     .child("Loading choices…"),
                             );
                         } else if let Some(choices_error) = choices_error.clone() {
-                            content = content.child(
-                                div()
-                                    .px_2()
-                                    .py_2()
-                                    .text_xs()
-                                    .text_color(color::danger())
-                                    .child(choices_error),
-                            );
+                            content =
+                                content.child(render_inline_error(choices_error).px_2().py_2());
                         } else if choices.is_empty() && input_is_empty {
                             let empty_message = match field {
                                 PullRequestMetadataField::Reviewer => "No reviewers available",

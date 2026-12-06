@@ -15,10 +15,26 @@ pub(crate) struct ReviewThreadUiError {
     pub(crate) message: String,
 }
 
+impl ReviewThreadUiError {
+    pub(crate) fn message_for(error: Option<&Self>, thread_id: &str) -> Option<String> {
+        error
+            .filter(|error| error.thread_id == thread_id)
+            .map(|error| error.message.clone())
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewCommentUiError {
     pub(crate) comment_id: String,
     pub(crate) message: String,
+}
+
+impl ReviewCommentUiError {
+    pub(crate) fn message_for(error: Option<&Self>, comment_id: &str) -> Option<String> {
+        error
+            .filter(|error| error.comment_id == comment_id)
+            .map(|error| error.message.clone())
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

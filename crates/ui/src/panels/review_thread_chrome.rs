@@ -6,6 +6,7 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Entity, IntoElement, Pixels, div, prelude::*};
 use harbor_domain::{ReviewThread, ReviewThreadState};
 
+use crate::panels::render_inline_error;
 use crate::{
     icons::Octicon,
     panels::chrome::render_status_pill,
@@ -276,13 +277,7 @@ pub(crate) fn render_review_thread_reply_composer(
                 ),
         )
         .when_some(error, |element, error| {
-            element.child(
-                div()
-                    .pt_1()
-                    .text_xs()
-                    .text_color(color::danger())
-                    .child(error),
-            )
+            element.child(render_inline_error(error).pt_1())
         })
         .child(
             div()

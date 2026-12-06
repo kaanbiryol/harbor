@@ -8,6 +8,7 @@ use crate::gpui_component::{
 use gpui::{Anchor, ClipboardItem, Entity, IntoElement, div, prelude::*};
 use harbor_domain::ReviewComment;
 
+use crate::panels::render_inline_error;
 use crate::{
     dropdown::dropdown_menu_surface, icons::Octicon, panels::ImmediateTooltip, visual::color,
     workspace::AppView,
@@ -273,13 +274,7 @@ pub(crate) fn render_review_comment_edit_composer(
                 ),
         )
         .when_some(edit_error, |element, error| {
-            element.child(
-                div()
-                    .pt_1()
-                    .text_xs()
-                    .text_color(color::danger())
-                    .child(error),
-            )
+            element.child(render_inline_error(error).pt_1())
         })
         .child(
             div()

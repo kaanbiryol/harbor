@@ -34,6 +34,7 @@ use super::{
     DIFF_ROW_HEIGHT, INLINE_REVIEW_FONT_SIZE, REVIEW_COMPOSER_MAX_WIDTH, REVIEW_MARKER_WIDTH,
     inline_review_layout::review_comment_range_label, render_line_number,
 };
+use crate::panels::render_inline_error;
 pub(super) use comments::ReviewCommentListRenderState;
 use comments::{ReviewCommentRenderState, render_review_comment_inline};
 use threads::{ReviewThreadHeaderState, render_review_thread_header};
@@ -118,13 +119,7 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                     ),
             )
             .when_some(error, |element, error| {
-                element.child(
-                    div()
-                        .pt_2()
-                        .text_xs()
-                        .text_color(color::danger())
-                        .child(error),
-                )
+                element.child(render_inline_error(error).pt_2())
             })
             .child(
                 div()
@@ -249,12 +244,8 @@ pub(super) fn render_review_thread_inline(
     } else {
         color::panel_background()
     };
-    let reply_error = reply_error
-        .filter(|error| error.thread_id == thread.id)
-        .map(|error| error.message.clone());
-    let action_error = action_error
-        .filter(|error| error.thread_id == thread.id)
-        .map(|error| error.message.clone());
+    let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
+    let action_error = ReviewThreadUiError::message_for(action_error, &thread.id);
     let use_resolved_low_emphasis = is_resolved && !ui_state.active_reply && action_error.is_none();
     let thread_id = thread.id.clone();
     let hidden_comment_count = hidden_inline_review_comment_count(thread.comments.len());
@@ -370,14 +361,7 @@ pub(super) fn render_review_thread_inline(
                 }
             })
             .when_some(action_error, |element, error| {
-                element.child(
-                    div()
-                        .px_2()
-                        .pb_2()
-                        .text_xs()
-                        .text_color(color::danger())
-                        .child(error),
-                )
+                element.child(render_inline_error(error).px_2().pb_2())
             }),
     )
 }
