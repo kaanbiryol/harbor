@@ -4,9 +4,12 @@ use crate::gpui_component::{
     list::ListItem,
     popover::Popover,
 };
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, uniform_list};
+use std::sync::Arc;
+
+use gpui::{AnyElement, Context, IntoElement, Rgba, WeakEntity, div, prelude::*, px, uniform_list};
 use harbor_domain::{
-    MergeState, PullRequest, PullRequestState, pull_request_signals::merge_blocker,
+    MergeQueueState, MergeState, PullRequest, PullRequestStack, PullRequestState,
+    pull_request_signals::merge_blocker,
 };
 
 use crate::{icons::Octicon, visual::color, workspace::AppView};
@@ -90,33 +93,7 @@ impl AppView {
             .border_color(color::border_strong())
             .rounded_lg()
             .overflow_hidden()
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(color::border())
-                    .child(
-                        div()
-                            .font_medium()
-                            .child(format!("Stack #{}", stack_number.unwrap_or_default())),
-                    )
-                    .child(
-                        Button::new("close-pull-request-stack")
-                            .accessibility_label("Close stack")
-                            .icon(Octicon::X)
-                            .xsmall()
-                            .ghost()
-                            .tooltip("Close stack")
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.selected.detail.stack_expanded = false;
-                                cx.notify();
-                            })),
-                    ),
-            );
+            .child(self.render_stack_header(stack_number, cx));
         if let Some(error) = self.selected.detail.stack_load.error() {
             return content
                 .child(
@@ -178,141 +155,68 @@ impl AppView {
                             .and_then(|index| rows_stack.pull_requests.get(index))
                     })
                     .map(|pull_request| {
-                        let selected = Some(pull_request.number) == selected_number;
-                        let (status, tone) = match pull_request.state {
-                            PullRequestState::Merged => ("Merged".to_string(), color::accent()),
-                            PullRequestState::Closed => ("Closed".to_string(), color::danger()),
-                            PullRequestState::Open
-                                if pull_request.merge_capabilities.queue_state
-                                    == harbor_domain::MergeQueueState::Queued =>
-                            {
-                                ("Queued".to_string(), color::warning())
-                            }
-                            PullRequestState::Open => match merge_blocker(pull_request) {
-                                Some(_) => (
-                                    if pull_request.is_draft {
-                                        "Draft"
-                                    } else {
-                                        "Not ready"
-                                    }
-                                    .to_string(),
-                                    color::warning(),
-                                ),
-                                None => ("Ready".to_string(), color::success()),
-                            },
-                        };
-                        let member_number = pull_request.number;
-                        let stack = rows_stack.clone();
-                        let view = view.clone();
-                        ListItem::new(("stack-pr", pull_request.number))
-                            .debug_selector(|| format!("stack-pr-row-{member_number}"))
-                            .selected(selected)
-                            .w_full()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .h(px(64.))
-                            .px_3()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_3()
-                                    .w_full()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .child(
-                                        div()
-                                            .w(px(16.))
-                                            .flex_none()
-                                            .flex()
-                                            .flex_col()
-                                            .items_center()
-                                            .gap_1()
-                                            .child(
-                                                Icon::new(Octicon::GitPullRequest)
-                                                    .small()
-                                                    .text_color(tone),
-                                            )
-                                            .child(
-                                                div()
-                                                    .w(px(2.))
-                                                    .h(px(24.))
-                                                    .bg(color::border_strong()),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .flex()
-                                            .flex_col()
-                                            .gap_1()
-                                            .child(
-                                                div()
-                                                    .debug_selector(|| {
-                                                        format!("stack-pr-title-{member_number}")
-                                                    })
-                                                    .w_full()
-                                                    .text_sm()
-                                                    .font_medium()
-                                                    .truncate()
-                                                    .child(pull_request.title.clone()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(color::text_muted())
-                                                    .truncate()
-                                                    .child(format!(
-                                                        "#{} · {}",
-                                                        pull_request.number, pull_request.head_ref
-                                                    )),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .debug_selector(|| {
-                                                format!("stack-pr-status-{member_number}")
-                                            })
-                                            .flex_none()
-                                            .w(px(70.))
-                                            .text_align(gpui::TextAlign::Right)
-                                            .text_xs()
-                                            .text_color(tone)
-                                            .child(status),
-                                    ),
-                            )
-                            .on_click(move |_, _, cx| {
-                                use crate::workspace::async_updates::AppViewAsyncUpdateExt;
-                                view.update_or_log(
-                                    cx,
-                                    "failed to select stack pull request",
-                                    |view, cx| {
-                                        if let Some(member) = stack
-                                            .pull_requests
-                                            .iter()
-                                            .find(|member| member.number == member_number)
-                                        {
-                                            view.select_stack_pull_request(member.clone(), cx);
-                                        }
-                                    },
-                                );
-                            })
-                            .into_any_element()
+                        render_stack_row(
+                            pull_request,
+                            Some(pull_request.number) == selected_number,
+                            rows_stack.clone(),
+                            view.clone(),
+                        )
                     })
                     .collect::<Vec<_>>()
             })
             .h(px(row_count as f32 * 64.).min(max_height))
             .w_full(),
         );
+        content
+            .child(self.render_stack_footer(stack, blocker, cx))
+            .into_any_element()
+    }
+
+    fn render_stack_header(
+        &self,
+        stack_number: Option<u64>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_2()
+            .flex()
+            .items_center()
+            .justify_between()
+            .border_b_1()
+            .border_color(color::border())
+            .child(
+                div()
+                    .font_medium()
+                    .child(format!("Stack #{}", stack_number.unwrap_or_default())),
+            )
+            .child(
+                Button::new("close-pull-request-stack")
+                    .accessibility_label("Close stack")
+                    .icon(Octicon::X)
+                    .xsmall()
+                    .ghost()
+                    .tooltip("Close stack")
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.selected.detail.stack_expanded = false;
+                        cx.notify();
+                    })),
+            )
+    }
+
+    fn render_stack_footer(
+        &self,
+        stack: &PullRequestStack,
+        blocker: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let running = self.action_runtime.pull_request_action_running();
         let label = if stack.uses_merge_queue() {
             "Enqueue stack"
         } else {
             "Squash and merge stack"
         };
-        content
+        div()
             .child(
                 div()
                     .px_3()
@@ -383,6 +287,111 @@ impl AppView {
                     )
                 },
             )
-            .into_any_element()
     }
+}
+
+fn stack_row_status(pull_request: &PullRequest) -> (&'static str, Rgba) {
+    match pull_request.state {
+        PullRequestState::Merged => ("Merged", color::accent()),
+        PullRequestState::Closed => ("Closed", color::danger()),
+        PullRequestState::Open
+            if pull_request.merge_capabilities.queue_state == MergeQueueState::Queued =>
+        {
+            ("Queued", color::warning())
+        }
+        PullRequestState::Open if merge_blocker(pull_request).is_none() => {
+            ("Ready", color::success())
+        }
+        PullRequestState::Open if pull_request.is_draft => ("Draft", color::warning()),
+        PullRequestState::Open => ("Not ready", color::warning()),
+    }
+}
+
+fn render_stack_row(
+    pull_request: &PullRequest,
+    selected: bool,
+    stack: Arc<PullRequestStack>,
+    view: WeakEntity<AppView>,
+) -> AnyElement {
+    let (status, tone) = stack_row_status(pull_request);
+    let member_number = pull_request.number;
+    ListItem::new(("stack-pr", pull_request.number))
+        .debug_selector(|| format!("stack-pr-row-{member_number}"))
+        .selected(selected)
+        .w_full()
+        .min_w_0()
+        .overflow_hidden()
+        .h(px(64.))
+        .px_3()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .w(px(16.))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_1()
+                        .child(Icon::new(Octicon::GitPullRequest).small().text_color(tone))
+                        .child(div().w(px(2.)).h(px(24.)).bg(color::border_strong())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .debug_selector(|| format!("stack-pr-title-{member_number}"))
+                                .w_full()
+                                .text_sm()
+                                .font_medium()
+                                .truncate()
+                                .child(pull_request.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(color::text_muted())
+                                .truncate()
+                                .child(format!(
+                                    "#{} · {}",
+                                    pull_request.number, pull_request.head_ref
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| format!("stack-pr-status-{member_number}"))
+                        .flex_none()
+                        .w(px(70.))
+                        .text_align(gpui::TextAlign::Right)
+                        .text_xs()
+                        .text_color(tone)
+                        .child(status),
+                ),
+        )
+        .on_click(move |_, _, cx| {
+            use crate::workspace::async_updates::AppViewAsyncUpdateExt;
+            view.update_or_log(cx, "failed to select stack pull request", |view, cx| {
+                if let Some(member) = stack
+                    .pull_requests
+                    .iter()
+                    .find(|member| member.number == member_number)
+                {
+                    view.select_stack_pull_request(member.clone(), cx);
+                }
+            });
+        })
+        .into_any_element()
 }

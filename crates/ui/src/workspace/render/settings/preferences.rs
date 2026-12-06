@@ -4,7 +4,7 @@ use crate::gpui_component::{
     menu::{DropdownMenu, PopupMenuItem},
     switch::Switch,
 };
-use gpui::{AnyElement, App, Entity, IntoElement, div, prelude::*};
+use gpui::{AnyElement, App, Div, Entity, IntoElement, div, prelude::*};
 use harbor_domain::preferences::{
     AppPreferences, PreferredEditor, PreferredTerminal, RefreshInterval,
 };
@@ -27,298 +27,313 @@ pub(super) fn render_preferences(
     let preferences = &state.preferences.value;
     let disabled = state.preferences.loading;
     let content = div().flex().flex_col().gap_5().min_w_0();
+    match section {
+        SettingsSection::General => {
+            render_general_preferences(content, view.clone(), preferences, disabled)
+        }
+        SettingsSection::Notifications => {
+            render_notification_preferences(content, view.clone(), preferences, disabled)
+        }
+        SettingsSection::LocalDevelopment => {
+            render_local_development_preferences(content, view.clone(), state, cx)
+        }
+        SettingsSection::GitHub => content,
+    }
+    .into_any_element()
+}
+
+fn render_general_preferences(
+    content: Div,
+    view: Entity<AppView>,
+    preferences: &AppPreferences,
+    disabled: bool,
+) -> Div {
     let interval_choices = || {
         RefreshInterval::ALL
             .map(|interval| (interval, interval.label().to_string()))
             .to_vec()
     };
-    match section {
-        SettingsSection::General => content
-            .child(group(
-                Some("Refresh"),
-                [
-                    row(
-                        "While Harbor is active",
-                        "Pull requests, reviews, and checks.",
-                        choice(
-                            "settings-focused-refresh",
-                            preferences.focused_refresh,
-                            interval_choices(),
-                            disabled,
-                            view.clone(),
-                            |preferences, value| preferences.focused_refresh = value,
-                        ),
-                    ),
-                    row(
-                        "In the background",
-                        "Also sets how quickly notifications arrive.",
-                        choice(
-                            "settings-background-refresh",
-                            preferences.background_refresh,
-                            interval_choices(),
-                            disabled,
-                            view.clone(),
-                            |preferences, value| preferences.background_refresh = value,
-                        ),
-                    ),
-                ],
-            ))
-            .child(group(
-                Some("Diffs and logs"),
-                [
-                    row(
-                        "Code font size",
-                        "Text size in diffs and workflow logs.",
-                        choice(
-                            "settings-code-font-size",
-                            preferences.code_font_size,
-                            [10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0]
-                                .map(|size| (size, format!("{size} px")))
-                                .to_vec(),
-                            disabled,
-                            view.clone(),
-                            |preferences, value| preferences.code_font_size = value,
-                        ),
-                    ),
-                    row(
-                        "Wrap long diff lines",
-                        "Fit long lines within the diff panel.",
-                        toggle(
-                            "settings-wrap-diff-lines",
-                            "Wrap long diff lines",
-                            preferences.wrap_diff_lines,
-                            disabled,
-                            view,
-                            |preferences, value| preferences.wrap_diff_lines = value,
-                        ),
-                    ),
-                ],
-            ))
-            .into_any_element(),
-        SettingsSection::Notifications => {
-            let notifications = &preferences.notifications;
-            let events_disabled = disabled || !notifications.enabled;
-            let delivery = match preferences.background_refresh.duration() {
-                Some(_) => format!(
-                    "Checked {} while Harbor is in the background. Change this in General.",
-                    preferences.background_refresh.label().to_lowercase()
-                ),
-                None => "Background refresh is off, so notifications can't arrive. Turn it on in General.".to_string(),
-            };
-            let event = |id, title, description, checked, update: fn(&mut AppPreferences, bool)| {
+    content
+        .child(group(
+            Some("Refresh"),
+            [
                 row(
-                    title,
-                    description,
-                    toggle(id, title, checked, events_disabled, view.clone(), update),
-                )
-            };
-            content
+                    "While Harbor is active",
+                    "Pull requests, reviews, and checks.",
+                    choice(
+                        "settings-focused-refresh",
+                        preferences.focused_refresh,
+                        interval_choices(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.focused_refresh = value,
+                    ),
+                ),
+                row(
+                    "In the background",
+                    "Also sets how quickly notifications arrive.",
+                    choice(
+                        "settings-background-refresh",
+                        preferences.background_refresh,
+                        interval_choices(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.background_refresh = value,
+                    ),
+                ),
+            ],
+        ))
+        .child(group(
+            Some("Diffs and logs"),
+            [
+                row(
+                    "Code font size",
+                    "Text size in diffs and workflow logs.",
+                    choice(
+                        "settings-code-font-size",
+                        preferences.code_font_size,
+                        [10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0]
+                            .map(|size| (size, format!("{size} px")))
+                            .to_vec(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.code_font_size = value,
+                    ),
+                ),
+                row(
+                    "Wrap long diff lines",
+                    "Fit long lines within the diff panel.",
+                    toggle(
+                        "settings-wrap-diff-lines",
+                        "Wrap long diff lines",
+                        preferences.wrap_diff_lines,
+                        disabled,
+                        view,
+                        |preferences, value| preferences.wrap_diff_lines = value,
+                    ),
+                ),
+            ],
+        ))
+}
+
+fn render_notification_preferences(
+    content: Div,
+    view: Entity<AppView>,
+    preferences: &AppPreferences,
+    disabled: bool,
+) -> Div {
+    let notifications = &preferences.notifications;
+    let events_disabled = disabled || !notifications.enabled;
+    let delivery = match preferences.background_refresh.duration() {
+        Some(_) => format!(
+            "Checked {} while Harbor is in the background. Change this in General.",
+            preferences.background_refresh.label().to_lowercase()
+        ),
+        None => "Background refresh is off, so notifications can't arrive. Turn it on in General."
+            .to_string(),
+    };
+    let event = |id, title, description, checked, update: fn(&mut AppPreferences, bool)| {
+        row(
+            title,
+            description,
+            toggle(id, title, checked, events_disabled, view.clone(), update),
+        )
+    };
+    content
+        .child(group(
+            None,
+            [row(
+                "Desktop notifications",
+                delivery,
+                toggle(
+                    "settings-notifications",
+                    "Desktop notifications",
+                    notifications.enabled,
+                    disabled,
+                    view.clone(),
+                    |preferences, value| preferences.notifications.enabled = value,
+                ),
+            )],
+        ))
+        .child(
+            div()
+                .when(events_disabled, |element| {
+                    element.opacity(opacity::DEEMPHASIZED_ITEM)
+                })
                 .child(group(
-                    None,
-                    [row(
-                        "Desktop notifications",
-                        delivery,
-                        toggle(
-                            "settings-notifications",
-                            "Desktop notifications",
-                            notifications.enabled,
-                            disabled,
-                            view.clone(),
-                            |preferences, value| preferences.notifications.enabled = value,
-                        ),
-                    )],
-                ))
-                .child(
-                    div()
-                        .when(events_disabled, |element| {
-                            element.opacity(opacity::DEEMPHASIZED_ITEM)
-                        })
-                        .child(group(
-                            Some("Notify me about"),
-                            [
-                                event(
-                                    "settings-notify-failed",
-                                    "Failed checks",
-                                    "A check starts failing.",
-                                    notifications.checks_failed,
-                                    |preferences, value| {
-                                        preferences.notifications.checks_failed = value
-                                    },
-                                ),
-                                event(
-                                    "settings-notify-passed",
-                                    "Passed checks",
-                                    "Pending checks finish successfully.",
-                                    notifications.checks_passed,
-                                    |preferences, value| {
-                                        preferences.notifications.checks_passed = value
-                                    },
-                                ),
-                                event(
-                                    "settings-notify-approved",
-                                    "Approvals",
-                                    "A pull request becomes approved.",
-                                    notifications.approvals,
-                                    |preferences, value| preferences.notifications.approvals = value,
-                                ),
-                                event(
-                                    "settings-notify-changes",
-                                    "Changes requested",
-                                    "A review requests changes.",
-                                    notifications.changes_requested,
-                                    |preferences, value| {
-                                        preferences.notifications.changes_requested = value
-                                    },
-                                ),
-                                event(
-                                    "settings-notify-review",
-                                    "Other review activity",
-                                    "Other review decisions and activity on existing pull requests.",
-                                    notifications.review_activity,
-                                    |preferences, value| {
-                                        preferences.notifications.review_activity = value
-                                    },
-                                ),
-                                event(
-                                    "settings-notify-updates",
-                                    "Pull request updates",
-                                    "New PRs, commits, merges, closures, and merge readiness changes.",
-                                    notifications.pull_request_updates,
-                                    |preferences, value| {
-                                        preferences.notifications.pull_request_updates = value
-                                    },
-                                ),
-                            ],
-                        )),
-                )
-                .into_any_element()
-        }
-        SettingsSection::LocalDevelopment => {
-            let editor = preferred_editor_app(preferences.editor);
-            let terminal = preferred_terminal_app(preferences.terminal);
-            let editor_missing = !state.is_loading_external_app_availability()
-                && !state.external_app_is_available(editor);
-            let terminal_missing = !state.is_loading_external_app_availability()
-                && !state.external_app_is_available(terminal);
-            let reset_view = view.clone();
-            let choose_view = view.clone();
-            let mono_font_family = cx.theme().mono_font_family.clone();
-            let custom_worktree_directory = preferences
-                .worktree_directory
-                .as_ref()
-                .map(|path| path.display().to_string());
-            let worktree_location = custom_worktree_directory
-                .clone()
-                .unwrap_or_else(|| ".harbor-worktrees next to each repository".to_string());
-            content
-                .child(group(
-                    Some("Apps"),
+                    Some("Notify me about"),
                     [
-                        row(
-                            "Editor",
-                            app_description("Opens the selected PR file.", editor, editor_missing),
-                            choice(
-                                "settings-editor",
-                                preferences.editor,
-                                [
-                                    PreferredEditor::VsCode,
-                                    PreferredEditor::Cursor,
-                                    PreferredEditor::Zed,
-                                    PreferredEditor::Xcode,
-                                ]
-                                .map(|editor| {
-                                    (editor, preferred_editor_app(editor).label().to_string())
-                                })
-                                .to_vec(),
-                                disabled,
-                                view.clone(),
-                                |preferences, value| preferences.editor = value,
-                            ),
+                        event(
+                            "settings-notify-failed",
+                            "Failed checks",
+                            "A check starts failing.",
+                            notifications.checks_failed,
+                            |preferences, value| preferences.notifications.checks_failed = value,
                         ),
-                        row(
-                            "Terminal",
-                            app_description(
-                                "Opens in the PR worktree.",
-                                terminal,
-                                terminal_missing,
-                            ),
-                            choice(
-                                "settings-terminal",
-                                preferences.terminal,
-                                [
-                                    PreferredTerminal::Terminal,
-                                    PreferredTerminal::Ghostty,
-                                    PreferredTerminal::Warp,
-                                ]
-                                .map(|terminal| {
-                                    (
-                                        terminal,
-                                        preferred_terminal_app(terminal).label().to_string(),
-                                    )
-                                })
-                                .to_vec(),
-                                disabled,
-                                view,
-                                |preferences, value| preferences.terminal = value,
-                            ),
+                        event(
+                            "settings-notify-passed",
+                            "Passed checks",
+                            "Pending checks finish successfully.",
+                            notifications.checks_passed,
+                            |preferences, value| preferences.notifications.checks_passed = value,
+                        ),
+                        event(
+                            "settings-notify-approved",
+                            "Approvals",
+                            "A pull request becomes approved.",
+                            notifications.approvals,
+                            |preferences, value| preferences.notifications.approvals = value,
+                        ),
+                        event(
+                            "settings-notify-changes",
+                            "Changes requested",
+                            "A review requests changes.",
+                            notifications.changes_requested,
+                            |preferences, value| {
+                                preferences.notifications.changes_requested = value
+                            },
+                        ),
+                        event(
+                            "settings-notify-review",
+                            "Other review activity",
+                            "Other review decisions and activity on existing pull requests.",
+                            notifications.review_activity,
+                            |preferences, value| preferences.notifications.review_activity = value,
+                        ),
+                        event(
+                            "settings-notify-updates",
+                            "Pull request updates",
+                            "New PRs, commits, merges, closures, and merge readiness changes.",
+                            notifications.pull_request_updates,
+                            |preferences, value| {
+                                preferences.notifications.pull_request_updates = value
+                            },
                         ),
                     ],
-                ))
-                .child(group(
-                    Some("Worktrees"),
-                    [row(
-                        "Worktree folder",
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_family(mono_font_family)
-                                    .text_color(color::text_secondary())
-                                    .child(worktree_location),
+                )),
+        )
+}
+
+fn render_local_development_preferences(
+    content: Div,
+    view: Entity<AppView>,
+    state: &AppView,
+    cx: &App,
+) -> Div {
+    let preferences = &state.preferences.value;
+    let disabled = state.preferences.loading;
+    let editor = preferred_editor_app(preferences.editor);
+    let terminal = preferred_terminal_app(preferences.terminal);
+    let editor_missing =
+        !state.is_loading_external_app_availability() && !state.external_app_is_available(editor);
+    let terminal_missing =
+        !state.is_loading_external_app_availability() && !state.external_app_is_available(terminal);
+    let reset_view = view.clone();
+    let choose_view = view.clone();
+    let mono_font_family = cx.theme().mono_font_family.clone();
+    let custom_worktree_directory = preferences
+        .worktree_directory
+        .as_ref()
+        .map(|path| path.display().to_string());
+    let worktree_location = custom_worktree_directory
+        .clone()
+        .unwrap_or_else(|| ".harbor-worktrees next to each repository".to_string());
+    content
+        .child(group(
+            Some("Apps"),
+            [
+                row(
+                    "Editor",
+                    app_description("Opens the selected PR file.", editor, editor_missing),
+                    choice(
+                        "settings-editor",
+                        preferences.editor,
+                        [
+                            PreferredEditor::VsCode,
+                            PreferredEditor::Cursor,
+                            PreferredEditor::Zed,
+                            PreferredEditor::Xcode,
+                        ]
+                        .map(|editor| (editor, preferred_editor_app(editor).label().to_string()))
+                        .to_vec(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.editor = value,
+                    ),
+                ),
+                row(
+                    "Terminal",
+                    app_description("Opens in the PR worktree.", terminal, terminal_missing),
+                    choice(
+                        "settings-terminal",
+                        preferences.terminal,
+                        [
+                            PreferredTerminal::Terminal,
+                            PreferredTerminal::Ghostty,
+                            PreferredTerminal::Warp,
+                        ]
+                        .map(|terminal| {
+                            (
+                                terminal,
+                                preferred_terminal_app(terminal).label().to_string(),
                             )
-                            .child("Applies to new checkouts. Existing worktrees stay put."),
+                        })
+                        .to_vec(),
+                        disabled,
+                        view,
+                        |preferences, value| preferences.terminal = value,
+                    ),
+                ),
+            ],
+        ))
+        .child(group(
+            Some("Worktrees"),
+            [row(
+                "Worktree folder",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
                         div()
-                            .flex()
-                            .gap_2()
-                            .when(custom_worktree_directory.is_some(), |element| {
-                                element.child(
-                                    Button::new("settings-worktree-reset")
-                                        .small()
-                                        .ghost()
-                                        .label("Reset")
-                                        .disabled(disabled)
-                                        .on_click(move |_, _, cx| {
-                                            reset_view.update(cx, |view, cx| {
-                                                view.update_preferences(
-                                                    |preferences| {
-                                                        preferences.worktree_directory = None
-                                                    },
-                                                    cx,
-                                                )
-                                            });
-                                        }),
-                                )
-                            })
-                            .child(
-                                Button::new("settings-worktree-choose")
-                                    .small()
-                                    .label("Choose…")
-                                    .disabled(disabled)
-                                    .on_click(move |_, _, cx| {
-                                        choose_view.update(cx, |view, cx| {
-                                            view.choose_worktree_directory(cx)
-                                        });
-                                    }),
-                            ),
-                    )],
-                ))
-                .into_any_element()
-        }
-        SettingsSection::GitHub => content.into_any_element(),
-    }
+                            .truncate()
+                            .font_family(mono_font_family)
+                            .text_color(color::text_secondary())
+                            .child(worktree_location),
+                    )
+                    .child("Applies to new checkouts. Existing worktrees stay put."),
+                div()
+                    .flex()
+                    .gap_2()
+                    .when(custom_worktree_directory.is_some(), |element| {
+                        element.child(
+                            Button::new("settings-worktree-reset")
+                                .small()
+                                .ghost()
+                                .label("Reset")
+                                .disabled(disabled)
+                                .on_click(move |_, _, cx| {
+                                    reset_view.update(cx, |view, cx| {
+                                        view.update_preferences(
+                                            |preferences| preferences.worktree_directory = None,
+                                            cx,
+                                        )
+                                    });
+                                }),
+                        )
+                    })
+                    .child(
+                        Button::new("settings-worktree-choose")
+                            .small()
+                            .label("Choose…")
+                            .disabled(disabled)
+                            .on_click(move |_, _, cx| {
+                                choose_view
+                                    .update(cx, |view, cx| view.choose_worktree_directory(cx));
+                            }),
+                    ),
+            )],
+        ))
 }
 
 fn app_description(description: &'static str, app: ExternalApp, missing: bool) -> impl IntoElement {

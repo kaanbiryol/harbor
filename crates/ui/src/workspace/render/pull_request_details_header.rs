@@ -31,40 +31,180 @@ impl AppView {
         pr: &PullRequest,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let pull_request_action_running = self.action_runtime.pull_request_action_running();
-        let pull_request_action_kind = self.action_runtime.pull_request_action_kind();
-        let review_action_running = pull_request_action_kind == Some(PullRequestActionKind::Review);
-        let merge_action_running = pull_request_action_kind == Some(PullRequestActionKind::Merge);
-        let review_action_blocker = review_action_blocker(pr);
-        let review_action_disabled = pull_request_action_running || review_action_blocker.is_some();
-        let approve_tooltip = review_action_blocker
-            .clone()
-            .unwrap_or_else(|| "Approve pull request".to_string());
-        let MergeActionPlan {
-            bypass_enabled,
-            control: merge_control,
-            disabled: merge_action_disabled,
-            tooltip: merge_tooltip,
-            bypass_placement,
-        } = merge_action_plan(
-            pr,
-            self.selected.merge_bypass_enabled,
-            pull_request_action_running,
-        );
-        let draft_action_label = if pr.is_draft {
-            "Mark ready for review"
-        } else {
-            "Convert to draft"
-        };
+        let header_content = div()
+            .group(HEADER_HOVER_GROUP)
+            .px_3()
+            .pt_2()
+            .child(
+                div()
+                    .flex()
+                    .min_w_0()
+                    .items_start()
+                    .justify_between()
+                    .gap_3()
+                    .child(self.render_header_title(pr, cx))
+                    .child(self.render_header_actions(pr, cx)),
+            )
+            .when_some(
+                self.review_state.pending_review_cloned(),
+                |element, pending_review| {
+                    element.child(self.render_pending_review_bar(pending_review, cx))
+                },
+            )
+            .when_some(
+                self.action_runtime
+                    .pull_request_action_error()
+                    .map(str::to_string),
+                |element, error| {
+                    element.child(
+                        div()
+                            .pt_2()
+                            .text_xs()
+                            .text_color(color::danger())
+                            .child(error),
+                    )
+                },
+            );
+
+        div()
+            .debug_selector(|| "pull-request-workspace-header".to_string())
+            .flex_none()
+            .border_1()
+            .border_color(color::border())
+            .bg(color::panel_background())
+            .child(header_content)
+            .child(self.render_panel_tabs(cx))
+    }
+
+    fn render_header_title(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
         let pull_request_url = pr.url.clone();
         let pull_request_link = pr.url.clone();
         let pull_request_number = pr.number;
         let branch_name = pr.head_ref.clone();
         let head_sha = pr.head_sha.clone();
         let short_head_sha = short_commit_sha(&head_sha).to_string();
-        let bypass_in_merge_menu = bypass_placement == Some(MergeBypassPlacement::MergeMenu);
-        let show_merge_bypass_options = bypass_placement == Some(MergeBypassPlacement::Separate);
-        let header_actions = div()
+
+        div()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id(("pull-request-title-link", pr.number))
+                            .min_w_0()
+                            .flex_initial()
+                            .truncate()
+                            .text_size(px(layout::PULL_REQUEST_TITLE_FONT_SIZE))
+                            .font_semibold()
+                            .text_color(color::text_primary())
+                            .cursor_pointer()
+                            .hover(|element| element.text_color(color::accent_hover()))
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                cx.open_url(&pull_request_url);
+                                view.status =
+                                    format!("Opened PR #{pull_request_number} in browser");
+                                cx.notify();
+                            }))
+                            .child(format!("#{} {}", pr.number, pr.title)),
+                    )
+                    .child(div().flex_none().child(render_copy_button(
+                        format!("copy-pr-link-{}", pr.number),
+                        "Copy pull request link",
+                        pull_request_link,
+                        "Copied PR link".to_string(),
+                        cx,
+                    ))),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "pull-request-header-metadata".to_string())
+                    .pt_1()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_medium()
+                            .text_color(color::text_secondary())
+                            .child(pr.author.clone()),
+                    )
+                    .when(pr.stack.is_some(), |metadata| {
+                        metadata.child(self.render_stack_badge(pr, cx))
+                    })
+                    .child(div().flex_none().child("·"))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w(px(260.))
+                            .truncate()
+                            .text_color(color::accent())
+                            .child(branch_name.clone()),
+                    )
+                    .child(div().flex_none().child("→"))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(color::accent())
+                            .child(pr.base_ref.clone()),
+                    )
+                    .child(div().flex_none().child("·"))
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .child(short_head_sha.clone()),
+                    )
+                    .child(render_copy_button(
+                        format!("copy-pr-sha-{}", pr.number),
+                        "Copy commit SHA",
+                        head_sha,
+                        format!("Copied commit {short_head_sha}"),
+                        cx,
+                    )),
+            )
+            .when_some(
+                self.selected
+                    .detail
+                    .details_load
+                    .error()
+                    .map(str::to_string),
+                |element, error| {
+                    element.child(
+                        div()
+                            .pt_2()
+                            .text_xs()
+                            .text_color(color::danger())
+                            .child(error),
+                    )
+                },
+            )
+    }
+
+    fn render_header_actions(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
+        let pull_request_action_running = self.action_runtime.pull_request_action_running();
+        let review_action_running =
+            self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Review);
+        let review_action_blocker = review_action_blocker(pr);
+        let review_action_disabled = pull_request_action_running || review_action_blocker.is_some();
+        let approve_tooltip =
+            review_action_blocker.unwrap_or_else(|| "Approve pull request".to_string());
+        let draft_action_label = if pr.is_draft {
+            "Mark ready for review"
+        } else {
+            "Convert to draft"
+        };
+
+        div()
             .flex_none()
             .flex()
             .flex_wrap()
@@ -106,125 +246,7 @@ impl AppView {
                 dropdown.outline()
             })
             .when(pr.stack.is_none(), |actions| {
-                actions.child({
-                    let merge_control = match merge_control {
-                        MergeControl::QueueStatus(queue_status) => {
-                            render_merge_queue_status(queue_status).into_any_element()
-                        }
-                        MergeControl::MergeWhenReady => {
-                            let button = Button::new("merge-pr-when-ready")
-                                .label("Merge when ready")
-                                .small()
-                                .tooltip(merge_tooltip.clone())
-                                .loading(merge_action_running)
-                                .disabled(merge_action_disabled)
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.run_pull_request_action(
-                                        PullRequestAction::MergeWhenReady,
-                                        window,
-                                        cx,
-                                    );
-                                }));
-                            if bypass_in_merge_menu {
-                                DropdownButton::new("merge-pr-when-ready")
-                                    .button(button)
-                                    .small()
-                                    .dropdown_menu_with_anchor(
-                                        Anchor::TopRight,
-                                        move |menu, _, _| {
-                                            menu.menu_with_check_and_disabled(
-                                                "Bypass merge requirements",
-                                                bypass_enabled,
-                                                Box::new(ToggleMergeRequirementsBypass),
-                                                pull_request_action_running,
-                                            )
-                                        },
-                                    )
-                                    .success()
-                                    .into_any_element()
-                            } else if merge_action_disabled {
-                                button.outline().into_any_element()
-                            } else {
-                                button.success().into_any_element()
-                            }
-                        }
-                        MergeControl::Merge => {
-                            let button = Button::new("merge-pr-primary")
-                                .label(merge_method_button_label(MergeMethod::Squash))
-                                .small()
-                                .tooltip(merge_tooltip)
-                                .loading(merge_action_running)
-                                .disabled(merge_action_disabled)
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    view.run_pull_request_action(
-                                        PullRequestAction::Merge {
-                                            method: MergeMethod::Squash,
-                                            bypass_requirements: bypass_enabled,
-                                        },
-                                        window,
-                                        cx,
-                                    );
-                                }));
-                            // The method menu has nothing usable while merging is blocked.
-                            if merge_action_disabled {
-                                button.outline().into_any_element()
-                            } else {
-                                DropdownButton::new("merge-pr")
-                                    .button(button)
-                                    .small()
-                                    .dropdown_menu_with_anchor(
-                                        Anchor::TopRight,
-                                        move |menu, _, _| {
-                                            let menu = menu
-                                                .menu_with_check_and_disabled(
-                                                    MergeMethod::Merge.label(),
-                                                    false,
-                                                    Box::new(MergePullRequestWithMergeCommit),
-                                                    merge_action_disabled,
-                                                )
-                                                .menu_with_check_and_disabled(
-                                                    MergeMethod::Squash.label(),
-                                                    true,
-                                                    Box::new(MergePullRequest),
-                                                    merge_action_disabled,
-                                                )
-                                                .menu_with_check_and_disabled(
-                                                    MergeMethod::Rebase.label(),
-                                                    false,
-                                                    Box::new(RebasePullRequest),
-                                                    merge_action_disabled,
-                                                );
-
-                                            if bypass_in_merge_menu {
-                                                menu.separator().menu_with_check_and_disabled(
-                                                    "Bypass merge requirements",
-                                                    bypass_enabled,
-                                                    Box::new(ToggleMergeRequirementsBypass),
-                                                    pull_request_action_running,
-                                                )
-                                            } else {
-                                                menu
-                                            }
-                                        },
-                                    )
-                                    .success()
-                                    .into_any_element()
-                            }
-                        }
-                    };
-
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(merge_control)
-                        .when(show_merge_bypass_options, |controls| {
-                            controls.child(render_merge_bypass_options(
-                                bypass_enabled,
-                                pull_request_action_running,
-                            ))
-                        })
-                })
+                actions.child(self.render_merge_controls(pr, cx))
             })
             .child(
                 Button::new("pull-request-more-actions")
@@ -237,159 +259,134 @@ impl AppView {
                         menu.menu(draft_action_label, Box::new(OpenPullRequestInBrowser))
                             .menu("Close pull request", Box::new(OpenPullRequestInBrowser))
                     }),
-            );
+            )
+    }
 
-        let header_content = div()
-            .group(HEADER_HOVER_GROUP)
-            .px_3()
-            .pt_2()
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_start()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .min_w_0()
-                                    .child(
-                                        div()
-                                            .id(("pull-request-title-link", pr.number))
-                                            .min_w_0()
-                                            .flex_initial()
-                                            .truncate()
-                                            .text_size(px(layout::PULL_REQUEST_TITLE_FONT_SIZE))
-                                            .font_semibold()
-                                            .text_color(color::text_primary())
-                                            .cursor_pointer()
-                                            .hover(|element| {
-                                                element.text_color(color::accent_hover())
-                                            })
-                                            .on_click(cx.listener(move |view, _, _, cx| {
-                                                cx.open_url(&pull_request_url);
-                                                view.status = format!(
-                                                    "Opened PR #{pull_request_number} in browser"
-                                                );
-                                                cx.notify();
-                                            }))
-                                            .child(format!("#{} {}", pr.number, pr.title)),
-                                    )
-                                    .child(div().flex_none().child(render_copy_button(
-                                        format!("copy-pr-link-{}", pr.number),
-                                        "Copy pull request link",
-                                        pull_request_link,
-                                        "Copied PR link".to_string(),
-                                        cx,
-                                    ))),
+    fn render_merge_controls(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
+        let pull_request_action_running = self.action_runtime.pull_request_action_running();
+        let merge_action_running =
+            self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Merge);
+        let MergeActionPlan {
+            bypass_enabled,
+            control: merge_control,
+            disabled: merge_action_disabled,
+            tooltip: merge_tooltip,
+            bypass_placement,
+        } = merge_action_plan(
+            pr,
+            self.selected.merge_bypass_enabled,
+            pull_request_action_running,
+        );
+        let bypass_in_merge_menu = bypass_placement == Some(MergeBypassPlacement::MergeMenu);
+        let show_merge_bypass_options = bypass_placement == Some(MergeBypassPlacement::Separate);
+
+        let merge_control = match merge_control {
+            MergeControl::QueueStatus(queue_status) => {
+                render_merge_queue_status(queue_status).into_any_element()
+            }
+            MergeControl::MergeWhenReady => {
+                let button = Button::new("merge-pr-when-ready")
+                    .label("Merge when ready")
+                    .small()
+                    .tooltip(merge_tooltip.clone())
+                    .loading(merge_action_running)
+                    .disabled(merge_action_disabled)
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
+                    }));
+                if bypass_in_merge_menu {
+                    DropdownButton::new("merge-pr-when-ready")
+                        .button(button)
+                        .small()
+                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                            menu.menu_with_check_and_disabled(
+                                "Bypass merge requirements",
+                                bypass_enabled,
+                                Box::new(ToggleMergeRequirementsBypass),
+                                pull_request_action_running,
                             )
-                            .child(
-                                div()
-                                    .debug_selector(|| "pull-request-header-metadata".to_string())
-                                    .pt_1()
-                                    .flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_2()
-                                    .min_w_0()
-                                    .text_xs()
-                                    .text_color(color::text_muted())
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .font_medium()
-                                            .text_color(color::text_secondary())
-                                            .child(pr.author.clone()),
-                                    )
-                                    .when(pr.stack.is_some(), |metadata| {
-                                        metadata.child(self.render_stack_badge(pr, cx))
-                                    })
-                                    .child(div().flex_none().child("·"))
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .max_w(px(260.))
-                                            .truncate()
-                                            .text_color(color::accent())
-                                            .child(branch_name.clone()),
-                                    )
-                                    .child(div().flex_none().child("→"))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .text_color(color::accent())
-                                            .child(pr.base_ref.clone()),
-                                    )
-                                    .child(div().flex_none().child("·"))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .font_family(cx.theme().mono_font_family.clone())
-                                            .child(short_head_sha.clone()),
-                                    )
-                                    .child(render_copy_button(
-                                        format!("copy-pr-sha-{}", pr.number),
-                                        "Copy commit SHA",
-                                        head_sha,
-                                        format!("Copied commit {short_head_sha}"),
-                                        cx,
-                                    )),
-                            )
-                            .when_some(
-                                self.selected
-                                    .detail
-                                    .details_load
-                                    .error()
-                                    .map(str::to_string),
-                                |element, error| {
-                                    element.child(
-                                        div()
-                                            .pt_2()
-                                            .text_xs()
-                                            .text_color(color::danger())
-                                            .child(error),
-                                    )
-                                },
-                            ),
-                    )
-                    .child(header_actions),
-            )
-            .when_some(
-                self.review_state.pending_review_cloned(),
-                |element, pending_review| {
-                    element.child(self.render_pending_review_bar(pending_review, cx))
-                },
-            )
-            .when_some(
-                self.action_runtime
-                    .pull_request_action_error()
-                    .map(str::to_string),
-                |element, error| {
-                    element.child(
-                        div()
-                            .pt_2()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
-                },
-            );
+                        })
+                        .success()
+                        .into_any_element()
+                } else if merge_action_disabled {
+                    button.outline().into_any_element()
+                } else {
+                    button.success().into_any_element()
+                }
+            }
+            MergeControl::Merge => {
+                let button = Button::new("merge-pr-primary")
+                    .label(merge_method_button_label(MergeMethod::Squash))
+                    .small()
+                    .tooltip(merge_tooltip)
+                    .loading(merge_action_running)
+                    .disabled(merge_action_disabled)
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.run_pull_request_action(
+                            PullRequestAction::Merge {
+                                method: MergeMethod::Squash,
+                                bypass_requirements: bypass_enabled,
+                            },
+                            window,
+                            cx,
+                        );
+                    }));
+                // The method menu has nothing usable while merging is blocked.
+                if merge_action_disabled {
+                    button.outline().into_any_element()
+                } else {
+                    DropdownButton::new("merge-pr")
+                        .button(button)
+                        .small()
+                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                            let menu = menu
+                                .menu_with_check_and_disabled(
+                                    MergeMethod::Merge.label(),
+                                    false,
+                                    Box::new(MergePullRequestWithMergeCommit),
+                                    merge_action_disabled,
+                                )
+                                .menu_with_check_and_disabled(
+                                    MergeMethod::Squash.label(),
+                                    true,
+                                    Box::new(MergePullRequest),
+                                    merge_action_disabled,
+                                )
+                                .menu_with_check_and_disabled(
+                                    MergeMethod::Rebase.label(),
+                                    false,
+                                    Box::new(RebasePullRequest),
+                                    merge_action_disabled,
+                                );
+
+                            if bypass_in_merge_menu {
+                                menu.separator().menu_with_check_and_disabled(
+                                    "Bypass merge requirements",
+                                    bypass_enabled,
+                                    Box::new(ToggleMergeRequirementsBypass),
+                                    pull_request_action_running,
+                                )
+                            } else {
+                                menu
+                            }
+                        })
+                        .success()
+                        .into_any_element()
+                }
+            }
+        };
 
         div()
-            .debug_selector(|| "pull-request-workspace-header".to_string())
-            .flex_none()
-            .border_1()
-            .border_color(color::border())
-            .bg(color::panel_background())
-            .child(header_content)
-            .child(self.render_panel_tabs(cx))
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(merge_control)
+            .when(show_merge_bypass_options, |controls| {
+                controls.child(render_merge_bypass_options(
+                    bypass_enabled,
+                    pull_request_action_running,
+                ))
+            })
     }
 }
 
