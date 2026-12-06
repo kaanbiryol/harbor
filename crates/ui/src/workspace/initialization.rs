@@ -13,7 +13,7 @@ use crate::actions::{PanelTab, PullRequestMetadataField};
 
 use super::{
     ActionRuntimeState, AppView, DIFF_LIST_OVERDRAW, GitHubAuthStatus, GitHubCliAvailability,
-    OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestFilters,
+    OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestDetailCache, PullRequestFilters,
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState, SettingsSection,
     external_apps::ExternalAppAvailability,
     state::{
@@ -255,6 +255,7 @@ impl AppView {
             ),
             repository_actions_state: RepositoryActionsUiState::new(),
             detail_state: PullRequestDetailUiState::new(),
+            detail_cache: PullRequestDetailCache::default(),
             review_state: ReviewRuntimeState::new(ReviewComposerState::new(
                 review_comment_input,
                 review_thread_reply_input,

@@ -42,7 +42,7 @@ use crate::actions::PanelTab;
 use crate::panels::{CheckRunFilter, DiffListItem};
 
 pub(crate) use cache::{
-    PullRequestDetailCacheKey, PullRequestDetailSnapshot, PullRequestInboxCacheKey,
+    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCacheKey,
     PullRequestInboxSnapshot,
 };
 pub(crate) use changed_files::{
@@ -105,6 +105,7 @@ pub struct AppView {
     pub(crate) repository_state: RepositoryUiState,
     pub(crate) repository_actions_state: RepositoryActionsUiState,
     pub(crate) detail_state: PullRequestDetailUiState,
+    pub(crate) detail_cache: PullRequestDetailCache,
     pub(crate) review_state: ReviewRuntimeState,
     notification_state: NotificationState,
     sync_runtime: SyncRuntimeState,

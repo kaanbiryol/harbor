@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{
@@ -12,7 +15,13 @@ use super::state::{ChangedFilesUiState, PullRequestDetailLoadedState};
 use crate::{
     actions::PanelTab,
     diff::ParsedDiff,
-    workspace::{AppView, PendingReviewSession, PullRequestInboxMode},
+    workspace::{
+        AppView, PendingReviewSession, PullRequestInboxMode,
+        reviews::{
+            remove_review_comment_from_threads, rollback_pending_review_comment_count,
+            unresolved_review_thread_count,
+        },
+    },
 };
 
 #[cfg(test)]
@@ -96,6 +105,86 @@ pub(crate) struct PullRequestDetailSnapshot {
     active_tab: PanelTab,
 }
 
+const MAX_PULL_REQUEST_DETAIL_SNAPSHOTS: usize = 8;
+
+/// Most recently used detail snapshots, kept across pull request selections so
+/// switching back restores instantly.
+#[derive(Default)]
+pub(crate) struct PullRequestDetailCache {
+    snapshots: HashMap<PullRequestDetailCacheKey, Arc<PullRequestDetailSnapshot>>,
+    order: VecDeque<PullRequestDetailCacheKey>,
+}
+
+impl PullRequestDetailCache {
+    pub(crate) fn clear(&mut self) {
+        self.snapshots.clear();
+        self.order.clear();
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        key: PullRequestDetailCacheKey,
+        snapshot: Arc<PullRequestDetailSnapshot>,
+    ) {
+        self.order.retain(|existing| existing != &key);
+        self.order.push_back(key.clone());
+        self.snapshots.insert(key, snapshot);
+
+        while self.order.len() > MAX_PULL_REQUEST_DETAIL_SNAPSHOTS {
+            if let Some(expired) = self.order.pop_front() {
+                self.snapshots.remove(&expired);
+            }
+        }
+    }
+
+    pub(crate) fn get(
+        &self,
+        key: &PullRequestDetailCacheKey,
+    ) -> Option<&Arc<PullRequestDetailSnapshot>> {
+        self.snapshots.get(key)
+    }
+
+    pub(crate) fn remove_optimistic_comment(
+        &mut self,
+        key: &PullRequestDetailCacheKey,
+        comment_id: &str,
+    ) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            let snapshot = Arc::make_mut(snapshot);
+            remove_review_comment_from_threads(
+                Arc::make_mut(&mut snapshot.review_threads),
+                comment_id,
+            );
+            snapshot.pull_request.unresolved_threads =
+                unresolved_review_thread_count(&snapshot.review_threads);
+        }
+    }
+
+    pub(crate) fn rollback_pending_review_comment_count(
+        &mut self,
+        key: &PullRequestDetailCacheKey,
+        previous_pending_review: Option<&PendingReviewSession>,
+    ) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            let snapshot = Arc::make_mut(snapshot);
+            rollback_pending_review_comment_count(
+                &mut snapshot.pending_review,
+                previous_pending_review,
+            );
+        }
+    }
+
+    pub(crate) fn set_pending_review(
+        &mut self,
+        key: &PullRequestDetailCacheKey,
+        pending_review: PendingReviewSession,
+    ) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            Arc::make_mut(snapshot).pending_review = Some(pending_review);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestInboxSnapshot {
     pull_requests: Vec<PullRequest>,
@@ -162,7 +251,7 @@ impl AppView {
         }
 
         if let Some(snapshot) = self.current_pull_request_detail_snapshot().map(Arc::new) {
-            self.detail_state.cache_snapshot(key, snapshot.clone());
+            self.detail_cache.insert(key, snapshot.clone());
             if let Some(inbox_key) = self.current_pull_request_inbox_key() {
                 self.cache_current_pull_request_inbox_snapshot_with_detail(
                     inbox_key,
@@ -233,7 +322,7 @@ impl AppView {
         let Some(key) = self.selected_pull_request_detail_key() else {
             return false;
         };
-        let Some(snapshot) = self.detail_state.snapshot(&key).cloned() else {
+        let Some(snapshot) = self.detail_cache.get(&key).cloned() else {
             return false;
         };
 

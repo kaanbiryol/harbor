@@ -103,7 +103,7 @@ impl AppView {
         self.cache_account = None;
         self.tasks.cancel_repository_task();
         self.pull_request_inbox.clear_cache();
-        self.detail_state.clear_snapshots();
+        self.detail_cache.clear();
         self.changed_file_cache.clear();
         self.diff_display = Default::default();
         self.sync_runtime.clear();

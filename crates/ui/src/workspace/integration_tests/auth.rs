@@ -52,7 +52,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
             view.pull_requests[0].repo.clone(),
             view.pull_request_inbox.mode(),
         );
-        assert!(view.detail_state.snapshot(&detail_key).is_some());
+        assert!(view.detail_cache.get(&detail_key).is_some());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
 
@@ -64,7 +64,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.detail_state.workflow_runs().is_empty());
         assert_eq!(view.review_state.current_user_login(), None);
         assert!(!view.pull_request_inbox.is_loading());
-        assert!(view.detail_state.snapshot(&detail_key).is_none());
+        assert!(view.detail_cache.get(&detail_key).is_none());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_none());
         assert_eq!(
             view.status,

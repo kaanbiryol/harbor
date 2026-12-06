@@ -1,23 +1,10 @@
-use std::{
-    collections::{HashMap, VecDeque},
-    sync::Arc,
-};
+use std::sync::Arc;
 
 use harbor_domain::{
     CheckRun, DiffFile, FileViewedState, PullRequestCommit, WorkflowJob, WorkflowRun,
 };
 
-use crate::{
-    diff::ParsedDiff,
-    workspace::{
-        PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailSnapshot,
-        reviews::{
-            remove_review_comment_from_threads, rollback_pending_review_comment_count,
-            unresolved_review_thread_count,
-        },
-        status::LoadStatus,
-    },
-};
+use crate::{diff::ParsedDiff, workspace::status::LoadStatus};
 
 pub(crate) struct PullRequestDetailUiState {
     pub(crate) stack: Option<Arc<harbor_domain::PullRequestStack>>,
@@ -29,8 +16,6 @@ pub(crate) struct PullRequestDetailUiState {
     commits: Arc<Vec<PullRequestCommit>>,
     workflow_runs: Arc<Vec<WorkflowRun>>,
     workflow_jobs: Arc<Vec<WorkflowJob>>,
-    pull_request_detail_cache: HashMap<PullRequestDetailCacheKey, Arc<PullRequestDetailSnapshot>>,
-    pull_request_detail_cache_order: VecDeque<PullRequestDetailCacheKey>,
     details_available: bool,
     details_load: LoadStatus,
     files_load: LoadStatus,
@@ -39,8 +24,6 @@ pub(crate) struct PullRequestDetailUiState {
     workflows_load: LoadStatus,
     pub(crate) log_chunk: Option<Arc<harbor_logs::LogChunk>>,
 }
-
-const MAX_PULL_REQUEST_DETAIL_SNAPSHOTS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct PullRequestDetailLoadedState {
@@ -53,11 +36,6 @@ pub(crate) struct PullRequestDetailLoadedState {
 }
 
 impl PullRequestDetailUiState {
-    pub(crate) fn clear_snapshots(&mut self) {
-        self.pull_request_detail_cache.clear();
-        self.pull_request_detail_cache_order.clear();
-    }
-
     pub(crate) fn new() -> Self {
         Self {
             stack: None,
@@ -69,8 +47,6 @@ impl PullRequestDetailUiState {
             commits: Arc::new(Vec::new()),
             workflow_runs: Arc::new(Vec::new()),
             workflow_jobs: Arc::new(Vec::new()),
-            pull_request_detail_cache: HashMap::new(),
-            pull_request_detail_cache_order: VecDeque::new(),
             details_available: false,
             details_load: LoadStatus::Idle,
             files_load: LoadStatus::Idle,
@@ -91,71 +67,6 @@ impl PullRequestDetailUiState {
         self.checks_load.reset();
         self.commits_load.reset();
         self.workflows_load.reset();
-    }
-
-    pub(crate) fn cache_snapshot(
-        &mut self,
-        key: PullRequestDetailCacheKey,
-        snapshot: Arc<PullRequestDetailSnapshot>,
-    ) {
-        self.pull_request_detail_cache_order
-            .retain(|existing| existing != &key);
-        self.pull_request_detail_cache_order.push_back(key.clone());
-        self.pull_request_detail_cache.insert(key, snapshot);
-
-        while self.pull_request_detail_cache_order.len() > MAX_PULL_REQUEST_DETAIL_SNAPSHOTS {
-            if let Some(expired) = self.pull_request_detail_cache_order.pop_front() {
-                self.pull_request_detail_cache.remove(&expired);
-            }
-        }
-    }
-
-    pub(crate) fn snapshot(
-        &self,
-        key: &PullRequestDetailCacheKey,
-    ) -> Option<&Arc<PullRequestDetailSnapshot>> {
-        self.pull_request_detail_cache.get(key)
-    }
-
-    pub(crate) fn remove_optimistic_comment_from_snapshot(
-        &mut self,
-        key: &PullRequestDetailCacheKey,
-        comment_id: &str,
-    ) {
-        if let Some(snapshot) = self.pull_request_detail_cache.get_mut(key) {
-            let snapshot = Arc::make_mut(snapshot);
-            remove_review_comment_from_threads(
-                Arc::make_mut(&mut snapshot.review_threads),
-                comment_id,
-            );
-            snapshot.pull_request.unresolved_threads =
-                unresolved_review_thread_count(&snapshot.review_threads);
-        }
-    }
-
-    pub(crate) fn rollback_pending_review_comment_count_in_snapshot(
-        &mut self,
-        key: &PullRequestDetailCacheKey,
-        previous_pending_review: Option<&PendingReviewSession>,
-    ) {
-        if let Some(snapshot) = self.pull_request_detail_cache.get_mut(key) {
-            let snapshot = Arc::make_mut(snapshot);
-            rollback_pending_review_comment_count(
-                &mut snapshot.pending_review,
-                previous_pending_review,
-            );
-        }
-    }
-
-    pub(crate) fn set_pending_review_in_snapshot(
-        &mut self,
-        key: &PullRequestDetailCacheKey,
-        pending_review: PendingReviewSession,
-    ) {
-        if let Some(snapshot) = self.pull_request_detail_cache.get_mut(key) {
-            let snapshot = Arc::make_mut(snapshot);
-            snapshot.pending_review = Some(pending_review);
-        }
     }
 
     pub(crate) fn restore_loaded_sections(&mut self, sections: PullRequestDetailLoadedState) {

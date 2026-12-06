@@ -664,6 +664,6 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
         let key = view
             .selected_pull_request_detail_key()
             .expect("a pull request is selected");
-        assert!(view.detail_state.snapshot(&key).is_none());
+        assert!(view.detail_cache.get(&key).is_none());
     });
 }

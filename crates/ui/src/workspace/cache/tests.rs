@@ -5,7 +5,7 @@ use harbor_domain::ReviewThreadState;
 use super::*;
 use crate::{
     test_fixtures::{pull_request, review_thread},
-    workspace::state::{PullRequestDetailUiState, PullRequestInboxState},
+    workspace::state::PullRequestInboxState,
 };
 
 fn detail_snapshot() -> PullRequestDetailSnapshot {
@@ -40,14 +40,14 @@ fn detail_snapshot() -> PullRequestDetailSnapshot {
 
 #[test]
 fn detail_cache_evicts_the_oldest_snapshot() {
-    let mut detail_state = PullRequestDetailUiState::new();
+    let mut detail_cache = PullRequestDetailCache::default();
     let repository = RepoId::new("acme", "app");
 
     for number in 1..=9 {
         let mut snapshot = detail_snapshot();
         snapshot.pull_request.number = number;
         snapshot.pull_request.head_sha = format!("head-{number}");
-        detail_state.cache_snapshot(
+        detail_cache.insert(
             PullRequestDetailCacheKey::new(
                 repository.clone(),
                 number,
@@ -58,8 +58,8 @@ fn detail_cache_evicts_the_oldest_snapshot() {
     }
 
     assert!(
-        detail_state
-            .snapshot(&PullRequestDetailCacheKey::new(
+        detail_cache
+            .get(&PullRequestDetailCacheKey::new(
                 repository.clone(),
                 1,
                 "head-1".to_string(),
@@ -67,8 +67,8 @@ fn detail_cache_evicts_the_oldest_snapshot() {
             .is_none()
     );
     assert!(
-        detail_state
-            .snapshot(&PullRequestDetailCacheKey::new(
+        detail_cache
+            .get(&PullRequestDetailCacheKey::new(
                 repository,
                 9,
                 "head-9".to_string(),
@@ -116,7 +116,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
 
 #[test]
 fn detail_cache_helpers_update_review_snapshot_consistently() {
-    let mut detail_state = PullRequestDetailUiState::new();
+    let mut detail_cache = PullRequestDetailCache::default();
     let snapshot = detail_snapshot();
     let key = PullRequestDetailCacheKey::new(
         snapshot.pull_request.repo.clone(),
@@ -125,15 +125,14 @@ fn detail_cache_helpers_update_review_snapshot_consistently() {
     );
     let previous_pending_review = snapshot.pending_review.clone();
 
-    detail_state.cache_snapshot(key.clone(), Arc::new(snapshot));
-    detail_state.remove_optimistic_comment_from_snapshot(&key, "comment-1");
-    let snapshot = detail_state.snapshot(&key).expect("snapshot should exist");
+    detail_cache.insert(key.clone(), Arc::new(snapshot));
+    detail_cache.remove_optimistic_comment(&key, "comment-1");
+    let snapshot = detail_cache.get(&key).expect("snapshot should exist");
     assert!(snapshot.review_threads.is_empty());
     assert_eq!(snapshot.pull_request.unresolved_threads, 0);
 
-    detail_state
-        .rollback_pending_review_comment_count_in_snapshot(&key, previous_pending_review.as_ref());
-    let snapshot = detail_state.snapshot(&key).expect("snapshot should exist");
+    detail_cache.rollback_pending_review_comment_count(&key, previous_pending_review.as_ref());
+    let snapshot = detail_cache.get(&key).expect("snapshot should exist");
     assert_eq!(
         snapshot
             .pending_review
@@ -142,14 +141,14 @@ fn detail_cache_helpers_update_review_snapshot_consistently() {
         Some(2)
     );
 
-    detail_state.set_pending_review_in_snapshot(
+    detail_cache.set_pending_review(
         &key,
         PendingReviewSession {
             node_id: "new-pending-review".to_string(),
             comment_count: 1,
         },
     );
-    let snapshot = detail_state.snapshot(&key).expect("snapshot should exist");
+    let snapshot = detail_cache.get(&key).expect("snapshot should exist");
     assert_eq!(
         snapshot
             .pending_review

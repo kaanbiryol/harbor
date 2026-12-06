@@ -21,8 +21,8 @@ impl AppView {
             self.sync_unresolved_thread_count();
         }
 
-        self.detail_state
-            .remove_optimistic_comment_from_snapshot(detail_key, comment_id);
+        self.detail_cache
+            .remove_optimistic_comment(detail_key, comment_id);
     }
 
     fn rollback_pending_review_comment_count_for_detail(
@@ -35,8 +35,8 @@ impl AppView {
                 .rollback_pending_review_comment_count(previous_pending_review);
         }
 
-        self.detail_state
-            .rollback_pending_review_comment_count_in_snapshot(detail_key, previous_pending_review);
+        self.detail_cache
+            .rollback_pending_review_comment_count(detail_key, previous_pending_review);
     }
 
     fn set_pending_review_for_detail(
@@ -48,8 +48,8 @@ impl AppView {
             self.review_state.set_pending_review(pending_review.clone());
         }
 
-        self.detail_state
-            .set_pending_review_in_snapshot(detail_key, pending_review);
+        self.detail_cache
+            .set_pending_review(detail_key, pending_review);
     }
 
     fn insert_optimistic_review_thread(
