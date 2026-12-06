@@ -18,7 +18,8 @@ pub(crate) struct NotificationState {
     /// The last result of the cross-repository check, compared with the next one.
     pub(crate) involved_pull_requests: Option<InvolvedPullRequests>,
     pub(crate) involved_check_task: Option<Task<()>>,
-    /// A pull request from another repository to select once that repository's inbox loads.
+    /// A pull request from another repository to select once that repository's inbox loads,
+    /// whether a notification or a pasted link asked for it.
     pub(crate) pending_pull_request: Option<PullRequest>,
     /// Open pull requests in any repository that request the viewer's review.
     pub(crate) review_request_count: Option<usize>,

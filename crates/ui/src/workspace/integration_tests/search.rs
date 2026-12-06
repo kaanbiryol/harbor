@@ -171,3 +171,56 @@ async fn paginates_github_pull_request_search_results(cx: &mut TestAppContext) {
         ]
     );
 }
+
+#[gpui::test]
+async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = pull_request();
+    let mut linked = pull_request();
+    linked.repo = harbor_domain::RepoId::new("acme", "api");
+    linked.number = 42;
+    linked.node_id = "pr-node-42".to_string();
+    api.push_pull_request_detail(Ok(linked.clone()));
+    api.push_light_pull_requests(Ok(harbor_github::ConditionalFetch::Modified {
+        value: Vec::new(),
+        validator: None,
+    }));
+    api.push_pull_request_enrichments(Ok(Vec::new()));
+    super::enqueue_successful_detail_load(&api, &linked);
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update_in(cx, |view, window, cx| {
+        view.repository_state
+            .select_repository(current.repo.clone());
+        view.pull_requests = vec![current.clone()];
+        view.pull_request_search_input.update(cx, |input, cx| {
+            input.set_value("https://github.com/acme/api/pull/42/files", window, cx);
+        });
+        view.schedule_pull_request_search(cx);
+    });
+    cx.run_until_parked();
+
+    let result = view.read_with(cx, |view, cx| {
+        let results = view.pull_request_switcher_results(cx);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].inbox_index, None);
+        results[0].clone()
+    });
+    assert_eq!(api.calls(), vec!["get_pull_request"]);
+
+    view.update(cx, |view, cx| {
+        view.select_pull_request_switcher_result(result, cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.repository_state.configured_repo(), Some(&linked.repo));
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(42)
+        );
+    });
+}

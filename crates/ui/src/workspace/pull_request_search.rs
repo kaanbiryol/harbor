@@ -1,6 +1,8 @@
 use std::time::Duration;
 
 use gpui::Context;
+use harbor_domain::RepoId;
+use harbor_github::PullRequestPage;
 
 use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
 
@@ -14,6 +16,10 @@ impl AppView {
         if input_query.is_empty() {
             return String::new();
         }
+        // A pasted link names one pull request, so list filters do not apply to it.
+        if RepoId::parse_pull_request_link(input_query).is_some() {
+            return input_query.to_string();
+        }
 
         let filter_query = self.pull_request_filters.github_search_query();
         if filter_query.is_empty() {
@@ -26,6 +32,10 @@ impl AppView {
     pub(crate) fn schedule_pull_request_search(&mut self, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
         let query = self.current_pull_request_search_query(cx);
+        if let Some((repository, number)) = RepoId::parse_pull_request_link(&query) {
+            self.look_up_linked_pull_request(repository, number, query, cx);
+            return;
+        }
         let Some(repository) = self.current_repository().cloned() else {
             self.clear_pull_request_search();
             cx.notify();
@@ -87,6 +97,59 @@ impl AppView {
                                 view.pull_request_search_state
                                     .apply_failure(error.to_string());
                                 view.status = "Pull request search failed".to_string();
+                            }
+                        }
+                        cx.notify();
+                    },
+                );
+            }));
+        cx.notify();
+    }
+
+    /// Fetches a pasted pull request link directly, so it works for any repository rather than
+    /// only the one whose inbox is open.
+    fn look_up_linked_pull_request(
+        &mut self,
+        repository: RepoId,
+        number: u64,
+        query: String,
+        cx: &mut Context<Self>,
+    ) {
+        let auth_generation = self.auth_generation;
+        let request_id = self.pull_request_search_state.start(query.clone());
+        let github_api = self.github_api_for_request();
+        self.pull_request_switcher_selection = 0;
+        self.status = format!("Looking up {}#{number}…", repository.full_name());
+
+        self.tasks
+            .set_pull_request_search_task(cx.spawn(async move |this, cx| {
+                let result = github_api
+                    .get_pull_request(&repository.owner, &repository.name, number)
+                    .await;
+
+                this.update_in_session_or_log(
+                    cx,
+                    auth_generation,
+                    "failed to update linked pull request lookup",
+                    move |view, cx| {
+                        if !view.pull_request_search_state.matches(request_id, &query) {
+                            return;
+                        }
+
+                        match result {
+                            Ok(pull_request) => {
+                                view.pull_request_search_state
+                                    .apply_success(PullRequestPage {
+                                        pull_requests: vec![pull_request],
+                                        total_count: Some(1),
+                                        next_cursor: None,
+                                    });
+                                view.status = format!("Found {}#{number}", repository.full_name());
+                            }
+                            Err(error) => {
+                                view.pull_request_search_state
+                                    .apply_failure(error.to_string());
+                                view.status = "Pull request lookup failed".to_string();
                             }
                         }
                         cx.notify();

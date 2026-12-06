@@ -191,15 +191,24 @@ impl AppView {
         result: PullRequestSwitcherResult,
         cx: &mut Context<Self>,
     ) {
+        self.pull_request_inbox_search_open = false;
+        self.pull_request_filter_popover_open = false;
+        self.clear_pull_request_search();
+        if result.inbox_index.is_none()
+            && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
+        {
+            let repository = result.pull_request.repo.clone();
+            self.notification_state.pending_pull_request = Some(result.pull_request);
+            self.load_pull_requests(repository, cx);
+            cx.notify();
+            return;
+        }
+
         let index = result.inbox_index.unwrap_or_else(|| {
             self.pull_requests.push(result.pull_request);
             self.pull_requests.len() - 1
         });
-
         self.select_pull_request(index, cx);
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
-        self.clear_pull_request_search();
         cx.notify();
     }
 

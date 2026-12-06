@@ -355,12 +355,9 @@ impl AppView {
         }
     }
 
-    /// Keeps the pull request a notification asked for in the freshly loaded inbox, even when it
-    /// is not on the first page, and returns its index.
-    pub(crate) fn take_pending_notification_pull_request(
-        &mut self,
-        repo: &RepoId,
-    ) -> Option<usize> {
+    /// Keeps a pull request opened from another repository (by a notification or a pasted link)
+    /// in the freshly loaded inbox, even when it is not on the first page, and returns its index.
+    pub(crate) fn take_pending_pull_request(&mut self, repo: &RepoId) -> Option<usize> {
         let pending = self
             .notification_state
             .pending_pull_request

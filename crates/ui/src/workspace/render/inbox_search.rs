@@ -39,7 +39,8 @@ impl AppView {
             .min(pull_requests.len().saturating_sub(1));
         let pull_request_search_input = self.pull_request_search_input.clone();
         let has_pull_request_query = !pull_request_query.is_empty();
-        let has_current_repository = self.current_repository().is_some();
+        let current_repository = self.current_repository().cloned();
+        let has_current_repository = current_repository.is_some();
         let search_loading = self.pull_request_search_state.is_loading();
         let search_error = self.pull_request_search_state.error().map(str::to_string);
         let search_loading_more = self.pull_request_search_state.is_loading_more();
@@ -105,7 +106,7 @@ impl AppView {
                     ));
                 } else if !has_pull_request_query {
                     results = results.child(render_pull_request_inbox_search_empty_row(
-                        "type to search pull requests on GitHub",
+                        "type to search pull requests on GitHub, or paste a pull request link",
                     ));
                 } else if search_loading {
                     results = results.child(render_pull_request_inbox_search_empty_row(
@@ -154,6 +155,7 @@ impl AppView {
                     let result_list_view = view.clone();
                     let popover = popover.clone();
                     let selected_pull_request = selected_pull_request.clone();
+                    let current_repository = current_repository.clone();
 
                     results = results.child(dropdown_menu_section("results")).child(
                         uniform_list(
@@ -176,7 +178,17 @@ impl AppView {
                                     let highlighted = row_index == pull_request_selection;
                                     let number = pull_request.number;
                                     let title = pull_request.title.clone();
-                                    let author = pull_request.author.clone();
+                                    let author = if current_repository.as_ref()
+                                        == Some(&pull_request.repo)
+                                    {
+                                        pull_request.author.clone()
+                                    } else {
+                                        format!(
+                                            "{} · {}",
+                                            pull_request.repo.full_name(),
+                                            pull_request.author
+                                        )
+                                    };
                                     let view = result_list_view.clone();
                                     let popover = popover.clone();
                                     let result = result.clone();

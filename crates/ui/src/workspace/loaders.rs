@@ -333,7 +333,7 @@ impl AppView {
         self.pull_request_inbox.set_mode(mode);
         self.pull_request_inbox.clear_row_enrichment_attempts();
         self.pull_requests = pull_requests;
-        let pending_index = self.take_pending_notification_pull_request(&repo);
+        let pending_index = self.take_pending_pull_request(&repo);
         self.repository_state.select_repository(repo);
         self.pull_request_inbox.set_page_info(page_info.clone());
         self.update_pull_request_inbox_count(key, &page_info);
