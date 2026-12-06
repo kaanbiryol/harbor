@@ -23,7 +23,13 @@ fn gets_pull_request_reviews_endpoint() {
         .expect("gets mutex should not be poisoned");
     assert_eq!(gets.len(), 1);
     assert_eq!(gets[0].0, "/repos/acme/app/pulls/7/reviews");
-    assert_eq!(gets[0].1, vec![("per_page".to_string(), "100".to_string())]);
+    assert_eq!(
+        gets[0].1,
+        vec![
+            ("per_page".to_string(), "100".to_string()),
+            ("page".to_string(), "1".to_string()),
+        ]
+    );
 }
 
 #[test]

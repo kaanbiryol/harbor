@@ -40,12 +40,13 @@ where
         number: u64,
     ) -> Result<Vec<PullRequestReview>> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews");
-        let response = self
-            .transport
-            .rest_get(&path, &[("per_page", "100")])
-            .await?;
-
-        dto::pull_request_reviews_from_value(response)
+        self.rest_get_pages(
+            &path,
+            &[],
+            usize::MAX,
+            dto::pull_request_reviews_from_value,
+        )
+        .await
     }
 
     pub async fn pull_request_review_comment_count(
