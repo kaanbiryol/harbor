@@ -34,12 +34,6 @@ impl SqliteStore {
         Ok(recent_repositories_from_rows(rows))
     }
 
-    pub async fn record_repository(&self, repository: &RepoId) -> Result<()> {
-        self.record_last_selected_repository(repository).await?;
-
-        Ok(())
-    }
-
     pub async fn last_selected_repository(&self) -> Result<Option<RepoId>> {
         let row = sqlx::query(
             "SELECT owner, name
@@ -80,7 +74,7 @@ impl SqliteStore {
         Ok(())
     }
 
-    async fn record_last_selected_repository(&self, repository: &RepoId) -> Result<()> {
+    pub async fn record_repository(&self, repository: &RepoId) -> Result<()> {
         sqlx::query(
             "INSERT INTO last_selected_repository (id, owner, name, updated_at)
              VALUES (1, ?1, ?2, unixepoch())

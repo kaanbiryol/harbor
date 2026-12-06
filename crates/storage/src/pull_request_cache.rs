@@ -87,12 +87,6 @@ impl SqliteStore {
             reviews,
         )
         .await?;
-        Self::record_sync_success_in_transaction(
-            &mut transaction,
-            &self.cache_account,
-            &detail_target_key(repository, number, PullRequestDetailSection::Reviews),
-        )
-        .await?;
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
@@ -103,16 +97,6 @@ impl SqliteStore {
             comments,
         )
         .await?;
-        Self::record_sync_success_in_transaction(
-            &mut transaction,
-            &self.cache_account,
-            &detail_target_key(
-                repository,
-                number,
-                PullRequestDetailSection::PullRequestComments,
-            ),
-        )
-        .await?;
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
@@ -121,12 +105,6 @@ impl SqliteStore {
             head_sha,
             PullRequestDetailSection::ReviewThreads,
             threads,
-        )
-        .await?;
-        Self::record_sync_success_in_transaction(
-            &mut transaction,
-            &self.cache_account,
-            &detail_target_key(repository, number, PullRequestDetailSection::ReviewThreads),
         )
         .await?;
         transaction.commit().await?;
@@ -263,17 +241,12 @@ impl SqliteStore {
             value,
         )
         .await?;
-        Self::record_sync_success_in_transaction(
-            &mut transaction,
-            &self.cache_account,
-            &detail_target_key(repository, number, section),
-        )
-        .await?;
         transaction.commit().await?;
 
         Ok(())
     }
 
+    /// Also records a sync success for the section so the cache row and its freshness commit together.
     async fn save_pull_request_detail_section_in_transaction<T>(
         transaction: &mut Transaction<'_, Sqlite>,
         account: &str,
@@ -303,8 +276,12 @@ impl SqliteStore {
         .bind(account)
         .execute(&mut **transaction)
         .await?;
-
-        Ok(())
+        Self::record_sync_success_with(
+            &mut **transaction,
+            account,
+            &detail_target_key(repository, number, section),
+        )
+        .await
     }
 
     async fn load_pull_request_detail_section<T>(
