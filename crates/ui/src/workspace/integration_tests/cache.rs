@@ -22,20 +22,20 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state.replace_diff_files(
+        view.selected.detail.replace_diff_files(
             vec![
                 diff_file("src/a.rs", FileStatus::Modified),
                 diff_file("src/b.rs", FileStatus::Modified),
             ],
             vec![None, None],
         );
-        let cached_files = view.detail_state.shared_files();
+        let cached_files = view.selected.detail.shared_files();
         mark_detail_sections_loaded(view);
         view.selection_state.set_diff_position(1, 4);
         view.active_tab = PanelTab::Diff;
         view.cache_current_pull_request_detail_snapshot();
 
-        view.detail_state.replace_diff_files(
+        view.selected.detail.replace_diff_files(
             vec![diff_file("src/other.rs", FileStatus::Modified)],
             vec![None],
         );
@@ -45,10 +45,11 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
         assert!(view.restore_selected_pull_request_detail_snapshot(cx));
         assert!(Arc::ptr_eq(
             &cached_files,
-            &view.detail_state.shared_files()
+            &view.selected.detail.shared_files()
         ));
         assert_eq!(
-            view.detail_state
+            view.selected
+                .detail
                 .files()
                 .iter()
                 .map(|file| file.path.as_str())
@@ -74,9 +75,11 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
-        view.changed_files_state
+        view.selected
+            .changed_files
             .reviewed_file_paths
             .insert("src/a.rs".to_string());
         mark_detail_sections_loaded(view);
@@ -84,9 +87,10 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
         view.cache_current_pull_request_detail_snapshot();
 
         let stale_files = vec![patched_file("src/other.rs")];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(stale_files.clone(), parse_files(&stale_files));
-        view.changed_files_state.reviewed_file_paths.clear();
+        view.selected.changed_files.reviewed_file_paths.clear();
         view.sync_diff_list_items(cx);
         assert_eq!(file_headers(&view.diff_list_items), vec![0]);
 
@@ -118,38 +122,48 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
-        view.changed_files_state
+        view.selected
+            .changed_files
             .reviewed_file_paths
             .insert("src/a.rs".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .expanded_diff_file_paths
             .insert("src/a.rs".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .collapsed_diff_file_paths
             .insert("src/b.rs".to_string());
         mark_detail_sections_loaded(view);
         view.cache_current_pull_request_detail_snapshot();
 
-        view.changed_files_state.reviewed_file_paths.clear();
-        view.changed_files_state.expanded_diff_file_paths.clear();
-        view.changed_files_state.collapsed_diff_file_paths.clear();
+        view.selected.changed_files.reviewed_file_paths.clear();
+        view.selected.changed_files.expanded_diff_file_paths.clear();
+        view.selected
+            .changed_files
+            .collapsed_diff_file_paths
+            .clear();
         view.sync_diff_list_items(cx);
 
         assert!(view.restore_selected_pull_request_detail_snapshot(cx));
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .reviewed_file_paths
                 .contains("src/a.rs")
         );
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .expanded_diff_file_paths
                 .contains("src/a.rs")
         );
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .collapsed_diff_file_paths
                 .contains("src/b.rs")
         );
@@ -181,7 +195,8 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.pull_requests = vec![pull_request.clone()];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
         mark_detail_sections_loaded(view);
         view.selection_state.set_pull_request_index(9);
@@ -194,7 +209,7 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
         assert_eq!(view.pull_request_inbox.snapshot_count(&key), Some(1));
 
         view.pull_requests.clear();
-        view.detail_state.clear_diff_files();
+        view.selected.detail.clear_diff_files();
         view.selection_state.set_pull_request_index(3);
         view.selection_state.set_diff_position(3, 0);
 
@@ -226,9 +241,11 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.pull_requests = vec![pull_request.clone()];
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
-        view.changed_files_state
+        view.selected
+            .changed_files
             .reviewed_file_paths
             .insert("src/a.rs".to_string());
         mark_detail_sections_loaded(view);
@@ -239,8 +256,8 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
         view.cache_current_pull_request_inbox_snapshot();
 
         view.pull_requests.clear();
-        view.detail_state.clear_diff_files();
-        view.changed_files_state.reviewed_file_paths.clear();
+        view.selected.detail.clear_diff_files();
+        view.selected.changed_files.reviewed_file_paths.clear();
         view.sync_diff_list_items(cx);
         assert!(view.diff_list_items.is_empty());
 
@@ -327,10 +344,10 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
 }
 
 fn mark_detail_sections_loaded(view: &mut AppView) {
-    view.detail_state.apply_details_success();
-    view.detail_state.apply_files_success();
-    view.detail_state.apply_checks_success();
-    view.detail_state.apply_workflows_success();
+    view.selected.detail.apply_details_success();
+    view.selected.detail.apply_files_success();
+    view.selected.detail.apply_checks_success();
+    view.selected.detail.apply_workflows_success();
     view.review_state.apply_reviews_success();
 }
 

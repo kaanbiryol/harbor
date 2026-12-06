@@ -49,8 +49,8 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     });
     cx.run_until_parked();
     entity.read_with(cx, |view, _| {
-        assert_eq!(view.detail_state.stack.as_deref(), Some(&stack));
-        assert!(view.detail_state.stack_load.is_loaded());
+        assert_eq!(view.selected.detail.stack.as_deref(), Some(&stack));
+        assert!(view.selected.detail.stack_load.is_loaded());
         assert!(
             view.pull_request_action_request(PullRequestAction::MergeWhenReady)
                 .unwrap_err()
@@ -66,7 +66,7 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request().unwrap().number, 7);
         assert_eq!(view.pull_requests.len(), 2);
-        assert_eq!(view.detail_state.stack.as_deref(), Some(&stack));
+        assert_eq!(view.selected.detail.stack.as_deref(), Some(&stack));
     });
     entity.update_in(cx, |view, window, cx| {
         view.select_stack_up(&SelectStackUp, window, cx);
@@ -92,7 +92,7 @@ async fn stack_load_results_do_not_leak_to_another_selection(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     assert!(pending.send(Ok(stack)).is_err());
-    entity.read_with(cx, |view, _| assert!(view.detail_state.stack.is_none()));
+    entity.read_with(cx, |view, _| assert!(view.selected.detail.stack.is_none()));
 }
 
 #[gpui::test]
@@ -110,8 +110,8 @@ async fn enqueue_stack_reports_confirmation_and_background_failures(cx: &mut Tes
         let expected_head_sha = stack.pull_requests[1].head_sha.clone();
         entity.update(cx, |view, cx| {
             view.pull_requests = vec![stack.pull_requests[0].clone()];
-            view.detail_state.stack = Some(Arc::new(stack));
-            view.detail_state.stack_load.succeed();
+            view.selected.detail.stack = Some(Arc::new(stack));
+            view.selected.detail.stack_load.succeed();
             view.run_stack_merge(cx);
             assert!(view.action_runtime.pull_request_action_running());
         });
@@ -154,7 +154,7 @@ async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) 
     stack.pull_requests[0].merge_state = Some(MergeState::Dirty);
     entity.update(cx, |view, cx| {
         view.pull_requests = vec![stack.pull_requests[1].clone()];
-        view.detail_state.stack = Some(Arc::new(stack));
+        view.selected.detail.stack = Some(Arc::new(stack));
         view.run_stack_merge(cx);
         assert!(
             view.action_runtime

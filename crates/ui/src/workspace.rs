@@ -65,11 +65,11 @@ pub(crate) use reviews::{
 };
 pub(crate) use state::OverviewMarkdownState;
 use state::{
-    ChangedFilesUiState, ChecksUiState, InboxUiState, NotificationState, OverviewUiState,
-    PanelListState, PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
-    PullRequestRowEnrichmentKey, PullRequestSelectionState, RepositoryActionsTaskKind,
-    RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestTaskKind,
-    SelectedPullRequestUiState, SyncRuntimeState, WorkflowLogPanelState, WorkspaceTasks,
+    InboxUiState, NotificationState, OverviewUiState, PanelListState, PullRequestEditorState,
+    PullRequestInboxState, PullRequestRowEnrichmentKey, PullRequestSelectionState,
+    RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
+    SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkflowLogPanelState,
+    WorkspaceTasks,
 };
 use status::ActionRuntimeState;
 
@@ -104,7 +104,6 @@ pub struct AppView {
     tasks: WorkspaceTasks,
     pub(crate) repository_state: RepositoryUiState,
     pub(crate) repository_actions_state: RepositoryActionsUiState,
-    pub(crate) detail_state: PullRequestDetailUiState,
     pub(crate) detail_cache: PullRequestDetailCache,
     pub(crate) review_state: ReviewRuntimeState,
     notification_state: NotificationState,
@@ -112,7 +111,7 @@ pub struct AppView {
     pub(crate) file_list_scroll: UniformListScrollHandle,
     diff_list_state: ListState,
     diff_list_items: Arc<[DiffListItem]>,
-    pub(crate) selected_pull_request_ui: SelectedPullRequestUiState,
+    pub(crate) selected: SelectedPullRequestState,
     pub(crate) overview_state: OverviewUiState,
     panel_list_state: PanelListState,
     regions: Option<render::WorkspaceRegions>,
@@ -126,9 +125,7 @@ pub struct AppView {
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
     external_app_availability: ExternalAppAvailability,
-    pub(crate) changed_files_state: ChangedFilesUiState,
     changed_file_cache: changed_file_cache::ChangedFileTreeCache,
-    checks_state: ChecksUiState,
     pub(crate) action_runtime: ActionRuntimeState,
     pub(crate) status: String,
     pending_error_toasts: Vec<SharedString>,
@@ -157,7 +154,7 @@ impl AppView {
     }
 
     pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.selected_pull_request_ui.merge_bypass_enabled = enabled;
+        self.selected.merge_bypass_enabled = enabled;
         self.status = if enabled {
             "Merge requirement bypass enabled".to_string()
         } else {
@@ -185,21 +182,21 @@ impl AppView {
     }
 
     pub(crate) fn expanded_check_groups(&self) -> &HashSet<String> {
-        &self.checks_state.expanded_groups
+        &self.selected.checks.expanded_groups
     }
 
     pub(crate) fn checks_filter(&self) -> CheckRunFilter {
-        self.checks_state.filter
+        self.selected.checks.filter
     }
 
     pub(crate) fn set_checks_filter(&mut self, filter: CheckRunFilter, cx: &mut Context<Self>) {
-        let filter = if filter == CheckRunFilter::All || self.checks_state.filter == filter {
+        let filter = if filter == CheckRunFilter::All || self.selected.checks.filter == filter {
             CheckRunFilter::All
         } else {
             filter
         };
 
-        self.checks_state.filter = filter;
+        self.selected.checks.filter = filter;
         self.panel_list_state
             .checks
             .scroll_to(ListOffset::default());
@@ -208,10 +205,13 @@ impl AppView {
     }
 
     pub(crate) fn toggle_check_group(&mut self, group_name: String, cx: &mut Context<Self>) {
-        self.status = if self.checks_state.expanded_groups.remove(&group_name) {
+        self.status = if self.selected.checks.expanded_groups.remove(&group_name) {
             format!("Collapsed {group_name} checks")
         } else {
-            self.checks_state.expanded_groups.insert(group_name.clone());
+            self.selected
+                .checks
+                .expanded_groups
+                .insert(group_name.clone());
             format!("Expanded {group_name} checks")
         };
         cx.notify();
@@ -226,7 +226,7 @@ impl AppView {
 
         self.cache_current_pull_request_detail_snapshot();
         self.overview_state.cache_current_content();
-        self.selected_pull_request_ui.reset();
+        self.selected.reset();
         self.selection_state.set_pull_request_index(index);
         self.active_tab = PanelTab::Overview;
 
@@ -260,12 +260,8 @@ impl AppView {
             self.pull_request_inbox.set_mode(mode);
             self.pull_requests.clear();
             self.reset_pull_request_filters();
-            self.clear_changed_file_state();
-            self.clear_workflow_state();
-            self.clear_review_data_state();
-            self.clear_log_content();
             self.selection_state.reset_pull_request_index();
-            self.reset_diff_selection();
+            self.clear_selected_pull_request_detail_state();
             self.status =
                 "Select a repository from the header before loading pull requests".to_string();
             cx.notify();

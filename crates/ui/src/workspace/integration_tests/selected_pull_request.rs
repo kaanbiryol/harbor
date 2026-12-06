@@ -8,6 +8,7 @@ use harbor_logs::parse_workflow_log;
 
 use crate::{
     actions::PanelTab,
+    panels::CheckRunFilter,
     test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
     workspace::test_support::FakeGitHubApi,
 };
@@ -32,7 +33,7 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
     assert_eq!(api.calls(), vec!["get_pull_request"]);
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_requests[0].title, "Updated title");
-        assert!(view.detail_state.files().is_empty());
+        assert!(view.selected.detail.files().is_empty());
     });
 }
 
@@ -54,7 +55,7 @@ async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppCont
             .contains(&"list_pull_request_commits".to_string())
     );
     view_entity.read_with(cx, |view, _| {
-        assert!(view.detail_state.commits_finished());
+        assert!(view.selected.detail.commits_finished());
     });
 }
 
@@ -78,7 +79,7 @@ async fn commit_diff_files_receive_syntax_highlights(cx: &mut TestAppContext) {
 
     assert_eq!(api.calls(), vec!["list_commit_files"]);
     view_entity.read_with(cx, |view, _| {
-        let diff = view.detail_state.diffs()[0]
+        let diff = view.selected.detail.diffs()[0]
             .as_ref()
             .expect("commit patch should be parsed");
         assert!(
@@ -114,7 +115,7 @@ async fn commit_diff_syntax_highlighting_completes_for_all_files(cx: &mut TestAp
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert!(view.detail_state.diffs().iter().all(|diff| {
+        assert!(view.selected.detail.diffs().iter().all(|diff| {
             diff.as_ref().is_some_and(|diff| {
                 diff.hunks
                     .iter()
@@ -153,7 +154,7 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request_index(), 1);
         assert_eq!(view.pull_requests[1].title, "Selected detail");
-        assert!(view.detail_state.files().is_empty());
+        assert!(view.selected.detail.files().is_empty());
         assert!(view.review_state.review_threads().is_empty());
     });
 }
@@ -210,37 +211,46 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![first_pull_request, second_pull_request];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
-        view.detail_state.replace_check_runs(vec![check_run(
+        view.selected.detail.replace_check_runs(vec![check_run(
             CheckStatus::Completed,
             Some(CheckConclusion::Success),
         )]);
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.review_state
             .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
-        view.detail_state.log_chunk = Some(Arc::new(parse_workflow_log(42, "build")));
-        view.changed_files_state
+        view.selected.detail.log_chunk = Some(Arc::new(parse_workflow_log(42, "build")));
+        view.selected
+            .changed_files
             .collapsed_file_tree_folders
             .insert("src".to_string());
-        view.checks_state
+        view.selected
+            .checks
             .expanded_groups
             .insert("build".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .expanded_diff_file_paths
             .insert("src/lib.rs".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .collapsed_diff_file_paths
             .insert("src/other.rs".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .reviewed_file_paths
             .insert("src/lib.rs".to_string());
-        view.changed_files_state
+        view.selected
+            .changed_files
             .excluded_file_type_filters
             .insert("rs".to_string());
-        view.changed_files_state.show_files_owned_by_current_user = true;
-        view.changed_files_state
+        view.selected.changed_files.show_files_owned_by_current_user = true;
+        view.selected
+            .changed_files
             .owned_file_paths
             .insert("src/lib.rs".to_string());
         view.active_tab = PanelTab::Checks;
@@ -249,31 +259,39 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
 
         assert_eq!(view.selected_pull_request_index(), 1);
         assert_eq!(view.active_tab, PanelTab::Overview);
-        assert!(view.detail_state.files().is_empty());
-        assert!(view.detail_state.check_runs().is_empty());
-        assert!(view.detail_state.workflow_runs().is_empty());
+        assert!(view.selected.detail.files().is_empty());
+        assert!(view.selected.detail.check_runs().is_empty());
+        assert!(view.selected.detail.workflow_runs().is_empty());
         assert!(view.review_state.review_threads().is_empty());
-        assert!(view.detail_state.log_chunk.is_none());
+        assert!(view.selected.detail.log_chunk.is_none());
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .collapsed_file_tree_folders
                 .is_empty()
         );
-        assert!(view.checks_state.expanded_groups.is_empty());
-        assert!(view.changed_files_state.expanded_diff_file_paths.is_empty());
+        assert!(view.selected.checks.expanded_groups.is_empty());
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
+                .expanded_diff_file_paths
+                .is_empty()
+        );
+        assert!(
+            view.selected
+                .changed_files
                 .collapsed_diff_file_paths
                 .is_empty()
         );
-        assert!(view.changed_files_state.reviewed_file_paths.is_empty());
+        assert!(view.selected.changed_files.reviewed_file_paths.is_empty());
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .excluded_file_type_filters
                 .is_empty()
         );
-        assert!(!view.changed_files_state.show_files_owned_by_current_user);
-        assert!(view.changed_files_state.owned_file_paths.is_empty());
+        assert!(!view.selected.changed_files.show_files_owned_by_current_user);
+        assert!(view.selected.changed_files.owned_file_paths.is_empty());
         assert!(view.diff_list_items.is_empty());
     });
 }
@@ -290,20 +308,22 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![first_pull_request, second_pull_request];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
-        view.detail_state.replace_check_runs(vec![check_run(
+        view.selected.detail.replace_check_runs(vec![check_run(
             CheckStatus::Completed,
             Some(CheckConclusion::Success),
         )]);
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.review_state
             .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
-        view.detail_state.apply_details_success();
-        view.detail_state.apply_files_success();
-        view.detail_state.apply_checks_success();
-        view.detail_state.apply_workflows_success();
+        view.selected.detail.apply_details_success();
+        view.selected.detail.apply_files_success();
+        view.selected.detail.apply_checks_success();
+        view.selected.detail.apply_workflows_success();
         view.review_state.apply_reviews_success();
         view.selection_state.set_diff_position(0, 3);
         view.active_tab = PanelTab::Checks;
@@ -316,15 +336,50 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         assert_eq!(view.selected_pull_request_index(), 0);
         assert_eq!(view.active_tab, PanelTab::Checks);
         assert_eq!(view.active_hunk_index(), 3);
-        assert_eq!(view.detail_state.files().len(), 1);
-        assert_eq!(view.detail_state.check_runs().len(), 1);
-        assert_eq!(view.detail_state.workflow_runs().len(), 1);
+        assert_eq!(view.selected.detail.files().len(), 1);
+        assert_eq!(view.selected.detail.check_runs().len(), 1);
+        assert_eq!(view.selected.detail.workflow_runs().len(), 1);
         assert_eq!(view.review_state.review_threads().len(), 1);
         assert_eq!(view.status, "Showing cached PR #7 details");
     });
     cx.run_until_parked();
 
     assert!(api.calls().is_empty());
+}
+
+#[gpui::test]
+async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let first_pull_request = pull_request();
+    let mut second_pull_request = pull_request();
+    second_pull_request.number = 8;
+    second_pull_request.head_sha = "def456".to_string();
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests = vec![first_pull_request, second_pull_request];
+        view.selection_state.reset_pull_request_index();
+        view.selected.detail.apply_details_success();
+        view.selected.detail.apply_files_success();
+        view.cache_current_pull_request_detail_snapshot();
+
+        view.selection_state.set_pull_request_index(1);
+        view.clear_selected_pull_request_detail_state();
+        view.selected.checks.filter = CheckRunFilter::Failed;
+        view.selected.active_commit_sha = Some("def456".to_string());
+        view.selected.description_editing = true;
+        view.selected.merge_bypass_enabled = true;
+
+        view.select_pull_request(0, cx);
+
+        assert_eq!(view.status, "Showing cached PR #7 details");
+        assert_eq!(view.selected.checks.filter, CheckRunFilter::All);
+        assert!(view.selected.active_commit_sha.is_none());
+        assert!(!view.selected.description_editing);
+        assert!(!view.selected.merge_bypass_enabled);
+    });
 }
 
 #[gpui::test]
@@ -341,7 +396,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.load_selected_workflow_logs(cx);
     });
@@ -391,7 +447,8 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     let (view, cx) = init_workspace_service_test(cx, api);
     view.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.load_selected_workflow_logs(cx);
     });
@@ -401,7 +458,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     assert!(old_logs.send(Ok("old account output".into())).is_err());
     view.read_with(cx, |view, _| {
         assert!(view.workflow_log_panel.view.is_none());
-        assert!(view.detail_state.log_chunk.is_none());
+        assert!(view.selected.detail.log_chunk.is_none());
     });
 }
 
@@ -429,7 +486,8 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.load_selected_workflow_logs(cx);
     });
@@ -481,7 +539,8 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
     api.push_workflow_logs(Ok("PR Title\tCheck PR title\ttitle passed".into()));
     view.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![title_run, build_run]);
         view.load_selected_workflow_logs(cx);
     });
@@ -584,7 +643,9 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
             .send(Ok(vec![patched_diff_file()]))
             .expect("deliver old files");
         cx.run_until_parked();
-        view.read_with(cx, |view, _| assert!(!view.detail_state.files().is_empty()));
+        view.read_with(cx, |view, _| {
+            assert!(!view.selected.detail.files().is_empty())
+        });
         None
     } else {
         Some(files)
@@ -599,8 +660,8 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
 
     view.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request().unwrap().head_sha, "new-head");
-        assert_eq!(view.detail_state.files()[0].path, "new-head.rs");
-        assert!(!view.detail_state.is_any_loading());
+        assert_eq!(view.selected.detail.files()[0].path, "new-head.rs");
+        assert!(!view.selected.detail.is_any_loading());
         assert!(!view.review_state.reviews_loading());
     });
     assert_eq!(
@@ -624,24 +685,25 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![first_pull_request, second_pull_request];
         view.selection_state.set_pull_request_index(1);
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
-        view.detail_state.apply_details_success();
-        view.detail_state.apply_files_success();
+        view.selected.detail.apply_details_success();
+        view.selected.detail.apply_files_success();
         view.review_state.apply_reviews_success();
         view.cache_current_pull_request_detail_snapshot();
 
         view.selection_state.reset_pull_request_index();
         view.clear_selected_pull_request_detail_state();
-        view.selected_pull_request_ui.active_commit_sha = Some("commit-sha".to_string());
-        view.selected_pull_request_ui.description_editing = true;
-        view.selected_pull_request_ui.merge_bypass_enabled = true;
+        view.selected.active_commit_sha = Some("commit-sha".to_string());
+        view.selected.description_editing = true;
+        view.selected.merge_bypass_enabled = true;
         view.select_pull_request(1, cx);
 
         assert_eq!(view.status, "Showing cached PR #8 details");
-        assert_eq!(view.selected_pull_request_ui.active_commit_sha, None);
-        assert!(!view.selected_pull_request_ui.description_editing);
-        assert!(!view.selected_pull_request_ui.merge_bypass_enabled);
+        assert_eq!(view.selected.active_commit_sha, None);
+        assert!(!view.selected.description_editing);
+        assert!(!view.selected.merge_bypass_enabled);
     });
 }
 
@@ -659,7 +721,7 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
     cx.run_until_parked();
 
     view_entity.update(cx, |view, _| {
-        assert_eq!(view.detail_state.files().len(), 1);
+        assert_eq!(view.selected.detail.files().len(), 1);
         view.cache_current_pull_request_detail_snapshot();
         let key = view
             .selected_pull_request_detail_key()

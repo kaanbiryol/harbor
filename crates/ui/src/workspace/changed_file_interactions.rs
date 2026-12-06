@@ -20,7 +20,7 @@ use super::{
 
 impl AppView {
     pub(crate) fn active_file(&self) -> Option<&DiffFile> {
-        self.detail_state.files().get(self.active_file_index())
+        self.selected.detail.files().get(self.active_file_index())
     }
 
     pub(crate) fn active_file_index(&self) -> usize {
@@ -32,33 +32,39 @@ impl AppView {
     }
 
     pub(crate) fn diff_files(&self) -> &[DiffFile] {
-        self.detail_state.files()
+        self.selected.detail.files()
     }
 
     pub(crate) fn parsed_diffs(&self) -> &[Option<ParsedDiff>] {
-        self.detail_state.diffs()
+        self.selected.detail.diffs()
     }
 
     pub(crate) fn reviewed_file_paths(&self) -> &HashSet<String> {
-        &self.changed_files_state.reviewed_file_paths
+        &self.selected.changed_files.reviewed_file_paths
     }
 
     pub(crate) fn changed_file_tree_rows(&self, _cx: &App) -> Arc<[ChangedFileTreeRow]> {
-        self.changed_file_cache
-            .rows(self.detail_state.shared_files(), &self.changed_files_state)
+        self.changed_file_cache.rows(
+            self.selected.detail.shared_files(),
+            &self.selected.changed_files,
+        )
     }
 
     pub(crate) fn visible_file_indices(&self, _cx: &App) -> Arc<[usize]> {
-        self.changed_file_cache
-            .visible_indices(self.detail_state.shared_files(), &self.changed_files_state)
+        self.changed_file_cache.visible_indices(
+            self.selected.detail.shared_files(),
+            &self.selected.changed_files,
+        )
     }
 
     pub(crate) fn reviewed_file_count(&self) -> usize {
-        self.detail_state
+        self.selected
+            .detail
             .files()
             .iter()
             .filter(|file| {
-                self.changed_files_state
+                self.selected
+                    .changed_files
                     .reviewed_file_paths
                     .contains(&file.path)
             })
@@ -67,8 +73,8 @@ impl AppView {
 
     pub(crate) fn changed_file_type_filters(&self) -> Vec<ChangedFileTypeFilter> {
         changed_file_type_filters(
-            self.detail_state.files(),
-            &self.changed_files_state.excluded_file_type_filters,
+            self.selected.detail.files(),
+            &self.selected.changed_files.excluded_file_type_filters,
         )
     }
 
@@ -81,14 +87,15 @@ impl AppView {
 
     pub(crate) fn has_active_changed_file_filters(&self) -> bool {
         !self
-            .changed_files_state
+            .selected
+            .changed_files
             .excluded_file_type_filters
             .is_empty()
-            || self.changed_files_state.show_files_owned_by_current_user
+            || self.selected.changed_files.show_files_owned_by_current_user
     }
 
     pub(crate) fn has_owned_file_filter_data(&self) -> bool {
-        !self.changed_files_state.owned_file_paths.is_empty()
+        !self.selected.changed_files.owned_file_paths.is_empty()
     }
 
     pub(super) fn file_tree_row_index_for_file(
@@ -109,12 +116,12 @@ impl AppView {
         self.prepare_diff_display(cx);
         let visible_file_indices = self.visible_file_indices(cx);
         let next_items = continuous_diff_items(ContinuousDiffLayoutInput {
-            files: self.detail_state.files(),
-            diffs: self.detail_state.diffs(),
+            files: self.selected.detail.files(),
+            diffs: self.selected.detail.diffs(),
             visible_file_indices: &visible_file_indices,
-            reviewed_file_paths: &self.changed_files_state.reviewed_file_paths,
-            expanded_diff_file_paths: &self.changed_files_state.expanded_diff_file_paths,
-            collapsed_diff_file_paths: &self.changed_files_state.collapsed_diff_file_paths,
+            reviewed_file_paths: &self.selected.changed_files.reviewed_file_paths,
+            expanded_diff_file_paths: &self.selected.changed_files.expanded_diff_file_paths,
+            collapsed_diff_file_paths: &self.selected.changed_files.collapsed_diff_file_paths,
             review_threads: self.review_state.review_threads(),
             review_composer: self.review_state.review_composer_state.inline_composer(),
         });
@@ -158,28 +165,34 @@ impl AppView {
 
     pub(super) fn prune_reviewed_file_paths(&mut self) {
         let file_paths = self
-            .detail_state
+            .selected
+            .detail
             .files()
             .iter()
             .map(|file| file.path.clone())
             .collect::<HashSet<_>>();
-        self.changed_files_state
+        self.selected
+            .changed_files
             .reviewed_file_paths
             .retain(|path| file_paths.contains(path));
-        self.changed_files_state
+        self.selected
+            .changed_files
             .owned_file_paths
             .retain(|path| file_paths.contains(path));
-        self.changed_files_state
+        self.selected
+            .changed_files
             .expanded_diff_file_paths
             .retain(|path| file_paths.contains(path));
-        self.changed_files_state
+        self.selected
+            .changed_files
             .collapsed_diff_file_paths
             .retain(|path| file_paths.contains(path));
     }
 
     pub(super) fn sync_reviewed_file_paths_from_files(&mut self) {
-        self.changed_files_state.reviewed_file_paths = self
-            .detail_state
+        self.selected.changed_files.reviewed_file_paths = self
+            .selected
+            .detail
             .files()
             .iter()
             .filter(|file| file.viewed_state == FileViewedState::Viewed)
@@ -189,34 +202,43 @@ impl AppView {
     }
 
     fn set_changed_file_reviewed_by_path(&mut self, path: &str, reviewed: bool) {
-        self.changed_files_state
+        self.selected
+            .changed_files
             .expanded_diff_file_paths
             .remove(path);
-        self.changed_files_state
+        self.selected
+            .changed_files
             .collapsed_diff_file_paths
             .remove(path);
 
         if reviewed {
-            self.changed_files_state
+            self.selected
+                .changed_files
                 .reviewed_file_paths
                 .insert(path.to_string());
-            self.detail_state
+            self.selected
+                .detail
                 .set_file_viewed_state(path, FileViewedState::Viewed);
         } else {
-            self.changed_files_state.reviewed_file_paths.remove(path);
-            self.detail_state
+            self.selected.changed_files.reviewed_file_paths.remove(path);
+            self.selected
+                .detail
                 .set_file_viewed_state(path, FileViewedState::Unviewed);
         }
     }
 
     pub(crate) fn reset_changed_file_filters(&mut self) {
-        self.changed_files_state.excluded_file_type_filters.clear();
-        self.changed_files_state.show_files_owned_by_current_user = false;
+        self.selected
+            .changed_files
+            .excluded_file_type_filters
+            .clear();
+        self.selected.changed_files.show_files_owned_by_current_user = false;
     }
 
     pub(crate) fn select_file(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(path) = self
-            .detail_state
+            .selected
+            .detail
             .files()
             .get(index)
             .map(|file| file.path.clone())
@@ -239,40 +261,50 @@ impl AppView {
     }
 
     pub(crate) fn toggle_diff_file_section(&mut self, file_index: usize, cx: &mut Context<Self>) {
-        let Some(file) = self.detail_state.files().get(file_index) else {
+        let Some(file) = self.selected.detail.files().get(file_index) else {
             self.status = "No changed file section to toggle".to_string();
             cx.notify();
             return;
         };
 
         let path = file.path.clone();
-        let reviewed = self.changed_files_state.reviewed_file_paths.contains(&path);
+        let reviewed = self
+            .selected
+            .changed_files
+            .reviewed_file_paths
+            .contains(&path);
         let expanded = self
-            .changed_files_state
+            .selected
+            .changed_files
             .expanded_diff_file_paths
             .contains(&path)
             || (!reviewed
                 && !self
-                    .changed_files_state
+                    .selected
+                    .changed_files
                     .collapsed_diff_file_paths
                     .contains(&path));
 
-        self.changed_files_state
+        self.selected
+            .changed_files
             .expanded_diff_file_paths
             .remove(&path);
-        self.changed_files_state
+        self.selected
+            .changed_files
             .collapsed_diff_file_paths
             .remove(&path);
 
         self.status = if expanded {
             if !reviewed {
-                self.changed_files_state
+                self.selected
+                    .changed_files
                     .collapsed_diff_file_paths
                     .insert(path.clone());
             }
             format!("Collapsed {path}")
         } else {
-            self.changed_files_state
+            self.selected
+                .changed_files
                 .expanded_diff_file_paths
                 .insert(path.clone());
             format!("Expanded {path}")
@@ -288,13 +320,15 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let status = if self
-            .changed_files_state
+            .selected
+            .changed_files
             .collapsed_file_tree_folders
             .remove(&folder_path)
         {
             format!("Expanded {folder_path}")
         } else {
-            self.changed_files_state
+            self.selected
+                .changed_files
                 .collapsed_file_tree_folders
                 .insert(folder_path.clone());
             format!("Collapsed {folder_path}")
@@ -313,7 +347,8 @@ impl AppView {
     ) {
         let auth_generation = self.auth_generation;
         let Some(path) = self
-            .detail_state
+            .selected
+            .detail
             .files()
             .get(file_index)
             .map(|file| file.path.clone())
@@ -335,7 +370,11 @@ impl AppView {
             return;
         }
 
-        let reviewed = !self.changed_files_state.reviewed_file_paths.contains(&path);
+        let reviewed = !self
+            .selected
+            .changed_files
+            .reviewed_file_paths
+            .contains(&path);
         self.set_changed_file_reviewed_by_path(&path, reviewed);
 
         let github_api = self.github_api_for_request();
@@ -365,7 +404,8 @@ impl AppView {
                         }
 
                         if view
-                            .changed_files_state
+                            .selected
+                            .changed_files
                             .reviewed_file_paths
                             .contains(&sync_path)
                             == reviewed
@@ -386,7 +426,7 @@ impl AppView {
         .detach();
 
         let reviewed_count = self.reviewed_file_count();
-        let total_count = self.detail_state.files().len();
+        let total_count = self.selected.detail.files().len();
 
         self.sync_diff_list_items(cx);
         self.status = if reviewed {
@@ -403,13 +443,15 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let included = if self
-            .changed_files_state
+            .selected
+            .changed_files
             .excluded_file_type_filters
             .remove(&file_type)
         {
             true
         } else {
-            self.changed_files_state
+            self.selected
+                .changed_files
                 .excluded_file_type_filters
                 .insert(file_type.clone());
             false
@@ -427,7 +469,10 @@ impl AppView {
     }
 
     pub(crate) fn include_all_changed_file_types(&mut self, cx: &mut Context<Self>) {
-        self.changed_files_state.excluded_file_type_filters.clear();
+        self.selected
+            .changed_files
+            .excluded_file_type_filters
+            .clear();
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
@@ -436,7 +481,7 @@ impl AppView {
     }
 
     pub(crate) fn show_all_changed_files(&mut self, cx: &mut Context<Self>) {
-        self.changed_files_state.show_files_owned_by_current_user = false;
+        self.selected.changed_files.show_files_owned_by_current_user = false;
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
@@ -451,13 +496,13 @@ impl AppView {
             return;
         }
 
-        self.changed_files_state.show_files_owned_by_current_user =
-            !self.changed_files_state.show_files_owned_by_current_user;
+        self.selected.changed_files.show_files_owned_by_current_user =
+            !self.selected.changed_files.show_files_owned_by_current_user;
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
         let visible_count = self.visible_file_indices(cx).len();
 
-        self.status = if self.changed_files_state.show_files_owned_by_current_user {
+        self.status = if self.selected.changed_files.show_files_owned_by_current_user {
             format!("Showing {visible_count} files owned by you")
         } else {
             format!("Showing {visible_count} changed files")
@@ -470,28 +515,28 @@ impl AppView {
         let detail_key = self.selected_pull_request_detail_key();
         let Some(current_user_login) = self.review_state.current_user_login().map(str::to_string)
         else {
-            self.changed_files_state.owned_file_paths.clear();
-            self.changed_files_state.show_files_owned_by_current_user = false;
+            self.selected.changed_files.owned_file_paths.clear();
+            self.selected.changed_files.show_files_owned_by_current_user = false;
             self.sync_diff_list_items(cx);
             cx.notify();
             return;
         };
         let Some(repository_path) = self.current_repository_local_path().cloned() else {
-            self.changed_files_state.owned_file_paths.clear();
-            self.changed_files_state.show_files_owned_by_current_user = false;
+            self.selected.changed_files.owned_file_paths.clear();
+            self.selected.changed_files.show_files_owned_by_current_user = false;
             self.sync_diff_list_items(cx);
             cx.notify();
             return;
         };
-        if self.detail_state.files().is_empty() {
-            self.changed_files_state.owned_file_paths.clear();
-            self.changed_files_state.show_files_owned_by_current_user = false;
+        if self.selected.detail.files().is_empty() {
+            self.selected.changed_files.owned_file_paths.clear();
+            self.selected.changed_files.show_files_owned_by_current_user = false;
             self.sync_diff_list_items(cx);
             cx.notify();
             return;
         }
 
-        let files = self.detail_state.files().to_vec();
+        let files = self.selected.detail.files().to_vec();
         let selected_repository = self.current_repository().cloned();
         let selected_pr_number = self.selected_pull_request_number();
         let task = cx.background_spawn(async move {
@@ -519,15 +564,15 @@ impl AppView {
 
                 match result {
                     Ok(paths) => {
-                        view.changed_files_state.owned_file_paths = paths;
+                        view.selected.changed_files.owned_file_paths = paths;
                     }
                     Err(_) => {
-                        view.changed_files_state.owned_file_paths.clear();
+                        view.selected.changed_files.owned_file_paths.clear();
                     }
                 }
 
                 if !view.has_owned_file_filter_data() {
-                    view.changed_files_state.show_files_owned_by_current_user = false;
+                    view.selected.changed_files.show_files_owned_by_current_user = false;
                 }
                 view.ensure_active_file_visible(cx);
                 view.sync_diff_list_items(cx);

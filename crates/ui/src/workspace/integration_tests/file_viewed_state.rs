@@ -22,14 +22,15 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_diff_file()];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
 
         view.toggle_changed_file_reviewed(0, cx);
 
         assert!(view.reviewed_file_paths().contains("src/lib.rs"));
         assert_eq!(
-            view.detail_state.files()[0].viewed_state,
+            view.selected.detail.files()[0].viewed_state,
             FileViewedState::Viewed
         );
     });
@@ -50,7 +51,8 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
         let mut file = patched_diff_file();
         file.viewed_state = FileViewedState::Viewed;
         let files = vec![file];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
         view.sync_reviewed_file_paths_from_files();
 
@@ -58,7 +60,7 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
 
         assert!(!view.reviewed_file_paths().contains("src/lib.rs"));
         assert_eq!(
-            view.detail_state.files()[0].viewed_state,
+            view.selected.detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
     });
@@ -77,7 +79,8 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_diff_file()];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
 
         view.toggle_changed_file_reviewed(0, cx);
@@ -88,7 +91,7 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
     view_entity.read_with(cx, |view, _| {
         assert!(!view.reviewed_file_paths().contains("src/lib.rs"));
         assert_eq!(
-            view.detail_state.files()[0].viewed_state,
+            view.selected.detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
         assert!(
@@ -112,7 +115,8 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
         let mut second_file = patched_diff_file();
         second_file.path = "src/b.rs".to_string();
         let files = vec![first_file, second_file];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(files.clone(), parse_files(&files));
         view.selection_state.set_diff_position(1, 0);
         view.sync_diff_list_items(cx);
@@ -121,7 +125,8 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
 
         assert_eq!(view.active_file_index(), 1);
         assert!(
-            view.changed_files_state
+            view.selected
+                .changed_files
                 .collapsed_diff_file_paths
                 .contains("src/a.rs")
         );

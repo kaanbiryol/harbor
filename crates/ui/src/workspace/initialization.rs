@@ -17,11 +17,10 @@ use super::{
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState, SettingsSection,
     external_apps::ExternalAppAvailability,
     state::{
-        ChangedFilesUiState, ChecksUiState, InboxUiState, NotificationState, OverviewUiState,
-        PanelListState, PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
-        PullRequestSearchState, PullRequestSelectionState, RepositoryActionsUiState,
-        RepositoryUiState, SelectedPullRequestUiState, SyncRuntimeState, WorkflowLogPanelState,
-        WorkspaceTasks,
+        InboxUiState, NotificationState, OverviewUiState, PanelListState, PullRequestEditorState,
+        PullRequestInboxState, PullRequestSearchState, PullRequestSelectionState,
+        RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestState, SyncRuntimeState,
+        WorkflowLogPanelState, WorkspaceTasks,
     },
 };
 
@@ -254,7 +253,6 @@ impl AppView {
                 storage,
             ),
             repository_actions_state: RepositoryActionsUiState::new(),
-            detail_state: PullRequestDetailUiState::new(),
             detail_cache: PullRequestDetailCache::default(),
             review_state: ReviewRuntimeState::new(ReviewComposerState::new(
                 review_comment_input,
@@ -274,7 +272,7 @@ impl AppView {
             file_list_scroll: UniformListScrollHandle::new(),
             diff_list_state: ListState::new(0, ListAlignment::Top, px(DIFF_LIST_OVERDRAW)),
             diff_list_items: Arc::from([]),
-            selected_pull_request_ui: SelectedPullRequestUiState::default(),
+            selected: SelectedPullRequestState::default(),
             overview_state: OverviewUiState::new(ListState::new(
                 0,
                 ListAlignment::Top,
@@ -315,9 +313,7 @@ impl AppView {
                 metadata_options: Default::default(),
             },
             external_app_availability: ExternalAppAvailability::default(),
-            changed_files_state: ChangedFilesUiState::default(),
             changed_file_cache: Default::default(),
-            checks_state: ChecksUiState::default(),
             action_runtime: ActionRuntimeState::default(),
             status,
             pending_error_toasts: Vec::new(),

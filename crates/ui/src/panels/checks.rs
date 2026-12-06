@@ -165,7 +165,7 @@ pub(crate) fn render_checks_panel(
                                     }
                                     CheckPanelRow::Check { check_index } => {
                                         let Some(check_run) =
-                                            view.detail_state.check_runs().get(*check_index)
+                                            view.selected.detail.check_runs().get(*check_index)
                                         else {
                                             return div().into_any_element();
                                         };

@@ -26,10 +26,11 @@ impl AppView {
             .selected_pull_request()
             .and_then(|pull_request| pull_request_check_indicator(pull_request.checks_summary));
         let commit_count = self
-            .detail_state
+            .selected
+            .detail
             .commits_loaded()
-            .then(|| self.detail_state.commits().len());
-        let file_count = self.detail_state.files().len();
+            .then(|| self.selected.detail.commits().len());
+        let file_count = self.selected.detail.files().len();
         let active_index = PanelTab::ALL
             .iter()
             .position(|tab| *tab == self.active_tab)
@@ -142,17 +143,20 @@ impl AppView {
                                     preferences: &self.preferences.value,
                                     display: &self.diff_display,
                                     pull_request: pr,
-                                    files: self.detail_state.files(),
-                                    diffs: self.detail_state.diffs(),
+                                    files: self.selected.detail.files(),
+                                    diffs: self.selected.detail.diffs(),
                                     visible_file_indices: &visible_file_indices,
                                     reviewed_file_paths: &self
-                                        .changed_files_state
+                                        .selected
+                                        .changed_files
                                         .reviewed_file_paths,
                                     expanded_diff_file_paths: &self
-                                        .changed_files_state
+                                        .selected
+                                        .changed_files
                                         .expanded_diff_file_paths,
                                     collapsed_diff_file_paths: &self
-                                        .changed_files_state
+                                        .selected
+                                        .changed_files
                                         .collapsed_diff_file_paths,
                                     review_threads: self.review_state.review_threads(),
                                     review_thread_index: self.review_state.review_thread_index(),
@@ -161,12 +165,9 @@ impl AppView {
                                         .review_composer_state
                                         .inline_composer(),
                                     active_file_index: self.active_file_index(),
-                                    commit_sha: self
-                                        .selected_pull_request_ui
-                                        .active_commit_sha
-                                        .as_deref(),
-                                    is_loading: self.detail_state.files_loading(),
-                                    error: self.detail_state.files_error(),
+                                    commit_sha: self.selected.active_commit_sha.as_deref(),
+                                    is_loading: self.selected.detail.files_loading(),
+                                    error: self.selected.detail.files_error(),
                                     list_state: self.diff_list_state.clone(),
                                     list_items: self.diff_list_items.clone(),
                                     row_frame: DiffRowFrameState::new(self, cx),
@@ -178,11 +179,11 @@ impl AppView {
                         PanelTab::Checks => render_checks_panel(
                             CheckPanelRenderInput {
                                 summary: pr.map(|pr| pr.checks_summary).unwrap_or_default(),
-                                check_runs: self.detail_state.check_runs(),
+                                check_runs: self.selected.detail.check_runs(),
                                 expanded_groups: self.expanded_check_groups(),
                                 active_filter: self.checks_filter(),
-                                is_loading: self.detail_state.checks_loading(),
-                                error: self.detail_state.checks_error(),
+                                is_loading: self.selected.detail.checks_loading(),
+                                error: self.selected.detail.checks_error(),
                                 list_state: self.panel_list_state.checks.clone(),
                             },
                             cx,
@@ -190,9 +191,9 @@ impl AppView {
                         .into_any_element(),
                         PanelTab::Commits => render_commits_panel(
                             CommitsPanelRenderInput {
-                                commits: self.detail_state.commits(),
-                                is_loading: self.detail_state.commits_loading(),
-                                error: self.detail_state.commits_error(),
+                                commits: self.selected.detail.commits(),
+                                is_loading: self.selected.detail.commits_loading(),
+                                error: self.selected.detail.commits_error(),
                                 list_state: self.panel_list_state.commits.clone(),
                             },
                             cx,
@@ -232,11 +233,12 @@ impl AppView {
                                 repository_runs_load_more_error: self
                                     .repository_actions_state
                                     .load_more_runs_error(),
-                                selected_pr_workflow_runs: self.detail_state.workflow_runs(),
+                                selected_pr_workflow_runs: self.selected.detail.workflow_runs(),
                                 selected_pr_workflows_loading: self
-                                    .detail_state
+                                    .selected
+                                    .detail
                                     .workflows_loading(),
-                                selected_pr_workflows_error: self.detail_state.workflows_error(),
+                                selected_pr_workflows_error: self.selected.detail.workflows_error(),
                                 action_error: self.action_runtime.workflow_action_error(),
                                 running_action: self.action_runtime.workflow_action_kind(),
                                 workflow_list_state: self.panel_list_state.action_workflows.clone(),

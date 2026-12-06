@@ -14,13 +14,13 @@ impl AppView {
             return;
         };
         let Some(membership) = pull_request.stack.as_ref() else {
-            self.detail_state.stack = None;
-            self.detail_state.stack_load.reset();
-            self.detail_state.stack_expanded = false;
+            self.selected.detail.stack = None;
+            self.selected.detail.stack_load.reset();
+            self.selected.detail.stack_expanded = false;
             return;
         };
         let number = membership.number;
-        if self.detail_state.stack_load.is_loading() {
+        if self.selected.detail.stack_load.is_loading() {
             return;
         }
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
@@ -28,7 +28,7 @@ impl AppView {
         };
         let repository = pull_request.repo.clone();
         let github_api = self.github_api_for_request();
-        self.detail_state.stack_load.start();
+        self.selected.detail.stack_load.start();
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Stack,
             detail_key,
@@ -41,18 +41,18 @@ impl AppView {
                     .map(|membership| membership.number)
                     != Some(number)
                 {
-                    view.detail_state.stack_load.reset();
+                    view.selected.detail.stack_load.reset();
                     view.load_selected_pull_request_stack(cx);
                     return;
                 }
                 match result {
                     Ok(stack) => {
-                        view.detail_state.stack = Some(Arc::new(stack));
-                        view.detail_state.stack_load.succeed();
+                        view.selected.detail.stack = Some(Arc::new(stack));
+                        view.selected.detail.stack_load.succeed();
                     }
                     Err(error) => {
-                        view.detail_state.stack = None;
-                        view.detail_state.stack_load.fail(error.to_string());
+                        view.selected.detail.stack = None;
+                        view.selected.detail.stack_load.fail(error.to_string());
                     }
                 }
             },
@@ -65,7 +65,7 @@ impl AppView {
         pull_request: PullRequest,
         cx: &mut Context<Self>,
     ) {
-        let stack = self.detail_state.stack.clone();
+        let stack = self.selected.detail.stack.clone();
         let index = match self
             .pull_requests
             .iter_mut()
@@ -83,8 +83,8 @@ impl AppView {
             }
         };
         self.select_pull_request(index, cx);
-        self.detail_state.stack = stack;
-        self.detail_state.stack_expanded = false;
+        self.selected.detail.stack = stack;
+        self.selected.detail.stack_expanded = false;
         cx.notify();
     }
 
@@ -110,7 +110,7 @@ impl AppView {
         let Some(selected) = self.selected_pull_request() else {
             return;
         };
-        let Some(stack) = self.detail_state.stack.as_ref() else {
+        let Some(stack) = self.selected.detail.stack.as_ref() else {
             return;
         };
         let Some(position) = stack
@@ -131,19 +131,19 @@ impl AppView {
         else {
             return;
         };
-        let expanded = self.detail_state.stack_expanded;
+        let expanded = self.selected.detail.stack_expanded;
         self.select_stack_pull_request(member, cx);
-        self.detail_state.stack_expanded = expanded;
+        self.selected.detail.stack_expanded = expanded;
     }
 
     pub(super) fn run_stack_merge(&mut self, cx: &mut Context<Self>) {
         if self.action_runtime.pull_request_action_running() {
             return;
         }
-        let Some(stack) = self.detail_state.stack.as_ref() else {
+        let Some(stack) = self.selected.detail.stack.as_ref() else {
             return;
         };
-        if self.detail_state.stack_load.is_loading() {
+        if self.selected.detail.stack_load.is_loading() {
             return;
         }
         if let Some(blocker) = stack.merge_blocker() {
@@ -190,7 +190,7 @@ impl AppView {
                     match result {
                         Ok(outcome) => {
                             view.action_runtime.finish_pull_request_action();
-                            view.detail_state.stack_expanded = false;
+                            view.selected.detail.stack_expanded = false;
                             view.reload_pull_request_inbox(cx);
                             view.status = match outcome {
                                 StackMergeOutcome::Merged => {

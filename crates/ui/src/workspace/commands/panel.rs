@@ -79,7 +79,7 @@ impl AppView {
         self.inbox_ui.search_open = false;
         self.inbox_ui.filter_popover_open = false;
         self.file_filter_popover_open = false;
-        self.detail_state.stack_expanded = false;
+        self.selected.detail.stack_expanded = false;
         self.review_action_comment.target = None;
         self.status = if self.pull_request_inbox.is_visible() {
             "Pull request inbox shown".to_string()
@@ -178,7 +178,7 @@ impl AppView {
         self.inbox_ui.search_open = false;
         self.inbox_ui.filter_popover_open = false;
         self.file_filter_popover_open = false;
-        self.detail_state.stack_expanded = false;
+        self.selected.detail.stack_expanded = false;
         self.review_action_comment.target = None;
         self.status = "Closed transient UI".to_string();
         cx.notify();

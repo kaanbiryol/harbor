@@ -91,18 +91,18 @@ impl AppView {
                             let mut files_for_syntax = None;
 
                             if let Some(metadata) = cached.metadata
-                                && !view.detail_state.details_loaded()
+                                && !view.selected.detail.details_loaded()
                             {
                                 view.replace_selected_pull_request_preserving_row_fields(metadata);
-                                view.detail_state.mark_details_available();
+                                view.selected.detail.mark_details_available();
                                 applied_any = true;
                             }
 
                             if let Some((files, diffs)) = cached.files
-                                && view.detail_state.files().is_empty()
+                                && view.selected.detail.files().is_empty()
                             {
                                 files_for_syntax = Some(files.clone());
-                                view.detail_state.replace_diff_files(files, diffs);
+                                view.selected.detail.replace_diff_files(files, diffs);
                                 view.sync_reviewed_file_paths_from_files();
                                 view.ensure_active_file_visible(cx);
                                 view.sync_diff_list_items(cx);
@@ -110,16 +110,16 @@ impl AppView {
                             }
 
                             if let Some(check_runs) = cached.check_runs
-                                && view.detail_state.check_runs().is_empty()
+                                && view.selected.detail.check_runs().is_empty()
                             {
                                 view.apply_check_runs(check_runs);
                                 applied_any = true;
                             }
 
                             if let Some(workflow_runs) = cached.workflow_runs
-                                && view.detail_state.workflow_runs().is_empty()
+                                && view.selected.detail.workflow_runs().is_empty()
                             {
-                                view.detail_state.replace_workflow_runs(workflow_runs);
+                                view.selected.detail.replace_workflow_runs(workflow_runs);
                                 applied_any = true;
                             }
 

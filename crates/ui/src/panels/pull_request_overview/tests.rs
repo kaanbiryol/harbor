@@ -230,7 +230,7 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_requests = vec![pull_request()];
-            view.detail_state.apply_details_success();
+            view.selected.detail.apply_details_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
@@ -284,8 +284,8 @@ async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut Tes
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_requests = vec![pull_request()];
-            view.detail_state.apply_details_success();
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.start_reviews_load();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -330,8 +330,8 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             second_pull_request.number = 8;
             second_pull_request.head_sha = "def456".to_string();
             view.pull_requests = vec![first_pull_request, second_pull_request];
-            view.detail_state.apply_details_success();
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -357,8 +357,8 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
         view.overview_state.cache_current_content();
         view.selection_state.set_pull_request_index(1);
         view.clear_selected_pull_request_detail_state();
-        view.detail_state.start_details_load();
-        view.detail_state.apply_commits_success();
+        view.selected.detail.start_details_load();
+        view.selected.detail.apply_commits_success();
         view.review_state.apply_reviews_success();
         cx.notify();
     });
@@ -388,7 +388,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
         view.pull_requests[1].body = Some(
             "## Second description\n\nThis content arrives with pull request metadata.".to_string(),
         );
-        view.detail_state.apply_details_success();
+        view.selected.detail.apply_details_success();
         cx.notify();
     });
 
@@ -480,8 +480,8 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
             let mut pull_request = pull_request();
             pull_request.body = Some("description paragraph\n\n".repeat(400));
             view.pull_requests = vec![pull_request];
-            view.detail_state.apply_details_success();
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -547,15 +547,17 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 color: Some("34d399".to_string()),
             }];
             view.pull_requests = vec![pull_request];
-            view.detail_state.apply_details_success();
-            view.detail_state.replace_commits(vec![PullRequestCommit {
-                sha: "abc123".to_string(),
-                message: "Add commit count".to_string(),
-                author: "octocat".to_string(),
-                author_avatar_url: None,
-                authored_at: Some(test_time()),
-            }]);
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected
+                .detail
+                .replace_commits(vec![PullRequestCommit {
+                    sha: "abc123".to_string(),
+                    message: "Add commit count".to_string(),
+                    author: "octocat".to_string(),
+                    author_avatar_url: None,
+                    authored_at: Some(test_time()),
+                }]);
+            view.selected.detail.apply_commits_success();
             let unresolved_thread = review_thread(ReviewThreadState::Unresolved);
             let mut resolved_thread = review_thread(ReviewThreadState::Resolved);
             resolved_thread.id = "thread-resolved".to_string();
@@ -741,8 +743,8 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_requests = vec![pull_request()];
-            view.detail_state.apply_details_success();
-            view.detail_state.replace_commits(
+            view.selected.detail.apply_details_success();
+            view.selected.detail.replace_commits(
                 (0..24)
                     .map(|index| PullRequestCommit {
                         sha: format!("commit-{index}"),
@@ -753,7 +755,7 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
                     })
                     .collect(),
             );
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -801,8 +803,8 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                 })
                 .collect();
             view.pull_requests = vec![pull_request];
-            view.detail_state.apply_details_success();
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -861,8 +863,8 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
             view.pull_requests = vec![pull_request];
-            view.detail_state.apply_details_success();
-            view.detail_state.apply_commits_success();
+            view.selected.detail.apply_details_success();
+            view.selected.detail.apply_commits_success();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();

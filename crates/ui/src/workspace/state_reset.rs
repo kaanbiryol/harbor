@@ -14,12 +14,12 @@ impl AppView {
     }
 
     pub(super) fn clear_detail_loaded_state(&mut self) {
-        self.detail_state.reset_for_selection();
+        self.selected.detail.reset_for_selection();
         self.review_state.reset_reviews_load();
     }
 
     pub(super) fn clear_detail_errors(&mut self) {
-        self.detail_state.clear_errors();
+        self.selected.detail.clear_errors();
         self.review_state.clear_reviews_error();
     }
 
@@ -36,34 +36,15 @@ impl AppView {
         self.overview_state.clear_content();
     }
 
-    pub(super) fn clear_changed_file_state(&mut self) {
-        self.detail_state.clear_diff_files();
-        self.changed_files_state.reset();
-    }
-
-    pub(super) fn clear_workflow_state(&mut self) {
-        self.detail_state.clear_check_runs();
-        self.detail_state.clear_commits();
-        self.detail_state.clear_workflow_runs();
-        self.detail_state.clear_workflow_jobs();
-        self.checks_state.reset();
-    }
-
-    pub(super) fn clear_log_content(&mut self) {
-        self.workflow_log_panel.close();
-        self.detail_state.log_chunk = None;
-    }
-
     pub(crate) fn clear_selected_pull_request_detail_state(&mut self) {
         self.sync_runtime.clear_selected_pull_request();
-        self.selected_pull_request_ui.reset();
-        self.clear_changed_file_state();
-        self.clear_workflow_state();
+        self.selected.reset();
         self.clear_review_data_state();
-        self.clear_detail_loaded_state();
+        self.review_state.reset_reviews_load();
+        self.review_state.clear_reviews_error();
         self.clear_review_submission_errors();
         self.review_action_comment.target = None;
-        self.clear_log_content();
+        self.workflow_log_panel.close();
         self.reset_diff_selection();
         self.reset_detail_scrolls();
     }
@@ -122,16 +103,8 @@ impl AppView {
         self.pull_requests.clear();
         self.reset_pull_request_filters();
         self.selection_state.reset_pull_request_index();
-        self.reset_diff_selection();
-        self.clear_changed_file_state();
-        self.clear_workflow_state();
-        self.clear_detail_loaded_state();
-        self.clear_detail_errors();
-        self.clear_action_errors();
-        self.clear_review_data_state();
+        self.clear_selected_pull_request_detail_state();
         self.overview_state.clear_cached_content();
-        self.clear_review_submission_errors();
-        self.clear_log_content();
         self.review_state.set_current_user_login(None);
         self.diff_list_items = Arc::from([]);
         self.active_tab = PanelTab::Overview;
@@ -139,6 +112,5 @@ impl AppView {
         self.inbox_ui
             .list_scroll
             .scroll_to_item(0, ScrollStrategy::Top);
-        self.reset_detail_scrolls();
     }
 }

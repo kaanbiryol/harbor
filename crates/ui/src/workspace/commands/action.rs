@@ -30,7 +30,8 @@ impl AppView {
         match action {
             WorkflowAction::DispatchBuild => {
                 let Some((run, workflow_id)) = self
-                    .detail_state
+                    .selected
+                    .detail
                     .workflow_runs()
                     .iter()
                     .find_map(|run| Some((run, run.workflow_id?)))
@@ -50,11 +51,12 @@ impl AppView {
             }
             WorkflowAction::RerunFailedJobs => {
                 let Some(run) = self
-                    .detail_state
+                    .selected
+                    .detail
                     .workflow_runs()
                     .iter()
                     .find(|run| run.failed())
-                    .or_else(|| self.detail_state.workflow_runs().first())
+                    .or_else(|| self.selected.detail.workflow_runs().first())
                 else {
                     return Err(
                         "No workflow run is available for the selected pull request head".into(),
@@ -363,7 +365,7 @@ impl AppView {
                                 PullRequestActionRequest::Merge { .. }
                                     | PullRequestActionRequest::MergeWhenReady { .. }
                             ) {
-                                view.selected_pull_request_ui.merge_bypass_enabled = false;
+                                view.selected.merge_bypass_enabled = false;
                             }
                             if matches!(&request, PullRequestActionRequest::Comment { .. })
                                 && view.selected_pull_request_number() == Some(request.number())
@@ -522,7 +524,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Squash,
-                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
+                bypass_requirements: self.selected.merge_bypass_enabled,
             },
             window,
             cx,
@@ -538,7 +540,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Merge,
-                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
+                bypass_requirements: self.selected.merge_bypass_enabled,
             },
             window,
             cx,
@@ -554,7 +556,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Rebase,
-                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
+                bypass_requirements: self.selected.merge_bypass_enabled,
             },
             window,
             cx,
@@ -582,7 +584,7 @@ impl AppView {
             return;
         }
 
-        self.set_merge_bypass_enabled(!self.selected_pull_request_ui.merge_bypass_enabled, cx);
+        self.set_merge_bypass_enabled(!self.selected.merge_bypass_enabled, cx);
     }
 }
 

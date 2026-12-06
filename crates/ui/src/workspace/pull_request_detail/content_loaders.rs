@@ -21,11 +21,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.detail_state.should_load_details() {
+        if !self.selected.detail.should_load_details() {
             return;
         }
 
-        self.detail_state.start_details_load();
+        self.selected.detail.start_details_load();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -47,7 +47,9 @@ impl AppView {
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata);
-                        view.detail_state.apply_details_failure(error.to_string());
+                        view.selected
+                            .detail
+                            .apply_details_failure(error.to_string());
                         view.status = format!("Failed to load PR #{number} details");
                     }
                 }
@@ -62,11 +64,11 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let auth_generation = self.auth_generation;
-        if !self.detail_state.should_load_files() {
+        if !self.selected.detail.should_load_files() {
             return;
         }
 
-        self.detail_state.start_files_load();
+        self.selected.detail.start_files_load();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -154,10 +156,13 @@ impl AppView {
         match result {
             Ok((files, diffs)) => {
                 let count = files.len();
-                self.detail_state.replace_diff_files(files, diffs);
+                self.selected.detail.replace_diff_files(files, diffs);
                 self.reset_diff_selection();
-                self.changed_files_state.expanded_diff_file_paths.clear();
-                self.changed_files_state.collapsed_diff_file_paths.clear();
+                self.selected.changed_files.expanded_diff_file_paths.clear();
+                self.selected
+                    .changed_files
+                    .collapsed_diff_file_paths
+                    .clear();
                 self.reset_changed_file_filters();
                 self.sync_reviewed_file_paths_from_files();
                 self.ensure_active_file_visible(cx);
@@ -170,23 +175,29 @@ impl AppView {
                 self.file_list_scroll
                     .scroll_to_item(row_index, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
-                self.detail_state.apply_files_success();
+                self.selected.detail.apply_files_success();
                 self.status = format!("Loaded {count} changed files for PR #{number}");
             }
             Err(error) => {
-                self.detail_state.clear_diff_files();
-                self.changed_files_state.collapsed_file_tree_folders.clear();
-                self.changed_files_state.expanded_diff_file_paths.clear();
-                self.changed_files_state.collapsed_diff_file_paths.clear();
-                self.changed_files_state.reviewed_file_paths.clear();
+                self.selected.detail.clear_diff_files();
+                self.selected
+                    .changed_files
+                    .collapsed_file_tree_folders
+                    .clear();
+                self.selected.changed_files.expanded_diff_file_paths.clear();
+                self.selected
+                    .changed_files
+                    .collapsed_diff_file_paths
+                    .clear();
+                self.selected.changed_files.reviewed_file_paths.clear();
                 self.reset_changed_file_filters();
-                self.changed_files_state.owned_file_paths.clear();
+                self.selected.changed_files.owned_file_paths.clear();
                 self.reset_diff_selection();
                 self.review_state.clear_composer_and_action_state();
                 self.sync_diff_list_items(cx);
                 self.file_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
-                self.detail_state.apply_files_failure(error.to_string());
+                self.selected.detail.apply_files_failure(error.to_string());
                 self.status = format!("Failed to load changed files for PR #{number}");
             }
         }

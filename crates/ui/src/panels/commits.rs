@@ -84,7 +84,8 @@ pub(crate) fn render_commits_panel(
                         list(
                             list_state,
                             cx.processor(|view, index, _window, _cx| {
-                                view.detail_state
+                                view.selected
+                                    .detail
                                     .commits()
                                     .get(index)
                                     .map(|commit| render_commit_row(commit, _cx))

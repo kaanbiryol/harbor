@@ -123,7 +123,7 @@ impl AppView {
     pub(crate) fn remeasure_overview_thread_item(&self, thread_id: &str) {
         let panel_items = overview_panel_items(
             self.overview_description_items(),
-            self.detail_state.commits(),
+            self.selected.detail.commits(),
             self.review_state.pull_request_reviews(),
             self.review_state.pull_request_comments(),
             self.review_state.review_threads(),
@@ -168,7 +168,7 @@ impl AppView {
         let result = update(&mut self.review_state);
         let panel_items = overview_panel_items(
             self.overview_description_items(),
-            self.detail_state.commits(),
+            self.selected.detail.commits(),
             self.review_state.pull_request_reviews(),
             self.review_state.pull_request_comments(),
             self.review_state.review_threads(),
@@ -267,8 +267,8 @@ impl AppView {
             .then(|| {
                 review_thread_diff_preview(
                     thread,
-                    self.detail_state.files(),
-                    self.detail_state.diffs(),
+                    self.selected.detail.files(),
+                    self.selected.detail.diffs(),
                 )
             })
             .flatten();

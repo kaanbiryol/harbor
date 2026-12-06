@@ -11,7 +11,7 @@ use crate::workspace::{
 
 impl AppView {
     pub(crate) fn show_full_pull_request_diff(&mut self, cx: &mut Context<Self>) {
-        self.selected_pull_request_ui.active_commit_sha = None;
+        self.selected.active_commit_sha = None;
         if self.restore_selected_pull_request_detail_snapshot(cx) {
             self.active_tab = PanelTab::Diff;
             self.status = "Showing full pull request diff".to_string();
@@ -19,7 +19,7 @@ impl AppView {
             return;
         }
 
-        self.detail_state.reset_for_selection();
+        self.selected.detail.reset_for_selection();
         self.active_tab = PanelTab::Diff;
         self.load_active_panel_data_if_needed(cx);
         self.status = "Loading full pull request diff".to_string();
@@ -39,8 +39,8 @@ impl AppView {
         let highlight_theme = cx.theme().highlight_theme.clone();
 
         self.active_tab = PanelTab::Diff;
-        self.selected_pull_request_ui.active_commit_sha = Some(sha.clone());
-        self.detail_state.start_files_load();
+        self.selected.active_commit_sha = Some(sha.clone());
+        self.selected.detail.start_files_load();
         self.status = format!("Loading commit {short_sha}");
         self.tasks.set_selected_pull_request_task(
             SelectedPullRequestTaskKind::Files,
@@ -69,15 +69,15 @@ impl AppView {
                     "failed to show commit diff",
                     move |view, cx| {
                         if !view.selected_pull_request_matches(&update_detail_key)
-                            || view.selected_pull_request_ui.active_commit_sha.as_deref()
+                            || view.selected.active_commit_sha.as_deref()
                                 != Some(update_sha.as_str())
                         {
                             return false;
                         }
                         match result {
                             Ok((files, diffs)) => {
-                                view.detail_state.replace_diff_files(files, diffs);
-                                view.detail_state.apply_files_success();
+                                view.selected.detail.replace_diff_files(files, diffs);
+                                view.selected.detail.apply_files_success();
                                 view.reset_diff_selection();
                                 view.reset_changed_file_filters();
                                 view.sync_reviewed_file_paths_from_files();
@@ -88,7 +88,7 @@ impl AppView {
                                 true
                             }
                             Err(error) => {
-                                view.detail_state.apply_files_failure(error.to_string());
+                                view.selected.detail.apply_files_failure(error.to_string());
                                 view.status = format!("Failed to load commit {short_sha}");
                                 cx.notify();
                                 false
@@ -120,11 +120,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.detail_state.should_load_commits() {
+        if !self.selected.detail.should_load_commits() {
             return;
         }
 
-        self.detail_state.start_commits_load();
+        self.selected.detail.start_commits_load();
         let github_api = self.github_api_for_request();
         let detail_key = load.detail_key();
         let SelectedPullRequestLoad { repo, number, .. } = load;
@@ -140,13 +140,15 @@ impl AppView {
             move |view, result, _| match result {
                 Ok(commits) => {
                     let count = commits.len();
-                    view.detail_state.replace_commits(commits);
-                    view.detail_state.apply_commits_success();
+                    view.selected.detail.replace_commits(commits);
+                    view.selected.detail.apply_commits_success();
                     view.status = format!("Loaded {count} commits for PR #{number}");
                 }
                 Err(error) => {
-                    view.detail_state.clear_commits();
-                    view.detail_state.apply_commits_failure(error.to_string());
+                    view.selected.detail.clear_commits();
+                    view.selected
+                        .detail
+                        .apply_commits_failure(error.to_string());
                     view.status = format!("Failed to load commits for PR #{number}");
                 }
             },

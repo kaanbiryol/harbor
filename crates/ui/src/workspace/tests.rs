@@ -179,10 +179,10 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
             view.repository_actions_state.start_workflows_load();
             view.repository_actions_state.start_runs_load();
             view.pull_requests = vec![pull_request()];
-            view.detail_state.start_files_load();
-            view.detail_state.start_checks_load();
-            view.detail_state.start_commits_load();
-            view.detail_state.start_workflows_load();
+            view.selected.detail.start_files_load();
+            view.selected.detail.start_checks_load();
+            view.selected.detail.start_commits_load();
+            view.selected.detail.start_workflows_load();
             view.ensure_workflow_log_view(cx)
                 .unwrap()
                 .update(cx, |logs, cx| {
@@ -328,13 +328,14 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 source: GitHubAuthSource::GhCli,
             };
             view.pull_requests = vec![pull_request()];
-            view.detail_state
+            view.selected
+                .detail
                 .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
             let output = format!(
                 "short\n{}",
                 format!("{}\n", "wide output ".repeat(100)).repeat(500)
             );
-            view.detail_state.log_chunk =
+            view.selected.detail.log_chunk =
                 Some(Arc::new(harbor_logs::parse_workflow_log(42, &output)));
             view.active_tab = PanelTab::Logs;
             view.ensure_workflow_log_view(cx);

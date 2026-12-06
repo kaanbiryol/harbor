@@ -161,7 +161,7 @@ impl AppView {
     }
 
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let editing = self.selected_pull_request_ui.description_editing;
+        let editing = self.selected.description_editing;
 
         div()
             .debug_selector(|| "pull-request-overview-description".to_string())

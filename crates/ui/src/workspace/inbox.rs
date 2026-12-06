@@ -167,7 +167,7 @@ impl AppView {
             self.tasks.cancel_selected_pull_request_tasks();
             self.clear_review_data_state();
             self.clear_review_submission_errors();
-            self.changed_files_state.reset();
+            self.selected.changed_files.reset();
             self.clear_detail_loaded_state();
 
             self.sync_diff_list_items(cx);

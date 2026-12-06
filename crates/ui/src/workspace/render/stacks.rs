@@ -24,7 +24,7 @@ impl AppView {
         Popover::new("pull-request-stack-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopLeft)
-            .open(self.detail_state.stack_expanded)
+            .open(self.selected.detail.stack_expanded)
             .on_open_change({
                 let view = view.clone();
                 move |open, _, cx| {
@@ -33,8 +33,8 @@ impl AppView {
                         cx,
                         "failed to open pull request stack",
                         |view, cx| {
-                            view.detail_state.stack_expanded = *open;
-                            if *open && !view.detail_state.stack_load.is_loading() {
+                            view.selected.detail.stack_expanded = *open;
+                            if *open && !view.selected.detail.stack_load.is_loading() {
                                 view.load_selected_pull_request_stack(cx);
                             }
                             cx.notify();
@@ -112,12 +112,12 @@ impl AppView {
                             .ghost()
                             .tooltip("Close stack")
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.detail_state.stack_expanded = false;
+                                view.selected.detail.stack_expanded = false;
                                 cx.notify();
                             })),
                     ),
             );
-        if let Some(error) = self.detail_state.stack_load.error() {
+        if let Some(error) = self.selected.detail.stack_load.error() {
             return content
                 .child(
                     div()
@@ -138,7 +138,7 @@ impl AppView {
                 )
                 .into_any_element();
         }
-        let Some(stack) = self.detail_state.stack.as_ref() else {
+        let Some(stack) = self.selected.detail.stack.as_ref() else {
             return content
                 .child(
                     div()
@@ -336,13 +336,13 @@ impl AppView {
                             .success()
                             .when(
                                 running
-                                    || self.detail_state.stack_load.is_loading()
+                                    || self.selected.detail.stack_load.is_loading()
                                     || blocker.is_some(),
                                 |button| button.outline(),
                             )
                             .disabled(
                                 running
-                                    || self.detail_state.stack_load.is_loading()
+                                    || self.selected.detail.stack_load.is_loading()
                                     || blocker.is_some(),
                             )
                             .loading(running)
@@ -353,7 +353,7 @@ impl AppView {
                                 view.run_stack_merge(cx);
                             })),
                     )
-                    .when(self.detail_state.stack_load.is_loading(), |element| {
+                    .when(self.selected.detail.stack_load.is_loading(), |element| {
                         element.child(
                             div()
                                 .text_xs()

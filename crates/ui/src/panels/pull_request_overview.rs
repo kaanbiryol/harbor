@@ -37,7 +37,7 @@ use timeline::*;
 
 impl AppView {
     fn overview_description_items(&self) -> OverviewDescriptionItems {
-        if self.selected_pull_request_ui.description_editing {
+        if self.selected.description_editing {
             return OverviewDescriptionItems::Editor;
         }
 
@@ -77,7 +77,7 @@ impl AppView {
         let inputs = OverviewPanelItemsInputs {
             description: self.overview_description_items(),
             data: OverviewPanelData {
-                commits: self.detail_state.shared_commits(),
+                commits: self.selected.detail.shared_commits(),
                 reviews: self.review_state.shared_pull_request_reviews(),
                 comments: self.review_state.shared_pull_request_comments(),
                 threads: self.review_state.shared_review_threads(),
@@ -85,7 +85,7 @@ impl AppView {
             error: self
                 .review_state
                 .reviews_error()
-                .or_else(|| self.detail_state.commits_error())
+                .or_else(|| self.selected.detail.commits_error())
                 .map(str::to_string),
             unresolved_threads_only: self.overview_state.unresolved_threads_only(),
         };
@@ -190,12 +190,12 @@ impl AppView {
         detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
-        let initial_data_finished = self.detail_state.details_ready()
-            && self.detail_state.commits_finished()
+        let initial_data_finished = self.selected.detail.details_ready()
+            && self.selected.detail.commits_finished()
             && self.review_state.reviews_finished();
         self.overview_state
             .prepare_pull_request(detail_key.clone(), initial_data_finished);
-        let metadata_ready = self.overview_state.is_ready() || self.detail_state.details_ready();
+        let metadata_ready = self.overview_state.is_ready() || self.selected.detail.details_ready();
         if metadata_ready && !self.overview_state.description_ready() {
             self.prepare_pull_request_description(pr, detail_key.clone(), cx);
         }
@@ -224,7 +224,7 @@ impl AppView {
         self.advance_overview_readiness(pr, detail_key, cx);
         let overview_ready = self.overview_state.is_ready();
         let activity_loading =
-            self.review_state.reviews_loading() || self.detail_state.commits_loading();
+            self.review_state.reviews_loading() || self.selected.detail.commits_loading();
         let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
         let activity_body = if overview_ready {
             list(

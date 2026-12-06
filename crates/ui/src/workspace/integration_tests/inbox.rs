@@ -507,8 +507,8 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
             .select_repository(pull_request.repo.clone());
         view.pull_requests = vec![pull_request.clone()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state.apply_details_success();
-        view.detail_state.apply_commits_success();
+        view.selected.detail.apply_details_success();
+        view.selected.detail.apply_commits_success();
         view.review_state.apply_reviews_success();
         view.refresh_pull_requests(pull_request.repo, cx);
     });
@@ -522,8 +522,8 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
         ]
     );
     view_entity.read_with(cx, |view, _| {
-        assert!(view.detail_state.details_ready());
-        assert!(view.detail_state.commits_finished());
+        assert!(view.selected.detail.details_ready());
+        assert!(view.selected.detail.commits_finished());
         assert!(view.review_state.reviews_finished());
     });
 }
@@ -560,7 +560,7 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_requests[0].merge_state, Some(MergeState::Dirty));
         assert_eq!(view.pull_requests[0].checks_summary.failed, 1);
-        assert!(view.detail_state.files().is_empty());
+        assert!(view.selected.detail.files().is_empty());
     });
     assert_eq!(api.calls(), vec!["enrich_pull_requests_by_node_ids"]);
 }

@@ -27,7 +27,7 @@ pub(crate) use pull_request_editor::PullRequestEditorState;
 pub(crate) use pull_request_search::PullRequestSearchState;
 pub(crate) use repository::RepositoryUiState;
 pub(crate) use repository_actions::RepositoryActionsUiState;
-pub(crate) use selected_pull_request::SelectedPullRequestUiState;
+pub(crate) use selected_pull_request::SelectedPullRequestState;
 pub(crate) use selection::PullRequestSelectionState;
 pub(crate) use sync_runtime::SyncRuntimeState;
 pub(crate) use tasks::{RepositoryActionsTaskKind, SelectedPullRequestTaskKind, WorkspaceTasks};

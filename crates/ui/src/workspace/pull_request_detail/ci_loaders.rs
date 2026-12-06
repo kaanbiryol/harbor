@@ -14,7 +14,7 @@ use crate::{
 impl AppView {
     pub(in crate::workspace) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
         let summary = checks_summary_from_runs(&check_runs);
-        self.detail_state.replace_check_runs(check_runs);
+        self.selected.detail.replace_check_runs(check_runs);
         if let Some(selected) = self.selected_pull_request_mut() {
             selected.checks_summary = summary;
         }
@@ -25,11 +25,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.detail_state.should_load_checks() {
+        if !self.selected.detail.should_load_checks() {
             return;
         }
 
-        self.detail_state.start_checks_load();
+        self.selected.detail.start_checks_load();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -60,14 +60,14 @@ impl AppView {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestChecks);
                         let count = check_runs.len();
                         view.apply_check_runs(check_runs);
-                        view.detail_state.apply_checks_success();
+                        view.selected.detail.apply_checks_success();
 
                         view.status = format!("Loaded {count} check runs for PR #{number}");
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks);
-                        view.detail_state.clear_check_runs();
-                        view.detail_state.apply_checks_failure(error.to_string());
+                        view.selected.detail.clear_check_runs();
+                        view.selected.detail.apply_checks_failure(error.to_string());
                         view.status = format!("Failed to load checks for PR #{number}");
                     }
                 }
@@ -81,11 +81,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.detail_state.should_load_workflows() {
+        if !self.selected.detail.should_load_workflows() {
             return;
         }
 
-        self.detail_state.start_workflows_load();
+        self.selected.detail.start_workflows_load();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -115,12 +115,12 @@ impl AppView {
                     Ok(workflow_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows);
                         let count = workflow_runs.len();
-                        view.detail_state.replace_workflow_runs(workflow_runs);
-                        view.detail_state.apply_workflows_success();
+                        view.selected.detail.replace_workflow_runs(workflow_runs);
+                        view.selected.detail.apply_workflows_success();
                         view.status = format!("Loaded {count} workflow runs for PR #{number}");
 
                         if view.active_tab == PanelTab::Logs
-                            && !view.detail_state.workflow_runs().is_empty()
+                            && !view.selected.detail.workflow_runs().is_empty()
                         {
                             view.load_selected_workflow_logs(cx);
                             view.load_workflow_log_navigation(cx);
@@ -128,8 +128,10 @@ impl AppView {
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows);
-                        view.detail_state.clear_workflow_runs();
-                        view.detail_state.apply_workflows_failure(error.to_string());
+                        view.selected.detail.clear_workflow_runs();
+                        view.selected
+                            .detail
+                            .apply_workflows_failure(error.to_string());
                         view.status = format!("Failed to load workflow runs for PR #{number}");
                     }
                 }

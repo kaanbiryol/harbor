@@ -162,11 +162,12 @@ impl AppView {
         let mut targets = Vec::new();
 
         for (file_position, file_index) in visible_file_indices.iter().copied().enumerate() {
-            let Some(file) = self.detail_state.files().get(file_index) else {
+            let Some(file) = self.selected.detail.files().get(file_index) else {
                 continue;
             };
             if self
-                .changed_files_state
+                .selected
+                .changed_files
                 .reviewed_file_paths
                 .contains(&file.path)
             {
@@ -174,7 +175,8 @@ impl AppView {
             }
 
             let Some(diff) = self
-                .detail_state
+                .selected
+                .detail
                 .diffs()
                 .get(file_index)
                 .and_then(Option::as_ref)
@@ -214,7 +216,8 @@ impl AppView {
         }
 
         let path = self
-            .detail_state
+            .selected
+            .detail
             .files()
             .get(file_index)
             .map(|file| file.path.as_str())
@@ -291,7 +294,8 @@ impl AppView {
 
     pub(crate) fn copy_file_path_at(&mut self, file_index: usize, cx: &mut Context<Self>) {
         if let Some(path) = self
-            .detail_state
+            .selected
+            .detail
             .files()
             .get(file_index)
             .map(|file| file.path.clone())
@@ -304,7 +308,7 @@ impl AppView {
     pub(crate) fn open_file_on_github_at(&mut self, file_index: usize, cx: &mut Context<Self>) {
         let (Some(pr), Some(file)) = (
             self.selected_pull_request(),
-            self.detail_state.files().get(file_index),
+            self.selected.detail.files().get(file_index),
         ) else {
             return;
         };

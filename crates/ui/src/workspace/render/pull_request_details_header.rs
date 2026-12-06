@@ -48,7 +48,7 @@ impl AppView {
             bypass_placement,
         } = merge_action_plan(
             pr,
-            self.selected_pull_request_ui.merge_bypass_enabled,
+            self.selected.merge_bypass_enabled,
             pull_request_action_running,
         );
         let draft_action_label = if pr.is_draft {
@@ -343,7 +343,7 @@ impl AppView {
                                     )),
                             )
                             .when_some(
-                                self.detail_state.details_error().map(str::to_string),
+                                self.selected.detail.details_error().map(str::to_string),
                                 |element, error| {
                                     element.child(
                                         div()

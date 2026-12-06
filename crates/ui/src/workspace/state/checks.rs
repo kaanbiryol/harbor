@@ -15,10 +15,3 @@ impl Default for ChecksUiState {
         }
     }
 }
-
-impl ChecksUiState {
-    pub(crate) fn reset(&mut self) {
-        self.expanded_groups.clear();
-        self.filter = CheckRunFilter::All;
-    }
-}

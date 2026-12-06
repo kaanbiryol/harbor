@@ -12,9 +12,9 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> Option<Entity<WorkflowLogView>> {
         let key = self.selected_pull_request_detail_key()?;
-        let runs = self.detail_state.shared_workflow_runs();
-        let runs_loading =
-            self.detail_state.workflows_loading() || self.detail_state.should_load_workflows();
+        let runs = self.selected.detail.shared_workflow_runs();
+        let runs_loading = self.selected.detail.workflows_loading()
+            || self.selected.detail.should_load_workflows();
         if let Some(logs) = &self.workflow_log_panel.view {
             logs.update(cx, |logs, cx| {
                 logs.code_font_size = self.preferences.value.code_font_size;
@@ -27,8 +27,8 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let input = self.workflow_log_panel.search_input.clone();
         let font_size = self.preferences.value.code_font_size;
-        let jobs = self.detail_state.shared_workflow_jobs();
-        let chunk = self.detail_state.log_chunk.clone();
+        let jobs = self.selected.detail.shared_workflow_jobs();
+        let chunk = self.selected.detail.log_chunk.clone();
         let logs = cx.new(|cx| {
             let mut logs = WorkflowLogView::new(github_api, repository, input, font_size, cx);
             logs.set_runs(runs, cx);
@@ -47,8 +47,10 @@ impl AppView {
                 {
                     return;
                 }
-                view.detail_state.log_chunk = update.chunk.clone();
-                view.detail_state.restore_workflow_jobs(update.jobs.clone());
+                view.selected.detail.log_chunk = update.chunk.clone();
+                view.selected
+                    .detail
+                    .restore_workflow_jobs(update.jobs.clone());
                 view.status = update.status.clone();
                 view.cache_current_pull_request_detail_snapshot();
                 cx.notify();

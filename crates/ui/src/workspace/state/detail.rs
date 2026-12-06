@@ -35,6 +35,12 @@ pub(crate) struct PullRequestDetailLoadedState {
     pub(crate) reviews: bool,
 }
 
+impl Default for PullRequestDetailUiState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PullRequestDetailUiState {
     pub(crate) fn new() -> Self {
         Self {
@@ -199,10 +205,6 @@ impl PullRequestDetailUiState {
 
     pub(crate) fn shared_workflow_jobs(&self) -> Arc<Vec<WorkflowJob>> {
         self.workflow_jobs.clone()
-    }
-
-    pub(crate) fn clear_workflow_jobs(&mut self) {
-        self.workflow_jobs = Arc::new(Vec::new());
     }
 
     pub(crate) fn loaded_sections(&self, reviews_loaded: bool) -> PullRequestDetailLoadedState {

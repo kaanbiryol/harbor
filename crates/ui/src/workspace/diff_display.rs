@@ -29,7 +29,7 @@ impl AppView {
                 .set_offset(Default::default());
             return;
         }
-        let diffs = self.detail_state.shared_diffs();
+        let diffs = self.selected.detail.shared_diffs();
         if self
             .diff_display
             .source
@@ -161,7 +161,7 @@ impl AppView {
         if !self.diff_syntax_target_matches(&update.detail_key, update.commit_sha.as_deref()) {
             return None;
         }
-        let file = self.detail_state.files().get(update.file_index)?;
+        let file = self.selected.detail.files().get(update.file_index)?;
         if file.path != update.file_path
             || file.patch.as_deref() != Some(update.expected_patch.as_str())
         {
@@ -169,7 +169,8 @@ impl AppView {
         }
 
         if self
-            .detail_state
+            .selected
+            .detail
             .replace_parsed_diff(update.file_index, update.highlighted_diff)
         {
             cx.notify();
@@ -185,7 +186,7 @@ impl AppView {
         commit_sha: Option<&str>,
     ) -> bool {
         self.selected_pull_request_matches(detail_key)
-            && self.selected_pull_request_ui.active_commit_sha.as_deref() == commit_sha
+            && self.selected.active_commit_sha.as_deref() == commit_sha
     }
 }
 
@@ -240,7 +241,7 @@ mod tests {
         let width_task = view.update(cx, |view, cx| {
             view.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Diff;
-            view.detail_state.replace_diff_files(
+            view.selected.detail.replace_diff_files(
                 vec![diff_file("src/lib.rs", FileStatus::Added)],
                 vec![Some(parsed)],
             );

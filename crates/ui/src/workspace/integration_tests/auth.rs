@@ -39,9 +39,11 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_requests = vec![pull_request];
-        view.detail_state
+        view.selected
+            .detail
             .replace_diff_files(vec![patched_diff_file()], Vec::new());
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.review_state
             .set_current_user_login(Some("octocat".to_string()));
@@ -60,8 +62,8 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
 
         assert!(view.pull_requests.is_empty());
         assert!(view.current_repository().is_none());
-        assert!(view.detail_state.files().is_empty());
-        assert!(view.detail_state.workflow_runs().is_empty());
+        assert!(view.selected.detail.files().is_empty());
+        assert!(view.selected.detail.workflow_runs().is_empty());
         assert_eq!(view.review_state.current_user_login(), None);
         assert!(!view.pull_request_inbox.is_loading());
         assert!(view.detail_cache.get(&detail_key).is_none());

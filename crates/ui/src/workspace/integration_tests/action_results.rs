@@ -37,7 +37,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
             view.pull_requests[0].body.as_deref(),
             Some("Updated description")
         );
-        assert!(!view.selected_pull_request_ui.description_editing);
+        assert!(!view.selected.description_editing);
         assert_eq!(
             view.action_runtime.pull_request_description_action_error(),
             None
@@ -63,7 +63,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     cx.run_until_parked();
 
     failure_view.read_with(cx, |view, cx| {
-        assert!(view.selected_pull_request_ui.description_editing);
+        assert!(view.selected.description_editing);
         assert_eq!(
             view.pull_request_editor
                 .description_input
@@ -160,7 +160,8 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     success_view.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.run_workflow_action(WorkflowAction::DispatchBuild, cx);
         assert!(view.action_runtime.workflow_action_running());
@@ -183,7 +184,8 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     failure_view.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.detail_state
+        view.selected
+            .detail
             .replace_workflow_runs(vec![workflow_run()]);
         view.run_workflow_action(WorkflowAction::DispatchBuild, cx);
         assert_eq!(view.status, "Dispatching CI on feature");

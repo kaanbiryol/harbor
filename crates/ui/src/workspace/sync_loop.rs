@@ -139,10 +139,10 @@ impl AppView {
 
     fn run_scheduled_selected_pull_request_sync(&mut self, cx: &mut Context<Self>) {
         if self.selected_pull_request().is_none()
-            || self.detail_state.details_loading()
-            || self.detail_state.files_loading()
-            || self.detail_state.checks_loading()
-            || self.detail_state.workflows_loading()
+            || self.selected.detail.details_loading()
+            || self.selected.detail.files_loading()
+            || self.selected.detail.checks_loading()
+            || self.selected.detail.workflows_loading()
             || self.review_state.reviews_loading()
         {
             return;
@@ -179,10 +179,10 @@ impl AppView {
                 self.review_state.mark_reviews_stale();
             }
             SyncTarget::SelectedPullRequestChecks => {
-                self.detail_state.mark_checks_stale();
+                self.selected.detail.mark_checks_stale();
             }
             SyncTarget::SelectedPullRequestWorkflows => {
-                self.detail_state.mark_workflows_stale();
+                self.selected.detail.mark_workflows_stale();
             }
             SyncTarget::ActiveInbox
             | SyncTarget::ActiveInboxLight

@@ -41,11 +41,11 @@ impl AppView {
     }
 
     pub(super) fn render_changed_files_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.detail_state.files_loading() && self.detail_state.files().is_empty() {
+        if self.selected.detail.files_loading() && self.selected.detail.files().is_empty() {
             return render_changed_files_loading();
         }
 
-        if let Some(error) = self.detail_state.files_error() {
+        if let Some(error) = self.selected.detail.files_error() {
             return div()
                 .flex_1()
                 .p_3()
@@ -53,7 +53,7 @@ impl AppView {
                 .into_any_element();
         }
 
-        if self.detail_state.files().is_empty() {
+        if self.selected.detail.files().is_empty() {
             return render_empty_state(
                 Octicon::File,
                 "No changed files",
@@ -100,7 +100,7 @@ impl AppView {
                             rows.push(render_changed_folder_row(folder_row, cx));
                         }
                         ChangedFileTreeRow::File(file_row) => {
-                            let Some(file) = view.detail_state.files().get(file_row.file_index)
+                            let Some(file) = view.selected.detail.files().get(file_row.file_index)
                             else {
                                 continue;
                             };
@@ -108,7 +108,8 @@ impl AppView {
                                 file_row,
                                 file,
                                 file_row.file_index == view.active_file_index(),
-                                view.changed_files_state
+                                view.selected
+                                    .changed_files
                                     .reviewed_file_paths
                                     .contains(&file.path),
                                 cx,
@@ -128,7 +129,7 @@ impl AppView {
 
     pub(super) fn render_changed_files_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let reviewed_count = self.reviewed_file_count();
-        let total_count = self.detail_state.files().len();
+        let total_count = self.selected.detail.files().len();
         let reviewed_color = if total_count > 0 && reviewed_count == total_count {
             tone_colors(Tone::Success).text
         } else {
@@ -167,7 +168,7 @@ impl AppView {
                                     .text_color(color::text_muted()),
                             )
                             .when(
-                                self.detail_state.files_loading() && total_count > 0,
+                                self.selected.detail.files_loading() && total_count > 0,
                                 |element| element.child(Spinner::new().small()),
                             )
                             .child(

@@ -99,10 +99,10 @@ impl AppView {
         let head_changed = self
             .selected_pull_request()
             .is_some_and(|selected| selected.head_sha != detail.head_sha);
-        let reload_checks = !self.detail_state.should_load_checks();
+        let reload_checks = !self.selected.detail.should_load_checks();
         let reload_commits =
-            self.detail_state.commits_loading() || self.detail_state.commits_finished();
-        let reload_workflows = !self.detail_state.should_load_workflows();
+            self.selected.detail.commits_loading() || self.selected.detail.commits_finished();
+        let reload_workflows = !self.selected.detail.should_load_workflows();
         let reload_reviews =
             self.review_state.reviews_loading() || self.review_state.reviews_finished();
         let load = SelectedPullRequestLoad::from_pull_request(&detail);
@@ -111,7 +111,7 @@ impl AppView {
         if head_changed {
             self.reset_selected_pull_request_detail_state(load.number, cx);
         }
-        self.detail_state.apply_details_success();
+        self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
         self.mark_sync_success(harbor_sync::SyncTarget::SelectedPullRequestMetadata);
 
@@ -148,7 +148,7 @@ impl AppView {
             return;
         };
 
-        self.detail_state.mark_details_stale();
+        self.selected.detail.mark_details_stale();
         self.spawn_pull_request_metadata_loader(load, cx);
     }
 
@@ -213,10 +213,10 @@ impl AppView {
             return;
         };
 
-        if self.detail_state.should_load_details() {
+        if self.selected.detail.should_load_details() {
             self.spawn_pull_request_metadata_loader(load.clone(), cx);
         }
-        if self.detail_state.should_load_files() {
+        if self.selected.detail.should_load_files() {
             self.spawn_pull_request_files_loader(load.clone(), cx);
         }
 
@@ -229,28 +229,29 @@ impl AppView {
                         cx,
                     );
                 }
-                if self.active_tab == PanelTab::Overview && self.detail_state.should_load_commits()
+                if self.active_tab == PanelTab::Overview
+                    && self.selected.detail.should_load_commits()
                 {
                     self.spawn_pull_request_commits_loader(load, cx);
                 }
             }
             PanelTab::Checks => {
-                if self.detail_state.should_load_checks() {
+                if self.selected.detail.should_load_checks() {
                     self.spawn_pull_request_checks_loader(load, cx);
                 }
             }
             PanelTab::Commits => {
-                if self.detail_state.should_load_commits() {
+                if self.selected.detail.should_load_commits() {
                     self.spawn_pull_request_commits_loader(load, cx);
                 }
             }
             PanelTab::Actions => {
-                if self.detail_state.should_load_workflows() {
+                if self.selected.detail.should_load_workflows() {
                     self.spawn_pull_request_workflows_loader(load, cx);
                 }
             }
             PanelTab::Logs => {
-                if self.detail_state.should_load_workflows() {
+                if self.selected.detail.should_load_workflows() {
                     self.spawn_pull_request_workflows_loader(load, cx);
                 } else {
                     self.load_workflow_log_navigation(cx);

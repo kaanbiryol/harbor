@@ -107,14 +107,16 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
 
     view_entity.update(cx, |view, cx| {
         view.pull_requests[0].unresolved_threads = 1;
-        view.detail_state.replace_commits(vec![PullRequestCommit {
-            sha: "abc123".to_string(),
-            message: "Add stable tab count layout".to_string(),
-            author: "octocat".to_string(),
-            author_avatar_url: None,
-            authored_at: Some(test_time()),
-        }]);
-        view.detail_state.apply_commits_success();
+        view.selected
+            .detail
+            .replace_commits(vec![PullRequestCommit {
+                sha: "abc123".to_string(),
+                message: "Add stable tab count layout".to_string(),
+                author: "octocat".to_string(),
+                author_avatar_url: None,
+                authored_at: Some(test_time()),
+            }]);
+        view.selected.detail.apply_commits_success();
         cx.notify();
     });
     cx.refresh()
@@ -288,13 +290,13 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
                 })
                 .collect::<Vec<_>>();
             view.pull_requests = vec![members.last().unwrap().clone()];
-            view.detail_state.stack = Some(Arc::new(PullRequestStack {
+            view.selected.detail.stack = Some(Arc::new(PullRequestStack {
                 number: 101,
                 base_ref: "main".into(),
                 pull_requests: members,
             }));
-            view.detail_state.stack_load.succeed();
-            view.detail_state.stack_expanded = true;
+            view.selected.detail.stack_load.succeed();
+            view.selected.detail.stack_expanded = true;
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
@@ -329,9 +331,9 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
                 member
             }).collect::<Vec<_>>();
             view.pull_requests = vec![members[1].clone()];
-            view.detail_state.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
-            view.detail_state.stack_load.succeed();
-            view.detail_state.stack_expanded = true;
+            view.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
+            view.selected.detail.stack_load.succeed();
+            view.selected.detail.stack_expanded = true;
             view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Overview;
             cx.notify();
