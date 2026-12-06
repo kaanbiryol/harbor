@@ -5,7 +5,9 @@ use serde_json::Value;
 
 use crate::{GitHubError, GitHubRateLimit, GitHubRateLimitStatus};
 
-use super::response::{json_body, parse_rate_limit_metadata, response_metadata_from_headers};
+use super::response::{
+    json_body, parse_rate_limit_metadata, parse_response_metadata, response_metadata_from_headers,
+};
 
 pub(super) fn graphql_rate_limit_error(
     value: &Value,
@@ -67,7 +69,11 @@ pub(super) fn map_octocrab_error(error: octocrab::Error) -> GitHubError {
             if message.to_ascii_lowercase().contains("rate limit") {
                 rate_limit_error(message, metadata)
             } else {
-                GitHubError::Transport(format!("{message} (HTTP {})", source.status_code.as_u16()))
+                let status = source.status_code.as_u16();
+                GitHubError::Http {
+                    status,
+                    message: format!("{message} (HTTP {status})"),
+                }
             }
         }
         _ => GitHubError::Transport(error.to_string()),
@@ -96,9 +102,15 @@ pub(super) fn map_http_failure(
     {
         rate_limit_error(message, metadata)
     } else if message.is_empty() {
-        GitHubError::Transport(format!("github request failed with HTTP {status}"))
+        GitHubError::Http {
+            status: status.as_u16(),
+            message: format!("github request failed with HTTP {status}"),
+        }
     } else {
-        GitHubError::Transport(format!("{message} (HTTP {})", status.as_u16()))
+        GitHubError::Http {
+            status: status.as_u16(),
+            message: format!("{message} (HTTP {})", status.as_u16()),
+        }
     }
 }
 
@@ -134,9 +146,22 @@ pub(super) fn map_failed_status(stdout: &[u8], stderr: &[u8]) -> GitHubError {
         rate_limit_error(message, metadata)
     } else if message.is_empty() {
         GitHubError::Transport("gh command exited with a non-zero status".to_string())
+    } else if let Some(status) = parse_response_metadata(stdout)
+        .status_code
+        .or_else(|| http_status_in_message(&message))
+    {
+        GitHubError::Http { status, message }
     } else {
         GitHubError::Transport(message)
     }
+}
+
+/// `gh` reports failed requests made without `--include` only as a `(HTTP 404)` suffix
+/// on its error message.
+fn http_status_in_message(message: &str) -> Option<u16> {
+    let start = message.rfind("(HTTP ")? + "(HTTP ".len();
+    let rest = message.get(start..)?;
+    rest.get(..rest.find(')')?)?.parse().ok()
 }
 
 fn failure_message(stdout: &[u8], stderr: &[u8]) -> String {

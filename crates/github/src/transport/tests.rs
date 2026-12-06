@@ -166,6 +166,28 @@ fn maps_secondary_rate_limit_failures() {
 }
 
 #[test]
+fn maps_gh_failures_to_http_status() {
+    let from_headers = map_failed_status(b"HTTP/2 410\r\n\r\n", b"gh: Gone");
+    assert!(matches!(
+        from_headers,
+        GitHubError::Http { status: 410, .. }
+    ));
+
+    let from_message = map_failed_status(b"", b"gh: Not Found (HTTP 404)");
+    assert!(matches!(
+        from_message,
+        GitHubError::Http { status: 404, .. }
+    ));
+    assert_eq!(
+        from_message.to_string(),
+        "github transport failed: gh: Not Found (HTTP 404)"
+    );
+
+    let without_status = map_failed_status(b"", b"connection reset");
+    assert!(matches!(without_status, GitHubError::Transport(_)));
+}
+
+#[test]
 fn extracts_workflow_log_archive_in_name_order() {
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     archive
