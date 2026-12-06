@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use crate::{
-    PullRequestPerson, PullRequestReview, PullRequestReviewState, ReviewComment,
-    ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread, ReviewThreadState,
-};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::PullRequestPerson;
 
 mod activity;
 mod reactions;
@@ -16,6 +16,138 @@ pub use reactions::{
 
 pub const LOCAL_REVIEW_THREAD_ID_PREFIX: &str = "local-review-thread-";
 pub const LOCAL_REVIEW_COMMENT_ID_PREFIX: &str = "local-review-comment-";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum ReviewThreadState {
+    Resolved,
+    Unresolved,
+    Outdated,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+pub enum ReviewSide {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewCommentPosition {
+    pub path: String,
+    pub line: Option<u32>,
+    pub original_line: Option<u32>,
+    pub side: ReviewSide,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewCommentRange {
+    pub path: String,
+    pub line: u32,
+    pub side: ReviewSide,
+    pub start_line: Option<u32>,
+    pub start_side: Option<ReviewSide>,
+}
+
+impl ReviewCommentRange {
+    pub fn is_single_line(&self) -> bool {
+        self.start_line.is_none() && self.start_side.is_none()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+pub enum ReactionContent {
+    ThumbsUp,
+    ThumbsDown,
+    Laugh,
+    Confused,
+    Heart,
+    Hooray,
+    Rocket,
+    Eyes,
+}
+
+impl ReactionContent {
+    pub const ALL: [Self; 8] = [
+        Self::ThumbsUp,
+        Self::ThumbsDown,
+        Self::Laugh,
+        Self::Confused,
+        Self::Heart,
+        Self::Hooray,
+        Self::Rocket,
+        Self::Eyes,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ThumbsUp => "+1",
+            Self::ThumbsDown => "-1",
+            Self::Laugh => "laugh",
+            Self::Confused => "confused",
+            Self::Heart => "heart",
+            Self::Hooray => "hooray",
+            Self::Rocket => "rocket",
+            Self::Eyes => "eyes",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewReaction {
+    pub content: ReactionContent,
+    pub count: usize,
+    pub viewer_has_reacted: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewComment {
+    pub id: String,
+    pub url: Option<String>,
+    pub pull_request_review_id: Option<String>,
+    pub pull_request_review_node_id: Option<String>,
+    pub author: String,
+    pub author_avatar_url: Option<String>,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: Option<DateTime<Utc>>,
+    pub position: Option<ReviewCommentPosition>,
+    pub viewer_did_author: bool,
+    pub viewer_can_update: bool,
+    pub viewer_can_delete: bool,
+    pub viewer_can_react: bool,
+    pub reactions: Vec<ReviewReaction>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewThread {
+    pub id: String,
+    pub path: String,
+    pub range: Option<ReviewCommentRange>,
+    pub state: ReviewThreadState,
+    pub comments: Vec<ReviewComment>,
+    /// False when pagination stopped before all comments were loaded.
+    #[serde(default)]
+    pub comments_complete: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum PullRequestReviewState {
+    Pending,
+    Commented,
+    Approved,
+    ChangesRequested,
+    Dismissed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct PullRequestReview {
+    pub id: String,
+    pub node_id: Option<String>,
+    pub author: String,
+    pub author_avatar_url: Option<String>,
+    pub state: PullRequestReviewState,
+    pub body: Option<String>,
+    pub submitted_at: Option<DateTime<Utc>>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingReviewSession {

@@ -1,5 +1,38 @@
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum FileStatus {
+    Added,
+    Modified,
+    Removed,
+    Renamed,
+    Copied,
+    Changed,
+    Unchanged,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum FileViewedState {
+    ChangedSinceViewed,
+    #[default]
+    Unviewed,
+    Viewed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct DiffFile {
+    pub path: String,
+    pub previous_path: Option<String>,
+    pub status: FileStatus,
+    pub additions: u32,
+    pub deletions: u32,
+    pub changes: u32,
+    pub patch: Option<String>,
+    pub viewed_state: FileViewedState,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ParsedDiff<T = ()> {
     pub hunks: Vec<DiffHunk<T>>,

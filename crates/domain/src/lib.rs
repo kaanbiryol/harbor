@@ -16,8 +16,14 @@ pub mod stacks;
 mod test_fixtures;
 mod workflows;
 
-pub use checks::checks_summary_from_runs;
+pub use checks::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary, checks_summary_from_runs};
+pub use diff::{DiffFile, FileStatus, FileViewedState};
 pub use repository::{RepoId, Repository};
+pub use reviews::{
+    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewComment,
+    ReviewCommentPosition, ReviewCommentRange, ReviewReaction, ReviewSide, ReviewThread,
+    ReviewThreadState,
+};
 pub use stacks::{
     PullRequestStack, PullRequestStackMembership, StackMergeAction, StackMergeOutcome,
 };
@@ -143,15 +149,6 @@ pub struct PullRequestMergeCapabilities {
     pub viewer_can_merge_as_admin: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ChecksSummary {
-    pub total: usize,
-    pub passed: usize,
-    pub failed: usize,
-    pub pending: usize,
-    pub skipped: usize,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PullRequest {
     pub repo: RepoId,
@@ -192,199 +189,6 @@ pub struct PullRequestComment {
     pub body: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum FileStatus {
-    Added,
-    Modified,
-    Removed,
-    Renamed,
-    Copied,
-    Changed,
-    Unchanged,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub enum FileViewedState {
-    ChangedSinceViewed,
-    #[default]
-    Unviewed,
-    Viewed,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct DiffFile {
-    pub path: String,
-    pub previous_path: Option<String>,
-    pub status: FileStatus,
-    pub additions: u32,
-    pub deletions: u32,
-    pub changes: u32,
-    pub patch: Option<String>,
-    pub viewed_state: FileViewedState,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum ReviewThreadState {
-    Resolved,
-    Unresolved,
-    Outdated,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-pub enum ReviewSide {
-    Left,
-    Right,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ReviewCommentPosition {
-    pub path: String,
-    pub line: Option<u32>,
-    pub original_line: Option<u32>,
-    pub side: ReviewSide,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ReviewCommentRange {
-    pub path: String,
-    pub line: u32,
-    pub side: ReviewSide,
-    pub start_line: Option<u32>,
-    pub start_side: Option<ReviewSide>,
-}
-
-impl ReviewCommentRange {
-    pub fn is_single_line(&self) -> bool {
-        self.start_line.is_none() && self.start_side.is_none()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-pub enum ReactionContent {
-    ThumbsUp,
-    ThumbsDown,
-    Laugh,
-    Confused,
-    Heart,
-    Hooray,
-    Rocket,
-    Eyes,
-}
-
-impl ReactionContent {
-    pub const ALL: [Self; 8] = [
-        Self::ThumbsUp,
-        Self::ThumbsDown,
-        Self::Laugh,
-        Self::Confused,
-        Self::Heart,
-        Self::Hooray,
-        Self::Rocket,
-        Self::Eyes,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::ThumbsUp => "+1",
-            Self::ThumbsDown => "-1",
-            Self::Laugh => "laugh",
-            Self::Confused => "confused",
-            Self::Heart => "heart",
-            Self::Hooray => "hooray",
-            Self::Rocket => "rocket",
-            Self::Eyes => "eyes",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ReviewReaction {
-    pub content: ReactionContent,
-    pub count: usize,
-    pub viewer_has_reacted: bool,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ReviewComment {
-    pub id: String,
-    pub url: Option<String>,
-    pub pull_request_review_id: Option<String>,
-    pub pull_request_review_node_id: Option<String>,
-    pub author: String,
-    pub author_avatar_url: Option<String>,
-    pub body: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: Option<DateTime<Utc>>,
-    pub position: Option<ReviewCommentPosition>,
-    pub viewer_did_author: bool,
-    pub viewer_can_update: bool,
-    pub viewer_can_delete: bool,
-    pub viewer_can_react: bool,
-    pub reactions: Vec<ReviewReaction>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ReviewThread {
-    pub id: String,
-    pub path: String,
-    pub range: Option<ReviewCommentRange>,
-    pub state: ReviewThreadState,
-    pub comments: Vec<ReviewComment>,
-    /// False when pagination stopped before all comments were loaded.
-    #[serde(default)]
-    pub comments_complete: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum PullRequestReviewState {
-    Pending,
-    Commented,
-    Approved,
-    ChangesRequested,
-    Dismissed,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct PullRequestReview {
-    pub id: String,
-    pub node_id: Option<String>,
-    pub author: String,
-    pub author_avatar_url: Option<String>,
-    pub state: PullRequestReviewState,
-    pub body: Option<String>,
-    pub submitted_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum CheckStatus {
-    Queued,
-    InProgress,
-    Completed,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum CheckConclusion {
-    Success,
-    Failure,
-    Neutral,
-    Cancelled,
-    Skipped,
-    TimedOut,
-    ActionRequired,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct CheckRun {
-    pub id: Option<u64>,
-    pub name: String,
-    pub status: CheckStatus,
-    pub conclusion: Option<CheckConclusion>,
-    pub details_url: Option<String>,
-    pub html_url: Option<String>,
-    pub started_at: Option<DateTime<Utc>>,
-    pub completed_at: Option<DateTime<Utc>>,
 }
 
 #[cfg(test)]
