@@ -51,6 +51,7 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
                 start_side: None,
             },
             "New comment".to_string(),
+            None,
         );
         assert_eq!(indexed_review_threads(state, 20), [1]);
         state.remove_review_comment(&optimistic.comment_id);
@@ -60,7 +61,6 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
             Arc::new(Vec::new()),
             Arc::new(Vec::new()),
             snapshot,
-            None,
             None,
             true,
         );

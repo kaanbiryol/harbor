@@ -60,9 +60,11 @@ impl AppView {
         range: ReviewCommentRange,
         body: String,
     ) -> OptimisticReviewCommentHandle {
-        let handle = self
-            .review_state
-            .insert_optimistic_review_thread(range, body);
+        let handle = self.review_state.insert_optimistic_review_thread(
+            range,
+            body,
+            self.account.login.as_deref(),
+        );
         self.sync_unresolved_thread_count();
         handle
     }

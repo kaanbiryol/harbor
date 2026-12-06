@@ -344,10 +344,7 @@ impl AppView {
             .action_runtime
             .pull_request_action_error()
             .map(str::to_string);
-        let commenter = self
-            .review_state
-            .current_user_login()
-            .unwrap_or(pr.author.as_str());
+        let commenter = self.account.login.as_deref().unwrap_or(pr.author.as_str());
 
         render_timeline_row(
             render_avatar(commenter, None, 24.0),

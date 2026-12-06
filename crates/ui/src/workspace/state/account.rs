@@ -5,7 +5,7 @@ use crate::workspace::{PullRequestDetailCache, changed_file_cache::ChangedFileTr
 /// account signs out or changes, so account data added here cannot leak into the next one.
 #[derive(Default)]
 pub(crate) struct AccountState {
-    pub(crate) cache_account: Option<String>,
+    pub(crate) login: Option<String>,
     pub(crate) detail_cache: PullRequestDetailCache,
     pub(crate) changed_file_cache: ChangedFileTreeCache,
     pub(crate) notification_state: NotificationState,

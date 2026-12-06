@@ -53,7 +53,7 @@ impl AppView {
                 reviews,
                 pull_request_comments,
                 review_threads,
-                current_user_login,
+                current_user_login.as_deref(),
                 pending_review_comment_count,
             )
         });
@@ -132,7 +132,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.review_state.start_reviews_load();
-        let cached_current_user_login = self.review_state.current_user_login().map(str::to_string);
+        let cached_current_user_login = self.account.login.clone();
         let existing_pending_review = self.review_state.pending_review_cloned();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();

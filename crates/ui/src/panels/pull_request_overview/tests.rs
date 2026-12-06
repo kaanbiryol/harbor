@@ -593,7 +593,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                     updated_at: None,
                 }],
                 vec![unresolved_thread, resolved_thread],
-                Some("octocat".to_string()),
+                Some("octocat"),
                 None,
             );
             view.review_state.apply_reviews_success();

@@ -45,8 +45,6 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
-        view.review_state
-            .set_current_user_login(Some("octocat".to_string()));
         view.cache_current_pull_request_detail_snapshot();
         view.cache_current_pull_request_inbox_snapshot();
         let detail_key = view.selected_pull_request_detail_key().unwrap();
@@ -57,7 +55,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.account.detail_cache.get(&detail_key).is_some());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
-        view.account.cache_account = Some("octocat".to_string());
+        view.account.login = Some("octocat".to_string());
         view.account.notification_state.pending_pull_request = Some(view.pull_requests[0].clone());
 
         view.show_github_sign_in_required();
@@ -66,11 +64,10 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.current_repository().is_none());
         assert!(view.selected.detail.files().is_empty());
         assert!(view.selected.detail.workflow_runs().is_empty());
-        assert_eq!(view.review_state.current_user_login(), None);
         assert!(!view.pull_request_inbox.is_loading());
         assert!(view.account.detail_cache.get(&detail_key).is_none());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_none());
-        assert!(view.account.cache_account.is_none());
+        assert!(view.account.login.is_none());
         assert!(
             view.account
                 .notification_state
@@ -103,8 +100,7 @@ async fn delayed_account_response_cannot_replace_new_session(cx: &mut TestAppCon
     old_account.send(Ok("old-account".into())).unwrap();
     cx.run_until_parked();
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.account.cache_account.as_deref(), Some("new-account"));
-        assert_eq!(view.review_state.current_user_login(), Some("new-account"));
+        assert_eq!(view.account.login.as_deref(), Some("new-account"));
         assert!(matches!(&view.auth_status, GitHubAuthStatus::SignedIn { login: Some(login), .. } if login == "new-account"));
     });
 }

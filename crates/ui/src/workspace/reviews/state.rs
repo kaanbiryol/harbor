@@ -45,7 +45,6 @@ pub(crate) struct ReviewRuntimeState {
     pub(super) review_comment_action_error: Option<ReviewCommentUiError>,
     pub(super) review_reaction_error: Option<ReviewCommentUiError>,
     pub(super) pending_review_error: Option<String>,
-    current_user_login: Option<String>,
     local_review_comment_sequence: u64,
     review_data_generation: u64,
 }
@@ -76,7 +75,6 @@ impl ReviewRuntimeState {
             review_comment_action_error: None,
             review_reaction_error: None,
             pending_review_error: None,
-            current_user_login: None,
             local_review_comment_sequence: 0,
             review_data_generation: 0,
         }
@@ -125,14 +123,6 @@ impl ReviewRuntimeState {
         // Comment positions can supply anchors, so invalidate before exposing mutable data.
         self.review_thread_index.take();
         Arc::make_mut(&mut self.review_threads)
-    }
-
-    pub(crate) fn current_user_login(&self) -> Option<&str> {
-        self.current_user_login.as_deref()
-    }
-
-    pub(crate) fn set_current_user_login(&mut self, login: Option<String>) {
-        self.current_user_login = login;
     }
 
     pub(crate) fn mark_reviews_stale(&mut self) {
@@ -247,14 +237,12 @@ impl ReviewRuntimeState {
         pull_request_comments: Arc<Vec<PullRequestComment>>,
         review_threads: Arc<Vec<ReviewThread>>,
         pending_review: Option<PendingReviewSession>,
-        current_user_login: Option<String>,
         reviews_loaded: bool,
     ) {
         self.pull_request_reviews = pull_request_reviews;
         self.pull_request_comments = pull_request_comments;
         self.set_review_threads(review_threads);
         self.pending_review = pending_review;
-        self.current_user_login = current_user_login;
         if reviews_loaded {
             self.apply_reviews_success();
         } else {
@@ -267,14 +255,13 @@ impl ReviewRuntimeState {
         reviews: Vec<PullRequestReview>,
         pull_request_comments: Vec<PullRequestComment>,
         review_threads: Vec<ReviewThread>,
-        current_user_login: Option<String>,
+        current_user_login: Option<&str>,
         pending_review_comment_count: Option<usize>,
     ) -> usize {
         let existing_pending_review = self.pending_review.clone();
-        self.current_user_login = current_user_login;
         self.pending_review = pending_review_from_reviews(
             &reviews,
-            self.current_user_login.as_deref(),
+            current_user_login,
             existing_pending_review.as_ref(),
             pending_review_comment_count,
         );
@@ -400,13 +387,15 @@ impl ReviewRuntimeState {
         &mut self,
         range: ReviewCommentRange,
         body: String,
+        author: Option<&str>,
     ) -> OptimisticReviewCommentHandle {
         let sequence = self.next_local_review_comment_sequence();
         let comment_id = format!("{LOCAL_REVIEW_COMMENT_ID_PREFIX}{sequence}");
-        let comment = self.optimistic_review_comment(
+        let comment = optimistic_review_comment(
             comment_id.clone(),
             Some(review_position_from_range(&range)),
             body,
+            author,
         );
 
         self.review_threads_mut().push(ReviewThread {
@@ -425,6 +414,7 @@ impl ReviewRuntimeState {
         &mut self,
         thread_id: &str,
         body: String,
+        author: Option<&str>,
     ) -> Option<OptimisticReviewCommentHandle> {
         let thread_index = self
             .review_threads
@@ -443,7 +433,7 @@ impl ReviewRuntimeState {
             });
         let sequence = self.next_local_review_comment_sequence();
         let comment_id = format!("{LOCAL_REVIEW_COMMENT_ID_PREFIX}{sequence}");
-        let comment = self.optimistic_review_comment(comment_id.clone(), position, body);
+        let comment = optimistic_review_comment(comment_id.clone(), position, body, author);
 
         self.review_threads_mut()[thread_index]
             .comments
@@ -452,36 +442,33 @@ impl ReviewRuntimeState {
         Some(OptimisticReviewCommentHandle { comment_id })
     }
 
-    fn optimistic_review_comment(
-        &self,
-        id: String,
-        position: Option<ReviewCommentPosition>,
-        body: String,
-    ) -> ReviewComment {
-        ReviewComment {
-            id,
-            url: None,
-            pull_request_review_id: None,
-            pull_request_review_node_id: None,
-            author: self
-                .current_user_login
-                .clone()
-                .unwrap_or_else(|| "you".to_string()),
-            author_avatar_url: None,
-            body,
-            created_at: Utc::now(),
-            updated_at: None,
-            position,
-            viewer_did_author: true,
-            viewer_can_update: false,
-            viewer_can_delete: false,
-            viewer_can_react: false,
-            reactions: Vec::new(),
-        }
-    }
-
     fn next_local_review_comment_sequence(&mut self) -> u64 {
         self.local_review_comment_sequence = self.local_review_comment_sequence.saturating_add(1);
         self.local_review_comment_sequence
+    }
+}
+
+fn optimistic_review_comment(
+    id: String,
+    position: Option<ReviewCommentPosition>,
+    body: String,
+    author: Option<&str>,
+) -> ReviewComment {
+    ReviewComment {
+        id,
+        url: None,
+        pull_request_review_id: None,
+        pull_request_review_node_id: None,
+        author: author.unwrap_or("you").to_string(),
+        author_avatar_url: None,
+        body,
+        created_at: Utc::now(),
+        updated_at: None,
+        position,
+        viewer_did_author: true,
+        viewer_can_update: false,
+        viewer_can_delete: false,
+        viewer_can_react: false,
+        reactions: Vec::new(),
     }
 }

@@ -29,7 +29,6 @@ fn detail_snapshot() -> PullRequestDetailSnapshot {
             comment_count: 2,
         }),
         log_chunk: None,
-        current_user_login: None,
         changed_files_state: ChangedFilesUiState::default(),
         expanded_check_groups: HashSet::new(),
         active_file: 0,

@@ -288,7 +288,7 @@ impl AppView {
     }
 
     pub(super) fn cache_store(&self) -> Option<SqliteStore> {
-        let account = self.account.cache_account.as_deref()?;
+        let account = self.account.login.as_deref()?;
         self.repository_state
             .store()
             .map(|store| store.for_account(account))
@@ -318,8 +318,7 @@ impl AppView {
                                 login: Some(login.clone()),
                                 source,
                             };
-                            view.account.cache_account = Some(login.clone());
-                            view.review_state.set_current_user_login(Some(login));
+                            view.account.login = Some(login);
                             view.load_repository_preferences(cx);
                             cx.notify();
                         }

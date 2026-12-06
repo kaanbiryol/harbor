@@ -97,7 +97,6 @@ pub(crate) struct PullRequestDetailSnapshot {
     detail_loaded: PullRequestDetailLoadedState,
     pub(super) pending_review: Option<PendingReviewSession>,
     log_chunk: Option<Arc<LogChunk>>,
-    current_user_login: Option<String>,
     changed_files_state: ChangedFilesUiState,
     expanded_check_groups: HashSet<String>,
     active_file: usize,
@@ -302,7 +301,6 @@ impl AppView {
                 .loaded_sections(self.review_state.reviews_finished()),
             pending_review: self.review_state.pending_review_cloned(),
             log_chunk: self.selected.detail.log_chunk.clone(),
-            current_user_login: self.review_state.current_user_login().map(str::to_string),
             changed_files_state: self.selected.changed_files.clone(),
             expanded_check_groups: self.selected.checks.expanded_groups.clone(),
             active_file: self.active_file_index(),
@@ -400,7 +398,6 @@ impl AppView {
             snapshot.pull_request_comments.clone(),
             snapshot.review_threads.clone(),
             snapshot.pending_review.clone(),
-            snapshot.current_user_login.clone(),
             snapshot.detail_loaded.reviews,
         );
         self.workflow_log_panel.close();

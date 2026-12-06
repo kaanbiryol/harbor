@@ -105,7 +105,6 @@ impl AppView {
         self.selection_state.reset_pull_request_index();
         self.clear_selected_pull_request_detail_state();
         self.overview_state.clear_cached_content();
-        self.review_state.set_current_user_login(None);
         self.diff_list_items = Arc::from([]);
         self.active_tab = PanelTab::Overview;
         self.inbox_ui.switcher_selection = 0;

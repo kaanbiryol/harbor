@@ -138,10 +138,11 @@ impl AppView {
             None
         };
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
-        let Some(optimistic_comment) = self
-            .review_state
-            .append_optimistic_review_reply(&thread_id, body.clone())
-        else {
+        let Some(optimistic_comment) = self.review_state.append_optimistic_review_reply(
+            &thread_id,
+            body.clone(),
+            self.account.login.as_deref(),
+        ) else {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");
             self.status = "Review thread is no longer loaded".to_string();

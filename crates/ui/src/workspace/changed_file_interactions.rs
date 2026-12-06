@@ -513,8 +513,7 @@ impl AppView {
     pub(crate) fn refresh_owned_file_filters(&mut self, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
         let detail_key = self.selected_pull_request_detail_key();
-        let Some(current_user_login) = self.review_state.current_user_login().map(str::to_string)
-        else {
+        let Some(current_user_login) = self.account.login.clone() else {
             self.selected.changed_files.owned_file_paths.clear();
             self.selected.changed_files.show_files_owned_by_current_user = false;
             self.sync_diff_list_items(cx);
