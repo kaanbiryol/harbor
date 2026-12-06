@@ -20,7 +20,7 @@ impl AppView {
         };
         let body = pull_request.body.clone().unwrap_or_default();
 
-        self.pull_request_description_editing = true;
+        self.selected_pull_request_ui.description_editing = true;
         self.action_runtime
             .clear_pull_request_description_action_error();
         self.pull_request_description_input.update(cx, |input, cx| {
@@ -43,7 +43,7 @@ impl AppView {
             return;
         }
 
-        self.pull_request_description_editing = false;
+        self.selected_pull_request_ui.description_editing = false;
         self.action_runtime
             .clear_pull_request_description_action_error();
         self.pull_request_description_input
@@ -181,7 +181,7 @@ impl AppView {
                                     detail_key.as_ref(),
                                     (!body.is_empty()).then_some(body),
                                 );
-                                view.pull_request_description_editing = false;
+                                view.selected_pull_request_ui.description_editing = false;
                                 view.pull_request_description_input.update(cx, |input, cx| {
                                     input.set_value("", window, cx);
                                 });

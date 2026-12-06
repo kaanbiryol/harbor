@@ -72,8 +72,8 @@ use state::{
     ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
     PullRequestDetailUiState, PullRequestInboxState, PullRequestRowEnrichmentKey,
     PullRequestSearchState, PullRequestSelectionState, RepositoryActionsTaskKind,
-    RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestTaskKind, SyncRuntimeState,
-    WorkspaceTasks,
+    RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestTaskKind,
+    SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
 };
 use status::ActionRuntimeState;
 
@@ -161,7 +161,7 @@ pub struct AppView {
     pub(crate) file_list_scroll: UniformListScrollHandle,
     diff_list_state: ListState,
     diff_list_items: Arc<[DiffListItem]>,
-    active_commit_sha: Option<String>,
+    pub(crate) selected_pull_request_ui: SelectedPullRequestUiState,
     pub(crate) overview_state: OverviewUiState,
     panel_list_state: PanelListState,
     regions: Option<render::WorkspaceRegions>,
@@ -178,7 +178,6 @@ pub struct AppView {
     command_palette: Entity<CommandState>,
     review_action_comment_input: Entity<TextareaState>,
     pub(crate) overview_comment_input: Entity<TextareaState>,
-    pub(crate) pull_request_description_editing: bool,
     pub(crate) pull_request_description_input: Entity<TextareaState>,
     pull_request_reviewer_input: Entity<InputState>,
     pull_request_assignee_input: Entity<InputState>,
@@ -191,7 +190,6 @@ pub struct AppView {
     changed_file_cache: changed_file_cache::ChangedFileTreeCache,
     checks_state: ChecksUiState,
     pub(crate) action_runtime: ActionRuntimeState,
-    merge_bypass_enabled: bool,
     pub(crate) status: String,
     pending_error_toasts: Vec<SharedString>,
     _subscriptions: Vec<Subscription>,
@@ -219,7 +217,7 @@ impl AppView {
     }
 
     pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.merge_bypass_enabled = enabled;
+        self.selected_pull_request_ui.merge_bypass_enabled = enabled;
         self.status = if enabled {
             "Merge requirement bypass enabled".to_string()
         } else {
@@ -288,8 +286,7 @@ impl AppView {
 
         self.cache_current_pull_request_detail_snapshot();
         self.overview_state.cache_current_content();
-        self.pull_request_description_editing = false;
-        self.merge_bypass_enabled = false;
+        self.selected_pull_request_ui.reset();
         self.selection_state.set_pull_request_index(index);
         self.active_tab = PanelTab::Overview;
 

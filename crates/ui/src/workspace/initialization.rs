@@ -19,8 +19,8 @@ use super::{
     state::{
         ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
         PullRequestDetailUiState, PullRequestInboxState, PullRequestSearchState,
-        PullRequestSelectionState, RepositoryActionsUiState, RepositoryUiState, SyncRuntimeState,
-        WorkspaceTasks,
+        PullRequestSelectionState, RepositoryActionsUiState, RepositoryUiState,
+        SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
     },
 };
 
@@ -275,7 +275,7 @@ impl AppView {
             file_list_scroll: UniformListScrollHandle::new(),
             diff_list_state: ListState::new(0, ListAlignment::Top, px(DIFF_LIST_OVERDRAW)),
             diff_list_items: Arc::from([]),
-            active_commit_sha: None,
+            selected_pull_request_ui: SelectedPullRequestUiState::default(),
             overview_state: OverviewUiState::new(ListState::new(
                 0,
                 ListAlignment::Top,
@@ -301,7 +301,6 @@ impl AppView {
             review_action_comment_input,
             command_palette,
             overview_comment_input,
-            pull_request_description_editing: false,
             pull_request_description_input,
             pull_request_reviewer_input,
             pull_request_assignee_input,
@@ -314,7 +313,6 @@ impl AppView {
             changed_file_cache: Default::default(),
             checks_state: ChecksUiState::default(),
             action_runtime: ActionRuntimeState::default(),
-            merge_bypass_enabled: false,
             status,
             pending_error_toasts: Vec::new(),
             _subscriptions: subscriptions,

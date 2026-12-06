@@ -37,7 +37,7 @@ use timeline::*;
 
 impl AppView {
     fn overview_description_items(&self) -> OverviewDescriptionItems {
-        if self.pull_request_description_editing {
+        if self.selected_pull_request_ui.description_editing {
             return OverviewDescriptionItems::Editor;
         }
 

@@ -185,7 +185,7 @@ impl AppView {
         commit_sha: Option<&str>,
     ) -> bool {
         self.selected_pull_request_matches(detail_key)
-            && self.active_commit_sha.as_deref() == commit_sha
+            && self.selected_pull_request_ui.active_commit_sha.as_deref() == commit_sha
     }
 }
 

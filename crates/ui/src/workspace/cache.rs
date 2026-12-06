@@ -173,12 +173,18 @@ impl AppView {
     }
 
     fn current_pull_request_detail_snapshot(&self) -> Option<PullRequestDetailSnapshot> {
+        if self.showing_commit_diff() {
+            return None;
+        }
         let pull_request = self.selected_pull_request().cloned()?;
 
         Some(self.pull_request_detail_snapshot(pull_request))
     }
 
     fn current_pull_request_detail_snapshot_for_inbox(&self) -> Option<PullRequestDetailSnapshot> {
+        if self.showing_commit_diff() {
+            return None;
+        }
         let last_index = self.pull_requests.len().checked_sub(1)?;
         let pull_request = self
             .pull_requests
@@ -186,6 +192,12 @@ impl AppView {
             .clone();
 
         Some(self.pull_request_detail_snapshot(pull_request))
+    }
+
+    /// A commit diff replaces the pull request's files, so it must not be cached as the
+    /// pull request's detail.
+    fn showing_commit_diff(&self) -> bool {
+        self.selected_pull_request_ui.active_commit_sha.is_some()
     }
 
     fn pull_request_detail_snapshot(&self, pull_request: PullRequest) -> PullRequestDetailSnapshot {
@@ -266,6 +278,7 @@ impl AppView {
 
     fn prepare_detail_snapshot_restore(&mut self) {
         self.tasks.cancel_selected_pull_request_tasks();
+        self.selected_pull_request_ui.reset();
         self.clear_detail_loaded_state();
         self.clear_detail_errors();
         self.clear_action_errors();

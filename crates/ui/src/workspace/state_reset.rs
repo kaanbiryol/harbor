@@ -57,9 +57,7 @@ impl AppView {
 
     pub(crate) fn clear_selected_pull_request_detail_state(&mut self) {
         self.sync_runtime.clear_selected_pull_request();
-        self.active_commit_sha = None;
-        self.pull_request_description_editing = false;
-        self.merge_bypass_enabled = false;
+        self.selected_pull_request_ui.reset();
         self.clear_changed_file_state();
         self.clear_workflow_state();
         self.clear_review_data_state();

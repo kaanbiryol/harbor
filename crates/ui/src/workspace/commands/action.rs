@@ -363,7 +363,7 @@ impl AppView {
                                 PullRequestActionRequest::Merge { .. }
                                     | PullRequestActionRequest::MergeWhenReady { .. }
                             ) {
-                                view.merge_bypass_enabled = false;
+                                view.selected_pull_request_ui.merge_bypass_enabled = false;
                             }
                             if matches!(&request, PullRequestActionRequest::Comment { .. })
                                 && view.selected_pull_request_number() == Some(request.number())
@@ -521,7 +521,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Squash,
-                bypass_requirements: self.merge_bypass_enabled,
+                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
             },
             window,
             cx,
@@ -537,7 +537,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Merge,
-                bypass_requirements: self.merge_bypass_enabled,
+                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
             },
             window,
             cx,
@@ -553,7 +553,7 @@ impl AppView {
         self.run_pull_request_action(
             PullRequestAction::Merge {
                 method: MergeMethod::Rebase,
-                bypass_requirements: self.merge_bypass_enabled,
+                bypass_requirements: self.selected_pull_request_ui.merge_bypass_enabled,
             },
             window,
             cx,
@@ -581,7 +581,7 @@ impl AppView {
             return;
         }
 
-        self.set_merge_bypass_enabled(!self.merge_bypass_enabled, cx);
+        self.set_merge_bypass_enabled(!self.selected_pull_request_ui.merge_bypass_enabled, cx);
     }
 }
 

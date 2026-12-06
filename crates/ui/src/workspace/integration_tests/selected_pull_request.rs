@@ -594,3 +594,59 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
         2
     );
 }
+
+#[gpui::test]
+async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let first_pull_request = pull_request();
+    let mut second_pull_request = pull_request();
+    second_pull_request.number = 8;
+    second_pull_request.head_sha = "def456".to_string();
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests = vec![first_pull_request, second_pull_request];
+        view.selection_state.set_pull_request_index(1);
+        view.detail_state
+            .replace_diff_files(vec![patched_diff_file()], vec![None]);
+        view.detail_state.apply_details_success();
+        view.detail_state.apply_files_success();
+        view.review_state.apply_reviews_success();
+        view.cache_current_pull_request_detail_snapshot();
+
+        view.selection_state.reset_pull_request_index();
+        view.clear_selected_pull_request_detail_state();
+        view.selected_pull_request_ui.active_commit_sha = Some("commit-sha".to_string());
+        view.selected_pull_request_ui.description_editing = true;
+        view.selected_pull_request_ui.merge_bypass_enabled = true;
+        view.select_pull_request(1, cx);
+
+        assert_eq!(view.status, "Showing cached PR #8 details");
+        assert_eq!(view.selected_pull_request_ui.active_commit_sha, None);
+        assert!(!view.selected_pull_request_ui.description_editing);
+        assert!(!view.selected_pull_request_ui.merge_bypass_enabled);
+    });
+}
+
+#[gpui::test]
+async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_files(Ok(vec![patched_diff_file()]));
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests = vec![pull_request()];
+        view.selection_state.reset_pull_request_index();
+        view.select_commit("commit-sha".to_string(), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |view, _| {
+        assert_eq!(view.detail_state.files().len(), 1);
+        view.cache_current_pull_request_detail_snapshot();
+        let key = view
+            .selected_pull_request_detail_key()
+            .expect("a pull request is selected");
+        assert!(view.detail_state.snapshot(&key).is_none());
+    });
+}

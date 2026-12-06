@@ -46,7 +46,11 @@ impl AppView {
             disabled: merge_action_disabled,
             tooltip: merge_tooltip,
             bypass_placement,
-        } = merge_action_plan(pr, self.merge_bypass_enabled, pull_request_action_running);
+        } = merge_action_plan(
+            pr,
+            self.selected_pull_request_ui.merge_bypass_enabled,
+            pull_request_action_running,
+        );
         let draft_action_label = if pr.is_draft {
             "Mark ready for review"
         } else {

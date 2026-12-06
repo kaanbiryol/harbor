@@ -11,7 +11,7 @@ use crate::workspace::{
 
 impl AppView {
     pub(crate) fn show_full_pull_request_diff(&mut self, cx: &mut Context<Self>) {
-        self.active_commit_sha = None;
+        self.selected_pull_request_ui.active_commit_sha = None;
         if self.restore_selected_pull_request_detail_snapshot(cx) {
             self.active_tab = PanelTab::Diff;
             self.status = "Showing full pull request diff".to_string();
@@ -39,7 +39,7 @@ impl AppView {
         let highlight_theme = cx.theme().highlight_theme.clone();
 
         self.active_tab = PanelTab::Diff;
-        self.active_commit_sha = Some(sha.clone());
+        self.selected_pull_request_ui.active_commit_sha = Some(sha.clone());
         self.detail_state.start_files_load();
         self.status = format!("Loading commit {short_sha}");
         self.tasks.set_selected_pull_request_task(
@@ -69,7 +69,8 @@ impl AppView {
                     "failed to show commit diff",
                     move |view, cx| {
                         if !view.selected_pull_request_matches(&update_detail_key)
-                            || view.active_commit_sha.as_deref() != Some(update_sha.as_str())
+                            || view.selected_pull_request_ui.active_commit_sha.as_deref()
+                                != Some(update_sha.as_str())
                         {
                             return false;
                         }

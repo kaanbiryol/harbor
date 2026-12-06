@@ -35,7 +35,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
             view.pull_requests[0].body.as_deref(),
             Some("Updated description")
         );
-        assert!(!view.pull_request_description_editing);
+        assert!(!view.selected_pull_request_ui.description_editing);
         assert_eq!(
             view.action_runtime.pull_request_description_action_error(),
             None
@@ -59,7 +59,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     cx.run_until_parked();
 
     failure_view.read_with(cx, |view, cx| {
-        assert!(view.pull_request_description_editing);
+        assert!(view.selected_pull_request_ui.description_editing);
         assert_eq!(
             view.pull_request_description_input
                 .read(cx)
