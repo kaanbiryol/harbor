@@ -30,7 +30,6 @@ pub use pull_request_reviews::{
     PullRequestReviewRefresh, PullRequestReviewRefreshRequest, refresh_pull_request_reviews,
 };
 pub use settings::{
-    StoredRepositories, delete_github_auth_source, load_github_auth_source, load_preferences,
-    load_stored_repositories, record_repository, save_github_auth_source, save_preferences,
-    set_repository_local_path, set_repository_pinned,
+    StoredRepositories, delete_github_auth_source, load_github_auth_source,
+    load_stored_repositories, save_github_auth_source,
 };

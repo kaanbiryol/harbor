@@ -173,7 +173,7 @@ impl AppView {
 
         let task = cx.background_spawn({
             let repository = repository.clone();
-            async move { harbor_sync::set_repository_pinned(&store, &repository, pinned).await }
+            async move { store.set_repository_pinned(&repository, pinned).await }
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -217,9 +217,7 @@ impl AppView {
             return;
         };
 
-        let task = cx.background_spawn(async move {
-            harbor_sync::record_repository(&store, &repository).await
-        });
+        let task = cx.background_spawn(async move { store.record_repository(&repository).await });
 
         cx.spawn(async move |this, cx| {
             let result = task.await;
