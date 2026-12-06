@@ -183,6 +183,7 @@ impl AppView {
                     .accessibility_label(format!("Open PR worktree in {}", terminal.label()))
                     .small()
                     .compact()
+                    .outline()
                     .map(|button| match terminal_icon {
                         // Image icons are children, which the button pads like a label.
                         Some(icon) => button.child(app_icon_image(icon, terminal_disabled)).px_1(),
