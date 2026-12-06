@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 use harbor_domain::{PullRequest, PullRequestEnrichment};
 
 use crate::workspace::{
@@ -32,7 +32,11 @@ impl AppView {
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {
-            let result = github_api.enrich_pull_requests_by_node_ids(&node_ids).await;
+            let result = cx
+                .background_spawn({
+                    async move { github_api.enrich_pull_requests_by_node_ids(&node_ids).await }
+                })
+                .await;
 
             this.update_in_session_or_log(
                 cx,

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 use harbor_domain::RepoId;
 use harbor_github::PullRequestPage;
 
@@ -59,14 +59,22 @@ impl AppView {
                 cx.background_executor()
                     .timer(PULL_REQUEST_SEARCH_DEBOUNCE)
                     .await;
-                let result = github_api
-                    .search_repository_pull_request_page(
-                        &repository,
-                        mode.list_filter(),
-                        &query,
-                        None,
-                        PULL_REQUEST_SEARCH_PAGE_SIZE,
-                    )
+                let result = cx
+                    .background_spawn({
+                        let repository = repository.clone();
+                        let query = query.clone();
+                        async move {
+                            github_api
+                                .search_repository_pull_request_page(
+                                    &repository,
+                                    mode.list_filter(),
+                                    &query,
+                                    None,
+                                    PULL_REQUEST_SEARCH_PAGE_SIZE,
+                                )
+                                .await
+                        }
+                    })
                     .await;
 
                 this.update_in_session_or_log(
@@ -123,8 +131,15 @@ impl AppView {
 
         self.tasks
             .set_pull_request_search_task(cx.spawn(async move |this, cx| {
-                let result = github_api
-                    .get_pull_request(&repository.owner, &repository.name, number)
+                let result = cx
+                    .background_spawn({
+                        let repository = repository.clone();
+                        async move {
+                            github_api
+                                .get_pull_request(&repository.owner, &repository.name, number)
+                                .await
+                        }
+                    })
                     .await;
 
                 this.update_in_session_or_log(
@@ -185,14 +200,22 @@ impl AppView {
 
         self.tasks
             .set_pull_request_search_task(cx.spawn(async move |this, cx| {
-                let result = github_api
-                    .search_repository_pull_request_page(
-                        &repository,
-                        mode.list_filter(),
-                        &query,
-                        Some(cursor),
-                        PULL_REQUEST_SEARCH_PAGE_SIZE,
-                    )
+                let result = cx
+                    .background_spawn({
+                        let repository = repository.clone();
+                        let query = query.clone();
+                        async move {
+                            github_api
+                                .search_repository_pull_request_page(
+                                    &repository,
+                                    mode.list_filter(),
+                                    &query,
+                                    Some(cursor),
+                                    PULL_REQUEST_SEARCH_PAGE_SIZE,
+                                )
+                                .await
+                        }
+                    })
                     .await;
 
                 this.update_in_session_or_log(

@@ -1,5 +1,6 @@
-use gpui::{Context, ListOffset, px};
+use gpui::{AppContext, Context, ListOffset, px};
 use harbor_domain::RepoId;
+use harbor_github::{GitHubApi, WorkflowRunPage};
 
 use crate::{
     actions::PanelTab,
@@ -72,8 +73,15 @@ impl AppView {
                 let repository = repository.clone();
 
                 async move |this, cx| {
-                    let result = github_api
-                        .list_workflows(&repository.owner, &repository.name)
+                    let result = cx
+                        .background_spawn({
+                            let repository = repository.clone();
+                            async move {
+                                github_api
+                                    .list_workflows(&repository.owner, &repository.name)
+                                    .await
+                            }
+                        })
                         .await;
 
                     this.update_in_session_or_log(
@@ -137,27 +145,20 @@ impl AppView {
                 let repository = repository.clone();
 
                 async move |this, cx| {
-                    let result = match workflow_id {
-                        Some(workflow_id) => {
-                            github_api
-                                .list_workflow_run_page_for_workflow(
-                                    &repository.owner,
-                                    &repository.name,
+                    let result = cx
+                        .background_spawn({
+                            let repository = repository.clone();
+                            async move {
+                                fetch_workflow_run_page(
+                                    github_api.as_ref(),
+                                    &repository,
                                     workflow_id,
                                     1,
                                 )
                                 .await
-                        }
-                        None => {
-                            github_api
-                                .list_repository_workflow_run_page(
-                                    &repository.owner,
-                                    &repository.name,
-                                    1,
-                                )
-                                .await
-                        }
-                    };
+                            }
+                        })
+                        .await;
 
                     this.update_in_session_or_log(
                         cx,
@@ -248,27 +249,20 @@ impl AppView {
                 let repository = repository.clone();
 
                 async move |this, cx| {
-                    let result = match workflow_id {
-                        Some(workflow_id) => {
-                            github_api
-                                .list_workflow_run_page_for_workflow(
-                                    &repository.owner,
-                                    &repository.name,
+                    let result = cx
+                        .background_spawn({
+                            let repository = repository.clone();
+                            async move {
+                                fetch_workflow_run_page(
+                                    github_api.as_ref(),
+                                    &repository,
                                     workflow_id,
                                     page,
                                 )
                                 .await
-                        }
-                        None => {
-                            github_api
-                                .list_repository_workflow_run_page(
-                                    &repository.owner,
-                                    &repository.name,
-                                    page,
-                                )
-                                .await
-                        }
-                    };
+                            }
+                        })
+                        .await;
 
                     this.update_in_session_or_log(
                         cx,
@@ -314,5 +308,30 @@ impl AppView {
                 }
             }),
         );
+    }
+}
+
+async fn fetch_workflow_run_page(
+    github_api: &dyn GitHubApi,
+    repository: &RepoId,
+    workflow_id: Option<u64>,
+    page: usize,
+) -> harbor_github::Result<WorkflowRunPage> {
+    match workflow_id {
+        Some(workflow_id) => {
+            github_api
+                .list_workflow_run_page_for_workflow(
+                    &repository.owner,
+                    &repository.name,
+                    workflow_id,
+                    page,
+                )
+                .await
+        }
+        None => {
+            github_api
+                .list_repository_workflow_run_page(&repository.owner, &repository.name, page)
+                .await
+        }
     }
 }
