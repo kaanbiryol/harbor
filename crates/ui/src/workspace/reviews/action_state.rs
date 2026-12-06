@@ -12,6 +12,24 @@ pub(crate) enum ReviewCommentSubmission {
     AddToReview,
 }
 
+impl ReviewCommentSubmission {
+    pub(crate) fn pending_status(self, number: u64) -> String {
+        match self {
+            Self::SingleComment => format!("Added comment locally on PR #{number}; syncing"),
+            Self::StartReview => format!("Started pending review locally on PR #{number}; syncing"),
+            Self::AddToReview => format!("Added review comment locally on PR #{number}; syncing"),
+        }
+    }
+
+    pub(crate) fn success_status(self, number: u64) -> String {
+        match self {
+            Self::SingleComment => format!("Posted comment on PR #{number}"),
+            Self::StartReview => format!("Started pending review on PR #{number}"),
+            Self::AddToReview => format!("Added review comment on PR #{number}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewThreadUiError {
     pub(crate) thread_id: String,

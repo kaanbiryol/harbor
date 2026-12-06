@@ -6,11 +6,55 @@ use crate::{
     actions::DEFAULT_REQUEST_CHANGES_BODY,
     workspace::{
         AppView, PendingReviewSession, PullRequestDetailCacheKey, ReviewCommentSubmission,
-        async_updates::AppViewAsyncUpdateExt,
+        ReviewComposer, ReviewLineSelection, async_updates::AppViewAsyncUpdateExt,
     },
 };
 
+/// What a failed review comment submission must undo.
+struct ReviewCommentRollback {
+    detail_key: PullRequestDetailCacheKey,
+    optimistic_comment_id: String,
+    pending_review_before_increment: Option<PendingReviewSession>,
+    composer: ReviewComposer,
+    line_selection: Option<ReviewLineSelection>,
+}
+
 impl AppView {
+    fn rollback_review_comment_submission(
+        &mut self,
+        rollback: ReviewCommentRollback,
+        message: String,
+        cx: &mut Context<Self>,
+    ) {
+        let detail_key = &rollback.detail_key;
+        self.remove_optimistic_review_comment_for_detail(
+            detail_key,
+            &rollback.optimistic_comment_id,
+        );
+        if let Some(pending_review) = rollback.pending_review_before_increment.as_ref() {
+            self.rollback_pending_review_comment_count_for_detail(detail_key, Some(pending_review));
+        }
+
+        if !self.selected_pull_request_matches(detail_key) {
+            return;
+        }
+        // Reopen the composer so the user can retry without retyping the comment.
+        if self
+            .review_state
+            .review_composer_state
+            .inline_composer()
+            .is_none()
+            && let Some(line_selection) = rollback.line_selection
+        {
+            self.review_state
+                .review_composer_state
+                .open_inline(rollback.composer, line_selection);
+        }
+        self.sync_diff_list_items(cx);
+        self.review_state.set_review_comment_error(message.clone());
+        self.status = message;
+    }
+
     fn reject_review_comment(&mut self, message: &'static str, cx: &mut Context<Self>) {
         self.review_state.set_review_comment_error(message);
         self.set_status(message.to_string(), cx);
@@ -86,34 +130,19 @@ impl AppView {
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         let optimistic_comment =
             self.insert_optimistic_review_thread(composer.range.clone(), body.clone());
-        let increments_pending_review_count = submission == ReviewCommentSubmission::AddToReview;
-        let pending_review_before_increment = if increments_pending_review_count {
-            self.review_state.pending_review_cloned()
-        } else {
-            None
-        };
-        if increments_pending_review_count {
+        // Only AddToReview has a pending review here; it was checked above.
+        let pending_review_before_increment = pending_review_node_id
+            .is_some()
+            .then(|| self.review_state.pending_review_cloned())
+            .flatten();
+        if pending_review_before_increment.is_some() {
             self.review_state.increment_pending_review_comment_count();
         }
 
         self.review_state
             .start_review_comment_submission(submission == ReviewCommentSubmission::StartReview);
         self.sync_diff_list_items(cx);
-        self.status = match submission {
-            ReviewCommentSubmission::SingleComment => {
-                format!("Added comment locally on PR #{}; syncing", pr.number)
-            }
-            ReviewCommentSubmission::StartReview => {
-                format!(
-                    "Started pending review locally on PR #{}; syncing",
-                    pr.number
-                )
-            }
-            ReviewCommentSubmission::AddToReview => {
-                format!("Added review comment locally on PR #{}; syncing", pr.number)
-            }
-        };
-        cx.notify();
+        self.set_status(submission.pending_status(pr.number), cx);
         let github_api = self.github_api_for_request();
 
         cx.spawn(async move |this, cx| {
@@ -175,50 +204,21 @@ impl AppView {
 
                             if view.selected_pull_request_matches(&detail_key) {
                                 view.review_state.clear_review_comment_error();
-                                view.status = match submission {
-                                    ReviewCommentSubmission::SingleComment => {
-                                        format!("Posted comment on PR #{}", pr.number)
-                                    }
-                                    ReviewCommentSubmission::StartReview => {
-                                        format!("Started pending review on PR #{}", pr.number)
-                                    }
-                                    ReviewCommentSubmission::AddToReview => {
-                                        format!("Added review comment on PR #{}", pr.number)
-                                    }
-                                };
+                                view.status = submission.success_status(pr.number);
                                 view.load_selected_review_data(cx);
                             }
                         }
-                        Err(error) => {
-                            view.remove_optimistic_review_comment_for_detail(
-                                &detail_key,
-                                &optimistic_comment.comment_id,
-                            );
-                            if increments_pending_review_count {
-                                view.rollback_pending_review_comment_count_for_detail(
-                                    &detail_key,
-                                    pending_review_before_increment.as_ref(),
-                                );
-                            }
-
-                            let message = format!("Failed to submit review comment: {error}");
-                            if view.selected_pull_request_matches(&detail_key) {
-                                if view
-                                    .review_state
-                                    .review_composer_state
-                                    .inline_composer()
-                                    .is_none()
-                                    && let Some(line_selection) = line_selection
-                                {
-                                    view.review_state
-                                        .review_composer_state
-                                        .open_inline(composer, line_selection);
-                                }
-                                view.sync_diff_list_items(cx);
-                                view.review_state.set_review_comment_error(message.clone());
-                                view.status = message;
-                            }
-                        }
+                        Err(error) => view.rollback_review_comment_submission(
+                            ReviewCommentRollback {
+                                detail_key,
+                                optimistic_comment_id: optimistic_comment.comment_id,
+                                pending_review_before_increment,
+                                composer,
+                                line_selection,
+                            },
+                            format!("Failed to submit review comment: {error}"),
+                            cx,
+                        ),
                     }
 
                     cx.notify();
