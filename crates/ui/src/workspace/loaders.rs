@@ -321,8 +321,9 @@ impl AppView {
         load_selected_detail: bool,
         cx: &mut Context<Self>,
     ) {
-        let previous_selected = self
-            .selected_pull_request()
+        let previous_pull_request = self.selected_pull_request().cloned();
+        let previous_selected = previous_pull_request
+            .as_ref()
             .map(|pull_request| (pull_request.number, pull_request.head_sha.clone()));
         let previous_key = self.current_pull_request_inbox_key();
         let key = PullRequestInboxCacheKey::new(repo.clone(), mode);
@@ -345,6 +346,14 @@ impl AppView {
                         .iter()
                         .position(|pull_request| pull_request.number == *number)
                 })
+            })
+            .or_else(|| {
+                // A pull request opened from search, a link or a notification is not one of
+                // the inbox rows, so a refresh would otherwise swap it for the first row while
+                // it is being read.
+                let selected = previous_pull_request.filter(|_| same_inbox)?;
+                self.pull_requests.push(selected);
+                Some(self.pull_requests.len() - 1)
             })
             .unwrap_or(0);
         self.selection_state

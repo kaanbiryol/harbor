@@ -224,3 +224,49 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
         );
     });
 }
+
+#[gpui::test]
+async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = pull_request();
+    let mut searched = pull_request();
+    searched.number = 42;
+    searched.node_id = "pr-node-42".to_string();
+    api.push_pull_request_detail(Ok(searched.clone()));
+    super::enqueue_successful_detail_load(&api, &searched);
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update_in(cx, |view, window, cx| {
+        view.repository_state
+            .select_repository(current.repo.clone());
+        view.pull_requests = vec![current.clone()];
+        view.pull_request_search_input.update(cx, |input, cx| {
+            input.set_value("https://github.com/acme/app/pull/42", window, cx);
+        });
+        view.schedule_pull_request_search(cx);
+    });
+    cx.run_until_parked();
+    let result = view.read_with(cx, |view, cx| {
+        view.pull_request_switcher_results(cx)[0].clone()
+    });
+    view.update(cx, |view, cx| {
+        view.select_pull_request_switcher_result(result, cx)
+    });
+    cx.run_until_parked();
+
+    api.push_light_pull_requests(Ok(harbor_github::ConditionalFetch::Modified {
+        value: vec![current.clone()],
+        validator: None,
+    }));
+    api.push_pull_request_enrichments(Ok(Vec::new()));
+    view.update(cx, |view, cx| view.reload_pull_request_inbox(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(42)
+        );
+    });
+}
