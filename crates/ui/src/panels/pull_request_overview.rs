@@ -129,7 +129,7 @@ impl AppView {
         (items, unresolved_thread_count, data)
     }
 
-    fn render_overview_without_selection(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_overview_without_selection(&self) -> AnyElement {
         if self.pull_request_workspace_loading() {
             let message = if self.pull_request_inbox.is_loading() {
                 "Loading pull requests…"
@@ -181,22 +181,6 @@ impl AppView {
 
         render_empty_state(icon, title, description)
             .debug_selector(|| "pull-request-empty-state".to_string())
-            .when(has_repository, |element| {
-                element.child(
-                    div().pt_2().child(
-                        Button::new("refresh-empty-pull-request-inbox")
-                            .icon(Octicon::Sync)
-                            .label("refresh")
-                            .small()
-                            .outline()
-                            .loading(self.pull_request_inbox.is_loading())
-                            .disabled(self.pull_request_inbox.is_loading())
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.reload_pull_request_inbox(cx);
-                            })),
-                    ),
-                )
-            })
             .into_any_element()
     }
 
@@ -232,7 +216,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(pr) = pr else {
-            return self.render_overview_without_selection(cx);
+            return self.render_overview_without_selection();
         };
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
             return render_overview_activity_loading();
