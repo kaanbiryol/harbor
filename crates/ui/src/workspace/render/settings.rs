@@ -1,6 +1,7 @@
 use crate::gpui_component::{
     Icon, Root, Selectable, Sizable, StyledExt, WindowExt,
     button::{Button, ButtonVariants},
+    dialog::DialogEntrance,
 };
 use gpui::{App, Context, Entity, IntoElement, Window, div, prelude::*, px};
 
@@ -23,6 +24,9 @@ impl AppView {
             dialog
                 .title("Settings")
                 .w(px(760.))
+                // The default slides in from the top of the window, which feels heavy for a
+                // settings panel; a short fade and settle reads as opening in place.
+                .entrance(DialogEntrance::FadeSlide)
                 .on_close({
                     let on_close_view = on_close_view.clone();
                     move |_, _, cx| {
