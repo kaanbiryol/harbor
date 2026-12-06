@@ -161,47 +161,50 @@ impl AppView {
                                         cx,
                                     );
                                 }));
-                            let dropdown = DropdownButton::new("merge-pr")
-                                .button(button)
-                                .small()
-                                .disabled(merge_action_disabled)
-                                .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                                    let menu = menu
-                                        .menu_with_check_and_disabled(
-                                            MergeMethod::Merge.label(),
-                                            false,
-                                            Box::new(MergePullRequestWithMergeCommit),
-                                            merge_action_disabled,
-                                        )
-                                        .menu_with_check_and_disabled(
-                                            MergeMethod::Squash.label(),
-                                            true,
-                                            Box::new(MergePullRequest),
-                                            merge_action_disabled,
-                                        )
-                                        .menu_with_check_and_disabled(
-                                            MergeMethod::Rebase.label(),
-                                            false,
-                                            Box::new(RebasePullRequest),
-                                            merge_action_disabled,
-                                        );
-
-                                    if bypass_in_merge_menu {
-                                        menu.separator().menu_with_check_and_disabled(
-                                            "Bypass merge requirements",
-                                            bypass_enabled,
-                                            Box::new(ToggleMergeRequirementsBypass),
-                                            pull_request_action_running,
-                                        )
-                                    } else {
-                                        menu
-                                    }
-                                });
-
+                            // The method menu has nothing usable while merging is blocked.
                             if merge_action_disabled {
-                                dropdown.outline().into_any_element()
+                                button.outline().into_any_element()
                             } else {
-                                dropdown.success().into_any_element()
+                                DropdownButton::new("merge-pr")
+                                    .button(button)
+                                    .small()
+                                    .dropdown_menu_with_anchor(
+                                        Anchor::TopRight,
+                                        move |menu, _, _| {
+                                            let menu = menu
+                                                .menu_with_check_and_disabled(
+                                                    MergeMethod::Merge.label(),
+                                                    false,
+                                                    Box::new(MergePullRequestWithMergeCommit),
+                                                    merge_action_disabled,
+                                                )
+                                                .menu_with_check_and_disabled(
+                                                    MergeMethod::Squash.label(),
+                                                    true,
+                                                    Box::new(MergePullRequest),
+                                                    merge_action_disabled,
+                                                )
+                                                .menu_with_check_and_disabled(
+                                                    MergeMethod::Rebase.label(),
+                                                    false,
+                                                    Box::new(RebasePullRequest),
+                                                    merge_action_disabled,
+                                                );
+
+                                            if bypass_in_merge_menu {
+                                                menu.separator().menu_with_check_and_disabled(
+                                                    "Bypass merge requirements",
+                                                    bypass_enabled,
+                                                    Box::new(ToggleMergeRequirementsBypass),
+                                                    pull_request_action_running,
+                                                )
+                                            } else {
+                                                menu
+                                            }
+                                        },
+                                    )
+                                    .success()
+                                    .into_any_element()
                             }
                         }
                     };
