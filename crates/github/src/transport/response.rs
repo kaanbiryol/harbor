@@ -12,38 +12,10 @@ pub(super) struct ParsedJsonOutput {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(super) struct GitHubRateLimitMetadata {
-    pub(super) retry_after_seconds: Option<u64>,
-    pub(super) reset_epoch_seconds: Option<u64>,
-    pub(super) resource: Option<String>,
-    pub(super) remaining: Option<u64>,
-    pub(super) limit: Option<u64>,
-    pub(super) used: Option<u64>,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct GitHubResponseMetadata {
     pub(super) status_code: Option<u16>,
     pub(super) validator: Option<HttpCacheValidator>,
-    pub(super) rate_limit: GitHubRateLimitMetadata,
-}
-
-impl GitHubRateLimitMetadata {
-    pub(super) fn into_status(self) -> Option<GitHubRateLimitStatus> {
-        (self.retry_after_seconds.is_some()
-            || self.reset_epoch_seconds.is_some()
-            || self.resource.is_some()
-            || self.remaining.is_some()
-            || self.limit.is_some())
-        .then_some(GitHubRateLimitStatus {
-            retry_after_seconds: self.retry_after_seconds,
-            reset_epoch_seconds: self.reset_epoch_seconds,
-            resource: self.resource,
-            remaining: self.remaining,
-            limit: self.limit,
-            used: self.used,
-        })
-    }
+    pub(super) rate_limit: GitHubRateLimitStatus,
 }
 
 pub(super) fn parse_json_output(stdout: &[u8]) -> Result<ParsedJsonOutput> {
@@ -78,7 +50,7 @@ pub(super) fn json_body(stdout: &[u8]) -> Option<&[u8]> {
         .map(|index| &stdout[index..])
 }
 
-pub(super) fn parse_rate_limit_metadata(stdout: &[u8]) -> GitHubRateLimitMetadata {
+pub(super) fn parse_rate_limit_metadata(stdout: &[u8]) -> GitHubRateLimitStatus {
     parse_response_metadata(stdout).rate_limit
 }
 
@@ -86,7 +58,7 @@ pub(super) fn parse_response_metadata(stdout: &[u8]) -> GitHubResponseMetadata {
     let header_bytes = json_body(stdout)
         .and_then(|json_body| stdout.len().checked_sub(json_body.len()))
         .map_or(stdout, |json_start| &stdout[..json_start]);
-    let mut rate_limit = GitHubRateLimitMetadata::default();
+    let mut rate_limit = GitHubRateLimitStatus::default();
     let mut etag = None;
     let mut last_modified = None;
     let mut status_code = None;
@@ -143,7 +115,7 @@ pub(super) fn response_metadata_from_headers(
     GitHubResponseMetadata {
         status_code: Some(status.as_u16()),
         validator,
-        rate_limit: GitHubRateLimitMetadata {
+        rate_limit: GitHubRateLimitStatus {
             retry_after_seconds: header_u64(headers, header::RETRY_AFTER),
             reset_epoch_seconds: header_u64(headers, "x-ratelimit-reset"),
             resource: header_string(headers, "x-ratelimit-resource"),

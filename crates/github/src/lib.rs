@@ -27,12 +27,7 @@ pub struct GitHubRateLimitStatus {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GitHubRateLimit {
     pub message: String,
-    pub retry_after_seconds: Option<u64>,
-    pub reset_epoch_seconds: Option<u64>,
-    pub resource: Option<String>,
-    pub remaining: Option<u64>,
-    pub limit: Option<u64>,
-    pub used: Option<u64>,
+    pub status: GitHubRateLimitStatus,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

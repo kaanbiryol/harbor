@@ -27,7 +27,7 @@ pub use gh_cli::GhCliTransport;
 pub use oauth::{GitHubDeviceFlow, start_oauth_device_flow};
 pub use octocrab::OctocrabTransport;
 #[cfg(test)]
-use response::{GitHubRateLimitMetadata, parse_json_output, workflow_log_text_from_zip};
+use response::{parse_json_output, workflow_log_text_from_zip};
 
 #[async_trait]
 pub trait GitHubTransport: Send + Sync {

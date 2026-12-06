@@ -83,7 +83,7 @@ fn parses_conditional_not_modified_metadata() {
 
 #[test]
 fn maps_graphql_primary_rate_limit_errors() {
-    let metadata = GitHubRateLimitMetadata {
+    let metadata = GitHubRateLimitStatus {
         retry_after_seconds: None,
         reset_epoch_seconds: Some(1_770_000_000),
         resource: Some("graphql".to_string()),
@@ -105,10 +105,10 @@ fn maps_graphql_primary_rate_limit_errors() {
     match error {
         GitHubError::RateLimited(limit) => {
             assert_eq!(limit.message, "API rate limit exceeded");
-            assert_eq!(limit.reset_epoch_seconds, Some(1_770_000_000));
-            assert_eq!(limit.remaining, Some(0));
-            assert_eq!(limit.limit, Some(5000));
-            assert_eq!(limit.resource.as_deref(), Some("graphql"));
+            assert_eq!(limit.status.reset_epoch_seconds, Some(1_770_000_000));
+            assert_eq!(limit.status.remaining, Some(0));
+            assert_eq!(limit.status.limit, Some(5000));
+            assert_eq!(limit.status.resource.as_deref(), Some("graphql"));
         }
         other => panic!("expected primary rate limit error, got {other:?}"),
     }
@@ -120,7 +120,7 @@ fn records_latest_successful_rate_limit() {
     coordinator.record_rate_limit_and_attribution(
         GitHubApiFamily::GraphQl,
         "HarborRepositoryPullRequests".to_string(),
-        &GitHubRateLimitMetadata {
+        &GitHubRateLimitStatus {
             retry_after_seconds: None,
             reset_epoch_seconds: Some(1_770_000_000),
             resource: Some("graphql".to_string()),
@@ -159,7 +159,7 @@ fn maps_secondary_rate_limit_failures() {
 
     match error {
         GitHubError::SecondaryRateLimited(limit) => {
-            assert_eq!(limit.retry_after_seconds, Some(60));
+            assert_eq!(limit.status.retry_after_seconds, Some(60));
         }
         other => panic!("expected secondary rate limit error, got {other:?}"),
     }

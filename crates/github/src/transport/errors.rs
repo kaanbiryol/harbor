@@ -3,15 +3,13 @@ use std::io::ErrorKind;
 use http::{HeaderMap, StatusCode};
 use serde_json::Value;
 
-use crate::{GitHubError, GitHubRateLimit};
+use crate::{GitHubError, GitHubRateLimit, GitHubRateLimitStatus};
 
-use super::response::{
-    GitHubRateLimitMetadata, json_body, parse_rate_limit_metadata, response_metadata_from_headers,
-};
+use super::response::{json_body, parse_rate_limit_metadata, response_metadata_from_headers};
 
 pub(super) fn graphql_rate_limit_error(
     value: &Value,
-    metadata: &GitHubRateLimitMetadata,
+    metadata: &GitHubRateLimitStatus,
 ) -> Option<GitHubError> {
     let errors = value.get("errors")?.as_array()?;
 
@@ -34,16 +32,11 @@ pub(super) fn graphql_rate_limit_error(
     None
 }
 
-fn rate_limit_error(message: String, metadata: GitHubRateLimitMetadata) -> GitHubError {
+fn rate_limit_error(message: String, metadata: GitHubRateLimitStatus) -> GitHubError {
     let lower_message = message.to_ascii_lowercase();
     let limit = GitHubRateLimit {
         message,
-        retry_after_seconds: metadata.retry_after_seconds,
-        reset_epoch_seconds: metadata.reset_epoch_seconds,
-        resource: metadata.resource,
-        remaining: metadata.remaining,
-        limit: metadata.limit,
-        used: metadata.used,
+        status: metadata,
     };
 
     if lower_message.contains("secondary") || lower_message.contains("abuse") {
@@ -69,7 +62,7 @@ pub(super) fn map_octocrab_error(error: octocrab::Error) -> GitHubError {
             GitHubError::Unauthenticated
         }
         octocrab::Error::GitHub { source, .. } => {
-            let metadata = GitHubRateLimitMetadata::default();
+            let metadata = GitHubRateLimitStatus::default();
             let message = source.message.clone();
             if message.to_ascii_lowercase().contains("rate limit") {
                 rate_limit_error(message, metadata)

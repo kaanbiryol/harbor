@@ -1,9 +1,6 @@
 use std::time::Duration;
 
-use crate::{
-    GitHubApiFamily, GitHubRateLimitStatus, GitHubRequestAttribution,
-    transport::response::GitHubRateLimitMetadata,
-};
+use crate::{GitHubApiFamily, GitHubRateLimitStatus, GitHubRequestAttribution};
 
 use super::GhCliRequestCoordinator;
 
@@ -30,13 +27,19 @@ impl GhCliRequestCoordinator {
         &self,
         family: GitHubApiFamily,
         operation_name: String,
-        rate_limit: &GitHubRateLimitMetadata,
+        rate_limit: &GitHubRateLimitStatus,
         duration: Duration,
         graphql_cost: Option<u64>,
     ) {
-        let Some(rate_limit_status) = rate_limit.clone().into_status() else {
+        let has_rate_limit = rate_limit.retry_after_seconds.is_some()
+            || rate_limit.reset_epoch_seconds.is_some()
+            || rate_limit.resource.is_some()
+            || rate_limit.remaining.is_some()
+            || rate_limit.limit.is_some();
+        if !has_rate_limit {
             return;
-        };
+        }
+        let rate_limit_status = rate_limit.clone();
 
         let mut state = self
             .state
