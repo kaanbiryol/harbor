@@ -350,7 +350,8 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     assert!(viewport.size.height > px(0.));
     view.read_with(cx, |view, cx| {
         let scroll = &view
-            .workflow_logs
+            .workflow_log_panel
+            .view
             .as_ref()
             .unwrap()
             .read(cx)
@@ -381,7 +382,8 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     });
     cx.refresh().unwrap();
     let offset = view.read_with(cx, |view, cx| {
-        view.workflow_logs
+        view.workflow_log_panel
+            .view
             .as_ref()
             .unwrap()
             .read(cx)
@@ -407,7 +409,8 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     assert_eq!(cx.debug_bounds("workflow-log-viewport"), Some(viewport));
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -420,7 +423,8 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
             offset
         );
         assert_eq!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)

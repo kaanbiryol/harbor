@@ -311,8 +311,7 @@ impl AppView {
             snapshot.current_user_login.clone(),
             snapshot.detail_loaded.reviews,
         );
-        self.workflow_logs = None;
-        self.workflow_log_subscription = None;
+        self.workflow_log_panel.close();
         self.detail_state.log_chunk = snapshot.log_chunk.clone();
         self.changed_files_state = snapshot.changed_files_state.clone();
         self.checks_state.expanded_groups = snapshot.expanded_check_groups.clone();

@@ -46,7 +46,7 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
         view.repository_state
             .select_repository(loaded_pull_request.repo.clone());
         view.pull_requests = vec![loaded_pull_request.clone()];
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("authentication", window, cx);
         });
         view.schedule_pull_request_search(cx);
@@ -63,9 +63,9 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
 
     view.read_with(cx, |view, cx| {
         assert_eq!(view.pull_requests, vec![loaded_pull_request]);
-        assert_eq!(view.pull_request_search_state.results(), &[search_result]);
-        assert_eq!(view.pull_request_search_state.total_count(), Some(1));
-        assert!(!view.pull_request_search_state.is_loading());
+        assert_eq!(view.inbox_ui.search.results(), &[search_result]);
+        assert_eq!(view.inbox_ui.search.total_count(), Some(1));
+        assert!(!view.inbox_ui.search.is_loading());
         assert_eq!(view.pull_request_switcher_results(cx).len(), 1);
     });
     assert_eq!(api.calls(), vec!["search_repository_pull_requests"]);
@@ -94,11 +94,11 @@ async fn changing_search_query_cancels_the_superseded_request(cx: &mut TestAppCo
     view.update_in(cx, |view, window, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("auth", window, cx);
         });
         view.schedule_pull_request_search(cx);
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("authentication", window, cx);
         });
         view.schedule_pull_request_search(cx);
@@ -136,7 +136,7 @@ async fn paginates_github_pull_request_search_results(cx: &mut TestAppContext) {
         view.repository_state.select_repository(first.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("feature", window, cx);
         });
         view.schedule_pull_request_search(cx);
@@ -150,8 +150,8 @@ async fn paginates_github_pull_request_search_results(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_search_state.results(), &[first, second]);
-        assert!(view.pull_request_search_state.next_cursor().is_none());
+        assert_eq!(view.inbox_ui.search.results(), &[first, second]);
+        assert!(view.inbox_ui.search.next_cursor().is_none());
     });
     assert_eq!(
         api.pull_request_search_requests(),
@@ -195,7 +195,7 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
         view.repository_state
             .select_repository(current.repo.clone());
         view.pull_requests = vec![current.clone()];
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("https://github.com/acme/api/pull/42/files", window, cx);
         });
         view.schedule_pull_request_search(cx);
@@ -240,7 +240,7 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
         view.repository_state
             .select_repository(current.repo.clone());
         view.pull_requests = vec![current.clone()];
-        view.pull_request_search_input.update(cx, |input, cx| {
+        view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("https://github.com/acme/app/pull/42", window, cx);
         });
         view.schedule_pull_request_search(cx);

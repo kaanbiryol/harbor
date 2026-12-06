@@ -41,8 +41,8 @@ impl AppView {
                         view.file_filter_popover_open = *open;
                         if *open {
                             view.repository_state.repository_switcher_open = false;
-                            view.pull_request_inbox_search_open = false;
-                            view.pull_request_filter_popover_open = false;
+                            view.inbox_ui.search_open = false;
+                            view.inbox_ui.filter_popover_open = false;
                         }
                         cx.notify();
                     });

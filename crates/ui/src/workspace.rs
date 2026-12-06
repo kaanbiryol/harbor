@@ -29,10 +29,7 @@ mod workflow_log_loaders;
 
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
-use crate::gpui_component::{
-    command::CommandState,
-    input::{InputState, TextareaState},
-};
+use crate::gpui_component::{command::CommandState, input::TextareaState};
 use gpui::{
     Context, Entity, FocusHandle, ListOffset, ListState, ScrollStrategy, SharedString,
     Subscription, UniformListScrollHandle,
@@ -61,18 +58,18 @@ pub(crate) use harbor_domain::repository_switcher::{
 };
 use reviews::ReviewReactionKey;
 pub(crate) use reviews::{
-    PendingReviewSession, ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer,
-    ReviewComposerState, ReviewLineSelection, ReviewLineTarget, ReviewReactionAction,
-    ReviewRuntimeState, ReviewThreadUiError, review_comment_pending_sync,
-    review_range_from_targets, review_reaction,
+    PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
+    ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer, ReviewComposerState,
+    ReviewLineSelection, ReviewLineTarget, ReviewReactionAction, ReviewRuntimeState,
+    ReviewThreadUiError, review_comment_pending_sync, review_range_from_targets, review_reaction,
 };
 pub(crate) use state::OverviewMarkdownState;
 use state::{
-    ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
-    PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
-    PullRequestRowEnrichmentKey, PullRequestSearchState, PullRequestSelectionState,
-    RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
-    SelectedPullRequestTaskKind, SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
+    ChangedFilesUiState, ChecksUiState, InboxUiState, NotificationState, OverviewUiState,
+    PanelListState, PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
+    PullRequestRowEnrichmentKey, PullRequestSelectionState, RepositoryActionsTaskKind,
+    RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestTaskKind,
+    SelectedPullRequestUiState, SyncRuntimeState, WorkflowLogPanelState, WorkspaceTasks,
 };
 use status::ActionRuntimeState;
 
@@ -80,49 +77,6 @@ pub use auth::state::GitHubAuthSource;
 pub(crate) use auth::state::{GitHubAuthStatus, GitHubCliAvailability};
 pub use notifications::DockBadge;
 pub(crate) use settings::{AuthSwitchStatus, SettingsSection};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ReviewActionCommentTarget {
-    Approve,
-    RequestChanges,
-}
-
-impl ReviewActionCommentTarget {
-    pub(crate) fn title(self) -> &'static str {
-        match self {
-            Self::Approve => "Approve with comment",
-            Self::RequestChanges => "Request changes",
-        }
-    }
-
-    pub(crate) fn placeholder(self) -> &'static str {
-        match self {
-            Self::Approve => "Leave an approval comment",
-            Self::RequestChanges => "Describe the requested changes",
-        }
-    }
-
-    pub(crate) fn submit_label(self) -> &'static str {
-        match self {
-            Self::Approve => "Approve",
-            Self::RequestChanges => "Request changes",
-        }
-    }
-
-    pub(crate) fn requires_body(self) -> bool {
-        match self {
-            Self::Approve => true,
-            Self::RequestChanges => false,
-        }
-    }
-
-    pub(crate) fn empty_body_status(self) -> &'static str {
-        match self {
-            Self::Approve => "Add a comment before approving with comment",
-            Self::RequestChanges => "Describe the requested changes before submitting",
-        }
-    }
-}
 
 pub(super) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
     tracing::warn!(%error, "{}", context);
@@ -136,9 +90,7 @@ pub struct AppView {
     focus_handle: FocusHandle,
     pub(crate) pull_requests: Vec<PullRequest>,
     github_api: Arc<dyn GitHubApi>,
-    workflow_logs: Option<Entity<crate::workflow_logs::WorkflowLogView>>,
-    workflow_log_input: Entity<InputState>,
-    workflow_log_subscription: Option<Subscription>,
+    workflow_log_panel: WorkflowLogPanelState,
     pub(crate) auth_generation: u64,
     cache_account: Option<String>,
     auth_status: GitHubAuthStatus,
@@ -156,7 +108,6 @@ pub struct AppView {
     pub(crate) review_state: ReviewRuntimeState,
     notification_state: NotificationState,
     sync_runtime: SyncRuntimeState,
-    pr_list_scroll: UniformListScrollHandle,
     pub(crate) file_list_scroll: UniformListScrollHandle,
     diff_list_state: ListState,
     diff_list_items: Arc<[DiffListItem]>,
@@ -167,19 +118,12 @@ pub struct AppView {
     pub(crate) selection_state: PullRequestSelectionState,
     pub(crate) active_tab: PanelTab,
     pub(crate) pull_request_inbox: PullRequestInboxState,
-    prefetch_inbox_counts: bool,
-    pub(crate) pull_request_inbox_search_open: bool,
-    pull_request_search_state: PullRequestSearchState,
-    pub(crate) pull_request_filter_popover_open: bool,
-    pull_request_filters: PullRequestFilters,
+    pub(crate) inbox_ui: InboxUiState,
     pub(crate) file_filter_popover_open: bool,
-    review_action_comment_target: Option<ReviewActionCommentTarget>,
+    review_action_comment: ReviewActionCommentDialogState,
     command_palette: Entity<CommandState>,
-    review_action_comment_input: Entity<TextareaState>,
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
-    pull_request_switcher_selection: usize,
-    pull_request_search_input: Entity<InputState>,
     external_app_availability: ExternalAppAvailability,
     pub(crate) changed_files_state: ChangedFilesUiState,
     changed_file_cache: changed_file_cache::ChangedFileTreeCache,
@@ -289,7 +233,7 @@ impl AppView {
             return;
         }
 
-        self.pr_list_scroll.scroll_to_item(
+        self.inbox_ui.list_scroll.scroll_to_item(
             self.selected_pull_request_list_position(),
             ScrollStrategy::Center,
         );
@@ -306,7 +250,7 @@ impl AppView {
             return;
         }
 
-        self.pull_request_inbox_search_open = false;
+        self.inbox_ui.search_open = false;
         self.clear_pull_request_search();
 
         if let Some(repository) = self.repository_state.configured_repo_cloned() {

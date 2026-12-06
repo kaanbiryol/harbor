@@ -385,7 +385,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.prefetch_inbox_counts = true;
+        view.inbox_ui.prefetch_counts = true;
         view.load_pull_requests(pull_request.repo.clone(), cx);
     });
     cx.run_until_parked();

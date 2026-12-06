@@ -29,43 +29,41 @@ impl AppView {
     ) -> impl IntoElement {
         let view = cx.entity().clone();
         let pull_request_query =
-            normalized_search_query(&self.pull_request_search_input.read(cx).value());
+            normalized_search_query(&self.inbox_ui.search_input.read(cx).value());
         let pull_requests = self.pull_request_switcher_results(cx);
         let selected_pull_request = self
             .selected_pull_request()
             .map(|pull_request| (pull_request.repo.clone(), pull_request.number));
         let pull_request_selection = self
-            .pull_request_switcher_selection
+            .inbox_ui
+            .switcher_selection
             .min(pull_requests.len().saturating_sub(1));
-        let pull_request_search_input = self.pull_request_search_input.clone();
+        let pull_request_search_input = self.inbox_ui.search_input.clone();
         let has_pull_request_query = !pull_request_query.is_empty();
         let current_repository = self.current_repository().cloned();
         let has_current_repository = current_repository.is_some();
-        let search_loading = self.pull_request_search_state.is_loading();
-        let search_error = self.pull_request_search_state.error().map(str::to_string);
-        let search_loading_more = self.pull_request_search_state.is_loading_more();
-        let search_load_more_error = self
-            .pull_request_search_state
-            .load_more_error()
-            .map(str::to_string);
-        let search_has_more = self.pull_request_search_state.next_cursor().is_some();
-        let search_total_count = self.pull_request_search_state.total_count();
+        let search_loading = self.inbox_ui.search.is_loading();
+        let search_error = self.inbox_ui.search.error().map(str::to_string);
+        let search_loading_more = self.inbox_ui.search.is_loading_more();
+        let search_load_more_error = self.inbox_ui.search.load_more_error().map(str::to_string);
+        let search_has_more = self.inbox_ui.search.next_cursor().is_some();
+        let search_total_count = self.inbox_ui.search.total_count();
 
         Popover::new("pull-request-inbox-search-popover")
             .appearance(false)
             .anchor(Anchor::TopRight)
-            .open(self.pull_request_inbox_search_open)
+            .open(self.inbox_ui.search_open)
             .on_open_change({
                 let view = view.clone();
                 move |open, window, cx| {
                     view.update(cx, |view, cx| {
-                        view.pull_request_inbox_search_open = *open;
+                        view.inbox_ui.search_open = *open;
                         if *open {
                             view.repository_state.repository_switcher_open = false;
-                            view.pull_request_filter_popover_open = false;
+                            view.inbox_ui.filter_popover_open = false;
                             view.file_filter_popover_open = false;
                             view.status = "Pull request search opened".to_string();
-                            view.pull_request_search_input.update(cx, |input, cx| {
+                            view.inbox_ui.search_input.update(cx, |input, cx| {
                                 input.set_value("", window, cx);
                                 input.focus(window, cx);
                             });

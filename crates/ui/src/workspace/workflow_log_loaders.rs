@@ -15,7 +15,7 @@ impl AppView {
         let runs = self.detail_state.shared_workflow_runs();
         let runs_loading =
             self.detail_state.workflows_loading() || self.detail_state.should_load_workflows();
-        if let Some(logs) = &self.workflow_logs {
+        if let Some(logs) = &self.workflow_log_panel.view {
             logs.update(cx, |logs, cx| {
                 logs.code_font_size = self.preferences.value.code_font_size;
                 logs.set_runs(runs, cx);
@@ -25,7 +25,7 @@ impl AppView {
         }
         let repository = self.selected_pull_request()?.repo.clone();
         let github_api = self.github_api_for_request();
-        let input = self.workflow_log_input.clone();
+        let input = self.workflow_log_panel.search_input.clone();
         let font_size = self.preferences.value.code_font_size;
         let jobs = self.detail_state.shared_workflow_jobs();
         let chunk = self.detail_state.log_chunk.clone();
@@ -39,7 +39,7 @@ impl AppView {
             logs
         });
         let auth_generation = self.auth_generation;
-        self.workflow_log_subscription = Some(cx.subscribe(
+        self.workflow_log_panel.subscription = Some(cx.subscribe(
             &logs,
             move |view, _, update: &WorkflowLogUpdate, cx| {
                 if view.auth_generation != auth_generation
@@ -54,7 +54,7 @@ impl AppView {
                 cx.notify();
             },
         ));
-        self.workflow_logs = Some(logs.clone());
+        self.workflow_log_panel.view = Some(logs.clone());
         Some(logs)
     }
 

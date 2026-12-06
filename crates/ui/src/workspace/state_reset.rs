@@ -50,8 +50,7 @@ impl AppView {
     }
 
     pub(super) fn clear_log_content(&mut self) {
-        self.workflow_logs = None;
-        self.workflow_log_subscription = None;
+        self.workflow_log_panel.close();
         self.detail_state.log_chunk = None;
     }
 
@@ -63,7 +62,7 @@ impl AppView {
         self.clear_review_data_state();
         self.clear_detail_loaded_state();
         self.clear_review_submission_errors();
-        self.review_action_comment_target = None;
+        self.review_action_comment.target = None;
         self.clear_log_content();
         self.reset_diff_selection();
         self.reset_detail_scrolls();
@@ -136,8 +135,10 @@ impl AppView {
         self.review_state.set_current_user_login(None);
         self.diff_list_items = Arc::from([]);
         self.active_tab = PanelTab::Overview;
-        self.pull_request_switcher_selection = 0;
-        self.pr_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.inbox_ui.switcher_selection = 0;
+        self.inbox_ui
+            .list_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
         self.reset_detail_scrolls();
     }
 }

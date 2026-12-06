@@ -2,6 +2,7 @@ mod changed_files;
 mod checks;
 mod detail;
 mod inbox;
+mod inbox_ui;
 mod notification;
 mod overview;
 mod panel_lists;
@@ -13,10 +14,12 @@ mod selected_pull_request;
 mod selection;
 mod sync_runtime;
 mod tasks;
+mod workflow_log_panel;
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use inbox::{PullRequestInboxState, PullRequestRowEnrichmentKey};
+pub(crate) use inbox_ui::InboxUiState;
 pub(crate) use notification::{InvolvedPullRequests, NotificationState};
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
 pub(crate) use panel_lists::PanelListState;
@@ -28,6 +31,7 @@ pub(crate) use selected_pull_request::SelectedPullRequestUiState;
 pub(crate) use selection::PullRequestSelectionState;
 pub(crate) use sync_runtime::SyncRuntimeState;
 pub(crate) use tasks::{RepositoryActionsTaskKind, SelectedPullRequestTaskKind, WorkspaceTasks};
+pub(crate) use workflow_log_panel::WorkflowLogPanelState;
 
 #[cfg(test)]
 mod tests {

@@ -12,7 +12,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let auth_generation = self.auth_generation;
-        if !self.prefetch_inbox_counts {
+        if !self.inbox_ui.prefetch_counts {
             return;
         }
 

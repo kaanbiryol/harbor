@@ -350,7 +350,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
     view_entity.read_with(cx, |view, cx| {
         assert!(
             !view
-                .workflow_logs
+                .workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -358,7 +359,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
                 .is_loading()
         );
         assert!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -367,7 +369,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
                 .is_none()
         );
         assert!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -397,7 +400,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     cx.run_until_parked();
     assert!(old_logs.send(Ok("old account output".into())).is_err());
     view.read_with(cx, |view, _| {
-        assert!(view.workflow_logs.is_none());
+        assert!(view.workflow_log_panel.view.is_none());
         assert!(view.detail_state.log_chunk.is_none());
     });
 }
@@ -433,7 +436,8 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -443,7 +447,8 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
         );
         assert_eq!(
             *view
-                .workflow_logs
+                .workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -488,7 +493,8 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let jobs = view
-            .workflow_logs
+            .workflow_log_panel
+            .view
             .as_ref()
             .unwrap()
             .read(cx)
@@ -500,7 +506,8 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
             .unwrap();
         assert_eq!(jobs.as_ref(), &other_jobs);
         assert_eq!(
-            view.workflow_logs
+            view.workflow_log_panel
+                .view
                 .as_ref()
                 .unwrap()
                 .read(cx)
@@ -524,13 +531,23 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
         "Android\tBuild\tandroid output\niOS\tBuild\tios output".into()
     ));
     view.update(cx, |view, cx| {
-        view.workflow_logs.as_ref().unwrap().update(cx, |logs, cx| {
-            logs.select_workflow_log_section(84, Some(("Android".into(), None)), cx)
-        })
+        view.workflow_log_panel
+            .view
+            .as_ref()
+            .unwrap()
+            .update(cx, |logs, cx| {
+                logs.select_workflow_log_section(84, Some(("Android".into(), None)), cx)
+            })
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let state = &view.workflow_logs.as_ref().unwrap().read(cx).state;
+        let state = &view
+            .workflow_log_panel
+            .view
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .state;
         assert_eq!(state.chunk().unwrap().run_id, 84);
         assert_eq!(state.selected_section, Some(("Android".into(), None)));
         assert_eq!(state.visible_lines.as_ref(), &[0]);

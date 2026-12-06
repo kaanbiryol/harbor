@@ -171,7 +171,7 @@ impl AppView {
                                 },
                             ),
                         )
-                        .track_scroll(&self.pr_list_scroll)
+                        .track_scroll(&self.inbox_ui.list_scroll)
                         .flex_1()
                         .min_h_0()
                         .w_full(),

@@ -36,17 +36,17 @@ impl AppView {
         Popover::new("pull-request-filter-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopRight)
-            .open(self.pull_request_filter_popover_open)
+            .open(self.inbox_ui.filter_popover_open)
             .on_open_change({
                 let view = view.clone();
                 move |open, _, cx| {
                     view.update(cx, |view, cx| {
-                        view.pull_request_filter_popover_open = *open;
+                        view.inbox_ui.filter_popover_open = *open;
                         if *open {
                             view.repository_state.repository_switcher_open = false;
-                            view.pull_request_inbox_search_open = false;
+                            view.inbox_ui.search_open = false;
                             view.file_filter_popover_open = false;
-                            view.review_action_comment_target = None;
+                            view.review_action_comment.target = None;
                             view.status = "Pull request filters opened".to_string();
                         }
                         cx.notify();

@@ -76,11 +76,11 @@ impl AppView {
     ) {
         self.pull_request_inbox.toggle_visible();
         self.repository_state.repository_switcher_open = false;
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
         self.file_filter_popover_open = false;
         self.detail_state.stack_expanded = false;
-        self.review_action_comment_target = None;
+        self.review_action_comment.target = None;
         self.status = if self.pull_request_inbox.is_visible() {
             "Pull request inbox shown".to_string()
         } else {
@@ -115,10 +115,10 @@ impl AppView {
         self.repository_state.repository_switcher_open =
             !self.repository_state.repository_switcher_open;
         if self.repository_state.repository_switcher_open {
-            self.pull_request_inbox_search_open = false;
-            self.pull_request_filter_popover_open = false;
+            self.inbox_ui.search_open = false;
+            self.inbox_ui.filter_popover_open = false;
             self.file_filter_popover_open = false;
-            self.review_action_comment_target = None;
+            self.review_action_comment.target = None;
             self.repository_state
                 .repository_search_input
                 .update(cx, |input, cx| {
@@ -148,12 +148,12 @@ impl AppView {
         }
 
         self.pull_request_inbox.set_visible(true);
-        self.pull_request_inbox_search_open = true;
+        self.inbox_ui.search_open = true;
         self.repository_state.repository_switcher_open = false;
         self.file_filter_popover_open = false;
-        self.review_action_comment_target = None;
+        self.review_action_comment.target = None;
         self.clear_pull_request_search();
-        self.pull_request_search_input.update(cx, |input, cx| {
+        self.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.focus(window, cx);
         });
@@ -175,11 +175,11 @@ impl AppView {
 
         self.settings_open = false;
         self.repository_state.repository_switcher_open = false;
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
         self.file_filter_popover_open = false;
         self.detail_state.stack_expanded = false;
-        self.review_action_comment_target = None;
+        self.review_action_comment.target = None;
         self.status = "Closed transient UI".to_string();
         cx.notify();
     }
@@ -207,9 +207,9 @@ impl AppView {
     ) {
         self.file_filter_popover_open = !self.file_filter_popover_open;
         self.repository_state.repository_switcher_open = false;
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
-        self.review_action_comment_target = None;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
+        self.review_action_comment.target = None;
         self.status = if self.file_filter_popover_open {
             "Opened changed-file filters".to_string()
         } else {

@@ -435,17 +435,17 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.review_action_comment_target = Some(target);
+        self.review_action_comment.target = Some(target);
         self.repository_state.repository_switcher_open = false;
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
         self.file_filter_popover_open = false;
-        self.review_action_comment_input.update(cx, |input, cx| {
+        self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.set_placeholder(target.placeholder(), window, cx);
         });
         self.open_review_action_comment_dialog_window(window, cx);
-        self.review_action_comment_input.update(cx, |input, cx| {
+        self.review_action_comment.input.update(cx, |input, cx| {
             input.focus(window, cx);
         });
         self.status = format!("Opened {}", target.title().to_lowercase());
@@ -453,7 +453,7 @@ impl AppView {
     }
 
     pub(crate) fn close_review_action_comment_dialog(&mut self, cx: &mut Context<Self>) {
-        self.review_action_comment_target = None;
+        self.review_action_comment.target = None;
         self.status = "Closed comment dialog".to_string();
         cx.notify();
     }
@@ -463,14 +463,15 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = self.review_action_comment_target else {
+        let Some(target) = self.review_action_comment.target else {
             self.status = "No review action comment to submit".to_string();
             cx.notify();
             return;
         };
 
         let body = self
-            .review_action_comment_input
+            .review_action_comment
+            .input
             .read(cx)
             .value()
             .trim()
@@ -487,8 +488,8 @@ impl AppView {
             ReviewActionCommentTarget::RequestChanges => PullRequestAction::RequestChanges { body },
         };
 
-        self.review_action_comment_target = None;
-        self.review_action_comment_input.update(cx, |input, cx| {
+        self.review_action_comment.target = None;
+        self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
         });
         window.close_dialog(cx);

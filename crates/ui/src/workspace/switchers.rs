@@ -67,13 +67,14 @@ impl AppView {
     pub(crate) fn pull_request_switcher_results(&self, cx: &App) -> Vec<PullRequestSwitcherResult> {
         let search_query = self.current_pull_request_search_query(cx);
         if search_query.is_empty()
-            || self.pull_request_search_state.query() != search_query
-            || !self.pull_request_search_state.is_loaded()
+            || self.inbox_ui.search.query() != search_query
+            || !self.inbox_ui.search.is_loaded()
         {
             return Vec::new();
         }
 
-        self.pull_request_search_state
+        self.inbox_ui
+            .search
             .results()
             .iter()
             .cloned()
@@ -101,7 +102,7 @@ impl AppView {
     pub(crate) fn reset_pull_request_switcher_selection(&mut self, cx: &App) {
         let pull_requests = self.pull_request_switcher_results(cx);
         let selected_pull_request = self.selected_pull_request();
-        self.pull_request_switcher_selection = pull_requests
+        self.inbox_ui.switcher_selection = pull_requests
             .iter()
             .position(|result| {
                 selected_pull_request.is_some_and(|selected| {
@@ -132,8 +133,8 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let len = self.pull_request_switcher_results(cx).len();
-        self.pull_request_switcher_selection =
-            next_switcher_index(self.pull_request_switcher_selection, len, delta);
+        self.inbox_ui.switcher_selection =
+            next_switcher_index(self.inbox_ui.switcher_selection, len, delta);
         cx.notify();
     }
 
@@ -160,8 +161,8 @@ impl AppView {
 
         self.select_repository_choice_from_switcher(choice, cx);
         self.repository_state.repository_switcher_open = false;
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
         cx.notify();
     }
 
@@ -169,7 +170,8 @@ impl AppView {
         let pull_requests = self.pull_request_switcher_results(cx);
         let Some(result) = pull_requests
             .get(
-                self.pull_request_switcher_selection
+                self.inbox_ui
+                    .switcher_selection
                     .min(pull_requests.len().saturating_sub(1)),
             )
             .cloned()
@@ -191,8 +193,8 @@ impl AppView {
         result: PullRequestSwitcherResult,
         cx: &mut Context<Self>,
     ) {
-        self.pull_request_inbox_search_open = false;
-        self.pull_request_filter_popover_open = false;
+        self.inbox_ui.search_open = false;
+        self.inbox_ui.filter_popover_open = false;
         self.clear_pull_request_search();
         if result.inbox_index.is_none()
             && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
@@ -221,14 +223,14 @@ impl AppView {
     ) {
         let is_repository_input =
             input.entity_id() == self.repository_state.repository_search_input.entity_id();
-        let is_pull_request_input = input.entity_id() == self.pull_request_search_input.entity_id();
+        let is_pull_request_input = input.entity_id() == self.inbox_ui.search_input.entity_id();
 
         match event {
             InputEvent::Change => {
                 if is_repository_input {
                     self.repository_state.repository_switcher_selection = 0;
                 } else if is_pull_request_input {
-                    self.pull_request_switcher_selection = 0;
+                    self.inbox_ui.switcher_selection = 0;
                     self.schedule_pull_request_search(cx);
                 }
 
@@ -239,9 +241,7 @@ impl AppView {
             {
                 self.accept_repository_switcher_selection(cx);
             }
-            InputEvent::PressEnter { .. }
-                if is_pull_request_input && self.pull_request_inbox_search_open =>
-            {
+            InputEvent::PressEnter { .. } if is_pull_request_input && self.inbox_ui.search_open => {
                 self.accept_pull_request_switcher_selection(cx);
             }
             _ => {}

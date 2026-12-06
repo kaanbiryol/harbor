@@ -1,4 +1,7 @@
+use gpui::Entity;
 use harbor_domain::ReactionContent;
+
+use crate::gpui_component::input::TextareaState;
 
 use crate::workspace::ReviewRuntimeState;
 
@@ -278,4 +281,52 @@ impl ReviewRuntimeState {
         self.review_comment_error = None;
         self.pending_review_error = None;
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ReviewActionCommentTarget {
+    Approve,
+    RequestChanges,
+}
+
+impl ReviewActionCommentTarget {
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::Approve => "Approve with comment",
+            Self::RequestChanges => "Request changes",
+        }
+    }
+
+    pub(crate) fn placeholder(self) -> &'static str {
+        match self {
+            Self::Approve => "Leave an approval comment",
+            Self::RequestChanges => "Describe the requested changes",
+        }
+    }
+
+    pub(crate) fn submit_label(self) -> &'static str {
+        match self {
+            Self::Approve => "Approve",
+            Self::RequestChanges => "Request changes",
+        }
+    }
+
+    pub(crate) fn requires_body(self) -> bool {
+        match self {
+            Self::Approve => true,
+            Self::RequestChanges => false,
+        }
+    }
+
+    pub(crate) fn empty_body_status(self) -> &'static str {
+        match self {
+            Self::Approve => "Add a comment before approving with comment",
+            Self::RequestChanges => "Describe the requested changes before submitting",
+        }
+    }
+}
+
+pub(crate) struct ReviewActionCommentDialogState {
+    pub(crate) target: Option<ReviewActionCommentTarget>,
+    pub(crate) input: Entity<TextareaState>,
 }

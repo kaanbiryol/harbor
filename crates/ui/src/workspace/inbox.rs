@@ -104,7 +104,7 @@ impl AppView {
         let same_repository = self.repository_state.configured_repo() == Some(&repo);
 
         if !same_inbox {
-            self.pull_request_inbox_search_open = false;
+            self.inbox_ui.search_open = false;
             self.clear_pull_request_search();
         }
 
@@ -150,7 +150,9 @@ impl AppView {
             self.pull_request_inbox.clear_page_info();
             self.pull_requests.clear();
             self.selection_state.reset_pull_request_index();
-            self.pr_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.inbox_ui
+                .list_scroll
+                .scroll_to_item(0, ScrollStrategy::Top);
         }
         self.ensure_sync_loop(cx);
         if refresh_intent != PullRequestInboxRefreshIntent::LightRefresh {
@@ -295,7 +297,9 @@ impl AppView {
                                 } else {
                                     view.clear_selected_pull_request_detail_state();
                                     view.selection_state.reset_pull_request_index();
-                                    view.pr_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                                    view.inbox_ui
+                                        .list_scroll
+                                        .scroll_to_item(0, ScrollStrategy::Top);
                                 }
                                 view.status = status;
                             }

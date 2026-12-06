@@ -5,7 +5,8 @@ mod mutations;
 mod state;
 
 pub(crate) use action_state::{
-    ReviewCommentSubmission, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+    ReviewActionCommentDialogState, ReviewActionCommentTarget, ReviewCommentSubmission,
+    ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
 };
 pub(crate) use composer::{
     ReviewComposer, ReviewComposerState, ReviewLineSelection, ReviewLineTarget,

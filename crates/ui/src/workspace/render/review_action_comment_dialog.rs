@@ -21,10 +21,10 @@ impl AppView {
         let view = cx.entity().clone();
         window.open_dialog(cx, move |dialog, _, cx| {
             let state = view.read(cx);
-            let Some(target) = state.review_action_comment_target else {
+            let Some(target) = state.review_action_comment.target else {
                 return dialog;
             };
-            let input = state.review_action_comment_input.clone();
+            let input = state.review_action_comment.input.clone();
             let body_empty = input.read(cx).value().trim().is_empty();
             let action_running = state.action_runtime.pull_request_action_kind()
                 == Some(crate::actions::PullRequestActionKind::Review);
