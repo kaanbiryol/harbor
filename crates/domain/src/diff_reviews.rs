@@ -16,12 +16,6 @@ use rows::{
     REVIEW_THREAD_ROWS_PER_ADDITIONAL_COMMENT,
 };
 
-#[derive(Clone, Copy)]
-pub struct AnchoredReviewThread<'a> {
-    anchor: ReviewThreadAnchor,
-    thread: &'a ReviewThread,
-}
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct ReviewThreadAnchor {
     side: ReviewSide,
@@ -130,61 +124,6 @@ impl ReviewThreadIndex {
     }
 }
 
-pub fn anchored_review_threads<'a>(
-    file: &DiffFile,
-    review_threads: &'a [ReviewThread],
-) -> Vec<AnchoredReviewThread<'a>> {
-    review_threads
-        .iter()
-        .filter_map(|thread| {
-            review_thread_anchor(file, thread).map(|anchor| AnchoredReviewThread { anchor, thread })
-        })
-        .collect()
-}
-
-pub fn review_threads_for_line<'a, T>(
-    anchored_threads: &[AnchoredReviewThread<'a>],
-    line: &DiffLine<T>,
-) -> Vec<&'a ReviewThread> {
-    anchored_threads
-        .iter()
-        .filter_map(|anchored_thread| {
-            anchored_thread_matches_line(anchored_thread, line).then_some(anchored_thread.thread)
-        })
-        .collect()
-}
-
-fn anchored_thread_matches_line<T>(
-    anchored_thread: &AnchoredReviewThread<'_>,
-    line: &DiffLine<T>,
-) -> bool {
-    review_anchor_matches_line(anchored_thread.anchor, line)
-}
-
-fn review_thread_anchor(
-    file: &DiffFile,
-    review_thread: &ReviewThread,
-) -> Option<ReviewThreadAnchor> {
-    if let Some(range) = review_thread.range.as_ref()
-        && file_path_matches(file, &range.path)
-    {
-        return Some(ReviewThreadAnchor {
-            side: range.side,
-            line: range.line,
-        });
-    }
-
-    review_thread.comments.iter().find_map(|comment| {
-        let position = comment.position.as_ref()?;
-        if !file_path_matches(file, &position.path) && !file_path_matches(file, &review_thread.path)
-        {
-            return None;
-        }
-
-        review_comment_anchor(position)
-    })
-}
-
 fn review_comment_anchor(position: &ReviewCommentPosition) -> Option<ReviewThreadAnchor> {
     match position.side {
         ReviewSide::Left => {
@@ -208,13 +147,6 @@ fn review_comment_anchor(position: &ReviewCommentPosition) -> Option<ReviewThrea
                     line,
                 })
             }),
-    }
-}
-
-fn review_anchor_matches_line<T>(anchor: ReviewThreadAnchor, line: &DiffLine<T>) -> bool {
-    match anchor.side {
-        ReviewSide::Left => line.old_line == Some(anchor.line),
-        ReviewSide::Right => line.new_line == Some(anchor.line),
     }
 }
 
@@ -248,6 +180,77 @@ mod tests {
     use crate::diff::{ParsedDiff, parse_unified_diff};
 
     use super::*;
+
+    fn review_thread_anchor(
+        file: &DiffFile,
+        review_thread: &ReviewThread,
+    ) -> Option<ReviewThreadAnchor> {
+        if let Some(range) = review_thread.range.as_ref()
+            && file_path_matches(file, &range.path)
+        {
+            return Some(ReviewThreadAnchor {
+                side: range.side,
+                line: range.line,
+            });
+        }
+
+        review_thread.comments.iter().find_map(|comment| {
+            let position = comment.position.as_ref()?;
+            if !file_path_matches(file, &position.path)
+                && !file_path_matches(file, &review_thread.path)
+            {
+                return None;
+            }
+
+            review_comment_anchor(position)
+        })
+    }
+
+    fn review_anchor_matches_line<T>(anchor: ReviewThreadAnchor, line: &DiffLine<T>) -> bool {
+        match anchor.side {
+            ReviewSide::Left => line.old_line == Some(anchor.line),
+            ReviewSide::Right => line.new_line == Some(anchor.line),
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    struct AnchoredReviewThread<'a> {
+        anchor: ReviewThreadAnchor,
+        thread: &'a ReviewThread,
+    }
+
+    fn anchored_review_threads<'a>(
+        file: &DiffFile,
+        review_threads: &'a [ReviewThread],
+    ) -> Vec<AnchoredReviewThread<'a>> {
+        review_threads
+            .iter()
+            .filter_map(|thread| {
+                review_thread_anchor(file, thread)
+                    .map(|anchor| AnchoredReviewThread { anchor, thread })
+            })
+            .collect()
+    }
+
+    fn review_threads_for_line<'a, T>(
+        anchored_threads: &[AnchoredReviewThread<'a>],
+        line: &DiffLine<T>,
+    ) -> Vec<&'a ReviewThread> {
+        anchored_threads
+            .iter()
+            .filter_map(|anchored_thread| {
+                anchored_thread_matches_line(anchored_thread, line)
+                    .then_some(anchored_thread.thread)
+            })
+            .collect()
+    }
+
+    fn anchored_thread_matches_line<T>(
+        anchored_thread: &AnchoredReviewThread<'_>,
+        line: &DiffLine<T>,
+    ) -> bool {
+        review_anchor_matches_line(anchored_thread.anchor, line)
+    }
 
     fn diff_row_count<T>(diff: &ParsedDiff<T>) -> usize {
         diff.hunks.iter().map(|hunk| hunk.lines.len() + 1).sum()
