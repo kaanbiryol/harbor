@@ -129,84 +129,83 @@ impl AppView {
         (items, unresolved_thread_count, data)
     }
 
-    pub(crate) fn render_pull_request_overview_panel(
-        &mut self,
-        pr: Option<&PullRequest>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(pr) = pr else {
-            if self.pull_request_workspace_loading() {
-                let message = if self.pull_request_inbox.is_loading() {
-                    "Loading pull requests…"
-                } else {
-                    "Opening workspace…"
-                };
-                return div()
-                    .debug_selector(|| "pull-request-workspace-loading".to_string())
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap_3()
-                    .child(Spinner::new().large())
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(color::text_secondary())
-                            .child(message),
-                    )
-                    .into_any_element();
-            }
-
-            let has_repository = self.repository_state.has_configured_repo();
-            let (icon, title, description) = if !has_repository {
-                (
-                    Octicon::FileDirectory,
-                    "No repository selected",
-                    "Choose a repository from the title bar to load its pull requests.",
-                )
-            } else if let Some(error) = self.pull_request_inbox.load_error() {
-                (Octicon::Alert, "Could not load pull requests", error)
-            } else if self.pull_requests.is_empty() {
-                (
-                    Octicon::GitPullRequest,
-                    self.pull_request_inbox.mode().empty_message(),
-                    "Refresh to check again, or choose another repository from the title bar.",
-                )
+    fn render_overview_without_selection(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.pull_request_workspace_loading() {
+            let message = if self.pull_request_inbox.is_loading() {
+                "Loading pull requests…"
             } else {
-                (
-                    Octicon::GitPullRequest,
-                    "No pull request selected",
-                    "Select a pull request from the list to view its overview, changes, reviews, and checks.",
-                )
+                "Opening workspace…"
             };
-
-            return render_empty_state(icon, title, description)
-                .debug_selector(|| "pull-request-empty-state".to_string())
-                .when(has_repository, |element| {
-                    element.child(
-                        div().pt_2().child(
-                            Button::new("refresh-empty-pull-request-inbox")
-                                .icon(Octicon::Sync)
-                                .label("refresh")
-                                .small()
-                                .outline()
-                                .loading(self.pull_request_inbox.is_loading())
-                                .disabled(self.pull_request_inbox.is_loading())
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.reload_pull_request_inbox(cx);
-                                })),
-                        ),
-                    )
-                })
+            return div()
+                .debug_selector(|| "pull-request-workspace-loading".to_string())
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .child(Spinner::new().large())
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(color::text_secondary())
+                        .child(message),
+                )
                 .into_any_element();
+        }
+
+        let has_repository = self.repository_state.has_configured_repo();
+        let (icon, title, description) = if !has_repository {
+            (
+                Octicon::FileDirectory,
+                "No repository selected",
+                "Choose a repository from the title bar to load its pull requests.",
+            )
+        } else if let Some(error) = self.pull_request_inbox.load_error() {
+            (Octicon::Alert, "Could not load pull requests", error)
+        } else if self.pull_requests.is_empty() {
+            (
+                Octicon::GitPullRequest,
+                self.pull_request_inbox.mode().empty_message(),
+                "Refresh to check again, or choose another repository from the title bar.",
+            )
+        } else {
+            (
+                Octicon::GitPullRequest,
+                "No pull request selected",
+                "Select a pull request from the list to view its overview, changes, reviews, and checks.",
+            )
         };
-        let Some(detail_key) = self.selected_pull_request_detail_key() else {
-            return render_overview_activity_loading();
-        };
+
+        render_empty_state(icon, title, description)
+            .debug_selector(|| "pull-request-empty-state".to_string())
+            .when(has_repository, |element| {
+                element.child(
+                    div().pt_2().child(
+                        Button::new("refresh-empty-pull-request-inbox")
+                            .icon(Octicon::Sync)
+                            .label("refresh")
+                            .small()
+                            .outline()
+                            .loading(self.pull_request_inbox.is_loading())
+                            .disabled(self.pull_request_inbox.is_loading())
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.reload_pull_request_inbox(cx);
+                            })),
+                    ),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn advance_overview_readiness(
+        &mut self,
+        pr: &PullRequest,
+        detail_key: PullRequestDetailCacheKey,
+        cx: &mut Context<Self>,
+    ) {
         let initial_data_finished = self.detail_state.details_ready()
             && self.detail_state.commits_finished()
             && self.review_state.reviews_finished();
@@ -225,6 +224,20 @@ impl AppView {
                 self.schedule_overview_reveal(detail_key, cx);
             }
         }
+    }
+
+    pub(crate) fn render_pull_request_overview_panel(
+        &mut self,
+        pr: Option<&PullRequest>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(pr) = pr else {
+            return self.render_overview_without_selection(cx);
+        };
+        let Some(detail_key) = self.selected_pull_request_detail_key() else {
+            return render_overview_activity_loading();
+        };
+        self.advance_overview_readiness(pr, detail_key, cx);
         let overview_ready = self.overview_state.is_ready();
         let activity_loading =
             self.review_state.reviews_loading() || self.detail_state.commits_loading();
