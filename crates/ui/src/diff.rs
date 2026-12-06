@@ -182,9 +182,13 @@ fn apply_document_styles(
             if line_range.attach {
                 let start = range.start.max(line_range.start);
                 let end = range.end.min(line_range.end);
-                if start < end {
-                    diff.hunks[line_range.hunk_index].lines[line_range.line_index]
-                        .syntax_highlights
+                if start < end
+                    && let Some(line) = diff
+                        .hunks
+                        .get_mut(line_range.hunk_index)
+                        .and_then(|hunk| hunk.lines.get_mut(line_range.line_index))
+                {
+                    line.syntax_highlights
                         .push((start - line_range.start..end - line_range.start, style));
                 }
             }
