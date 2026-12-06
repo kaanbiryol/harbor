@@ -17,14 +17,18 @@ use crate::{
 };
 
 impl AppView {
-    pub(super) fn render_github_auth_control(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_github_auth_control(
+        &self,
+        anchor: Anchor,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let view = cx.entity().clone();
         let status = self.auth_status().clone();
         let trigger = render_github_auth_trigger(&status);
 
         Popover::new("github-auth-popover")
             .appearance(false)
-            .anchor(Anchor::TopRight)
+            .anchor(anchor)
             .open(self.github_auth_popover_open())
             .on_open_change({
                 let view = view.clone();
@@ -54,7 +58,7 @@ fn render_github_auth_trigger(status: &GitHubAuthStatus) -> ImmediateTooltip<But
                 .small()
                 .compact()
                 .rounded(px(999.0))
-                .child(render_github_account_avatar(login.as_deref(), 20.0)),
+                .child(render_github_account_avatar(login.as_deref(), 16.0)),
             "GitHub account",
         ),
         _ => (

@@ -5,7 +5,7 @@ use crate::gpui_component::{
     status_bar::StatusBar,
     tooltip::Tooltip,
 };
-use gpui::{Context, IntoElement, div, prelude::*};
+use gpui::{Anchor, Context, IntoElement, div, prelude::*};
 
 use crate::{
     actions::{KEY_CONTEXT, TogglePullRequestInbox},
@@ -87,6 +87,7 @@ impl AppView {
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })
+            .right(self.render_github_auth_control(Anchor::BottomRight, cx))
     }
 }
 

@@ -15,6 +15,7 @@ use crate::workspace::AppView;
 mod auth_gate;
 mod auth_gate_signed_out;
 mod auth_preview;
+mod github_auth;
 pub(crate) mod header;
 mod inbox;
 mod inbox_body;

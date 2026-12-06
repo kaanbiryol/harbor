@@ -1,4 +1,3 @@
-mod github_auth;
 mod open_with;
 
 pub(crate) use open_with::open_with_action;
@@ -6,7 +5,7 @@ mod repository_switcher_rows;
 mod switchers;
 
 use crate::gpui_component::{StyledExt, TitleBar};
-use gpui::{Context, IntoElement, Window, div, prelude::*, px};
+use gpui::{Anchor, Context, IntoElement, Window, div, prelude::*, px};
 
 use crate::{visual::color, workspace::AppView};
 
@@ -57,7 +56,9 @@ impl AppView {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(self.render_github_auth_control(cx))
+                            .when(!show_repository_switcher, |element| {
+                                element.child(self.render_github_auth_control(Anchor::TopRight, cx))
+                            })
                             .child(self.render_open_with_dropdown(cx)),
                     ),
             )
