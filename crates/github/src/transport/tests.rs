@@ -139,16 +139,6 @@ fn records_latest_successful_rate_limit() {
     assert_eq!(rate_limit.limit, Some(5000));
     assert_eq!(rate_limit.reset_epoch_seconds, Some(1_770_000_000));
     assert_eq!(rate_limit.used, Some(12));
-
-    let attribution = coordinator.latest_request_attribution().unwrap();
-    assert_eq!(attribution.operation_name, "HarborRepositoryPullRequests");
-    assert_eq!(attribution.family, GitHubApiFamily::GraphQl);
-    assert_eq!(attribution.graphql_cost, Some(7));
-    assert_eq!(attribution.duration_ms, 25);
-
-    let recent = coordinator.recent_request_attributions();
-    assert_eq!(recent.len(), 1);
-    assert_eq!(recent[0].operation_name, "HarborRepositoryPullRequests");
 }
 
 #[test]

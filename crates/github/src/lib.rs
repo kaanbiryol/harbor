@@ -64,13 +64,13 @@ pub enum ConditionalFetch<T> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GitHubApiFamily {
+pub(crate) enum GitHubApiFamily {
     Rest,
     GraphQl,
 }
 
 impl GitHubApiFamily {
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Rest => "rest",
             Self::GraphQl => "graphql",
@@ -79,16 +79,16 @@ impl GitHubApiFamily {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GitHubRequestAttribution {
-    pub operation_name: String,
-    pub family: GitHubApiFamily,
-    pub resource: Option<String>,
-    pub graphql_cost: Option<u64>,
-    pub remaining: Option<u64>,
-    pub limit: Option<u64>,
-    pub used: Option<u64>,
-    pub spent: Option<u64>,
-    pub duration_ms: u64,
+pub(crate) struct GitHubRequestAttribution {
+    operation_name: String,
+    family: GitHubApiFamily,
+    resource: Option<String>,
+    graphql_cost: Option<u64>,
+    remaining: Option<u64>,
+    limit: Option<u64>,
+    used: Option<u64>,
+    spent: Option<u64>,
+    duration_ms: u64,
 }
 
 #[derive(Clone, Debug, thiserror::Error)]

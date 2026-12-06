@@ -6,10 +6,7 @@ use serde_json::Value;
 
 #[cfg(test)]
 use crate::GitHubApiFamily;
-use crate::{
-    ConditionalFetch, GitHubError, GitHubRateLimitStatus, GitHubRequestAttribution,
-    HttpCacheValidator, Result,
-};
+use crate::{ConditionalFetch, GitHubError, GitHubRateLimitStatus, HttpCacheValidator, Result};
 
 mod coordinator;
 mod errors;
@@ -64,14 +61,6 @@ pub trait GitHubTransport: Send + Sync {
 
     fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
         self.latest_rate_limit().into_iter().collect()
-    }
-
-    fn latest_request_attribution(&self) -> Option<GitHubRequestAttribution> {
-        None
-    }
-
-    fn recent_request_attributions(&self) -> Vec<GitHubRequestAttribution> {
-        self.latest_request_attribution().into_iter().collect()
     }
 }
 
@@ -155,20 +144,6 @@ impl GitHubTransport for GitHubTransportSource {
         match self {
             Self::Token(transport) => transport.latest_rate_limits(),
             Self::GhCli(transport) => transport.latest_rate_limits(),
-        }
-    }
-
-    fn latest_request_attribution(&self) -> Option<GitHubRequestAttribution> {
-        match self {
-            Self::Token(transport) => transport.latest_request_attribution(),
-            Self::GhCli(transport) => transport.latest_request_attribution(),
-        }
-    }
-
-    fn recent_request_attributions(&self) -> Vec<GitHubRequestAttribution> {
-        match self {
-            Self::Token(transport) => transport.recent_request_attributions(),
-            Self::GhCli(transport) => transport.recent_request_attributions(),
         }
     }
 }

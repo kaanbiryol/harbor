@@ -8,8 +8,8 @@ use serde_json::Value;
 use url::form_urlencoded;
 
 use crate::{
-    ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus,
-    GitHubRequestAttribution, GitHubTransport, HttpCacheValidator, Result,
+    ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus, GitHubTransport,
+    HttpCacheValidator, Result,
 };
 
 use super::{
@@ -244,14 +244,6 @@ impl GitHubTransport for OctocrabTransport {
 
     fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
         self.coordinator.latest_rate_limits()
-    }
-
-    fn latest_request_attribution(&self) -> Option<GitHubRequestAttribution> {
-        self.coordinator.latest_request_attribution()
-    }
-
-    fn recent_request_attributions(&self) -> Vec<GitHubRequestAttribution> {
-        self.coordinator.recent_request_attributions()
     }
 }
 

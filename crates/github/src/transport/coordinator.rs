@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     io::Write,
     process::{Output, Stdio},
     sync::{Arc, Condvar, Mutex},
@@ -9,10 +9,7 @@ use std::{
 use http::StatusCode;
 use serde_json::Value;
 
-use crate::{
-    ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus,
-    GitHubRequestAttribution, Result,
-};
+use crate::{ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus, Result};
 
 use super::errors::{
     graphql_rate_limit_error, map_failed_status, map_http_failure, map_spawn_error,
@@ -52,8 +49,6 @@ pub(super) struct GhCliRequestCoordinatorState {
     in_flight_json_reads: HashMap<String, Arc<InFlightJsonRequest>>,
     latest_rate_limit: Option<GitHubRateLimitStatus>,
     latest_rate_limits: HashMap<String, GitHubRateLimitStatus>,
-    latest_request_attribution: Option<GitHubRequestAttribution>,
-    recent_request_attributions: VecDeque<GitHubRequestAttribution>,
 }
 
 #[cfg(test)]

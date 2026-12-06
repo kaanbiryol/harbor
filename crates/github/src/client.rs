@@ -7,7 +7,7 @@ mod workflows;
 
 use harbor_domain::{PullRequest, RepoId, SubmitPullRequestReviewEvent, WorkflowRun};
 
-use crate::{GitHubRateLimitStatus, GitHubRequestAttribution, GitHubTransport};
+use crate::{GitHubRateLimitStatus, GitHubTransport};
 
 #[derive(Clone, Debug)]
 pub struct GitHubClient<T> {
@@ -67,14 +67,6 @@ where
 
     pub fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
         self.transport.latest_rate_limits()
-    }
-
-    pub fn latest_request_attribution(&self) -> Option<GitHubRequestAttribution> {
-        self.transport.latest_request_attribution()
-    }
-
-    pub fn recent_request_attributions(&self) -> Vec<GitHubRequestAttribution> {
-        self.transport.recent_request_attributions()
     }
 }
 

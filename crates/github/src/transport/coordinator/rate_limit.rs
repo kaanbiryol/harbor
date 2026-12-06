@@ -7,8 +7,6 @@ use crate::{
 
 use super::GhCliRequestCoordinator;
 
-const MAX_REQUEST_ATTRIBUTION_HISTORY: usize = 100;
-
 impl GhCliRequestCoordinator {
     pub(in crate::transport) fn latest_rate_limit(&self) -> Option<GitHubRateLimitStatus> {
         self.state
@@ -24,28 +22,6 @@ impl GhCliRequestCoordinator {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .latest_rate_limits
             .values()
-            .cloned()
-            .collect()
-    }
-
-    pub(in crate::transport) fn latest_request_attribution(
-        &self,
-    ) -> Option<GitHubRequestAttribution> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .latest_request_attribution
-            .clone()
-    }
-
-    pub(in crate::transport) fn recent_request_attributions(
-        &self,
-    ) -> Vec<GitHubRequestAttribution> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .recent_request_attributions
-            .iter()
             .cloned()
             .collect()
     }
@@ -87,13 +63,6 @@ impl GhCliRequestCoordinator {
 
         state.latest_rate_limit = Some(rate_limit_status.clone());
         state.latest_rate_limits.insert(resource, rate_limit_status);
-        state.latest_request_attribution = Some(attribution.clone());
-        state
-            .recent_request_attributions
-            .push_back(attribution.clone());
-        while state.recent_request_attributions.len() > MAX_REQUEST_ATTRIBUTION_HISTORY {
-            drop(state.recent_request_attributions.pop_front());
-        }
 
         let graphql_expense = attribution.graphql_cost.or(attribution.spent);
         if attribution.family == GitHubApiFamily::GraphQl && graphql_expense.unwrap_or(0) >= 20 {
