@@ -34,7 +34,7 @@ impl AppView {
                     let on_close_view = on_close_view.clone();
                     move |_, _, cx| {
                         on_close_view.update(cx, |view, cx| {
-                            view.settings_open = false;
+                            view.settings.open = false;
                             view.set_status("Closed settings".to_string(), cx);
                         });
                     }
@@ -51,7 +51,7 @@ impl AppView {
 
 fn render_settings_dialog_content(view: Entity<AppView>, cx: &mut App) -> impl IntoElement {
     let state = view.read(cx);
-    let section = state.settings_section;
+    let section = state.settings.section;
     let error = state.preferences.error.clone();
     let loading = state.preferences.loading;
     let content = match section {
@@ -95,7 +95,7 @@ fn render_settings_dialog_content(view: Entity<AppView>, cx: &mut App) -> impl I
                         )
                         .on_click(move |_, _, cx| {
                             view.update(cx, |view, cx| {
-                                view.settings_section = item;
+                                view.settings.section = item;
                                 cx.notify();
                             });
                         })

@@ -12,9 +12,9 @@ use harbor_sync::{ActivityState, SyncPolicy};
 use crate::actions::{PanelTab, PullRequestMetadataField};
 
 use super::{
-    ActionRuntimeState, AppView, DIFF_LIST_OVERDRAW, GitHubAuthStatus, GitHubCliAvailability,
-    OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestFilters,
-    ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState, SettingsSection,
+    ActionRuntimeState, AppView, AuthUiState, DIFF_LIST_OVERDRAW, OVERVIEW_LIST_OVERDRAW,
+    PANEL_LIST_OVERDRAW, PullRequestFilters, ReviewActionCommentDialogState, ReviewComposerState,
+    ReviewRuntimeState, SettingsUiState,
     external_apps::ExternalAppAvailability,
     state::{
         AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
@@ -235,15 +235,11 @@ impl AppView {
             github_api,
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             auth_generation: 0,
+            auth: AuthUiState::default(),
+            settings: SettingsUiState::default(),
             account: AccountState::default(),
-            auth_status: GitHubAuthStatus::Loading,
-            github_cli_availability: GitHubCliAvailability::Checking,
-            github_auth_popover_open: false,
-            settings_open: false,
-            settings_section: SettingsSection::GitHub,
             preferences: super::settings::PreferencesState::default(),
             diff_display: super::diff_display::DiffDisplayState::default(),
-            auth_switch_status: None,
             tasks: WorkspaceTasks::default(),
             repository_state: RepositoryUiState::new(
                 repository_search_input,

@@ -28,6 +28,22 @@ impl GitHubAuthSource {
     }
 }
 
+pub(crate) struct AuthUiState {
+    pub(crate) status: GitHubAuthStatus,
+    pub(crate) cli_availability: GitHubCliAvailability,
+    pub(crate) popover_open: bool,
+}
+
+impl Default for AuthUiState {
+    fn default() -> Self {
+        Self {
+            status: GitHubAuthStatus::Loading,
+            cli_availability: GitHubCliAvailability::Checking,
+            popover_open: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum GitHubCliAvailability {
     Checking,

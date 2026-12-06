@@ -18,7 +18,7 @@ const DEFAULT_GITHUB_OAUTH_CLIENT_ID: &str = "Ov23liH046TDAFHhtJEU";
 
 impl AppView {
     pub(crate) fn auth_status(&self) -> &GitHubAuthStatus {
-        &self.auth_status
+        &self.auth.status
     }
 
     pub(crate) fn github_auth_gate_visible(&self) -> bool {
@@ -32,7 +32,7 @@ impl AppView {
     }
 
     pub(crate) fn github_cli_availability(&self) -> &GitHubCliAvailability {
-        &self.github_cli_availability
+        &self.auth.cli_availability
     }
 
     pub(crate) fn current_github_auth_source(&self) -> Option<GitHubAuthSource> {
@@ -49,9 +49,9 @@ impl AppView {
     }
 
     pub(crate) fn github_auth_popover_open(&self) -> bool {
-        self.github_auth_popover_open
+        self.auth.popover_open
             && matches!(
-                self.auth_status,
+                self.auth.status,
                 GitHubAuthStatus::SigningIn { .. }
                     | GitHubAuthStatus::SignedOut
                     | GitHubAuthStatus::MissingClientId
@@ -61,7 +61,7 @@ impl AppView {
     }
 
     fn fail_github_credential_load(&mut self, error: String) {
-        self.auth_status = GitHubAuthStatus::Failed(error);
+        self.auth.status = GitHubAuthStatus::Failed(error);
         if !self.github_api.has_auth() {
             self.show_github_sign_in_required();
         }
@@ -69,23 +69,23 @@ impl AppView {
     }
 
     pub(crate) fn open_github_auth_popover(&mut self, cx: &mut Context<Self>) {
-        self.github_auth_popover_open = true;
+        self.auth.popover_open = true;
         cx.notify();
     }
 
     pub(crate) fn dismiss_github_auth_popover(&mut self, cx: &mut Context<Self>) {
-        self.github_auth_popover_open = false;
+        self.auth.popover_open = false;
         if self.github_api.has_auth() {
             cx.notify();
             return;
         }
 
-        match &self.auth_status {
+        match &self.auth.status {
             GitHubAuthStatus::SigningIn { .. } => {
                 self.status = "Waiting for GitHub authorization".to_string();
             }
             GitHubAuthStatus::MissingClientId | GitHubAuthStatus::Failed(_) => {
-                self.auth_status = GitHubAuthStatus::SignedOut;
+                self.auth.status = GitHubAuthStatus::SignedOut;
                 self.show_github_sign_in_required();
             }
             GitHubAuthStatus::Loading
@@ -96,9 +96,9 @@ impl AppView {
     }
 
     pub(super) fn load_github_credentials(&mut self, cx: &mut Context<Self>) {
-        self.auth_status = GitHubAuthStatus::Loading;
-        self.github_cli_availability = GitHubCliAvailability::Checking;
-        self.github_auth_popover_open = false;
+        self.auth.status = GitHubAuthStatus::Loading;
+        self.auth.cli_availability = GitHubCliAvailability::Checking;
+        self.auth.popover_open = false;
         let store = self.repository_state.store();
         let source_task =
             cx.background_spawn(async move { load_saved_github_auth_source(store).await });
@@ -153,13 +153,13 @@ impl AppView {
                             match token {
                                 Ok(source) => view.finish_authenticated_github_sign_in(source, cx),
                                 Err(error) => {
-                                    view.github_auth_popover_open = true;
+                                    view.auth.popover_open = true;
                                     view.fail_github_credential_load(error);
                                 }
                             }
                         }
                         Ok(None) => {
-                            view.auth_status = GitHubAuthStatus::SignedOut;
+                            view.auth.status = GitHubAuthStatus::SignedOut;
                             if !view.github_api.has_auth() {
                                 view.show_github_sign_in_required();
                             }
@@ -187,8 +187,8 @@ impl AppView {
         let delete_source_task =
             cx.background_spawn(async move { delete_saved_github_auth_source(store).await });
         let clear_result = self.github_api.clear_auth();
-        self.auth_status = GitHubAuthStatus::SignedOut;
-        self.github_auth_popover_open = false;
+        self.auth.status = GitHubAuthStatus::SignedOut;
+        self.auth.popover_open = false;
         self.show_github_sign_in_required();
         self.probe_github_cli_availability(cx);
         match clear_result {
@@ -209,7 +209,7 @@ impl AppView {
                     if let Err(error) = delete_token_result {
                         let message = error.to_string();
                         if !is_missing_credential_error(&message) {
-                            view.auth_status = GitHubAuthStatus::Failed(message.clone());
+                            view.auth.status = GitHubAuthStatus::Failed(message.clone());
                             view.report_error(
                                 format!("Failed to remove GitHub credentials: {message}"),
                                 cx,
@@ -217,7 +217,7 @@ impl AppView {
                         }
                     }
                     if let Err(error) = delete_source_result {
-                        view.auth_status = GitHubAuthStatus::Failed(error.clone());
+                        view.auth.status = GitHubAuthStatus::Failed(error.clone());
                         view.report_error(
                             format!("Failed to remove GitHub auth preference: {error}"),
                             cx,
@@ -240,12 +240,12 @@ impl AppView {
         // Stored repositories load only after the account lookup returns, so keep
         // the workspace in its loading state instead of flashing an empty one.
         self.repository_state.start_loading();
-        self.auth_status = GitHubAuthStatus::SignedIn {
+        self.auth.status = GitHubAuthStatus::SignedIn {
             login: None,
             source,
         };
-        self.auth_switch_status = None;
-        self.github_auth_popover_open = false;
+        self.settings.auth_switch_status = None;
+        self.auth.popover_open = false;
         self.status = match source {
             GitHubAuthSource::OAuth => "Signed in to GitHub".to_string(),
             GitHubAuthSource::GhCli => "Signed in with GitHub CLI".to_string(),
@@ -259,7 +259,7 @@ impl AppView {
 
     pub(super) fn show_github_sign_in_required(&mut self) {
         self.clear_authenticated_github_content();
-        self.status = match &self.auth_status {
+        self.status = match &self.auth.status {
             GitHubAuthStatus::Loading => "Checking GitHub sign-in…".to_string(),
             GitHubAuthStatus::SigningIn { .. } => {
                 "Finish GitHub sign in in your browser".to_string()
@@ -308,13 +308,13 @@ impl AppView {
                 "failed to update github account state",
                 move |view, cx| match result {
                     Ok(login) => {
-                        if let GitHubAuthStatus::SignedIn { source, .. } = view.auth_status {
+                        if let GitHubAuthStatus::SignedIn { source, .. } = view.auth.status {
                             if !view.github_api.has_auth() {
                                 view.repository_state.finish_loading();
                                 cx.notify();
                                 return;
                             }
-                            view.auth_status = GitHubAuthStatus::SignedIn {
+                            view.auth.status = GitHubAuthStatus::SignedIn {
                                 login: Some(login.clone()),
                                 source,
                             };
@@ -324,7 +324,7 @@ impl AppView {
                         }
                     }
                     Err(error) => {
-                        if matches!(view.auth_status, GitHubAuthStatus::SignedIn { .. }) {
+                        if matches!(view.auth.status, GitHubAuthStatus::SignedIn { .. }) {
                             tracing::warn!(%error, "failed to load signed-in github account");
                             view.load_repository_preferences(cx);
                             view.report_error(
@@ -418,18 +418,18 @@ mod tests {
         let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
             let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
             view.update(cx, |view, cx| {
-                view.auth_status = GitHubAuthStatus::SigningIn {
+                view.auth.status = GitHubAuthStatus::SigningIn {
                     user_code: "8F0B-1F01".to_string(),
                     verification_uri: "https://github.com/login/device".to_string(),
                 };
-                view.github_auth_popover_open = true;
+                view.auth.popover_open = true;
                 view.tasks
                     .set_auth_task(cx.spawn(async move |_view, _cx| {}));
 
                 view.dismiss_github_auth_popover(cx);
 
                 assert_eq!(
-                    view.auth_status,
+                    view.auth.status,
                     GitHubAuthStatus::SigningIn {
                         user_code: "8F0B-1F01".to_string(),
                         verification_uri: "https://github.com/login/device".to_string(),
@@ -444,7 +444,7 @@ mod tests {
 
         view_entity.read_with(cx, |view, _| {
             assert!(matches!(
-                view.auth_status,
+                view.auth.status,
                 GitHubAuthStatus::SigningIn { .. }
             ));
         });
@@ -455,11 +455,11 @@ mod tests {
         let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
             let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
             view.update(cx, |view, _| {
-                view.auth_status = GitHubAuthStatus::SignedIn {
+                view.auth.status = GitHubAuthStatus::SignedIn {
                     login: Some("octocat".to_string()),
                     source: GitHubAuthSource::GhCli,
                 };
-                view.auth_switch_status = Some(AuthSwitchStatus::StartingOAuth);
+                view.settings.auth_switch_status = Some(AuthSwitchStatus::StartingOAuth);
 
                 assert_eq!(
                     view.current_github_auth_source(),

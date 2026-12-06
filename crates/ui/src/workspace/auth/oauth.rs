@@ -25,8 +25,8 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let Some(client_id) = github_oauth_client_id() else {
-            self.auth_status = GitHubAuthStatus::MissingClientId;
-            self.github_auth_popover_open = true;
+            self.auth.status = GitHubAuthStatus::MissingClientId;
+            self.auth.popover_open = true;
             if !self.github_api.has_auth() {
                 self.show_github_sign_in_required();
             }
@@ -37,8 +37,8 @@ impl AppView {
             return;
         };
 
-        self.auth_status = GitHubAuthStatus::Loading;
-        self.github_auth_popover_open = false;
+        self.auth.status = GitHubAuthStatus::Loading;
+        self.auth.popover_open = false;
         self.status = "Starting GitHub sign in".to_string();
         let task = cx.background_spawn(async move { start_oauth_device_flow(client_id).await });
 
@@ -53,11 +53,11 @@ impl AppView {
                         Ok(flow) => {
                             let user_code = flow.user_code().to_string();
                             let verification_uri = flow.verification_uri().to_string();
-                            view.auth_status = GitHubAuthStatus::SigningIn {
+                            view.auth.status = GitHubAuthStatus::SigningIn {
                                 user_code: user_code.clone(),
                                 verification_uri: verification_uri.clone(),
                             };
-                            view.github_auth_popover_open = true;
+                            view.auth.popover_open = true;
                             view.status =
                                 "Enter the GitHub device code in your browser".to_string();
                             cx.write_to_clipboard(ClipboardItem::new_string(user_code));
@@ -65,8 +65,8 @@ impl AppView {
                             view.poll_github_device_flow(flow, cx);
                         }
                         Err(error) => {
-                            view.auth_status = GitHubAuthStatus::Failed(error.to_string());
-                            view.github_auth_popover_open = true;
+                            view.auth.status = GitHubAuthStatus::Failed(error.to_string());
+                            view.auth.popover_open = true;
                             view.status = format!("Failed to start GitHub sign in: {error}");
                         }
                     }
@@ -90,12 +90,12 @@ impl AppView {
 
         let Some(client_id) = github_oauth_client_id() else {
             let message = format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub");
-            self.auth_switch_status = Some(AuthSwitchStatus::Failed(message.clone()));
+            self.settings.auth_switch_status = Some(AuthSwitchStatus::Failed(message.clone()));
             self.set_status(message, cx);
             return;
         };
 
-        self.auth_switch_status = Some(AuthSwitchStatus::StartingOAuth);
+        self.settings.auth_switch_status = Some(AuthSwitchStatus::StartingOAuth);
         self.status = "Starting GitHub OAuth switch".to_string();
         let task = cx.background_spawn(async move { start_oauth_device_flow(client_id).await });
 
@@ -110,10 +110,11 @@ impl AppView {
                         Ok(flow) => {
                             let user_code = flow.user_code().to_string();
                             let verification_uri = flow.verification_uri().to_string();
-                            view.auth_switch_status = Some(AuthSwitchStatus::WaitingOAuth {
-                                user_code: user_code.clone(),
-                                verification_uri: verification_uri.clone(),
-                            });
+                            view.settings.auth_switch_status =
+                                Some(AuthSwitchStatus::WaitingOAuth {
+                                    user_code: user_code.clone(),
+                                    verification_uri: verification_uri.clone(),
+                                });
                             view.status =
                                 "Enter the GitHub device code in your browser".to_string();
                             cx.write_to_clipboard(ClipboardItem::new_string(user_code));
@@ -122,7 +123,7 @@ impl AppView {
                         }
                         Err(error) => {
                             let message = format!("Failed to start GitHub OAuth: {error}");
-                            view.auth_switch_status =
+                            view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(message.clone()));
                             view.status = message;
                         }
@@ -137,7 +138,7 @@ impl AppView {
     pub(crate) fn open_github_device_verification(&mut self, cx: &mut Context<Self>) {
         if let GitHubAuthStatus::SigningIn {
             verification_uri, ..
-        } = &self.auth_status
+        } = &self.auth.status
         {
             cx.open_url(verification_uri);
             self.set_status("Opened GitHub device verification".to_string(), cx);
@@ -145,7 +146,7 @@ impl AppView {
     }
 
     pub(crate) fn copy_github_device_code(&mut self, cx: &mut Context<Self>) {
-        if let GitHubAuthStatus::SigningIn { user_code, .. } = &self.auth_status {
+        if let GitHubAuthStatus::SigningIn { user_code, .. } = &self.auth.status {
             cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()));
             self.set_status("Copied GitHub device code".to_string(), cx);
         }
@@ -154,7 +155,7 @@ impl AppView {
     pub(crate) fn open_github_auth_switch_verification(&mut self, cx: &mut Context<Self>) {
         if let Some(AuthSwitchStatus::WaitingOAuth {
             verification_uri, ..
-        }) = &self.auth_switch_status
+        }) = &self.settings.auth_switch_status
         {
             cx.open_url(verification_uri);
             self.set_status("Opened GitHub device verification".to_string(), cx);
@@ -162,7 +163,9 @@ impl AppView {
     }
 
     pub(crate) fn copy_github_auth_switch_device_code(&mut self, cx: &mut Context<Self>) {
-        if let Some(AuthSwitchStatus::WaitingOAuth { user_code, .. }) = &self.auth_switch_status {
+        if let Some(AuthSwitchStatus::WaitingOAuth { user_code, .. }) =
+            &self.settings.auth_switch_status
+        {
             cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()));
             self.set_status("Copied GitHub device code".to_string(), cx);
         }
@@ -186,7 +189,7 @@ impl AppView {
                         Ok(token) => view.persist_github_token(token, GitHubAuthSource::OAuth, cx),
                         Err(error) => {
                             let still_showing_this_device_code = matches!(
-                                &view.auth_status,
+                                &view.auth.status,
                                 GitHubAuthStatus::SigningIn {
                                     user_code: active_user_code,
                                     ..
@@ -196,8 +199,8 @@ impl AppView {
                                 return;
                             }
 
-                            view.auth_status = GitHubAuthStatus::Failed(error.to_string());
-                            view.github_auth_popover_open = true;
+                            view.auth.status = GitHubAuthStatus::Failed(error.to_string());
+                            view.auth.popover_open = true;
                             if !view.github_api.has_auth() {
                                 view.show_github_sign_in_required();
                             }
@@ -230,7 +233,7 @@ impl AppView {
                         }
                         Err(error) => {
                             let still_showing_this_device_code = matches!(
-                                &view.auth_switch_status,
+                                &view.settings.auth_switch_status,
                                 Some(AuthSwitchStatus::WaitingOAuth {
                                     user_code: active_user_code,
                                     ..
@@ -241,7 +244,7 @@ impl AppView {
                             }
 
                             let message = format!("GitHub OAuth switch failed: {error}");
-                            view.auth_switch_status =
+                            view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(message.clone()));
                             view.status = message;
                         }
@@ -278,11 +281,11 @@ impl AppView {
                         "failed to update github credential save state",
                         move |view, cx| {
                             if let Err(error) = write_token_result {
-                                view.auth_status = GitHubAuthStatus::Failed(error.to_string());
+                                view.auth.status = GitHubAuthStatus::Failed(error.to_string());
                                 view.status =
                                     format!("Signed in, but failed to save GitHub auth: {error}");
                             } else if let Err(error) = write_source_result {
-                                view.auth_status = GitHubAuthStatus::Failed(error.clone());
+                                view.auth.status = GitHubAuthStatus::Failed(error.clone());
                                 view.status = format!(
                                     "Signed in, but failed to save GitHub auth preference: {error}"
                                 );
@@ -293,8 +296,8 @@ impl AppView {
                 }));
             }
             Err(error) => {
-                self.auth_status = GitHubAuthStatus::Failed(error.to_string());
-                self.github_auth_popover_open = true;
+                self.auth.status = GitHubAuthStatus::Failed(error.to_string());
+                self.auth.popover_open = true;
                 if !self.github_api.has_auth() {
                     self.show_github_sign_in_required();
                 }

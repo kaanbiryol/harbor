@@ -244,7 +244,7 @@ async fn fullscreen_repository_title_keeps_left_inset(cx: &mut TestAppContext) {
         window.toggle_fullscreen();
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
         view.update(cx, |view, cx| {
-            view.auth_status = GitHubAuthStatus::SignedIn {
+            view.auth.status = GitHubAuthStatus::SignedIn {
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };

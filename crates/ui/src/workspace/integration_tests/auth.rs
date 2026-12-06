@@ -35,7 +35,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, _| {
-        view.auth_status = GitHubAuthStatus::SignedOut;
+        view.auth.status = GitHubAuthStatus::SignedOut;
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.pull_requests = vec![pull_request];
@@ -102,7 +102,7 @@ async fn delayed_account_response_cannot_replace_new_session(cx: &mut TestAppCon
     cx.run_until_parked();
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.account.login.as_deref(), Some("new-account"));
-        assert!(matches!(&view.auth_status, GitHubAuthStatus::SignedIn { login: Some(login), .. } if login == "new-account"));
+        assert!(matches!(&view.auth.status, GitHubAuthStatus::SignedIn { login: Some(login), .. } if login == "new-account"));
     });
 }
 

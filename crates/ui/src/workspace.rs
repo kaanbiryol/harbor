@@ -74,9 +74,9 @@ use state::{
 use status::ActionRuntimeState;
 
 pub use auth::state::GitHubAuthSource;
-pub(crate) use auth::state::{GitHubAuthStatus, GitHubCliAvailability};
+pub(crate) use auth::state::{AuthUiState, GitHubAuthStatus, GitHubCliAvailability};
 pub use notifications::DockBadge;
-pub(crate) use settings::{AuthSwitchStatus, SettingsSection};
+pub(crate) use settings::{AuthSwitchStatus, SettingsSection, SettingsUiState};
 
 pub(super) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
     tracing::warn!(%error, "{}", context);
@@ -92,14 +92,10 @@ pub struct AppView {
     workflow_log_panel: WorkflowLogPanelState,
     pub(crate) auth_generation: u64,
     pub(crate) account: AccountState,
-    auth_status: GitHubAuthStatus,
-    github_cli_availability: GitHubCliAvailability,
-    github_auth_popover_open: bool,
-    settings_open: bool,
-    settings_section: SettingsSection,
+    auth: AuthUiState,
+    settings: SettingsUiState,
     pub(crate) preferences: settings::PreferencesState,
     pub(crate) diff_display: diff_display::DiffDisplayState,
-    auth_switch_status: Option<AuthSwitchStatus>,
     tasks: WorkspaceTasks,
     pub(crate) repository_state: RepositoryUiState,
     pub(crate) repository_actions_state: RepositoryActionsUiState,

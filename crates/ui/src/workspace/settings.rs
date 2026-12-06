@@ -11,6 +11,22 @@ use crate::{
     workspace::{AppView, GitHubAuthSource},
 };
 
+pub(crate) struct SettingsUiState {
+    pub(crate) open: bool,
+    pub(crate) section: SettingsSection,
+    pub(crate) auth_switch_status: Option<AuthSwitchStatus>,
+}
+
+impl Default for SettingsUiState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            section: SettingsSection::GitHub,
+            auth_switch_status: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SettingsSection {
     General,
@@ -108,22 +124,22 @@ impl AuthSwitchStatus {
 impl AppView {
     #[cfg(test)]
     pub(crate) fn settings_open(&self) -> bool {
-        self.settings_open
+        self.settings.open
     }
 
     #[cfg(test)]
     pub(crate) fn settings_section(&self) -> SettingsSection {
-        self.settings_section
+        self.settings.section
     }
 
     pub(crate) fn auth_switch_status(&self) -> Option<&AuthSwitchStatus> {
-        self.auth_switch_status.as_ref()
+        self.settings.auth_switch_status.as_ref()
     }
 
     pub(crate) fn open_github_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings_open = true;
-        self.settings_section = SettingsSection::GitHub;
-        self.github_auth_popover_open = false;
+        self.settings.open = true;
+        self.settings.section = SettingsSection::GitHub;
+        self.auth.popover_open = false;
         self.repository_state.repository_switcher_open = false;
         self.inbox_ui.search_open = false;
         self.inbox_ui.filter_popover_open = false;
@@ -144,7 +160,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.open_github_settings(window, cx);
-        self.settings_section = SettingsSection::General;
+        self.settings.section = SettingsSection::General;
         cx.notify();
     }
 
@@ -154,7 +170,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.settings_open = false;
+        self.settings.open = false;
         if window.root::<Root>().flatten().is_some() {
             window.close_dialog(cx);
         }
@@ -348,7 +364,7 @@ mod tests {
         });
         for section in SettingsSection::ALL {
             view.update(cx, |view, cx| {
-                view.settings_section = section;
+                view.settings.section = section;
                 cx.notify();
             });
             cx.refresh().expect("settings section renders");
@@ -361,7 +377,7 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.close_settings(&CloseSettings, window, cx);
                 view.open_github_settings(window, cx);
-                assert_eq!(view.settings_section, SettingsSection::GitHub);
+                assert_eq!(view.settings.section, SettingsSection::GitHub);
             })
         });
     }
@@ -445,12 +461,12 @@ mod tests {
         let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
             let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
             view.update(cx, |view, cx| {
-                view.github_auth_popover_open = true;
+                view.auth.popover_open = true;
                 view.open_settings(&OpenSettings, window, cx);
 
                 assert!(view.settings_open());
                 assert_eq!(view.settings_section(), SettingsSection::General);
-                assert!(!view.github_auth_popover_open);
+                assert!(!view.auth.popover_open);
 
                 view.close_settings(&CloseSettings, window, cx);
                 assert!(!view.settings_open());

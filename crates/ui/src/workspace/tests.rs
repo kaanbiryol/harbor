@@ -159,7 +159,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
 
     view_entity.update(cx, |view, cx| {
         let repository = RepoId::new("harbor", "harbor-fixtures");
-        view.auth_status = GitHubAuthStatus::SignedIn {
+        view.auth.status = GitHubAuthStatus::SignedIn {
             login: Some("octocat".to_string()),
             source: GitHubAuthSource::GhCli,
         };
@@ -237,7 +237,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
         view_entity = Some(view.clone());
         view.update(cx, |view, cx| {
             let repository = RepoId::new("harbor", "harbor-fixtures");
-            view.auth_status = GitHubAuthStatus::SignedIn {
+            view.auth.status = GitHubAuthStatus::SignedIn {
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };
@@ -354,7 +354,7 @@ async fn repository_switcher_does_not_open_while_auth_gate_is_visible(cx: &mut T
     let (_, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
         view.update(cx, |view, cx| {
-            view.auth_status = GitHubAuthStatus::SignedOut;
+            view.auth.status = GitHubAuthStatus::SignedOut;
             view.toggle_repository_switcher(&ToggleRepositorySwitcher, window, cx);
             assert!(!view.repository_state.repository_switcher_open);
         });
@@ -379,7 +379,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
         view_entity = Some(view.clone());
         view.update(cx, |view, cx| {
-            view.auth_status = GitHubAuthStatus::SignedIn {
+            view.auth.status = GitHubAuthStatus::SignedIn {
                 login: Some("octocat".into()),
                 source: GitHubAuthSource::GhCli,
             };
@@ -544,7 +544,7 @@ async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mu
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.auth_status = GitHubAuthStatus::SignedIn {
+            view.auth.status = GitHubAuthStatus::SignedIn {
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };

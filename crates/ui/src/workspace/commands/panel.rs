@@ -173,12 +173,12 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.settings_open {
+        if self.settings.open {
             self.close_settings(&CloseSettings, window, cx);
             return;
         }
 
-        self.settings_open = false;
+        self.settings.open = false;
         self.repository_state.repository_switcher_open = false;
         self.inbox_ui.search_open = false;
         self.inbox_ui.filter_popover_open = false;

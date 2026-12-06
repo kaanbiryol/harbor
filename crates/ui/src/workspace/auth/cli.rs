@@ -33,8 +33,8 @@ impl AppView {
             return;
         }
 
-        self.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
-        self.github_cli_availability = GitHubCliAvailability::Checking;
+        self.settings.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
+        self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.status = "Checking GitHub CLI authentication".to_string();
         let task = cx.background_spawn(async move { preflight_github_cli().await });
 
@@ -47,7 +47,7 @@ impl AppView {
                 move |view, cx| {
                     match result {
                         Ok(()) => {
-                            view.github_cli_availability = GitHubCliAvailability::Available;
+                            view.auth.cli_availability = GitHubCliAvailability::Available;
                             match view.configure_github_cli_auth() {
                                 Ok(()) => {
                                     view.finish_authenticated_github_sign_in(
@@ -59,7 +59,7 @@ impl AppView {
                                 Err(error) => {
                                     let message =
                                         format!("Failed to configure GitHub CLI auth: {error}");
-                                    view.auth_switch_status =
+                                    view.settings.auth_switch_status =
                                         Some(AuthSwitchStatus::Failed(message.clone()));
                                     view.status = message;
                                 }
@@ -67,9 +67,9 @@ impl AppView {
                         }
                         Err(error) => {
                             let reason = github_cli_unavailable_reason(error);
-                            view.github_cli_availability =
+                            view.auth.cli_availability =
                                 GitHubCliAvailability::Unavailable(reason.clone());
-                            view.auth_switch_status =
+                            view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(reason.clone()));
                             view.status = format!("GitHub CLI is unavailable: {reason}");
                         }
@@ -86,9 +86,9 @@ impl AppView {
         persist_source: bool,
         cx: &mut Context<Self>,
     ) {
-        self.auth_status = GitHubAuthStatus::Loading;
-        self.github_auth_popover_open = false;
-        self.github_cli_availability = GitHubCliAvailability::Checking;
+        self.auth.status = GitHubAuthStatus::Loading;
+        self.auth.popover_open = false;
+        self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.status = "Checking GitHub CLI authentication".to_string();
         let task = cx.background_spawn(async move { preflight_github_cli().await });
 
@@ -101,7 +101,7 @@ impl AppView {
                 move |view, cx| {
                     match result {
                         Ok(()) => {
-                            view.github_cli_availability = GitHubCliAvailability::Available;
+                            view.auth.cli_availability = GitHubCliAvailability::Available;
                             match view.configure_github_cli_auth() {
                                 Ok(()) => {
                                     view.finish_authenticated_github_sign_in(
@@ -113,8 +113,8 @@ impl AppView {
                                     }
                                 }
                                 Err(error) => {
-                                    view.auth_status = GitHubAuthStatus::Failed(error.clone());
-                                    view.github_auth_popover_open = true;
+                                    view.auth.status = GitHubAuthStatus::Failed(error.clone());
+                                    view.auth.popover_open = true;
                                     view.status =
                                         format!("Failed to configure GitHub CLI auth: {error}");
                                 }
@@ -122,9 +122,9 @@ impl AppView {
                         }
                         Err(error) => {
                             let reason = github_cli_unavailable_reason(error);
-                            view.github_cli_availability =
+                            view.auth.cli_availability =
                                 GitHubCliAvailability::Unavailable(reason.clone());
-                            view.auth_status = GitHubAuthStatus::SignedOut;
+                            view.auth.status = GitHubAuthStatus::SignedOut;
                             view.show_github_sign_in_required();
                             view.status = format!("GitHub CLI is unavailable: {reason}");
                         }
@@ -154,7 +154,7 @@ impl AppView {
                     if let Err(error) = delete_token_result {
                         let message = error.to_string();
                         if !is_missing_credential_error(&message) {
-                            view.auth_status = GitHubAuthStatus::Failed(message.clone());
+                            view.auth.status = GitHubAuthStatus::Failed(message.clone());
                             view.set_status(format!(
                                 "Signed in with GitHub CLI, but failed to remove saved token: {message}"
                             ), cx);
@@ -163,7 +163,7 @@ impl AppView {
                     }
 
                     if let Err(error) = write_source_result {
-                        view.auth_status = GitHubAuthStatus::Failed(error.clone());
+                        view.auth.status = GitHubAuthStatus::Failed(error.clone());
                         view.status =
                             format!("Signed in with GitHub CLI, but failed to save auth source: {error}");
                     }
@@ -181,7 +181,7 @@ impl AppView {
     }
 
     pub(crate) fn probe_github_cli_availability(&mut self, cx: &mut Context<Self>) {
-        self.github_cli_availability = GitHubCliAvailability::Checking;
+        self.auth.cli_availability = GitHubCliAvailability::Checking;
         let task = cx.background_spawn(async move { preflight_github_cli().await });
 
         cx.spawn(async move |this, cx| {
@@ -191,7 +191,7 @@ impl AppView {
                 cx,
                 "failed to update github cli availability",
                 move |view, cx| {
-                    view.github_cli_availability = match result {
+                    view.auth.cli_availability = match result {
                         Ok(()) => GitHubCliAvailability::Available,
                         Err(error) => {
                             GitHubCliAvailability::Unavailable(github_cli_unavailable_reason(error))
