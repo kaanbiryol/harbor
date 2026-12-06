@@ -14,6 +14,7 @@ use crate::{
     workspace::AppView,
 };
 use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
+use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};
 
 impl AppView {
     pub(super) fn render_metadata_add_control(
@@ -33,62 +34,15 @@ impl AppView {
         let display_query = query.to_string();
         let query = query.to_lowercase();
         let input_is_empty = query.is_empty();
-        let selected_pull_request = self.selected_pull_request();
-        let mut choices: Vec<(String, Option<String>, Option<String>)> = match field {
-            PullRequestMetadataField::Reviewer => {
-                self.pull_request_metadata_options
-                    .options
-                    .reviewers
-                    .iter()
-                    .filter(|person| {
-                        selected_pull_request.is_none_or(|pull_request| {
-                            !person.login.eq_ignore_ascii_case(&pull_request.author)
-                                && !pull_request.requested_reviewers.iter().any(|reviewer| {
-                                    reviewer.login.eq_ignore_ascii_case(&person.login)
-                                })
-                        })
-                    })
-                    .map(|person| (person.login.clone(), person.avatar_url.clone(), None))
-                    .collect()
-            }
-            PullRequestMetadataField::Assignee => self
-                .pull_request_metadata_options
-                .options
-                .assignees
-                .iter()
-                .filter(|person| {
-                    selected_pull_request.is_none_or(|pull_request| {
-                        !pull_request
-                            .assignees
-                            .iter()
-                            .any(|assignee| assignee.login.eq_ignore_ascii_case(&person.login))
-                    })
-                })
-                .map(|person| (person.login.clone(), person.avatar_url.clone(), None))
-                .collect(),
-            PullRequestMetadataField::Label => self
-                .pull_request_metadata_options
-                .options
-                .labels
-                .iter()
-                .filter(|label| {
-                    selected_pull_request.is_none_or(|pull_request| {
-                        !pull_request
-                            .labels
-                            .iter()
-                            .any(|existing| existing.name.eq_ignore_ascii_case(&label.name))
-                    })
-                })
-                .map(|label| (label.name.clone(), None, label.color.clone()))
-                .collect(),
-        };
-        if !query.is_empty() {
-            choices.retain(|(name, _, _)| name.to_lowercase().contains(&query));
-        }
-        choices.truncate(20);
+        let choices = metadata_choices(
+            field,
+            &self.pull_request_metadata_options.options,
+            self.selected_pull_request(),
+            &query,
+        );
         let has_exact_choice = choices
             .iter()
-            .any(|(name, _, _)| name.eq_ignore_ascii_case(&query));
+            .any(|choice| choice.name.eq_ignore_ascii_case(&query));
         let choices_loading = self.pull_request_metadata_options.loading;
         let choices_error = self.pull_request_metadata_options.error.clone();
         let action_running = self.action_runtime.pull_request_metadata_action_running();
@@ -186,44 +140,43 @@ impl AppView {
                                     .child(empty_message),
                             );
                         } else if !choices.is_empty() {
-                            content =
-                                content.child(
-                                    div().max_h(px(240.0)).overflow_y_scrollbar().children(
-                                        choices.iter().enumerate().map(
-                                            |(index, (name, avatar_url, label_color))| {
-                                                let name = name.clone();
-                                                let selected_name = name.clone();
-                                                let input = input.clone();
-                                                let view = view.clone();
-                                                let popover = popover.clone();
-                                                render_metadata_menu_item(
-                                                    format!("metadata-{field_name}-choice-{index}"),
-                                                    render_metadata_choice_leading(
-                                                        field,
-                                                        &name,
-                                                        avatar_url.clone(),
-                                                        label_color.as_deref(),
-                                                    ),
-                                                    name,
-                                                    action_running,
-                                                )
-                                                .on_click(move |_, window, cx| {
-                                                    input.update(cx, |input, cx| {
-                                                        input.set_value(&selected_name, window, cx);
-                                                    });
-                                                    view.update(cx, |view, cx| {
-                                                        view.add_pull_request_metadata(
-                                                            field, window, cx,
-                                                        );
-                                                    });
-                                                    popover.update(cx, |popover, cx| {
-                                                        popover.dismiss(window, cx);
-                                                    });
-                                                })
+                            content = content.child(
+                                div().max_h(px(240.0)).overflow_y_scrollbar().children(
+                                    choices.iter().enumerate().map(|(index, choice)| {
+                                        let name = choice.name.clone();
+                                        let selected_name = name.clone();
+                                        let input = input.clone();
+                                        let view = view.clone();
+                                        let popover = popover.clone();
+                                        render_metadata_menu_item(
+                                            format!("metadata-{field_name}-choice-{index}"),
+                                            render_metadata_choice_leading(
+                                                field,
+                                                &name,
+                                                choice.avatar_url.clone(),
+                                                choice.label_color.as_deref(),
+                                            ),
+                                            name,
+                                            action_running,
+                                        )
+                                        .on_click(
+                                            move |_, window, cx| {
+                                                input.update(cx, |input, cx| {
+                                                    input.set_value(&selected_name, window, cx);
+                                                });
+                                                view.update(cx, |view, cx| {
+                                                    view.add_pull_request_metadata(
+                                                        field, window, cx,
+                                                    );
+                                                });
+                                                popover.update(cx, |popover, cx| {
+                                                    popover.dismiss(window, cx);
+                                                });
                                             },
-                                        ),
-                                    ),
-                                );
+                                        )
+                                    }),
+                                ),
+                            );
                         }
 
                         if !choices_loading && !input_is_empty && !has_exact_choice {
@@ -322,6 +275,80 @@ fn render_metadata_menu_item(
         )
 }
 
+const MAX_METADATA_CHOICES: usize = 20;
+
+#[derive(Debug, Eq, PartialEq)]
+struct MetadataChoice {
+    name: String,
+    avatar_url: Option<String>,
+    label_color: Option<String>,
+}
+
+/// Offers options not already on the pull request whose name contains the lowercase `query`.
+fn metadata_choices(
+    field: PullRequestMetadataField,
+    options: &PullRequestMetadataOptions,
+    pull_request: Option<&PullRequest>,
+    query: &str,
+) -> Vec<MetadataChoice> {
+    let person_choice = |person: &PullRequestPerson| MetadataChoice {
+        name: person.login.clone(),
+        avatar_url: person.avatar_url.clone(),
+        label_color: None,
+    };
+    let mut choices: Vec<MetadataChoice> = match field {
+        PullRequestMetadataField::Reviewer => options
+            .reviewers
+            .iter()
+            .filter(|person| {
+                pull_request.is_none_or(|pull_request| {
+                    !person.login.eq_ignore_ascii_case(&pull_request.author)
+                        && !pull_request
+                            .requested_reviewers
+                            .iter()
+                            .any(|reviewer| reviewer.login.eq_ignore_ascii_case(&person.login))
+                })
+            })
+            .map(person_choice)
+            .collect(),
+        PullRequestMetadataField::Assignee => options
+            .assignees
+            .iter()
+            .filter(|person| {
+                pull_request.is_none_or(|pull_request| {
+                    !pull_request
+                        .assignees
+                        .iter()
+                        .any(|assignee| assignee.login.eq_ignore_ascii_case(&person.login))
+                })
+            })
+            .map(person_choice)
+            .collect(),
+        PullRequestMetadataField::Label => options
+            .labels
+            .iter()
+            .filter(|label| {
+                pull_request.is_none_or(|pull_request| {
+                    !pull_request
+                        .labels
+                        .iter()
+                        .any(|existing| existing.name.eq_ignore_ascii_case(&label.name))
+                })
+            })
+            .map(|label| MetadataChoice {
+                name: label.name.clone(),
+                avatar_url: None,
+                label_color: label.color.clone(),
+            })
+            .collect(),
+    };
+    if !query.is_empty() {
+        choices.retain(|choice| choice.name.to_lowercase().contains(query));
+    }
+    choices.truncate(MAX_METADATA_CHOICES);
+    choices
+}
+
 fn render_metadata_choice_leading(
     field: PullRequestMetadataField,
     name: &str,
@@ -349,5 +376,51 @@ fn render_metadata_choice_leading(
                 .and_then(parse_label_color)
                 .unwrap_or_else(|| tone_colors(Tone::Neutral).text))
             .into_any_element(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use harbor_domain::{PullRequestMetadataOptions, PullRequestPerson};
+
+    use super::*;
+    use crate::test_fixtures::pull_request;
+
+    fn person(login: &str) -> PullRequestPerson {
+        PullRequestPerson {
+            login: login.to_string(),
+            avatar_url: None,
+        }
+    }
+
+    #[test]
+    fn offers_reviewers_not_already_on_the_pull_request_matching_the_query() {
+        let mut pull_request = pull_request();
+        pull_request.author = "author".to_string();
+        pull_request.requested_reviewers = vec![person("Requested")];
+        let options = PullRequestMetadataOptions {
+            reviewers: vec![
+                person("author"),
+                person("requested"),
+                person("octocat"),
+                person("hubot"),
+            ],
+            ..PullRequestMetadataOptions::default()
+        };
+
+        let names = |query: &str| {
+            metadata_choices(
+                PullRequestMetadataField::Reviewer,
+                &options,
+                Some(&pull_request),
+                query,
+            )
+            .into_iter()
+            .map(|choice| choice.name)
+            .collect::<Vec<_>>()
+        };
+
+        assert_eq!(names(""), vec!["octocat", "hubot"]);
+        assert_eq!(names("oct"), vec!["octocat"]);
     }
 }
