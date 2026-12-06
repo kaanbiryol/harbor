@@ -53,7 +53,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
             view.pull_request_inbox.mode(),
         );
         assert!(view.account.detail_cache.get(&detail_key).is_some());
-        assert!(view.pull_request_inbox.snapshot(&inbox_key).is_some());
+        assert!(view.account.inbox_cache.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
         view.account.login = Some("octocat".to_string());
         view.account.notification_state.pending_pull_request = Some(view.pull_requests[0].clone());
@@ -66,7 +66,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.selected.detail.workflow_runs().is_empty());
         assert!(!view.pull_request_inbox.is_loading());
         assert!(view.account.detail_cache.get(&detail_key).is_none());
-        assert!(view.pull_request_inbox.snapshot(&inbox_key).is_none());
+        assert!(view.account.inbox_cache.snapshot(&inbox_key).is_none());
         assert!(view.account.login.is_none());
         assert!(
             view.account

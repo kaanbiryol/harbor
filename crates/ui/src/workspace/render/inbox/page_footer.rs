@@ -16,7 +16,7 @@ impl AppView {
         let total_count = self
             .current_pull_request_inbox_key()
             .as_ref()
-            .and_then(|key| self.pull_request_inbox.stored_count(key))
+            .and_then(|key| self.account.inbox_cache.stored_count(key))
             .or_else(|| self.pull_request_inbox.total_count());
         let count_label = if self.has_active_pull_request_filters() {
             format!("Showing {visible_count} of {loaded_count} loaded")

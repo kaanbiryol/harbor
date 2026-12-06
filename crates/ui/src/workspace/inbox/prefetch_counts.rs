@@ -52,7 +52,8 @@ impl AppView {
                     }
 
                     for (mode, count) in counts {
-                        view.pull_request_inbox
+                        view.account
+                            .inbox_cache
                             .insert_count(PullRequestInboxCacheKey::new(repo.clone(), mode), count);
                     }
 

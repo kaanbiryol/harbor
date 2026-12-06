@@ -11,7 +11,9 @@ use harbor_domain::{
 use harbor_logs::LogChunk;
 use harbor_sync::PullRequestInboxPageInfo;
 
-use super::state::{ChangedFilesUiState, PullRequestDetailLoadedState};
+use super::state::{
+    ChangedFilesUiState, PullRequestDetailLoadedState, PullRequestRowEnrichmentKey,
+};
 use crate::{
     actions::PanelTab,
     diff::ParsedDiff,
@@ -187,6 +189,83 @@ pub(crate) struct PullRequestInboxSnapshot {
     selected_pr: usize,
 }
 
+const MAX_PULL_REQUEST_INBOX_SNAPSHOTS: usize = 8;
+
+/// Most recently used inbox snapshots and counts, kept across repository and mode switches.
+#[derive(Default)]
+pub(crate) struct PullRequestInboxCache {
+    cache: HashMap<PullRequestInboxCacheKey, PullRequestInboxSnapshot>,
+    cache_order: VecDeque<PullRequestInboxCacheKey>,
+    counts: HashMap<PullRequestInboxCacheKey, usize>,
+    row_enrichment_attempts: HashSet<PullRequestRowEnrichmentKey>,
+}
+
+impl PullRequestInboxCache {
+    pub(crate) fn mark_row_enrichment_attempted(
+        &mut self,
+        key: PullRequestRowEnrichmentKey,
+    ) -> bool {
+        self.row_enrichment_attempts.insert(key)
+    }
+
+    pub(crate) fn clear_row_enrichment_attempts(&mut self) {
+        self.row_enrichment_attempts.clear();
+    }
+
+    pub(crate) fn mark_rows_enriched(
+        &mut self,
+        inbox: &PullRequestInboxCacheKey,
+        pull_requests: &[PullRequest],
+    ) {
+        self.row_enrichment_attempts
+            .extend(pull_requests.iter().filter_map(|pull_request| {
+                PullRequestRowEnrichmentKey::new(inbox.clone(), pull_request)
+            }));
+    }
+
+    pub(crate) fn insert_snapshot(
+        &mut self,
+        key: PullRequestInboxCacheKey,
+        snapshot: PullRequestInboxSnapshot,
+    ) {
+        if let Some(count) = snapshot.count() {
+            self.counts.insert(key.clone(), count);
+        }
+        self.cache_order.retain(|existing| existing != &key);
+        self.cache_order.push_back(key.clone());
+        self.cache.insert(key, snapshot);
+
+        while self.cache_order.len() > MAX_PULL_REQUEST_INBOX_SNAPSHOTS {
+            if let Some(expired) = self.cache_order.pop_front() {
+                self.cache.remove(&expired);
+            }
+        }
+    }
+
+    pub(crate) fn insert_count(&mut self, key: PullRequestInboxCacheKey, count: usize) {
+        self.counts.insert(key, count);
+    }
+
+    pub(crate) fn stored_count(&self, key: &PullRequestInboxCacheKey) -> Option<usize> {
+        self.counts.get(key).copied()
+    }
+
+    pub(crate) fn snapshot(
+        &self,
+        key: &PullRequestInboxCacheKey,
+    ) -> Option<&PullRequestInboxSnapshot> {
+        self.cache.get(key)
+    }
+
+    pub(crate) fn snapshot_count(&self, key: &PullRequestInboxCacheKey) -> Option<usize> {
+        self.counts.get(key).copied().or_else(|| {
+            self.cache
+                .get(key)
+                .and_then(PullRequestInboxSnapshot::count)
+        })
+    }
+}
+
 impl PullRequestInboxSnapshot {
     pub(crate) fn count(&self) -> Option<usize> {
         self.page_info
@@ -344,7 +423,7 @@ impl AppView {
         }
 
         let snapshot = self.current_pull_request_inbox_snapshot(detail);
-        self.pull_request_inbox.insert_snapshot(key, snapshot);
+        self.account.inbox_cache.insert_snapshot(key, snapshot);
     }
 
     fn current_pull_request_inbox_snapshot(
@@ -418,7 +497,7 @@ impl AppView {
         key: PullRequestInboxCacheKey,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(snapshot) = self.pull_request_inbox.snapshot(&key).cloned() else {
+        let Some(snapshot) = self.account.inbox_cache.snapshot(&key).cloned() else {
             return false;
         };
 

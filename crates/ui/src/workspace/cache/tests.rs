@@ -3,10 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use harbor_domain::ReviewThreadState;
 
 use super::*;
-use crate::{
-    test_fixtures::{pull_request, review_thread},
-    workspace::state::PullRequestInboxState,
-};
+use crate::test_fixtures::{pull_request, review_thread};
 
 fn detail_snapshot() -> PullRequestDetailSnapshot {
     let mut pull_request = pull_request();
@@ -78,10 +75,10 @@ fn detail_cache_evicts_the_oldest_snapshot() {
 
 #[test]
 fn inbox_cache_evicts_the_oldest_snapshot() {
-    let mut inbox_state = PullRequestInboxState::default();
+    let mut inbox_cache = PullRequestInboxCache::default();
 
     for index in 1..=9 {
-        inbox_state.insert_snapshot(
+        inbox_cache.insert_snapshot(
             PullRequestInboxCacheKey::new(
                 RepoId::new("acme", format!("app-{index}")),
                 PullRequestInboxMode::Open,
@@ -96,7 +93,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
     }
 
     assert!(
-        inbox_state
+        inbox_cache
             .snapshot(&PullRequestInboxCacheKey::new(
                 RepoId::new("acme", "app-1"),
                 PullRequestInboxMode::Open,
@@ -104,7 +101,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
             .is_none()
     );
     assert!(
-        inbox_state
+        inbox_cache
             .snapshot(&PullRequestInboxCacheKey::new(
                 RepoId::new("acme", "app-9"),
                 PullRequestInboxMode::Open,

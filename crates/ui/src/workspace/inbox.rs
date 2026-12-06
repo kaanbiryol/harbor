@@ -247,7 +247,7 @@ impl AppView {
                         match refresh {
                             Ok(PullRequestInboxRefresh::NotModified) => {
                                 view.mark_sync_success(mode.active_sync_target());
-                                view.pull_request_inbox.clear_row_enrichment_attempts();
+                                view.account.inbox_cache.clear_row_enrichment_attempts();
                                 view.status = format!(
                                     "{} from {} unchanged",
                                     mode.status_label(),
@@ -278,7 +278,8 @@ impl AppView {
                                     cx,
                                 );
                                 if enrichment_error.is_none() {
-                                    view.pull_request_inbox
+                                    view.account
+                                        .inbox_cache
                                         .mark_rows_enriched(&key, &view.pull_requests);
                                 }
                                 view.status = enrichment_error
@@ -331,7 +332,7 @@ impl AppView {
             .is_some_and(|previous_key| previous_key == &key);
 
         self.pull_request_inbox.set_mode(mode);
-        self.pull_request_inbox.clear_row_enrichment_attempts();
+        self.account.inbox_cache.clear_row_enrichment_attempts();
         self.pull_requests = pull_requests;
         let pending_index = self.take_pending_pull_request(&repo);
         self.repository_state.select_repository(repo);
@@ -387,9 +388,10 @@ impl AppView {
         page_info: &PullRequestInboxPageInfo,
     ) {
         if let Some(total_count) = page_info.total_count {
-            self.pull_request_inbox.insert_count(key, total_count);
+            self.account.inbox_cache.insert_count(key, total_count);
         } else if !page_info.has_next_page() {
-            self.pull_request_inbox
+            self.account
+                .inbox_cache
                 .insert_count(key, self.pull_requests.len());
         }
     }

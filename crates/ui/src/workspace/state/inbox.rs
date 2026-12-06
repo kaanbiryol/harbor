@@ -1,27 +1,17 @@
-use std::collections::{HashMap, HashSet, VecDeque};
-
 use harbor_domain::PullRequest;
 use harbor_github::PullRequestPageCursor;
 use harbor_sync::PullRequestInboxPageInfo;
 
-use crate::workspace::{
-    PullRequestInboxCacheKey, PullRequestInboxMode, PullRequestInboxSnapshot, status::LoadStatus,
-};
+use crate::workspace::{PullRequestInboxCacheKey, PullRequestInboxMode, status::LoadStatus};
 
 #[derive(Default)]
 pub(crate) struct PullRequestInboxState {
     visible: bool,
     mode: PullRequestInboxMode,
-    cache: HashMap<PullRequestInboxCacheKey, PullRequestInboxSnapshot>,
-    cache_order: VecDeque<PullRequestInboxCacheKey>,
-    counts: HashMap<PullRequestInboxCacheKey, usize>,
-    row_enrichment_attempts: HashSet<PullRequestRowEnrichmentKey>,
     page_info: PullRequestInboxPageInfo,
     load: LoadStatus,
     more_load: LoadStatus,
 }
-
-const MAX_PULL_REQUEST_INBOX_SNAPSHOTS: usize = 8;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PullRequestRowEnrichmentKey {
@@ -49,13 +39,6 @@ impl PullRequestRowEnrichmentKey {
 }
 
 impl PullRequestInboxState {
-    pub(crate) fn clear_cache(&mut self) {
-        self.cache.clear();
-        self.cache_order.clear();
-        self.counts.clear();
-        self.row_enrichment_attempts.clear();
-    }
-
     pub(crate) fn visible_by_default() -> Self {
         Self {
             visible: true,
@@ -158,69 +141,5 @@ impl PullRequestInboxState {
 
     pub(crate) fn load_more_error(&self) -> Option<&str> {
         self.more_load.error()
-    }
-
-    pub(crate) fn mark_row_enrichment_attempted(
-        &mut self,
-        key: PullRequestRowEnrichmentKey,
-    ) -> bool {
-        self.row_enrichment_attempts.insert(key)
-    }
-
-    pub(crate) fn clear_row_enrichment_attempts(&mut self) {
-        self.row_enrichment_attempts.clear();
-    }
-
-    pub(crate) fn mark_rows_enriched(
-        &mut self,
-        inbox: &PullRequestInboxCacheKey,
-        pull_requests: &[PullRequest],
-    ) {
-        self.row_enrichment_attempts
-            .extend(pull_requests.iter().filter_map(|pull_request| {
-                PullRequestRowEnrichmentKey::new(inbox.clone(), pull_request)
-            }));
-    }
-
-    pub(crate) fn insert_snapshot(
-        &mut self,
-        key: PullRequestInboxCacheKey,
-        snapshot: PullRequestInboxSnapshot,
-    ) {
-        if let Some(count) = snapshot.count() {
-            self.counts.insert(key.clone(), count);
-        }
-        self.cache_order.retain(|existing| existing != &key);
-        self.cache_order.push_back(key.clone());
-        self.cache.insert(key, snapshot);
-
-        while self.cache_order.len() > MAX_PULL_REQUEST_INBOX_SNAPSHOTS {
-            if let Some(expired) = self.cache_order.pop_front() {
-                self.cache.remove(&expired);
-            }
-        }
-    }
-
-    pub(crate) fn insert_count(&mut self, key: PullRequestInboxCacheKey, count: usize) {
-        self.counts.insert(key, count);
-    }
-
-    pub(crate) fn stored_count(&self, key: &PullRequestInboxCacheKey) -> Option<usize> {
-        self.counts.get(key).copied()
-    }
-
-    pub(crate) fn snapshot(
-        &self,
-        key: &PullRequestInboxCacheKey,
-    ) -> Option<&PullRequestInboxSnapshot> {
-        self.cache.get(key)
-    }
-
-    pub(crate) fn snapshot_count(&self, key: &PullRequestInboxCacheKey) -> Option<usize> {
-        self.counts.get(key).copied().or_else(|| {
-            self.cache
-                .get(key)
-                .and_then(PullRequestInboxSnapshot::count)
-        })
     }
 }

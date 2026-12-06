@@ -89,7 +89,8 @@ impl AppView {
                 continue;
             };
             if !self
-                .pull_request_inbox
+                .account
+                .inbox_cache
                 .mark_row_enrichment_attempted(key.clone())
             {
                 continue;

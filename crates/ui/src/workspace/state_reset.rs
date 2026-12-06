@@ -86,7 +86,6 @@ impl AppView {
         self.auth_generation = self.auth_generation.wrapping_add(1);
         self.account = AccountState::default();
         self.tasks.cancel_repository_task();
-        self.pull_request_inbox.clear_cache();
         self.diff_display = Default::default();
         self.sync_runtime.clear();
         self.action_runtime = Default::default();

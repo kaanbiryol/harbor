@@ -307,7 +307,7 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
             .select_repository(open_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.pull_requests = vec![open_pull_request.clone(), second_open_pull_request.clone()];
-        view.pull_request_inbox.insert_count(
+        view.account.inbox_cache.insert_count(
             PullRequestInboxCacheKey::new(
                 open_pull_request.repo.clone(),
                 PullRequestInboxMode::Closed,
@@ -400,15 +400,19 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             PullRequestInboxMode::NeedsReview,
         );
 
-        assert_eq!(view.pull_request_inbox.snapshot_count(&open_key), Some(1));
-        assert_eq!(view.pull_request_inbox.snapshot_count(&closed_key), Some(4));
+        assert_eq!(view.account.inbox_cache.snapshot_count(&open_key), Some(1));
         assert_eq!(
-            view.pull_request_inbox.snapshot_count(&needs_review_key),
+            view.account.inbox_cache.snapshot_count(&closed_key),
+            Some(4)
+        );
+        assert_eq!(
+            view.account.inbox_cache.snapshot_count(&needs_review_key),
             Some(2)
         );
-        assert!(view.pull_request_inbox.snapshot(&closed_key).is_none());
+        assert!(view.account.inbox_cache.snapshot(&closed_key).is_none());
         assert!(
-            view.pull_request_inbox
+            view.account
+                .inbox_cache
                 .snapshot(&needs_review_key)
                 .is_none()
         );

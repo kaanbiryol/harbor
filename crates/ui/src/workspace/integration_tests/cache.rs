@@ -206,7 +206,7 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
             .current_pull_request_inbox_key()
             .expect("configured repository should produce inbox cache key");
         view.cache_current_pull_request_inbox_snapshot();
-        assert_eq!(view.pull_request_inbox.snapshot_count(&key), Some(1));
+        assert_eq!(view.account.inbox_cache.snapshot_count(&key), Some(1));
 
         view.pull_requests.clear();
         view.selected.detail.clear_diff_files();

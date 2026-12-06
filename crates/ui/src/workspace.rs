@@ -42,8 +42,8 @@ use crate::actions::PanelTab;
 use crate::panels::{CheckRunFilter, DiffListItem};
 
 pub(crate) use cache::{
-    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCacheKey,
-    PullRequestInboxSnapshot,
+    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCache,
+    PullRequestInboxCacheKey,
 };
 pub(crate) use changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,

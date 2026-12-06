@@ -19,7 +19,8 @@ impl AppView {
 
         if mode == self.pull_request_inbox.mode() {
             return self
-                .pull_request_inbox
+                .account
+                .inbox_cache
                 .stored_count(&key)
                 .or_else(|| self.pull_request_inbox.total_count())
                 .or_else(|| {
@@ -27,7 +28,7 @@ impl AppView {
                 });
         }
 
-        self.pull_request_inbox.snapshot_count(&key)
+        self.account.inbox_cache.snapshot_count(&key)
     }
 
     pub(super) fn render_pull_request_inbox_header(
