@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use http::Method;
 use serde_json::Value;
 
 use crate::{
@@ -9,7 +10,7 @@ use crate::{
 };
 
 use super::{
-    coordinator::{GhCliRequestCoordinator, GitHubRequestKind},
+    coordinator::{GitHubRequestKind, RequestCoordinator},
     errors::{map_failed_status, map_spawn_error},
     gh_command::gh_command,
     graphql_field_arg, graphql_operation_name, graphql_read_key, graphql_variables_need_input,
@@ -18,7 +19,7 @@ use super::{
 
 #[derive(Clone)]
 pub struct GhCliTransport {
-    coordinator: Arc<GhCliRequestCoordinator>,
+    coordinator: Arc<RequestCoordinator>,
 }
 
 impl std::fmt::Debug for GhCliTransport {
@@ -30,7 +31,7 @@ impl std::fmt::Debug for GhCliTransport {
 impl Default for GhCliTransport {
     fn default() -> Self {
         Self {
-            coordinator: Arc::new(GhCliRequestCoordinator::default()),
+            coordinator: Arc::new(RequestCoordinator::default()),
         }
     }
 }
@@ -40,24 +41,34 @@ impl GhCliTransport {
         run_status(vec!["--version".to_string()]).await?;
         run_status(vec!["auth".to_string(), "status".to_string()]).await
     }
+
+    async fn rest_write(&self, method: Method, path: &str, body: Value) -> Result<Value> {
+        let args = vec![
+            "api".to_string(),
+            "--include".to_string(),
+            "--method".to_string(),
+            method.to_string(),
+            path.to_string(),
+            "--input".to_string(),
+            "-".to_string(),
+        ];
+
+        self.coordinator
+            .run_json(
+                GitHubRequestKind::Mutation,
+                GitHubApiFamily::Rest,
+                rest_operation_name(method.as_str(), path),
+                None,
+                args,
+                Some(body.to_string()),
+            )
+            .await
+    }
 }
 
 #[async_trait]
 impl GitHubTransport for GhCliTransport {
     async fn rest_get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
-        let mut args = vec![
-            "api".to_string(),
-            "--include".to_string(),
-            "--method".to_string(),
-            "GET".to_string(),
-            path.to_string(),
-        ];
-
-        for (key, value) in query {
-            args.push("--raw-field".to_string());
-            args.push(format!("{key}={value}"));
-        }
-
         let read_key = rest_get_read_key(path, query);
         self.coordinator
             .run_json(
@@ -65,7 +76,7 @@ impl GitHubTransport for GhCliTransport {
                 GitHubApiFamily::Rest,
                 rest_operation_name("GET", path),
                 Some(read_key),
-                args,
+                rest_get_args(path, query, None),
                 None,
             )
             .await
@@ -77,87 +88,23 @@ impl GitHubTransport for GhCliTransport {
         query: &[(&str, &str)],
         validator: Option<&HttpCacheValidator>,
     ) -> Result<ConditionalFetch<Value>> {
-        let mut args = vec![
-            "api".to_string(),
-            "--include".to_string(),
-            "--method".to_string(),
-            "GET".to_string(),
-            path.to_string(),
-        ];
-
-        if let Some(etag) = validator.and_then(|validator| validator.etag.as_deref()) {
-            args.push("--header".to_string());
-            args.push(format!("If-None-Match: {etag}"));
-        }
-        if let Some(last_modified) =
-            validator.and_then(|validator| validator.last_modified.as_deref())
-        {
-            args.push("--header".to_string());
-            args.push(format!("If-Modified-Since: {last_modified}"));
-        }
-
-        for (key, value) in query {
-            args.push("--raw-field".to_string());
-            args.push(format!("{key}={value}"));
-        }
-
-        let read_key = rest_get_read_key(path, query);
         self.coordinator
             .run_conditional_json(
                 GitHubRequestKind::Read,
                 GitHubApiFamily::Rest,
                 rest_operation_name("GET", path),
-                Some(read_key),
-                args,
+                rest_get_args(path, query, validator),
                 None,
             )
             .await
     }
 
     async fn rest_post(&self, path: &str, body: Value) -> Result<Value> {
-        let args = vec![
-            "api".to_string(),
-            "--include".to_string(),
-            "--method".to_string(),
-            "POST".to_string(),
-            path.to_string(),
-            "--input".to_string(),
-            "-".to_string(),
-        ];
-
-        self.coordinator
-            .run_json(
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                rest_operation_name("POST", path),
-                None,
-                args,
-                Some(body.to_string()),
-            )
-            .await
+        self.rest_write(Method::POST, path, body).await
     }
 
     async fn rest_put(&self, path: &str, body: Value) -> Result<Value> {
-        let args = vec![
-            "api".to_string(),
-            "--include".to_string(),
-            "--method".to_string(),
-            "PUT".to_string(),
-            path.to_string(),
-            "--input".to_string(),
-            "-".to_string(),
-        ];
-
-        self.coordinator
-            .run_json(
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                rest_operation_name("PUT", path),
-                None,
-                args,
-                Some(body.to_string()),
-            )
-            .await
+        self.rest_write(Method::PUT, path, body).await
     }
 
     async fn workflow_run_log(
@@ -257,6 +204,37 @@ impl GitHubTransport for GhCliTransport {
     fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
         self.coordinator.latest_rate_limits()
     }
+}
+
+fn rest_get_args(
+    path: &str,
+    query: &[(&str, &str)],
+    validator: Option<&HttpCacheValidator>,
+) -> Vec<String> {
+    let mut args = vec![
+        "api".to_string(),
+        "--include".to_string(),
+        "--method".to_string(),
+        "GET".to_string(),
+        path.to_string(),
+    ];
+
+    if let Some(etag) = validator.and_then(|validator| validator.etag.as_deref()) {
+        args.push("--header".to_string());
+        args.push(format!("If-None-Match: {etag}"));
+    }
+    if let Some(last_modified) = validator.and_then(|validator| validator.last_modified.as_deref())
+    {
+        args.push("--header".to_string());
+        args.push(format!("If-Modified-Since: {last_modified}"));
+    }
+
+    for (key, value) in query {
+        args.push("--raw-field".to_string());
+        args.push(format!("{key}={value}"));
+    }
+
+    args
 }
 
 async fn run_status(args: Vec<String>) -> Result<()> {

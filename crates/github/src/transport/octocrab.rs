@@ -1,7 +1,7 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use async_trait::async_trait;
-use http::{HeaderMap, HeaderValue, StatusCode, header};
+use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use http_body_util::BodyExt;
 use octocrab::Octocrab;
 use serde_json::Value;
@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::{
-    coordinator::{GhCliRequestCoordinator, GitHubRequestKind},
+    coordinator::{GitHubRequestKind, RequestCoordinator},
     errors::map_octocrab_error,
     graphql_operation_name, graphql_read_key, is_graphql_mutation,
     response::workflow_log_text_from_zip,
@@ -23,7 +23,7 @@ use super::{
 #[derive(Clone)]
 pub struct OctocrabTransport {
     client: Octocrab,
-    coordinator: Arc<GhCliRequestCoordinator>,
+    coordinator: Arc<RequestCoordinator>,
     runtime: Arc<tokio::runtime::Runtime>,
 }
 
@@ -50,9 +50,36 @@ impl OctocrabTransport {
 
         Ok(Self {
             client,
-            coordinator: Arc::new(GhCliRequestCoordinator::default()),
+            coordinator: Arc::new(RequestCoordinator::default()),
             runtime: Arc::new(runtime),
         })
+    }
+
+    async fn rest_write(&self, method: Method, path: &str, body: Value) -> Result<Value> {
+        let operation_name = rest_operation_name(method.as_str(), path);
+        let path = path.to_string();
+        let client = self.client.clone();
+        let runtime = self.runtime.clone();
+        self.coordinator
+            .run_octocrab_json(
+                runtime,
+                GitHubRequestKind::Mutation,
+                GitHubApiFamily::Rest,
+                operation_name,
+                None,
+                move || {
+                    Box::pin(async move {
+                        let response = if method == Method::PUT {
+                            client._put(path, Some(&body)).await
+                        } else {
+                            client._post(path, Some(&body)).await
+                        }
+                        .map_err(map_octocrab_error)?;
+                        octocrab_response(response).await
+                    })
+                },
+            )
+            .await
     }
 }
 
@@ -119,51 +146,11 @@ impl GitHubTransport for OctocrabTransport {
     }
 
     async fn rest_post(&self, path: &str, body: Value) -> Result<Value> {
-        let path = path.to_string();
-        let client = self.client.clone();
-        let runtime = self.runtime.clone();
-        self.coordinator
-            .run_octocrab_json(
-                runtime,
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                rest_operation_name("POST", &path),
-                None,
-                move || {
-                    Box::pin(async move {
-                        let response = client
-                            ._post(path, Some(&body))
-                            .await
-                            .map_err(map_octocrab_error)?;
-                        octocrab_response(response).await
-                    })
-                },
-            )
-            .await
+        self.rest_write(Method::POST, path, body).await
     }
 
     async fn rest_put(&self, path: &str, body: Value) -> Result<Value> {
-        let path = path.to_string();
-        let client = self.client.clone();
-        let runtime = self.runtime.clone();
-        self.coordinator
-            .run_octocrab_json(
-                runtime,
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                rest_operation_name("PUT", &path),
-                None,
-                move || {
-                    Box::pin(async move {
-                        let response = client
-                            ._put(path, Some(&body))
-                            .await
-                            .map_err(map_octocrab_error)?;
-                        octocrab_response(response).await
-                    })
-                },
-            )
-            .await
+        self.rest_write(Method::PUT, path, body).await
     }
 
     async fn workflow_run_log(

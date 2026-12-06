@@ -24,7 +24,7 @@ use super::response::{
 mod dedupe;
 mod rate_limit;
 
-use dedupe::{InFlightJsonRequest, JsonDedupeRole};
+use dedupe::InFlightJsonRequest;
 
 const MAX_CONCURRENT_GITHUB_REQUESTS: usize = 4;
 pub(super) const MUTATION_REQUEST_INTERVAL: Duration = Duration::from_secs(1);
@@ -36,13 +36,13 @@ pub(super) enum GitHubRequestKind {
 }
 
 #[derive(Default)]
-pub(super) struct GhCliRequestCoordinator {
-    state: Mutex<GhCliRequestCoordinatorState>,
+pub(super) struct RequestCoordinator {
+    state: Mutex<RequestCoordinatorState>,
     state_changed: Condvar,
 }
 
 #[derive(Default)]
-pub(super) struct GhCliRequestCoordinatorState {
+pub(super) struct RequestCoordinatorState {
     active_requests: usize,
     mutation_active: bool,
     last_mutation_completed_at: Option<Instant>,
@@ -52,7 +52,7 @@ pub(super) struct GhCliRequestCoordinatorState {
 }
 
 #[cfg(test)]
-impl GhCliRequestCoordinatorState {
+impl RequestCoordinatorState {
     pub(super) fn with_last_mutation_completed_at(last_mutation_completed_at: Instant) -> Self {
         Self {
             last_mutation_completed_at: Some(last_mutation_completed_at),
@@ -61,7 +61,7 @@ impl GhCliRequestCoordinatorState {
     }
 }
 
-impl GhCliRequestCoordinator {
+impl RequestCoordinator {
     pub(super) async fn run_json(
         self: &Arc<Self>,
         kind: GitHubRequestKind,
@@ -74,7 +74,9 @@ impl GhCliRequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_json_blocking(kind, family, operation_name, read_key, args, input)
+            coordinator.run_deduped_json(kind, read_key, || {
+                coordinator.run_json_without_dedupe(kind, family, operation_name, args, input)
+            })
         })
         .await
     }
@@ -84,18 +86,16 @@ impl GhCliRequestCoordinator {
         kind: GitHubRequestKind,
         family: GitHubApiFamily,
         operation_name: String,
-        read_key: Option<String>,
         args: Vec<String>,
         input: Option<String>,
     ) -> Result<ConditionalFetch<Value>> {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_conditional_json_blocking(
+            coordinator.run_conditional_json_without_dedupe(
                 kind,
                 family,
                 operation_name,
-                read_key,
                 args,
                 input,
             )
@@ -135,14 +135,15 @@ impl GhCliRequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_octocrab_json_blocking(
-                runtime,
-                kind,
-                family,
-                operation_name,
-                read_key,
-                request,
-            )
+            coordinator.run_deduped_json(kind, read_key, || {
+                coordinator.run_octocrab_json_without_dedupe(
+                    runtime,
+                    kind,
+                    family,
+                    operation_name,
+                    request,
+                )
+            })
         })
         .await
     }
@@ -198,70 +199,6 @@ impl GhCliRequestCoordinator {
             )
         })
         .await
-    }
-
-    fn run_json_blocking(
-        &self,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        read_key: Option<String>,
-        args: Vec<String>,
-        input: Option<String>,
-    ) -> Result<Value> {
-        match self.json_dedupe_role(kind, read_key.as_deref()) {
-            JsonDedupeRole::Follower(in_flight) => in_flight.wait(),
-            JsonDedupeRole::Leader(in_flight) => {
-                let result =
-                    self.run_json_without_dedupe(kind, family, operation_name, args, input);
-                in_flight.complete(result.clone());
-                if let Some(read_key) = read_key {
-                    self.remove_in_flight_json_read(&read_key, &in_flight);
-                }
-                result
-            }
-            JsonDedupeRole::Disabled => {
-                self.run_json_without_dedupe(kind, family, operation_name, args, input)
-            }
-        }
-    }
-
-    fn run_octocrab_json_blocking<F>(
-        &self,
-        runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        read_key: Option<String>,
-        request: F,
-    ) -> Result<Value>
-    where
-        F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
-    {
-        match self.json_dedupe_role(kind, read_key.as_deref()) {
-            JsonDedupeRole::Follower(in_flight) => in_flight.wait(),
-            JsonDedupeRole::Leader(in_flight) => {
-                let result = self.run_octocrab_json_without_dedupe(
-                    runtime,
-                    kind,
-                    family,
-                    operation_name,
-                    request,
-                );
-                in_flight.complete(result.clone());
-                if let Some(read_key) = read_key {
-                    self.remove_in_flight_json_read(&read_key, &in_flight);
-                }
-                result
-            }
-            JsonDedupeRole::Disabled => self.run_octocrab_json_without_dedupe(
-                runtime,
-                kind,
-                family,
-                operation_name,
-                request,
-            ),
-        }
     }
 
     fn run_octocrab_conditional_json_blocking<F>(
@@ -390,18 +327,6 @@ impl GhCliRequestCoordinator {
         Ok(response)
     }
 
-    fn run_conditional_json_blocking(
-        &self,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        _read_key: Option<String>,
-        args: Vec<String>,
-        input: Option<String>,
-    ) -> Result<ConditionalFetch<Value>> {
-        self.run_conditional_json_without_dedupe(kind, family, operation_name, args, input)
-    }
-
     fn run_json_without_dedupe(
         &self,
         kind: GitHubRequestKind,
@@ -480,7 +405,7 @@ impl GhCliRequestCoordinator {
         })
     }
 
-    fn acquire(&self, kind: GitHubRequestKind) -> GhCliRequestGuard<'_> {
+    fn acquire(&self, kind: GitHubRequestKind) -> RequestGuard<'_> {
         let mut state = self
             .state
             .lock()
@@ -497,7 +422,7 @@ impl GhCliRequestCoordinator {
                     state.mutation_active = true;
                 }
 
-                return GhCliRequestGuard {
+                return RequestGuard {
                     coordinator: self,
                     kind,
                 };
@@ -523,12 +448,12 @@ impl GhCliRequestCoordinator {
     }
 }
 
-struct GhCliRequestGuard<'a> {
-    coordinator: &'a GhCliRequestCoordinator,
+struct RequestGuard<'a> {
+    coordinator: &'a RequestCoordinator,
     kind: GitHubRequestKind,
 }
 
-impl Drop for GhCliRequestGuard<'_> {
+impl Drop for RequestGuard<'_> {
     fn drop(&mut self) {
         let mut state = self
             .coordinator
@@ -546,13 +471,11 @@ impl Drop for GhCliRequestGuard<'_> {
     }
 }
 
-fn mutation_interval_elapsed(state: &GhCliRequestCoordinatorState) -> bool {
+fn mutation_interval_elapsed(state: &RequestCoordinatorState) -> bool {
     mutation_interval_remaining(state).is_none()
 }
 
-pub(super) fn mutation_interval_remaining(
-    state: &GhCliRequestCoordinatorState,
-) -> Option<Duration> {
+pub(super) fn mutation_interval_remaining(state: &RequestCoordinatorState) -> Option<Duration> {
     let elapsed = state.last_mutation_completed_at?.elapsed();
 
     MUTATION_REQUEST_INTERVAL.checked_sub(elapsed)

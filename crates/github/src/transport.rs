@@ -18,7 +18,7 @@ mod response;
 
 #[cfg(test)]
 use coordinator::{
-    GhCliRequestCoordinator, GhCliRequestCoordinatorState, MUTATION_REQUEST_INTERVAL,
+    MUTATION_REQUEST_INTERVAL, RequestCoordinator, RequestCoordinatorState,
     mutation_interval_remaining,
 };
 #[cfg(test)]

@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use crate::{GitHubApiFamily, GitHubRateLimitStatus, GitHubRequestAttribution};
 
-use super::GhCliRequestCoordinator;
+use super::RequestCoordinator;
 
-impl GhCliRequestCoordinator {
+impl RequestCoordinator {
     pub(in crate::transport) fn latest_rate_limit(&self) -> Option<GitHubRateLimitStatus> {
         self.state
             .lock()

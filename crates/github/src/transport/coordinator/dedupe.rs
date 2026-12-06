@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{GitHubError, Result};
 
-use super::{GhCliRequestCoordinator, GitHubRequestKind};
+use super::{GitHubRequestKind, RequestCoordinator};
 
 #[derive(Default)]
 pub(super) struct InFlightJsonRequest {
@@ -12,18 +12,34 @@ pub(super) struct InFlightJsonRequest {
     completed: Condvar,
 }
 
-pub(super) enum JsonDedupeRole {
+enum JsonDedupeRole {
     Leader(Arc<InFlightJsonRequest>),
     Follower(Arc<InFlightJsonRequest>),
     Disabled,
 }
 
-impl GhCliRequestCoordinator {
-    pub(super) fn json_dedupe_role(
+impl RequestCoordinator {
+    pub(super) fn run_deduped_json(
         &self,
         kind: GitHubRequestKind,
-        read_key: Option<&str>,
-    ) -> JsonDedupeRole {
+        read_key: Option<String>,
+        run: impl FnOnce() -> Result<Value>,
+    ) -> Result<Value> {
+        match self.json_dedupe_role(kind, read_key.as_deref()) {
+            JsonDedupeRole::Follower(in_flight) => in_flight.wait(),
+            JsonDedupeRole::Leader(in_flight) => {
+                let result = run();
+                in_flight.complete(result.clone());
+                if let Some(read_key) = read_key {
+                    self.remove_in_flight_json_read(&read_key, &in_flight);
+                }
+                result
+            }
+            JsonDedupeRole::Disabled => run(),
+        }
+    }
+
+    fn json_dedupe_role(&self, kind: GitHubRequestKind, read_key: Option<&str>) -> JsonDedupeRole {
         if kind != GitHubRequestKind::Read {
             return JsonDedupeRole::Disabled;
         }
@@ -48,11 +64,7 @@ impl GhCliRequestCoordinator {
         JsonDedupeRole::Leader(in_flight)
     }
 
-    pub(super) fn remove_in_flight_json_read(
-        &self,
-        read_key: &str,
-        in_flight: &Arc<InFlightJsonRequest>,
-    ) {
+    fn remove_in_flight_json_read(&self, read_key: &str, in_flight: &Arc<InFlightJsonRequest>) {
         let mut state = self
             .state
             .lock()
@@ -69,7 +81,7 @@ impl GhCliRequestCoordinator {
 }
 
 impl InFlightJsonRequest {
-    pub(super) fn wait(&self) -> Result<Value> {
+    fn wait(&self) -> Result<Value> {
         let mut result = self
             .result
             .lock()
@@ -89,7 +101,7 @@ impl InFlightJsonRequest {
         })
     }
 
-    pub(super) fn complete(&self, result: Result<Value>) {
+    fn complete(&self, result: Result<Value>) {
         *self
             .result
             .lock()

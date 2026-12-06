@@ -116,7 +116,7 @@ fn maps_graphql_primary_rate_limit_errors() {
 
 #[test]
 fn records_latest_successful_rate_limit() {
-    let coordinator = GhCliRequestCoordinator::default();
+    let coordinator = RequestCoordinator::default();
     coordinator.record_rate_limit_and_attribution(
         GitHubApiFamily::GraphQl,
         "HarborRepositoryPullRequests".to_string(),
@@ -143,7 +143,7 @@ fn records_latest_successful_rate_limit() {
 
 #[test]
 fn mutation_interval_remaining_expires_without_overflow() {
-    let state = GhCliRequestCoordinatorState::with_last_mutation_completed_at(
+    let state = RequestCoordinatorState::with_last_mutation_completed_at(
         Instant::now() - MUTATION_REQUEST_INTERVAL * 2,
     );
 
