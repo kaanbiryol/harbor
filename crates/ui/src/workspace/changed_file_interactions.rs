@@ -413,12 +413,12 @@ impl AppView {
                             view.set_changed_file_reviewed_by_path(&sync_path, !reviewed);
                             view.sync_diff_list_items(cx);
                         }
-                        view.status = if reviewed {
+                        let message = if reviewed {
                             format!("Failed to mark {sync_path} as reviewed: {error}")
                         } else {
                             format!("Failed to mark {sync_path} as unreviewed: {error}")
                         };
-                        cx.notify();
+                        view.report_error(message, cx);
                     },
                 );
             }

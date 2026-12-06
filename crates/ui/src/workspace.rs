@@ -124,7 +124,7 @@ pub struct AppView {
     pub(crate) pull_request_editor: PullRequestEditorState,
     external_app_availability: ExternalAppAvailability,
     pub(crate) action_runtime: ActionRuntimeState,
-    pub(crate) status: String,
+    status: String,
     pending_error_toasts: Vec<SharedString>,
     _subscriptions: Vec<Subscription>,
 }

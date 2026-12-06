@@ -91,10 +91,12 @@ impl AppView {
                                             view.ensure_active_file_visible(cx);
                                             view.sync_diff_list_items(cx);
                                             let visible_count = view.visible_file_indices(cx).len();
-                                            view.status = format!(
-                                                "Reset file filters ({visible_count} visible)"
+                                            view.set_status(
+                                                format!(
+                                                    "Reset file filters ({visible_count} visible)"
+                                                ),
+                                                cx,
                                             );
-                                            cx.notify();
                                         });
                                     })
                                     .child("Reset"),

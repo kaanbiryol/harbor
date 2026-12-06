@@ -191,10 +191,13 @@ impl AppView {
         self.github_auth_popover_open = false;
         self.show_github_sign_in_required();
         self.probe_github_cli_availability(cx);
-        self.status = match clear_result {
-            Ok(()) => "Signed out of GitHub".to_string(),
-            Err(error) => format!("Signed out locally, but failed to clear client: {error}"),
-        };
+        match clear_result {
+            Ok(()) => self.status = "Signed out of GitHub".to_string(),
+            Err(error) => self.report_error(
+                format!("Signed out locally, but failed to clear client: {error}"),
+                cx,
+            ),
+        }
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
             let delete_token_result = delete_token_task.await;
@@ -325,10 +328,12 @@ impl AppView {
                         if matches!(view.auth_status, GitHubAuthStatus::SignedIn { .. }) {
                             tracing::warn!(%error, "failed to load signed-in github account");
                             view.load_repository_preferences(cx);
-                            view.status = format!(
-                                "Could not identify GitHub account; disk cache disabled: {error}"
+                            view.report_error(
+                                format!(
+                                    "Could not identify GitHub account; disk cache disabled: {error}"
+                                ),
+                                cx,
                             );
-                            cx.notify();
                         }
                     }
                 },
