@@ -71,7 +71,7 @@ impl WorkflowLogView {
                     let repo = repo.clone();
                     executor.spawn(async move {
                         let jobs = github_api
-                            .list_workflow_jobs_for_run(&repo.owner, &repo.name, run_id, attempt)
+                            .list_workflow_jobs_for_run(&repo, run_id, attempt)
                             .await
                             .map(Arc::new)
                             .map_err(|error| error.to_string());
@@ -128,8 +128,6 @@ impl WorkflowLogView {
         self.status = format!("Loading logs for {}", run.label());
 
         cx.notify();
-        let owner = repo.owner.clone();
-        let name = repo.name.clone();
         let run_id = run.id;
         let run_label = run.label().to_string();
         let github_api = self.github_api.clone();
@@ -138,11 +136,10 @@ impl WorkflowLogView {
             let jobs_result = cx
                 .background_spawn({
                     let github_api = github_api.clone();
-                    let owner = owner.clone();
-                    let name = name.clone();
+                    let repo = repo.clone();
                     async move {
                         github_api
-                            .list_workflow_jobs_for_run(&owner, &name, run_id, run.run_attempt)
+                            .list_workflow_jobs_for_run(&repo, run_id, run.run_attempt)
                             .await
                             .map(Arc::new)
                     }
@@ -178,7 +175,7 @@ impl WorkflowLogView {
                         return Ok(parse_workflow_log(run_id, ""));
                     }
                     github_api
-                        .workflow_run_log(&owner, &name, run_id, run.run_attempt)
+                        .workflow_run_log(&repo, run_id, run.run_attempt)
                         .await
                         .map(|text| parse_workflow_log_with_jobs(run_id, &text, &jobs_for_logs))
                 })

@@ -33,12 +33,11 @@ pub async fn refresh_pull_request_reviews<S>(
 where
     S: GitHubRepositoryApi + GitHubReviewApi + ?Sized,
 {
-    let owner = &request.repository.owner;
-    let repo = &request.repository.name;
+    let repository = request.repository;
     let current_user = load_current_user(source, request.cached_current_user);
-    let reviews = source.list_pull_request_reviews(owner, repo, request.number);
-    let comments = source.list_pull_request_comments(owner, repo, request.number);
-    let threads = source.list_review_threads(owner, repo, request.number, request.on_thread_page);
+    let reviews = source.list_pull_request_reviews(repository, request.number);
+    let comments = source.list_pull_request_comments(repository, request.number);
+    let threads = source.list_review_threads(repository, request.number, request.on_thread_page);
     let (current_user, (reviews, (comments, threads))) =
         zip(current_user, zip(reviews, zip(comments, threads))).await;
 
@@ -51,7 +50,7 @@ where
     }) {
         Some(review_id) => Some(
             source
-                .pull_request_review_comment_count(owner, repo, request.number, &review_id)
+                .pull_request_review_comment_count(repository, request.number, &review_id)
                 .await,
         ),
         None => None,

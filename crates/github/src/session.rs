@@ -149,46 +149,45 @@ impl PullRequestInboxSource for GitHubSession {
 
 #[async_trait]
 impl PullRequestCiSource for GitHubSession {
-    async fn list_check_runs(
-        &self,
-        owner: &str,
-        repo: &str,
-        head_sha: &str,
-    ) -> Result<Vec<CheckRun>> {
-        self.client()?.list_check_runs(owner, repo, head_sha).await
+    async fn list_check_runs(&self, repository: &RepoId, head_sha: &str) -> Result<Vec<CheckRun>> {
+        self.client()?
+            .list_check_runs(&repository.owner, &repository.name, head_sha)
+            .await
     }
 
     async fn list_workflow_runs_for_head(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         head_sha: &str,
     ) -> Result<Vec<WorkflowRun>> {
         self.client()?
-            .list_workflow_runs_for_head(owner, repo, head_sha)
+            .list_workflow_runs_for_head(&repository.owner, &repository.name, head_sha)
             .await
     }
 }
 
 #[async_trait]
 impl PullRequestContentSource for GitHubSession {
-    async fn get_pull_request(&self, owner: &str, repo: &str, number: u64) -> Result<PullRequest> {
-        self.client()?.get_pull_request(owner, repo, number).await
+    async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest> {
+        self.client()?
+            .get_pull_request(&repository.owner, &repository.name, number)
+            .await
     }
 
     async fn list_pull_request_files(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<DiffFile>> {
         self.client()?
-            .list_pull_request_files(owner, repo, number)
+            .list_pull_request_files(&repository.owner, &repository.name, number)
             .await
     }
 
-    async fn list_commit_files(&self, owner: &str, repo: &str, sha: &str) -> Result<Vec<DiffFile>> {
-        self.client()?.list_commit_files(owner, repo, sha).await
+    async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>> {
+        self.client()?
+            .list_commit_files(&repository.owner, &repository.name, sha)
+            .await
     }
 }
 
@@ -241,11 +240,10 @@ impl GitHubRepositoryApi for GitHubSession {
 
     async fn list_pull_request_metadata_options(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions> {
         self.client()?
-            .list_pull_request_metadata_options(owner, repo)
+            .list_pull_request_metadata_options(&repository.owner, &repository.name)
             .await
     }
 
@@ -279,12 +277,11 @@ impl GitHubPullRequestApi for GitHubSession {
     }
     async fn list_pull_request_commits(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
         self.client()?
-            .list_pull_request_commits(owner, repo, number)
+            .list_pull_request_commits(&repository.owner, &repository.name, number)
             .await
     }
 
@@ -311,54 +308,57 @@ impl GitHubPullRequestApi for GitHubSession {
 
 #[async_trait]
 impl GitHubWorkflowApi for GitHubSession {
-    async fn list_workflows(&self, owner: &str, repo: &str) -> Result<Vec<Workflow>> {
-        self.client()?.list_workflows(owner, repo).await
+    async fn list_workflows(&self, repository: &RepoId) -> Result<Vec<Workflow>> {
+        self.client()?
+            .list_workflows(&repository.owner, &repository.name)
+            .await
     }
 
     async fn list_repository_workflow_run_page(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         page: usize,
     ) -> Result<crate::WorkflowRunPage> {
         self.client()?
-            .list_repository_workflow_run_page(owner, repo, page)
+            .list_repository_workflow_run_page(&repository.owner, &repository.name, page)
             .await
     }
 
     async fn list_workflow_run_page_for_workflow(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         workflow_id: u64,
         page: usize,
     ) -> Result<crate::WorkflowRunPage> {
         self.client()?
-            .list_workflow_run_page_for_workflow(owner, repo, workflow_id, page)
+            .list_workflow_run_page_for_workflow(
+                &repository.owner,
+                &repository.name,
+                workflow_id,
+                page,
+            )
             .await
     }
 
     async fn list_workflow_jobs_for_run(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         run_id: u64,
         attempt: Option<u64>,
     ) -> Result<Vec<WorkflowJob>> {
         self.client()?
-            .list_workflow_jobs_for_run(owner, repo, run_id, attempt)
+            .list_workflow_jobs_for_run(&repository.owner, &repository.name, run_id, attempt)
             .await
     }
 
     async fn workflow_run_log(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         run_id: u64,
         attempt: Option<u64>,
     ) -> Result<String> {
         self.client()?
-            .workflow_run_log(owner, repo, run_id, attempt)
+            .workflow_run_log(&repository.owner, &repository.name, run_id, attempt)
             .await
     }
 }
@@ -367,18 +367,19 @@ impl GitHubWorkflowApi for GitHubSession {
 impl GitHubWorkflowMutationApi for GitHubSession {
     async fn dispatch_workflow(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         workflow_id: u64,
         git_ref: &str,
     ) -> Result<()> {
         self.client()?
-            .dispatch_workflow(owner, repo, workflow_id, git_ref)
+            .dispatch_workflow(&repository.owner, &repository.name, workflow_id, git_ref)
             .await
     }
 
-    async fn rerun_failed_jobs(&self, owner: &str, repo: &str, run_id: u64) -> Result<()> {
-        self.client()?.rerun_failed_jobs(owner, repo, run_id).await
+    async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()> {
+        self.client()?
+            .rerun_failed_jobs(&repository.owner, &repository.name, run_id)
+            .await
     }
 }
 
@@ -386,47 +387,48 @@ impl GitHubWorkflowMutationApi for GitHubSession {
 impl GitHubReviewApi for GitHubSession {
     async fn list_pull_request_reviews(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestReview>> {
         self.client()?
-            .list_pull_request_reviews(owner, repo, number)
+            .list_pull_request_reviews(&repository.owner, &repository.name, number)
             .await
     }
 
     async fn list_pull_request_comments(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestComment>> {
         self.client()?
-            .list_pull_request_comments(owner, repo, number)
+            .list_pull_request_comments(&repository.owner, &repository.name, number)
             .await
     }
 
     async fn pull_request_review_comment_count(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         review_id: &str,
     ) -> Result<usize> {
         self.client()?
-            .pull_request_review_comment_count(owner, repo, number, review_id)
+            .pull_request_review_comment_count(
+                &repository.owner,
+                &repository.name,
+                number,
+                review_id,
+            )
             .await
     }
 
     async fn list_review_threads(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         self.client()?
-            .list_review_threads(owner, repo, number, on_page)
+            .list_review_threads(&repository.owner, &repository.name, number, on_page)
             .await
     }
 }
@@ -446,15 +448,21 @@ impl GitHubReviewMutationApi for GitHubSession {
 
     async fn create_pull_request_review_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         commit_id: &str,
         range: &ReviewCommentRange,
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .create_pull_request_review_comment(owner, repo, number, commit_id, range, body)
+            .create_pull_request_review_comment(
+                &repository.owner,
+                &repository.name,
+                number,
+                commit_id,
+                range,
+                body,
+            )
             .await
     }
 
@@ -550,86 +558,85 @@ impl GitHubPullRequestMutationApi for GitHubSession {
 
     async fn request_pull_request_reviewer(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         reviewer: &str,
     ) -> Result<()> {
         self.client()?
-            .request_pull_request_reviewer(owner, repo, number, reviewer)
+            .request_pull_request_reviewer(&repository.owner, &repository.name, number, reviewer)
             .await
     }
 
     async fn add_pull_request_assignee(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         assignee: &str,
     ) -> Result<()> {
         self.client()?
-            .add_pull_request_assignee(owner, repo, number, assignee)
+            .add_pull_request_assignee(&repository.owner, &repository.name, number, assignee)
             .await
     }
 
     async fn add_pull_request_label(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         label: &str,
     ) -> Result<()> {
         self.client()?
-            .add_pull_request_label(owner, repo, number, label)
+            .add_pull_request_label(&repository.owner, &repository.name, number, label)
             .await
     }
 
     async fn create_pull_request_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .create_pull_request_comment(owner, repo, number, body)
+            .create_pull_request_comment(&repository.owner, &repository.name, number, body)
             .await
     }
 
     async fn approve_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: Option<&str>,
     ) -> Result<()> {
         self.client()?
-            .approve_pull_request(owner, repo, number, body)
+            .approve_pull_request(&repository.owner, &repository.name, number, body)
             .await
     }
 
     async fn request_pull_request_changes(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .request_pull_request_changes(owner, repo, number, body)
+            .request_pull_request_changes(&repository.owner, &repository.name, number, body)
             .await
     }
 
     async fn merge_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         head_sha: &str,
         method: MergeMethod,
     ) -> Result<()> {
         self.client()?
-            .merge_pull_request(owner, repo, number, head_sha, method)
+            .merge_pull_request(
+                &repository.owner,
+                &repository.name,
+                number,
+                head_sha,
+                method,
+            )
             .await
     }
 

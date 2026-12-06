@@ -441,8 +441,7 @@ impl PullRequestInboxSource for FakeGitHubApi {
 impl PullRequestCiSource for FakeGitHubApi {
     async fn list_check_runs(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _head_sha: &str,
     ) -> Result<Vec<CheckRun>> {
         self.record_call("list_check_runs");
@@ -451,8 +450,7 @@ impl PullRequestCiSource for FakeGitHubApi {
 
     async fn list_workflow_runs_for_head(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _head_sha: &str,
     ) -> Result<Vec<WorkflowRun>> {
         self.record_call("list_workflow_runs_for_head");
@@ -462,32 +460,21 @@ impl PullRequestCiSource for FakeGitHubApi {
 
 #[async_trait]
 impl PullRequestContentSource for FakeGitHubApi {
-    async fn get_pull_request(
-        &self,
-        _owner: &str,
-        _repo: &str,
-        _number: u64,
-    ) -> Result<PullRequest> {
+    async fn get_pull_request(&self, _repository: &RepoId, _number: u64) -> Result<PullRequest> {
         self.record_call("get_pull_request");
         pop_result(&self.pull_request_details, "get_pull_request").await
     }
 
     async fn list_pull_request_files(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<DiffFile>> {
         self.record_call("list_pull_request_files");
         pop_result(&self.files, "list_pull_request_files").await
     }
 
-    async fn list_commit_files(
-        &self,
-        _owner: &str,
-        _repo: &str,
-        _sha: &str,
-    ) -> Result<Vec<DiffFile>> {
+    async fn list_commit_files(&self, _repository: &RepoId, _sha: &str) -> Result<Vec<DiffFile>> {
         self.record_call("list_commit_files");
         pop_result(&self.files, "list_commit_files").await
     }
@@ -536,8 +523,7 @@ impl GitHubRepositoryApi for FakeGitHubApi {
 
     async fn list_pull_request_metadata_options(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions> {
         self.record_call("list_pull_request_metadata_options");
         pop_result(&self.metadata_options, "list_pull_request_metadata_options").await
@@ -561,8 +547,7 @@ impl GitHubPullRequestApi for FakeGitHubApi {
     }
     async fn list_pull_request_commits(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
         self.record_call("list_pull_request_commits");
@@ -598,15 +583,14 @@ impl GitHubPullRequestApi for FakeGitHubApi {
 
 #[async_trait]
 impl GitHubWorkflowApi for FakeGitHubApi {
-    async fn list_workflows(&self, _owner: &str, _repo: &str) -> Result<Vec<Workflow>> {
+    async fn list_workflows(&self, _repository: &RepoId) -> Result<Vec<Workflow>> {
         self.record_call("list_workflows");
         pop_result(&self.workflows, "list_workflows").await
     }
 
     async fn list_repository_workflow_run_page(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _page: usize,
     ) -> Result<WorkflowRunPage> {
         self.record_call("list_repository_workflow_runs");
@@ -619,8 +603,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
 
     async fn list_workflow_run_page_for_workflow(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _workflow_id: u64,
         _page: usize,
     ) -> Result<WorkflowRunPage> {
@@ -634,8 +617,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
 
     async fn list_workflow_jobs_for_run(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _run_id: u64,
         _attempt: Option<u64>,
     ) -> Result<Vec<WorkflowJob>> {
@@ -645,8 +627,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
 
     async fn workflow_run_log(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _run_id: u64,
         _attempt: Option<u64>,
     ) -> Result<String> {
@@ -667,8 +648,7 @@ fn workflow_run_page(workflow_runs: Vec<WorkflowRun>) -> WorkflowRunPage {
 impl GitHubReviewApi for FakeGitHubApi {
     async fn list_pull_request_reviews(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestReview>> {
         self.record_call("list_pull_request_reviews");
@@ -677,8 +657,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn list_pull_request_comments(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestComment>> {
         self.record_call("list_pull_request_comments");
@@ -687,8 +666,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn pull_request_review_comment_count(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _review_id: &str,
     ) -> Result<usize> {
@@ -702,8 +680,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn list_review_threads(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
@@ -725,8 +702,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 impl GitHubWorkflowMutationApi for FakeGitHubApi {
     async fn dispatch_workflow(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _workflow_id: u64,
         _git_ref: &str,
     ) -> Result<()> {
@@ -734,7 +710,7 @@ impl GitHubWorkflowMutationApi for FakeGitHubApi {
         pop_result(&self.dispatch_workflow_results, "dispatch_workflow").await
     }
 
-    async fn rerun_failed_jobs(&self, _owner: &str, _repo: &str, _run_id: u64) -> Result<()> {
+    async fn rerun_failed_jobs(&self, _repository: &RepoId, _run_id: u64) -> Result<()> {
         self.record_call("rerun_failed_jobs");
         pop_result(&self.rerun_failed_jobs_results, "rerun_failed_jobs").await
     }
@@ -771,8 +747,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn request_pull_request_reviewer(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _reviewer: &str,
     ) -> Result<()> {
@@ -786,8 +761,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn add_pull_request_assignee(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _assignee: &str,
     ) -> Result<()> {
@@ -797,8 +771,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn add_pull_request_label(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _label: &str,
     ) -> Result<()> {
@@ -808,8 +781,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn create_pull_request_comment(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _body: &str,
     ) -> Result<()> {
@@ -823,8 +795,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn approve_pull_request(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _body: Option<&str>,
     ) -> Result<()> {
@@ -834,8 +805,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn request_pull_request_changes(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _body: &str,
     ) -> Result<()> {
@@ -849,8 +819,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn merge_pull_request(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _head_sha: &str,
         _method: MergeMethod,
@@ -887,8 +856,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
 
     async fn create_pull_request_review_comment(
         &self,
-        _owner: &str,
-        _repo: &str,
+        _repository: &RepoId,
         _number: u64,
         _commit_id: &str,
         _range: &ReviewCommentRange,

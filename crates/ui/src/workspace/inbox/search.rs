@@ -133,11 +133,7 @@ impl AppView {
                 let result = cx
                     .background_spawn({
                         let repository = repository.clone();
-                        async move {
-                            github_api
-                                .get_pull_request(&repository.owner, &repository.name, number)
-                                .await
-                        }
+                        async move { github_api.get_pull_request(&repository, number).await }
                     })
                     .await;
 

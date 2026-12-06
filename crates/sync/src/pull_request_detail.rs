@@ -78,9 +78,7 @@ pub async fn refresh_pull_request_metadata<S>(
 where
     S: PullRequestContentSource + ?Sized,
 {
-    let result = source
-        .get_pull_request(&repository.owner, &repository.name, number)
-        .await;
+    let result = source.get_pull_request(repository, number).await;
     let cache_error = cache_detail_refresh(
         store,
         repository,
@@ -107,9 +105,7 @@ pub async fn refresh_pull_request_files<S>(
 where
     S: PullRequestContentSource + ?Sized,
 {
-    let result = source
-        .list_pull_request_files(&repository.owner, &repository.name, number)
-        .await;
+    let result = source.list_pull_request_files(repository, number).await;
     let cache_error = cache_detail_refresh(
         store,
         repository,
@@ -143,9 +139,7 @@ where
     let result = if head_sha.is_empty() {
         Ok(Vec::new())
     } else {
-        source
-            .list_check_runs(&repository.owner, &repository.name, head_sha)
-            .await
+        source.list_check_runs(repository, head_sha).await
     };
     let cache_error = cache_detail_refresh(
         store,
@@ -181,7 +175,7 @@ where
         Ok(Vec::new())
     } else {
         source
-            .list_workflow_runs_for_head(&repository.owner, &repository.name, head_sha)
+            .list_workflow_runs_for_head(repository, head_sha)
             .await
     };
     let cache_error = cache_detail_refresh(

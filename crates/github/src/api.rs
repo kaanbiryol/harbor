@@ -62,33 +62,26 @@ pub trait PullRequestInboxSource: Send + Sync {
 
 #[async_trait]
 pub trait PullRequestCiSource: Send + Sync {
-    async fn list_check_runs(
-        &self,
-        owner: &str,
-        repo: &str,
-        head_sha: &str,
-    ) -> Result<Vec<CheckRun>>;
+    async fn list_check_runs(&self, repository: &RepoId, head_sha: &str) -> Result<Vec<CheckRun>>;
 
     async fn list_workflow_runs_for_head(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         head_sha: &str,
     ) -> Result<Vec<WorkflowRun>>;
 }
 
 #[async_trait]
 pub trait PullRequestContentSource: Send + Sync {
-    async fn get_pull_request(&self, owner: &str, repo: &str, number: u64) -> Result<PullRequest>;
+    async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest>;
 
     async fn list_pull_request_files(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<DiffFile>>;
 
-    async fn list_commit_files(&self, owner: &str, repo: &str, sha: &str) -> Result<Vec<DiffFile>>;
+    async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
 }
 
 pub trait GitHubAuthApi: Send + Sync {
@@ -140,8 +133,7 @@ pub trait GitHubRepositoryApi: Send + Sync {
     async fn get_repository(&self, repository: &RepoId) -> Result<RepoId>;
     async fn list_pull_request_metadata_options(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions>;
     async fn current_user(&self) -> Result<String>;
 }
@@ -155,8 +147,7 @@ pub trait GitHubPullRequestApi: Send + Sync {
     ) -> Result<harbor_domain::PullRequestStack>;
     async fn list_pull_request_commits(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestCommit>>;
     async fn mark_pull_request_file_viewed(
@@ -183,50 +174,43 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
     async fn update_pull_request_body(&self, pull_request_node_id: &str, body: &str) -> Result<()>;
     async fn request_pull_request_reviewer(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         reviewer: &str,
     ) -> Result<()>;
     async fn add_pull_request_assignee(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         assignee: &str,
     ) -> Result<()>;
     async fn add_pull_request_label(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         label: &str,
     ) -> Result<()>;
     async fn create_pull_request_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()>;
     async fn approve_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: Option<&str>,
     ) -> Result<()>;
     async fn request_pull_request_changes(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()>;
     async fn merge_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         head_sha: &str,
         method: MergeMethod,
@@ -240,31 +224,27 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
 
 #[async_trait]
 pub trait GitHubWorkflowApi: Send + Sync {
-    async fn list_workflows(&self, owner: &str, repo: &str) -> Result<Vec<Workflow>>;
+    async fn list_workflows(&self, repository: &RepoId) -> Result<Vec<Workflow>>;
     async fn list_repository_workflow_run_page(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         page: usize,
     ) -> Result<WorkflowRunPage>;
     async fn list_workflow_run_page_for_workflow(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         workflow_id: u64,
         page: usize,
     ) -> Result<WorkflowRunPage>;
     async fn list_workflow_jobs_for_run(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         run_id: u64,
         attempt: Option<u64>,
     ) -> Result<Vec<WorkflowJob>>;
     async fn workflow_run_log(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         run_id: u64,
         attempt: Option<u64>,
     ) -> Result<String>;
@@ -274,32 +254,28 @@ pub trait GitHubWorkflowApi: Send + Sync {
 pub trait GitHubWorkflowMutationApi: Send + Sync {
     async fn dispatch_workflow(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         workflow_id: u64,
         git_ref: &str,
     ) -> Result<()>;
-    async fn rerun_failed_jobs(&self, owner: &str, repo: &str, run_id: u64) -> Result<()>;
+    async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()>;
 }
 
 #[async_trait]
 pub trait GitHubReviewApi: Send + Sync {
     async fn list_pull_request_reviews(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestReview>>;
     async fn list_pull_request_comments(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestComment>>;
     async fn pull_request_review_comment_count(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         review_id: &str,
     ) -> Result<usize>;
@@ -307,8 +283,7 @@ pub trait GitHubReviewApi: Send + Sync {
     // The explicit `for<'page>` stops async_trait from tying the slice to a named lifetime.
     async fn list_review_threads(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>>;
@@ -324,8 +299,7 @@ pub trait GitHubReviewMutationApi: Send + Sync {
     ) -> Result<()>;
     async fn create_pull_request_review_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         commit_id: &str,
         range: &ReviewCommentRange,

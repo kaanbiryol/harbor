@@ -117,8 +117,7 @@ impl AppView {
             let result = match submission {
                 ReviewCommentSubmission::SingleComment => github_api
                     .create_pull_request_review_comment(
-                        &pr.repo.owner,
-                        &pr.repo.name,
+                        &pr.repo,
                         pr.number,
                         &pr.head_sha,
                         &composer.range,

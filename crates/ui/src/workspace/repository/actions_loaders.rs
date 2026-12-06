@@ -75,11 +75,7 @@ impl AppView {
                     let result = cx
                         .background_spawn({
                             let repository = repository.clone();
-                            async move {
-                                github_api
-                                    .list_workflows(&repository.owner, &repository.name)
-                                    .await
-                            }
+                            async move { github_api.list_workflows(&repository).await }
                         })
                         .await;
 
@@ -319,17 +315,12 @@ async fn fetch_workflow_run_page(
     match workflow_id {
         Some(workflow_id) => {
             github_api
-                .list_workflow_run_page_for_workflow(
-                    &repository.owner,
-                    &repository.name,
-                    workflow_id,
-                    page,
-                )
+                .list_workflow_run_page_for_workflow(repository, workflow_id, page)
                 .await
         }
         None => {
             github_api
-                .list_repository_workflow_run_page(&repository.owner, &repository.name, page)
+                .list_repository_workflow_run_page(repository, page)
                 .await
         }
     }

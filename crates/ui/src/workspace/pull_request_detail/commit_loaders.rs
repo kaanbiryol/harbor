@@ -33,8 +33,7 @@ impl AppView {
         };
         let github_api = self.github_api_for_request();
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
-        let owner = pull_request.repo.owner;
-        let name = pull_request.repo.name;
+        let repository = pull_request.repo;
         let short_sha = short_commit_sha(&sha).to_string();
         let highlight_theme = cx.theme().highlight_theme.clone();
 
@@ -48,7 +47,7 @@ impl AppView {
                 let result = cx
                     .background_spawn({
                         let sha = sha.clone();
-                        async move { github_api.list_commit_files(&owner, &name, &sha).await }
+                        async move { github_api.list_commit_files(&repository, &sha).await }
                     })
                     .await;
                 let result = match result {
@@ -132,11 +131,7 @@ impl AppView {
             SelectedPullRequestTaskKind::Commits,
             detail_key,
             "failed to update pull request commits",
-            async move {
-                github_api
-                    .list_pull_request_commits(&repo.owner, &repo.name, number)
-                    .await
-            },
+            async move { github_api.list_pull_request_commits(&repo, number).await },
             move |view, result, _| match result {
                 Ok(commits) => {
                     let count = commits.len();

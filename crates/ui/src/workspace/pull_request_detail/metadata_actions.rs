@@ -1,6 +1,6 @@
 use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{Context, Entity, Window};
-use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson};
+use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson, RepoId};
 
 use crate::{
     actions::PullRequestMetadataField,
@@ -9,7 +9,7 @@ use crate::{
 
 #[derive(Default)]
 pub(crate) struct PullRequestMetadataOptionsState {
-    repository: Option<(String, String)>,
+    repository: Option<RepoId>,
     pub(crate) options: PullRequestMetadataOptions,
     pub(crate) loading: bool,
     pub(crate) error: Option<String>,
@@ -25,10 +25,7 @@ impl AppView {
         let Some(pull_request) = self.selected_pull_request() else {
             return;
         };
-        let repository = (
-            pull_request.repo.owner.clone(),
-            pull_request.repo.name.clone(),
-        );
+        let repository = pull_request.repo.clone();
         if (self.pull_request_editor.metadata_options.loading
             && self
                 .pull_request_editor
@@ -64,7 +61,7 @@ impl AppView {
 
         cx.spawn_in(window, async move |this, cx| {
             let result = github_api
-                .list_pull_request_metadata_options(&repository.0, &repository.1)
+                .list_pull_request_metadata_options(&repository)
                 .await;
             this.update_window_in_session_or_log(
                 cx,
@@ -151,8 +148,7 @@ impl AppView {
                 PullRequestMetadataField::Reviewer => {
                     github_api
                         .request_pull_request_reviewer(
-                            &request.owner,
-                            &request.repo,
+                            &request.repository,
                             request.number,
                             &request.value,
                         )
@@ -161,8 +157,7 @@ impl AppView {
                 PullRequestMetadataField::Assignee => {
                     github_api
                         .add_pull_request_assignee(
-                            &request.owner,
-                            &request.repo,
+                            &request.repository,
                             request.number,
                             &request.value,
                         )
@@ -170,12 +165,7 @@ impl AppView {
                 }
                 PullRequestMetadataField::Label => {
                     github_api
-                        .add_pull_request_label(
-                            &request.owner,
-                            &request.repo,
-                            request.number,
-                            &request.value,
-                        )
+                        .add_pull_request_label(&request.repository, request.number, &request.value)
                         .await
                 }
             };
@@ -227,8 +217,7 @@ impl AppView {
 
         Ok(PullRequestMetadataRequest {
             field,
-            owner: pull_request.repo.owner.clone(),
-            repo: pull_request.repo.name.clone(),
+            repository: pull_request.repo.clone(),
             number: pull_request.number,
             value,
         })
@@ -236,9 +225,7 @@ impl AppView {
 
     fn apply_pull_request_metadata_addition(&mut self, request: &PullRequestMetadataRequest) {
         let Some(pull_request) = self.pull_requests.iter_mut().find(|pull_request| {
-            pull_request.repo.owner == request.owner
-                && pull_request.repo.name == request.repo
-                && pull_request.number == request.number
+            pull_request.repo == request.repository && pull_request.number == request.number
         }) else {
             return;
         };
@@ -324,8 +311,7 @@ fn pull_request_has_metadata_value(
 #[derive(Clone, Debug)]
 pub(in crate::workspace) struct PullRequestMetadataRequest {
     pub(crate) field: PullRequestMetadataField,
-    pub(crate) owner: String,
-    pub(crate) repo: String,
+    pub(crate) repository: RepoId,
     pub(crate) number: u64,
     pub(crate) value: String,
 }

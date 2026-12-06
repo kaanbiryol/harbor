@@ -1,7 +1,7 @@
 use crate::gpui_component::WindowExt;
 use gpui::{Context, Window};
-use harbor_domain::MergeMethod;
 use harbor_domain::SubmitPullRequestReviewEvent;
+use harbor_domain::{MergeMethod, RepoId};
 
 use crate::{
     actions::{
@@ -42,8 +42,7 @@ impl AppView {
                 };
 
                 Ok(WorkflowActionRequest::DispatchBuild {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     workflow_id,
                     git_ref: pr.head_ref.clone(),
                     workflow_name: run.label().to_string(),
@@ -64,8 +63,7 @@ impl AppView {
                 };
 
                 Ok(WorkflowActionRequest::RerunFailedJobs {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     run_id: run.id,
                     workflow_name: run.label().to_string(),
                 })
@@ -102,22 +100,18 @@ impl AppView {
         cx.spawn(async move |this, cx| {
             let result = match &request {
                 WorkflowActionRequest::DispatchBuild {
-                    owner,
-                    repo,
+                    repository,
                     workflow_id,
                     git_ref,
                     ..
                 } => {
                     github_api
-                        .dispatch_workflow(owner, repo, *workflow_id, git_ref)
+                        .dispatch_workflow(repository, *workflow_id, git_ref)
                         .await
                 }
                 WorkflowActionRequest::RerunFailedJobs {
-                    owner,
-                    repo,
-                    run_id,
-                    ..
-                } => github_api.rerun_failed_jobs(owner, repo, *run_id).await,
+                    repository, run_id, ..
+                } => github_api.rerun_failed_jobs(repository, *run_id).await,
             };
 
             this.update_in_session_or_log(
@@ -163,8 +157,7 @@ impl AppView {
                 }
 
                 Ok(PullRequestActionRequest::Comment {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     number: pr.number,
                     body,
                 })
@@ -175,8 +168,7 @@ impl AppView {
                 }
 
                 Ok(PullRequestActionRequest::Approve {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     number: pr.number,
                     body,
                 })
@@ -187,8 +179,7 @@ impl AppView {
                 }
 
                 Ok(PullRequestActionRequest::RequestChanges {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     number: pr.number,
                     body: body.unwrap_or_else(|| DEFAULT_REQUEST_CHANGES_BODY.to_string()),
                 })
@@ -220,8 +211,7 @@ impl AppView {
                 }
 
                 Ok(PullRequestActionRequest::Merge {
-                    owner: repo.owner,
-                    repo: repo.name,
+                    repository: repo,
                     number: pr.number,
                     head_sha: pr.head_sha.clone(),
                     method,
@@ -300,44 +290,40 @@ impl AppView {
         cx.spawn(async move |this, cx| {
             let result = match &request {
                 PullRequestActionRequest::Comment {
-                    owner,
-                    repo,
+                    repository,
                     number,
                     body,
                 } => {
                     github_api
-                        .create_pull_request_comment(owner, repo, *number, body)
+                        .create_pull_request_comment(repository, *number, body)
                         .await
                 }
                 PullRequestActionRequest::Approve {
-                    owner,
-                    repo,
+                    repository,
                     number,
                     body,
                 } => {
                     github_api
-                        .approve_pull_request(owner, repo, *number, body.as_deref())
+                        .approve_pull_request(repository, *number, body.as_deref())
                         .await
                 }
                 PullRequestActionRequest::RequestChanges {
-                    owner,
-                    repo,
+                    repository,
                     number,
                     body,
                 } => {
                     github_api
-                        .request_pull_request_changes(owner, repo, *number, body)
+                        .request_pull_request_changes(repository, *number, body)
                         .await
                 }
                 PullRequestActionRequest::Merge {
-                    owner,
-                    repo,
+                    repository,
                     number,
                     head_sha,
                     method,
                 } => {
                     github_api
-                        .merge_pull_request(owner, repo, *number, head_sha, *method)
+                        .merge_pull_request(repository, *number, head_sha, *method)
                         .await
                 }
                 PullRequestActionRequest::MergeWhenReady {
@@ -591,15 +577,13 @@ impl AppView {
 #[derive(Clone, Debug)]
 pub(in crate::workspace) enum WorkflowActionRequest {
     DispatchBuild {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         workflow_id: u64,
         git_ref: String,
         workflow_name: String,
     },
     RerunFailedJobs {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         run_id: u64,
         workflow_name: String,
     },
@@ -643,26 +627,22 @@ impl WorkflowActionRequest {
 #[derive(Clone, Debug)]
 pub(in crate::workspace) enum PullRequestActionRequest {
     Comment {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         number: u64,
         body: String,
     },
     Approve {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         number: u64,
         body: Option<String>,
     },
     RequestChanges {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         number: u64,
         body: String,
     },
     Merge {
-        owner: String,
-        repo: String,
+        repository: RepoId,
         number: u64,
         head_sha: String,
         method: MergeMethod,
