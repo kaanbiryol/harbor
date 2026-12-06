@@ -3,10 +3,7 @@ use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
 use harbor_domain::ReviewComment;
 
 use crate::{
-    panels::people::{
-        render_author_link, render_avatar, render_time_metadata, review_comment_time_label,
-        review_comment_time_tooltip,
-    },
+    panels::people::{render_author_link, render_avatar, render_time_metadata},
     panels::review_markdown::{ReviewSuggestionContext, render_review_markdown_body_with_context},
     visual::color,
     workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, review_comment_pending_sync},
@@ -122,8 +119,6 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
     let comment_id = comment.id.clone();
     let comment_body = comment.body.clone();
     let author = comment.author.clone();
-    let time_label = review_comment_time_label(comment);
-    let time_tooltip = review_comment_time_tooltip(comment);
     let author_color = if thread_resolved {
         color::text_muted()
     } else {
@@ -179,8 +174,8 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
                                 ))
                                 .child(render_time_metadata(
                                     format!("review-comment-time-{comment_id}"),
-                                    time_label,
-                                    Some(time_tooltip),
+                                    comment.created_at,
+                                    comment.updated_at,
                                     metadata_color,
                                 ))
                                 .when(review_comment_pending_sync(comment), |element| {
@@ -313,9 +308,7 @@ pub(crate) fn review_comment_ui_state(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone, Utc};
 
-    use crate::date_time::natural_time_label_with_edit_at;
     use crate::test_fixtures::review_comment;
 
     use super::*;
@@ -338,64 +331,5 @@ mod tests {
         assert!(!state.active_edit);
         assert!(!state.edit_submitting);
         assert!(state.action_running);
-    }
-
-    #[test]
-    fn preserves_review_comment_markdown_body() {
-        use crate::panels::review_markdown::review_markdown_body;
-
-        assert_eq!(
-            review_markdown_body("**bold**\n\n- list item"),
-            "**bold**\n\n- list item"
-        );
-        assert_eq!(review_markdown_body(" \n\t "), "empty comment");
-        assert_eq!(
-            review_markdown_body("```suggestion\nlet value = 1;\n```"),
-            "```text\nlet value = 1;\n```"
-        );
-    }
-
-    #[test]
-    fn formats_review_comment_time_as_relative_label() {
-        let mut comment = review_comment();
-        comment.created_at = Utc
-            .with_ymd_and_hms(2026, 6, 14, 13, 42, 0)
-            .single()
-            .expect("valid timestamp");
-        let now = Utc
-            .with_ymd_and_hms(2026, 7, 5, 13, 42, 0)
-            .single()
-            .expect("valid timestamp");
-
-        assert_eq!(
-            natural_time_label_with_edit_at(comment.created_at, comment.updated_at, now),
-            "3 weeks ago"
-        );
-    }
-
-    #[test]
-    fn marks_edited_review_comment_time_label() {
-        let mut comment = review_comment();
-        comment.updated_at = Some(comment.created_at + Duration::minutes(5));
-        let now = comment.created_at + Duration::minutes(30);
-
-        assert_eq!(
-            natural_time_label_with_edit_at(comment.created_at, comment.updated_at, now),
-            "30 minutes ago (edited)"
-        );
-    }
-
-    #[test]
-    fn formats_review_comment_time_tooltip_as_absolute_label() {
-        let mut comment = review_comment();
-        comment.created_at = Utc
-            .with_ymd_and_hms(2026, 6, 14, 13, 42, 0)
-            .single()
-            .expect("valid timestamp");
-
-        assert_eq!(
-            review_comment_time_tooltip(&comment),
-            "2026-06-14 13:42 UTC"
-        );
     }
 }

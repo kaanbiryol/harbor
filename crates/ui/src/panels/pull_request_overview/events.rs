@@ -3,14 +3,10 @@ use gpui::{AnyElement, Context, div, prelude::*, px};
 use harbor_domain::{PullRequestComment, PullRequestCommit, PullRequestReview, short_commit_sha};
 
 use crate::{
-    date_time::{
-        full_time_label, full_time_label_with_edit, natural_time_label,
-        natural_time_label_with_edit,
-    },
     icons::Octicon,
     panels::{
         people::{render_avatar, render_time_metadata},
-        render_status_pill, review_time_label, review_time_tooltip,
+        render_status_pill,
     },
     visual::{color, tone_colors},
     workspace::AppView,
@@ -74,8 +70,8 @@ pub(super) fn render_overview_commit_event(
             .when_some(commit.authored_at, |element, authored_at| {
                 element.child(render_time_metadata(
                     format!("overview-commit-time-{}", commit.sha),
-                    natural_time_label(authored_at),
-                    Some(full_time_label(authored_at)),
+                    authored_at,
+                    None,
                     color::text_muted(),
                 ))
             })
@@ -91,9 +87,6 @@ pub(super) fn render_overview_comment_event(
     index: usize,
     markdown: AnyElement,
 ) -> AnyElement {
-    let time_label = natural_time_label_with_edit(comment.created_at, comment.updated_at);
-    let time_tooltip = full_time_label_with_edit(comment.created_at, comment.updated_at);
-
     render_timeline_row(
         render_avatar(&comment.author, comment.author_avatar_url.as_deref(), 24.0),
         div()
@@ -123,8 +116,8 @@ pub(super) fn render_overview_comment_event(
                     .child(div().text_color(color::text_muted()).child("commented"))
                     .child(render_time_metadata(
                         format!("overview-comment-time-{}", comment.id),
-                        time_label,
-                        Some(time_tooltip),
+                        comment.created_at,
+                        comment.updated_at,
                         color::text_muted(),
                     )),
             )
@@ -182,12 +175,20 @@ pub(super) fn render_overview_review_event(
                                     .child(review.author.clone()),
                             )
                             .child(div().text_color(color::text_secondary()).child(action))
-                            .child(render_time_metadata(
-                                format!("overview-review-time-{}", review.id),
-                                review_time_label(review),
-                                review_time_tooltip(review),
-                                color::text_muted(),
-                            )),
+                            .map(|element| match review.submitted_at {
+                                Some(submitted_at) => element.child(render_time_metadata(
+                                    format!("overview-review-time-{}", review.id),
+                                    submitted_at,
+                                    None,
+                                    color::text_muted(),
+                                )),
+                                None => element.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child("not submitted"),
+                                ),
+                            }),
                     )
                     .child(render_status_pill(status, tone)),
             )

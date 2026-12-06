@@ -11,10 +11,7 @@ use crate::{
     icons::Octicon,
     panels::{
         ReviewCommentActionsMenuState, ReviewDiffPreview,
-        people::{
-            render_avatar, render_time_metadata, review_comment_time_label,
-            review_comment_time_tooltip,
-        },
+        people::{render_avatar, render_time_metadata},
         render_review_comment_actions_menu, render_review_comment_edit_composer,
         render_review_diff_preview, render_review_reactions, render_status_pill,
         review_comment_ui_state,
@@ -438,8 +435,8 @@ pub(super) fn render_overview_thread_comment(
                                 )
                                 .child(render_time_metadata(
                                     format!("overview-thread-comment-time-{}", comment.id),
-                                    review_comment_time_label(comment),
-                                    Some(review_comment_time_tooltip(comment)),
+                                    comment.created_at,
+                                    comment.updated_at,
                                     color::text_muted(),
                                 )),
                         )

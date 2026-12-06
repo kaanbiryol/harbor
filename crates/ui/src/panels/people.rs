@@ -1,6 +1,6 @@
 use crate::gpui_component::{Sizable, StyledExt, avatar::Avatar, tooltip::Tooltip};
+use chrono::{DateTime, Utc};
 use gpui::{AnyElement, IntoElement, Rgba, div, prelude::*, px};
-use harbor_domain::ReviewComment;
 
 use crate::{
     date_time::{full_time_label_with_edit, natural_time_label_with_edit},
@@ -83,28 +83,19 @@ pub(crate) fn render_author_link(id: String, author: String, text_color: Rgba) -
         .child(author)
 }
 
-pub(crate) fn review_comment_time_label(comment: &ReviewComment) -> String {
-    natural_time_label_with_edit(comment.created_at, comment.updated_at)
-}
-
-pub(crate) fn review_comment_time_tooltip(comment: &ReviewComment) -> String {
-    full_time_label_with_edit(comment.created_at, comment.updated_at)
-}
-
 pub(crate) fn render_time_metadata(
     id: String,
-    label: String,
-    tooltip: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: Option<DateTime<Utc>>,
     text_color: Rgba,
 ) -> impl IntoElement {
+    let tooltip = full_time_label_with_edit(created_at, updated_at);
     div()
         .id(id)
         .text_xs()
         .text_color(text_color)
-        .when_some(tooltip, |element, tooltip| {
-            element.tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-        })
-        .child(label)
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .child(natural_time_label_with_edit(created_at, updated_at))
 }
 
 #[cfg(test)]
