@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{AppContext, Context};
 use harbor_domain::RepoId;
-use harbor_sync::{RecentRepository, StorageError};
+use harbor_sync::RecentRepository;
 
 use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
 use harbor_github::GitHubApi;
@@ -91,67 +91,54 @@ impl AppView {
         let task = cx.background_spawn(async move { refresh_repositories(github_api).await });
 
         self.tasks.set_repository_task(cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let load = task.await;
 
             this.update_in_session_or_log(cx, auth_generation,
                 "failed to update repository refresh state",
                 move |view, cx| {
                     view.repository_state.finish_loading();
 
-                    match result {
-                        Ok(load) => {
-                            let repository_error = load.repository_error.clone();
-                            let repository_notice = load.repository_notice.clone();
-                            if let Some(error) = load.repository_error {
-                                view.repository_state.set_error(error);
-                            } else if let Some(notice) = load.repository_notice {
-                                view.repository_state.set_notice(notice);
-                            } else {
-                                view.repository_state.clear_error();
-                                view.repository_state.clear_notice();
-                            }
-                            view.repository_state
-                                .replace_fetched_repositories(load.repositories);
-                            let repository_count = view.repository_state.repositories().len();
+                    let repository_error = load.repository_error.clone();
+                    let repository_notice = load.repository_notice.clone();
+                    if let Some(error) = load.repository_error {
+                        view.repository_state.set_error(error);
+                    } else if let Some(notice) = load.repository_notice {
+                        view.repository_state.set_notice(notice);
+                    } else {
+                        view.repository_state.clear_error();
+                        view.repository_state.clear_notice();
+                    }
+                    view.repository_state
+                        .replace_fetched_repositories(load.repositories);
+                    let repository_count = view.repository_state.repositories().len();
 
-                            if !view.repository_state.has_configured_repo()
-                                && !view.pull_request_inbox.is_loading()
-                                && view.pull_requests.is_empty()
-                            {
-                                view.status =
-                                    match (repository_count, repository_error, repository_notice) {
-                                        (0, Some(error), _) => error,
-                                        (0, None, _) => {
-                                            "No repositories found. Type owner/repo to open a repository"
-                                                .to_string()
-                                        }
-                                        (count, Some(_), _) => {
-                                            format!(
-                                                "Loaded {count} pinned repositories; GitHub refresh failed. Choose one from the header or type owner/repo"
-                                            )
-                                        }
-                                        (count, None, Some(_)) => {
-                                            format!(
-                                                "Loaded {count} repositories, including pins. Type owner/repo to open another repository"
-                                            )
-                                        }
-                                        (count, None, None) => {
-                                            format!(
-                                                "Loaded {count} repositories. Choose one from the header or type owner/repo"
-                                            )
-                                        }
-                                    };
-                            }
-                        }
-                        Err(error) => {
-                            view.repository_state.set_error(error.to_string());
-                            if !view.repository_state.has_configured_repo()
-                                && !view.pull_request_inbox.is_loading()
-                                && view.pull_requests.is_empty()
-                            {
-                                view.status = error.to_string();
-                            }
-                        }
+                    if !view.repository_state.has_configured_repo()
+                        && !view.pull_request_inbox.is_loading()
+                        && view.pull_requests.is_empty()
+                    {
+                        view.status =
+                            match (repository_count, repository_error, repository_notice) {
+                                (0, Some(error), _) => error,
+                                (0, None, _) => {
+                                    "No repositories found. Type owner/repo to open a repository"
+                                        .to_string()
+                                }
+                                (count, Some(_), _) => {
+                                    format!(
+                                        "Loaded {count} pinned repositories; GitHub refresh failed. Choose one from the header or type owner/repo"
+                                    )
+                                }
+                                (count, None, Some(_)) => {
+                                    format!(
+                                        "Loaded {count} repositories, including pins. Type owner/repo to open another repository"
+                                    )
+                                }
+                                (count, None, None) => {
+                                    format!(
+                                        "Loaded {count} repositories. Choose one from the header or type owner/repo"
+                                    )
+                                }
+                            };
                     }
 
                     cx.notify();
@@ -314,9 +301,7 @@ struct RepositoryRefresh {
     repository_notice: Option<String>,
 }
 
-async fn refresh_repositories(
-    github_api: Arc<dyn GitHubApi>,
-) -> std::result::Result<RepositoryRefresh, StorageError> {
+async fn refresh_repositories(github_api: Arc<dyn GitHubApi>) -> RepositoryRefresh {
     let mut repositories = Vec::new();
     let mut repository_notice = None;
     let repository_error = match github_api.list_repositories().await {
@@ -333,9 +318,9 @@ async fn refresh_repositories(
         Err(error) => Some(format!("failed to load repositories from GitHub: {error}")),
     };
 
-    Ok(RepositoryRefresh {
+    RepositoryRefresh {
         repositories,
         repository_error,
         repository_notice,
-    })
+    }
 }
