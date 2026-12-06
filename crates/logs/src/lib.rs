@@ -297,14 +297,15 @@ pub fn joined_log_text(chunk: &LogChunk, indices: &[usize]) -> String {
         .join("\n")
 }
 
+fn is_failure(conclusion: Option<WorkflowConclusion>) -> bool {
+    matches!(
+        conclusion,
+        Some(WorkflowConclusion::Failure | WorkflowConclusion::TimedOut)
+    )
+}
+
 /// Returns the first failed job and its first failed step, used as the initial log section.
 pub fn first_failed_section(jobs: &[WorkflowJob]) -> Option<(String, Option<String>)> {
-    let is_failure = |conclusion: Option<WorkflowConclusion>| {
-        matches!(
-            conclusion,
-            Some(WorkflowConclusion::Failure | WorkflowConclusion::TimedOut)
-        )
-    };
     let job = jobs.iter().find(|job| is_failure(job.conclusion))?;
     let step = job
         .steps
@@ -312,6 +313,25 @@ pub fn first_failed_section(jobs: &[WorkflowJob]) -> Option<(String, Option<Stri
         .find(|step| is_failure(step.conclusion))
         .map(|step| step.name.clone());
     Some((job.name.clone(), step))
+}
+
+/// Returns every failed step as a `(job, step)` log section, in job and step order.
+pub fn failed_step_sections(jobs: &[WorkflowJob]) -> Vec<(String, Option<String>)> {
+    jobs.iter()
+        .flat_map(|job| {
+            job.steps
+                .iter()
+                .filter(|step| is_failure(step.conclusion))
+                .map(|step| (job.name.clone(), Some(step.name.clone())))
+        })
+        .collect()
+}
+
+pub fn all_jobs_skipped(jobs: &[WorkflowJob]) -> bool {
+    !jobs.is_empty()
+        && jobs
+            .iter()
+            .all(|job| job.conclusion == Some(WorkflowConclusion::Skipped))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -554,6 +574,17 @@ mod search_tests {
             Some(("build".to_string(), None))
         );
         assert_eq!(first_failed_section(&jobs[..1]), None);
+        assert_eq!(
+            failed_step_sections(&jobs),
+            vec![("test".to_string(), Some("Run tests".to_string()))]
+        );
+        assert!(!all_jobs_skipped(&jobs));
+        assert!(!all_jobs_skipped(&[]));
+        assert!(all_jobs_skipped(&[job(
+            "deploy",
+            Some(WorkflowConclusion::Skipped),
+            Vec::new()
+        )]));
     }
 
     #[test]

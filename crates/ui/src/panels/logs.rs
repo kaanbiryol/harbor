@@ -9,7 +9,7 @@ use gpui::{
     uniform_list,
 };
 use harbor_domain::{WorkflowRun, short_commit_sha};
-use harbor_logs::{LogLine, LogSeverity};
+use harbor_logs::{LogLine, LogSeverity, all_jobs_skipped, failed_step_sections};
 
 use crate::{
     icons::Octicon,
@@ -24,11 +24,7 @@ pub(crate) fn render_logs_panel(
     view: &WorkflowLogView,
     cx: &mut Context<WorkflowLogView>,
 ) -> impl IntoElement {
-    let all_skipped = !view.jobs.is_empty()
-        && view
-            .jobs
-            .iter()
-            .all(|job| job.conclusion == Some(harbor_domain::WorkflowConclusion::Skipped));
+    let all_skipped = all_jobs_skipped(&view.jobs);
     render_log_header(view, all_skipped, cx)
         .when_some(view.state.error(), |element, error| {
             element.child(render_error_panel_card(error.to_string()))
@@ -229,47 +225,8 @@ fn render_log_toolbar(
                     .icon(Octicon::ArrowRight)
                     .small()
                     .ghost()
-                    .disabled(!jobs.iter().any(|job| {
-                        job.steps.iter().any(|step| {
-                            matches!(
-                                step.conclusion,
-                                Some(
-                                    harbor_domain::WorkflowConclusion::Failure
-                                        | harbor_domain::WorkflowConclusion::TimedOut
-                                )
-                            )
-                        })
-                    }))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        let failures = view
-                            .jobs
-                            .as_slice()
-                            .iter()
-                            .flat_map(|job| {
-                                job.steps
-                                    .iter()
-                                    .filter(|step| {
-                                        matches!(
-                                            step.conclusion,
-                                            Some(
-                                                harbor_domain::WorkflowConclusion::Failure
-                                                    | harbor_domain::WorkflowConclusion::TimedOut
-                                            )
-                                        )
-                                    })
-                                    .map(|step| (job.name.clone(), Some(step.name.clone())))
-                            })
-                            .collect::<Vec<_>>();
-                        let current = failures.iter().position(|section| {
-                            Some(section) == view.state.selected_section.as_ref()
-                        });
-                        if let Some(section) = failures
-                            .get(current.map_or(0, |index| (index + 1) % failures.len().max(1)))
-                        {
-                            view.state.selected_section = Some(section.clone());
-                            view.filter_workflow_logs(cx);
-                        }
-                    })),
+                    .disabled(failed_step_sections(jobs).is_empty())
+                    .on_click(cx.listener(|view, _, _, cx| view.select_next_failed_step(cx))),
             )
             .child(
                 Button::new("next-log-failure")
@@ -277,34 +234,7 @@ fn render_log_toolbar(
                     .small()
                     .ghost()
                     .disabled(chunk.is_none_or(|chunk| chunk.error_line_indices.is_empty()))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        let state = &mut view.state;
-                        let next = state
-                            .chunk()
-                            .and_then(|chunk| {
-                                state
-                                    .visible_lines
-                                    .iter()
-                                    .enumerate()
-                                    .skip(state.next_failure)
-                                    .find(|(_, index)| {
-                                        chunk.error_line_indices.binary_search(index).is_ok()
-                                    })
-                                    .or_else(|| {
-                                        state.visible_lines.iter().enumerate().find(|(_, index)| {
-                                            chunk.error_line_indices.binary_search(index).is_ok()
-                                        })
-                                    })
-                            })
-                            .map(|(position, _)| position);
-                        if let Some(position) = next {
-                            state.next_failure = position + 1;
-                            state
-                                .list_scroll
-                                .scroll_to_item(position, gpui::ScrollStrategy::Top);
-                        }
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(|view, _, _, cx| view.scroll_to_next_error(cx))),
             )
             .child(
                 Button::new("copy-workflow-logs")

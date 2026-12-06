@@ -1,8 +1,8 @@
 use futures::{StreamExt, stream};
 use gpui::{AppContext, Context, ScrollStrategy};
 use harbor_logs::{
-    filter_log_lines, first_failed_section, joined_log_text, parse_workflow_log,
-    parse_workflow_log_with_jobs, widest_line_position,
+    all_jobs_skipped, failed_step_sections, filter_log_lines, first_failed_section,
+    joined_log_text, parse_workflow_log, parse_workflow_log_with_jobs, widest_line_position,
 };
 use std::sync::Arc;
 
@@ -149,12 +149,9 @@ impl WorkflowLogView {
                 })
                 .await;
             let jobs_for_logs = jobs_result.as_ref().cloned().unwrap_or_default();
-            let all_skipped = jobs_result.as_ref().is_ok_and(|jobs| {
-                !jobs.is_empty()
-                    && jobs.iter().all(|job| {
-                        job.conclusion == Some(harbor_domain::WorkflowConclusion::Skipped)
-                    })
-            });
+            let all_skipped = jobs_result
+                .as_ref()
+                .is_ok_and(|jobs| all_jobs_skipped(jobs));
             this.update(cx, move |view, cx| {
                 if view.selected_workflow_run_for_logs().map(|run| run.id) != Some(run_id) {
                     return;
@@ -221,6 +218,50 @@ impl WorkflowLogView {
 }
 
 impl WorkflowLogView {
+    pub(crate) fn select_next_failed_step(&mut self, cx: &mut Context<Self>) {
+        let failures = failed_step_sections(&self.jobs);
+        let current = failures
+            .iter()
+            .position(|section| Some(section) == self.state.selected_section.as_ref());
+        if let Some(section) =
+            failures.get(current.map_or(0, |index| (index + 1) % failures.len().max(1)))
+        {
+            self.state.selected_section = Some(section.clone());
+            self.filter_workflow_logs(cx);
+        }
+    }
+
+    pub(crate) fn scroll_to_next_error(&mut self, cx: &mut Context<Self>) {
+        let state = &mut self.state;
+        let next = state
+            .chunk()
+            .and_then(|chunk| {
+                let is_error =
+                    |index: &usize| chunk.error_line_indices.binary_search(index).is_ok();
+                state
+                    .visible_lines
+                    .iter()
+                    .enumerate()
+                    .skip(state.next_failure)
+                    .find(|(_, index)| is_error(index))
+                    .or_else(|| {
+                        state
+                            .visible_lines
+                            .iter()
+                            .enumerate()
+                            .find(|(_, index)| is_error(index))
+                    })
+            })
+            .map(|(position, _)| position);
+        if let Some(position) = next {
+            state.next_failure = position + 1;
+            state
+                .list_scroll
+                .scroll_to_item(position, ScrollStrategy::Top);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn filter_workflow_logs(&mut self, cx: &mut Context<Self>) {
         self.filter_workflow_logs_with_scroll(true, cx);
     }
