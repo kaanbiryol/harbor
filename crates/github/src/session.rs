@@ -140,6 +140,10 @@ impl PullRequestInboxSource for GitHubSession {
             .list_involved_pull_requests(INVOLVED_PULL_REQUEST_LIMIT)
             .await
     }
+
+    async fn count_review_requests(&self) -> Result<usize> {
+        self.client()?.count_review_requests().await
+    }
 }
 
 #[async_trait]

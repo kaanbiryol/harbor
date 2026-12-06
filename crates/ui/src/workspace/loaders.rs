@@ -330,19 +330,21 @@ impl AppView {
             .as_ref()
             .is_some_and(|previous_key| previous_key == &key);
 
-        self.repository_state.select_repository(repo);
         self.pull_request_inbox.set_mode(mode);
         self.pull_request_inbox.clear_row_enrichment_attempts();
         self.pull_requests = pull_requests;
+        let pending_index = self.take_pending_notification_pull_request(&repo);
+        self.repository_state.select_repository(repo);
         self.pull_request_inbox.set_page_info(page_info.clone());
         self.update_pull_request_inbox_count(key, &page_info);
 
-        let selected_pr = previous_selected
-            .as_ref()
-            .and_then(|(number, _)| {
-                self.pull_requests
-                    .iter()
-                    .position(|pull_request| pull_request.number == *number)
+        let selected_pr = pending_index
+            .or_else(|| {
+                previous_selected.as_ref().and_then(|(number, _)| {
+                    self.pull_requests
+                        .iter()
+                        .position(|pull_request| pull_request.number == *number)
+                })
             })
             .unwrap_or(0);
         self.selection_state

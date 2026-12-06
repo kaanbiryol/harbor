@@ -605,12 +605,22 @@ async fn involved_pull_request_check_notifies_about_other_repositories(cx: &mut 
     failed.checks_summary.failed = 1;
     api.push_involved_pull_requests(Ok(vec![other_repository]));
     api.push_involved_pull_requests(Ok(vec![failed]));
-    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    api.push_review_request_count(Ok(3));
+    api.push_review_request_count(Ok(0));
+    let badges = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    cx.update(|cx| {
+        cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor");
+        let badges = badges.clone();
+        cx.set_global(crate::DockBadge::new(move |count| {
+            badges.borrow_mut().push(count)
+        }));
+    });
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
     cx.run_until_parked();
     assert!(cx.shown_system_notifications().is_empty());
+    assert_eq!(*badges.borrow(), vec![Some(3)]);
 
     view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
     cx.run_until_parked();
@@ -618,9 +628,15 @@ async fn involved_pull_request_check_notifies_about_other_repositories(cx: &mut 
     let shown = cx.shown_system_notifications();
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].title, "Checks failed #7");
+    assert_eq!(*badges.borrow(), vec![Some(3), None]);
     assert_eq!(
         api.calls(),
-        vec!["list_involved_pull_requests", "list_involved_pull_requests"]
+        vec![
+            "list_involved_pull_requests",
+            "count_review_requests",
+            "list_involved_pull_requests",
+            "count_review_requests",
+        ]
     );
 }
 
@@ -653,5 +669,61 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
         );
         assert_eq!(view.active_tab, crate::actions::PanelTab::Checks);
         assert!(view.notification_state.click_targets.is_empty());
+    });
+}
+
+#[gpui::test]
+async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = pull_request();
+    let mut inbox_row = pull_request();
+    inbox_row.repo = harbor_domain::RepoId::new("acme", "api");
+    inbox_row.number = 1;
+    inbox_row.node_id = "pr-node-1".to_string();
+    let mut target = inbox_row.clone();
+    target.number = 42;
+    target.node_id = "pr-node-42".to_string();
+    let mut failed = target.clone();
+    failed.checks_summary.failed = 1;
+    api.push_involved_pull_requests(Ok(vec![target.clone()]));
+    api.push_involved_pull_requests(Ok(vec![failed.clone()]));
+    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
+        value: vec![inbox_row.clone()],
+        validator: None,
+    }));
+    api.push_pull_request_enrichments(Ok(vec![enrichment(&inbox_row)]));
+    enqueue_successful_detail_load(&api, &failed);
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.repository_state
+            .select_repository(current.repo.clone());
+        view.pull_requests = vec![current.clone()];
+        view.check_involved_pull_requests(cx);
+    });
+    cx.run_until_parked();
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+
+    cx.simulate_system_notification_response(SystemNotificationResponse {
+        tag: shown[0].tag.clone(),
+        action_id: None,
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.repository_state.configured_repo(),
+            Some(&harbor_domain::RepoId::new("acme", "api"))
+        );
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(42)
+        );
+        assert!(view.notification_state.pending_pull_request.is_none());
     });
 }

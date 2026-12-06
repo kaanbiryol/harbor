@@ -51,6 +51,7 @@ impl Focusable for AppView {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_dock_badge(cx);
         if !self.sync_runtime.did_focus() {
             if self.repository_state.repository_switcher_open {
                 self.repository_state

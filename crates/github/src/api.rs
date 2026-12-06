@@ -55,6 +55,9 @@ pub trait PullRequestInboxSource: Send + Sync {
 
     /// The most recently updated pull requests the viewer is involved in, across repositories.
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>>;
+
+    /// Open pull requests in any repository that request the viewer's review.
+    async fn count_review_requests(&self) -> Result<usize>;
 }
 
 #[async_trait]

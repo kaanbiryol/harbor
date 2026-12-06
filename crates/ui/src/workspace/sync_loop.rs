@@ -94,7 +94,7 @@ impl AppView {
     }
 
     fn involved_pull_request_check_decision(&self) -> SyncDecision {
-        if !self.preferences.value.notifications.enabled || !self.github_api.has_auth() {
+        if !self.github_api.has_auth() {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(SyncTarget::InvolvedPullRequests, SyncReason::Scheduled)

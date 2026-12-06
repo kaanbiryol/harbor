@@ -596,6 +596,9 @@ pub(super) fn repository_pull_request_search_query(
 pub(super) const INVOLVED_PULL_REQUESTS_SEARCH_QUERY: &str =
     "is:pr involves:@me archived:false sort:updated-desc";
 
+pub(super) const REVIEW_REQUESTS_SEARCH_QUERY: &str =
+    "is:pr is:open archived:false review-requested:@me";
+
 pub(super) const REPOSITORY_PAGE_SIZE: usize = 100;
 pub(super) const REPOSITORY_PAGE_SIZE_QUERY: &str = "100";
 pub(super) const REVIEW_COMMENT_PAGE_SIZE: usize = 100;

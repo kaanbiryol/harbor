@@ -95,6 +95,7 @@ use status::ActionRuntimeState;
 
 pub use auth_state::GitHubAuthSource;
 pub(crate) use auth_state::{GitHubAuthStatus, GitHubCliAvailability};
+pub use notifications::DockBadge;
 pub(crate) use settings::{AuthSwitchStatus, SettingsSection};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

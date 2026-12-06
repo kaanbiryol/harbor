@@ -107,6 +107,7 @@ pub(crate) struct FakeGitHubApi {
     light_pull_request_pages: FakeQueue<ConditionalFetch<PullRequestPage>>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
+    review_request_counts: FakeQueue<usize>,
     pull_request_details: FakeQueue<PullRequest>,
     stacks: FakeQueue<harbor_domain::PullRequestStack>,
     stack_merge_results: FakeQueue<harbor_domain::StackMergeOutcome>,
@@ -223,6 +224,10 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_pull_request_search_page(&self, result: Result<PullRequestPage>) {
         push_result(&self.pull_request_search_pages, result);
+    }
+
+    pub(crate) fn push_review_request_count(&self, result: Result<usize>) {
+        push_result(&self.review_request_counts, result);
     }
 
     pub(crate) fn push_involved_pull_requests(&self, result: Result<Vec<PullRequest>>) {
@@ -468,6 +473,11 @@ impl PullRequestInboxSource for FakeGitHubApi {
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
         self.record_call("list_involved_pull_requests");
         pop_result(&self.involved_pull_requests, "list_involved_pull_requests").await
+    }
+
+    async fn count_review_requests(&self) -> Result<usize> {
+        self.record_call("count_review_requests");
+        pop_result(&self.review_request_counts, "count_review_requests").await
     }
 }
 

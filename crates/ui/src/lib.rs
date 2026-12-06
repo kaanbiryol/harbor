@@ -15,6 +15,6 @@ mod visual;
 mod workspace;
 
 pub use actions::{bind_keys, set_app_menus};
-pub use workspace::{AppView, GitHubAuthSource};
+pub use workspace::{AppView, DockBadge, GitHubAuthSource};
 
 mod workflow_logs;

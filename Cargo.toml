@@ -42,10 +42,15 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSApplication",
+    "NSDockTile",
     "NSImage",
     "NSResponder",
 ] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSData",
+    "NSString",
+] }
 # Use the same AWS-LC backend as the app instead of Octocrab's default RustCrypto JWT backend.
 octocrab = { version = "0.54", default-features = false, features = [
     "default-client",

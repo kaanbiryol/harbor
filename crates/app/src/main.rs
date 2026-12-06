@@ -21,6 +21,7 @@ fn main() {
 
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         app_icon::install();
+        app_icon::install_dock_badge(cx);
         let http_client = reqwest_client::ReqwestClient::user_agent("harbor")
             .expect("failed to initialize GPUI HTTP client");
         cx.set_http_client(Arc::new(http_client));

@@ -18,6 +18,24 @@ pub(crate) struct NotificationState {
     /// The last result of the cross-repository check, compared with the next one.
     pub(crate) involved_pull_requests: Option<InvolvedPullRequests>,
     pub(crate) involved_check_task: Option<Task<()>>,
+    /// A pull request from another repository to select once that repository's inbox loads.
+    pub(crate) pending_pull_request: Option<PullRequest>,
+    /// Open pull requests in any repository that request the viewer's review.
+    pub(crate) review_request_count: Option<usize>,
+}
+
+impl NotificationState {
+    pub(crate) fn involved_pull_request(
+        &self,
+        repo: &harbor_domain::RepoId,
+        number: u64,
+    ) -> Option<&PullRequest> {
+        self.involved_pull_requests
+            .as_ref()?
+            .pull_requests
+            .iter()
+            .find(|pull_request| &pull_request.repo == repo && pull_request.number == number)
+    }
 }
 
 pub(crate) struct InvolvedPullRequests {

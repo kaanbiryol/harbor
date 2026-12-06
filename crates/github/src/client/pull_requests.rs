@@ -16,9 +16,9 @@ use super::{
         INVOLVED_PULL_REQUESTS_SEARCH_QUERY, MARK_FILE_AS_VIEWED_MUTATION,
         MERGE_PULL_REQUEST_WHEN_READY_MUTATION, PULL_REQUEST_ENRICHMENT_QUERY,
         PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
-        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
-        UPDATE_PULL_REQUEST_MUTATION, repository_pull_request_search_query,
-        repository_pull_requests_query,
+        REPOSITORY_PULL_REQUESTS_QUERY, REVIEW_REQUESTS_SEARCH_QUERY,
+        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
+        repository_pull_request_search_query, repository_pull_requests_query,
     },
 };
 
@@ -178,6 +178,21 @@ where
             total_count: page.total_count,
             next_cursor,
         })
+    }
+
+    /// Open pull requests in any repository that request the viewer's review.
+    pub async fn count_review_requests(&self) -> Result<usize> {
+        let response = self
+            .transport
+            .graphql(
+                REPOSITORY_PULL_REQUEST_COUNT_QUERY,
+                json!({
+                    "searchQuery": REVIEW_REQUESTS_SEARCH_QUERY,
+                }),
+            )
+            .await?;
+
+        dto::pull_request_search_count_from_graphql_value(response)
     }
 
     pub async fn count_repository_pull_requests(

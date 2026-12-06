@@ -19,3 +19,24 @@ pub(crate) fn install() {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn install() {}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn install_dock_badge(cx: &mut gpui::App) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::NSString;
+
+    cx.set_global(harbor_ui::DockBadge::new(|count| {
+        let Some(main_thread) = MainThreadMarker::new() else {
+            tracing::warn!("skipping dock badge update off the main thread");
+            return;
+        };
+        let label = count.map(|count| NSString::from_str(&count.to_string()));
+        NSApplication::sharedApplication(main_thread)
+            .dockTile()
+            .setBadgeLabel(label.as_deref());
+    }));
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn install_dock_badge(_cx: &mut gpui::App) {}
