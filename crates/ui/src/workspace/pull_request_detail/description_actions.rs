@@ -23,10 +23,12 @@ impl AppView {
         self.selected_pull_request_ui.description_editing = true;
         self.action_runtime
             .clear_pull_request_description_action_error();
-        self.pull_request_description_input.update(cx, |input, cx| {
-            input.set_value(body, window, cx);
-            input.focus(window, cx);
-        });
+        self.pull_request_editor
+            .description_input
+            .update(cx, |input, cx| {
+                input.set_value(body, window, cx);
+                input.focus(window, cx);
+            });
         self.status = "Editing pull request description".to_string();
         cx.notify();
     }
@@ -46,7 +48,8 @@ impl AppView {
         self.selected_pull_request_ui.description_editing = false;
         self.action_runtime
             .clear_pull_request_description_action_error();
-        self.pull_request_description_input
+        self.pull_request_editor
+            .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.status = "Cancelled pull request description edit".to_string();
         cx.notify();
@@ -58,7 +61,8 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let body = self
-            .pull_request_description_input
+            .pull_request_editor
+            .description_input
             .read(cx)
             .value()
             .trim_end()
@@ -182,9 +186,12 @@ impl AppView {
                                     (!body.is_empty()).then_some(body),
                                 );
                                 view.selected_pull_request_ui.description_editing = false;
-                                view.pull_request_description_input.update(cx, |input, cx| {
-                                    input.set_value("", window, cx);
-                                });
+                                view.pull_request_editor.description_input.update(
+                                    cx,
+                                    |input, cx| {
+                                        input.set_value("", window, cx);
+                                    },
+                                );
                             }
                             view.status =
                                 format!("Saved description for PR #{pull_request_number}");

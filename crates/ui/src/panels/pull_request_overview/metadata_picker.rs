@@ -36,15 +36,15 @@ impl AppView {
         let input_is_empty = query.is_empty();
         let choices = metadata_choices(
             field,
-            &self.pull_request_metadata_options.options,
+            &self.pull_request_editor.metadata_options.options,
             self.selected_pull_request(),
             &query,
         );
         let has_exact_choice = choices
             .iter()
             .any(|choice| choice.name.eq_ignore_ascii_case(&query));
-        let choices_loading = self.pull_request_metadata_options.loading;
-        let choices_error = self.pull_request_metadata_options.error.clone();
+        let choices_loading = self.pull_request_editor.metadata_options.loading;
+        let choices_error = self.pull_request_editor.metadata_options.error.clone();
         let action_running = self.action_runtime.pull_request_metadata_action_running();
         let action_field = self.action_runtime.pull_request_metadata_field();
         let error = (action_field == Some(field))

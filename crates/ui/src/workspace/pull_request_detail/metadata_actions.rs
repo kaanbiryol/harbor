@@ -29,20 +29,36 @@ impl AppView {
             pull_request.repo.owner.clone(),
             pull_request.repo.name.clone(),
         );
-        if (self.pull_request_metadata_options.loading
-            && self.pull_request_metadata_options.repository.as_ref() == Some(&repository))
-            || (self.pull_request_metadata_options.repository.as_ref() == Some(&repository)
-                && self.pull_request_metadata_options.error.is_none())
+        if (self.pull_request_editor.metadata_options.loading
+            && self
+                .pull_request_editor
+                .metadata_options
+                .repository
+                .as_ref()
+                == Some(&repository))
+            || (self
+                .pull_request_editor
+                .metadata_options
+                .repository
+                .as_ref()
+                == Some(&repository)
+                && self.pull_request_editor.metadata_options.error.is_none())
         {
             return;
         }
 
-        if self.pull_request_metadata_options.repository.as_ref() != Some(&repository) {
-            self.pull_request_metadata_options.options = Default::default();
+        if self
+            .pull_request_editor
+            .metadata_options
+            .repository
+            .as_ref()
+            != Some(&repository)
+        {
+            self.pull_request_editor.metadata_options.options = Default::default();
         }
-        self.pull_request_metadata_options.loading = true;
-        self.pull_request_metadata_options.error = None;
-        self.pull_request_metadata_options.repository = Some(repository.clone());
+        self.pull_request_editor.metadata_options.loading = true;
+        self.pull_request_editor.metadata_options.error = None;
+        self.pull_request_editor.metadata_options.repository = Some(repository.clone());
         cx.notify();
         let github_api = self.github_api_for_request();
 
@@ -55,17 +71,23 @@ impl AppView {
                 auth_generation,
                 "failed to update pull request metadata options",
                 move |view, _, cx| {
-                    if view.pull_request_metadata_options.repository.as_ref() != Some(&repository) {
+                    if view
+                        .pull_request_editor
+                        .metadata_options
+                        .repository
+                        .as_ref()
+                        != Some(&repository)
+                    {
                         return;
                     }
-                    view.pull_request_metadata_options.loading = false;
+                    view.pull_request_editor.metadata_options.loading = false;
                     match result {
                         Ok(options) => {
-                            view.pull_request_metadata_options.options = options;
-                            view.pull_request_metadata_options.error = None;
+                            view.pull_request_editor.metadata_options.options = options;
+                            view.pull_request_editor.metadata_options.error = None;
                         }
                         Err(error) => {
-                            view.pull_request_metadata_options.error =
+                            view.pull_request_editor.metadata_options.error =
                                 Some(format!("Failed to load choices: {error}"));
                         }
                     }
@@ -248,9 +270,9 @@ impl AppView {
         field: PullRequestMetadataField,
     ) -> Entity<InputState> {
         match field {
-            PullRequestMetadataField::Reviewer => self.pull_request_reviewer_input.clone(),
-            PullRequestMetadataField::Assignee => self.pull_request_assignee_input.clone(),
-            PullRequestMetadataField::Label => self.pull_request_label_input.clone(),
+            PullRequestMetadataField::Reviewer => self.pull_request_editor.reviewer_input.clone(),
+            PullRequestMetadataField::Assignee => self.pull_request_editor.assignee_input.clone(),
+            PullRequestMetadataField::Label => self.pull_request_editor.label_input.clone(),
         }
     }
 

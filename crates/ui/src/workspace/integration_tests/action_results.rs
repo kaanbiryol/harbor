@@ -23,9 +23,11 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
         view.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.start_pull_request_description_edit(window, cx);
-        view.pull_request_description_input.update(cx, |input, cx| {
-            input.set_value("Updated description", window, cx);
-        });
+        view.pull_request_editor
+            .description_input
+            .update(cx, |input, cx| {
+                input.set_value("Updated description", window, cx);
+            });
         view.save_pull_request_description(window, cx);
     });
     cx.run_until_parked();
@@ -51,9 +53,11 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         view.start_pull_request_description_edit(window, cx);
-        view.pull_request_description_input.update(cx, |input, cx| {
-            input.set_value("Keep this draft", window, cx);
-        });
+        view.pull_request_editor
+            .description_input
+            .update(cx, |input, cx| {
+                input.set_value("Keep this draft", window, cx);
+            });
         view.save_pull_request_description(window, cx);
     });
     cx.run_until_parked();
@@ -61,7 +65,8 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     failure_view.read_with(cx, |view, cx| {
         assert!(view.selected_pull_request_ui.description_editing);
         assert_eq!(
-            view.pull_request_description_input
+            view.pull_request_editor
+                .description_input
                 .read(cx)
                 .value()
                 .as_ref(),
@@ -86,21 +91,24 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
     view.update_in(cx, |view, window, cx| {
         view.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
-        view.pull_request_reviewer_input
+        view.pull_request_editor
+            .reviewer_input
             .update(cx, |input, cx| input.set_value("reviewer", window, cx));
         view.add_pull_request_metadata(PullRequestMetadataField::Reviewer, window, cx);
     });
     cx.run_until_parked();
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_assignee_input
+        view.pull_request_editor
+            .assignee_input
             .update(cx, |input, cx| input.set_value("assignee", window, cx));
         view.add_pull_request_metadata(PullRequestMetadataField::Assignee, window, cx);
     });
     cx.run_until_parked();
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_label_input
+        view.pull_request_editor
+            .label_input
             .update(cx, |input, cx| input.set_value("needs review", window, cx));
         view.add_pull_request_metadata(PullRequestMetadataField::Label, window, cx);
     });
@@ -111,9 +119,27 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
         assert_eq!(pull_request.requested_reviewers[0].login, "reviewer");
         assert_eq!(pull_request.assignees[0].login, "assignee");
         assert_eq!(pull_request.labels[0].name, "needs review");
-        assert!(view.pull_request_reviewer_input.read(cx).value().is_empty());
-        assert!(view.pull_request_assignee_input.read(cx).value().is_empty());
-        assert!(view.pull_request_label_input.read(cx).value().is_empty());
+        assert!(
+            view.pull_request_editor
+                .reviewer_input
+                .read(cx)
+                .value()
+                .is_empty()
+        );
+        assert!(
+            view.pull_request_editor
+                .assignee_input
+                .read(cx)
+                .value()
+                .is_empty()
+        );
+        assert!(
+            view.pull_request_editor
+                .label_input
+                .read(cx)
+                .value()
+                .is_empty()
+        );
     });
     assert_eq!(
         api.calls(),

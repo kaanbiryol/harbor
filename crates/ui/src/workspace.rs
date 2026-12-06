@@ -59,7 +59,6 @@ pub(crate) use harbor_domain::pull_request_filters::{
 pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
-use pull_request_detail::metadata_actions::PullRequestMetadataOptionsState;
 use reviews::ReviewReactionKey;
 pub(crate) use reviews::{
     PendingReviewSession, ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer,
@@ -70,10 +69,10 @@ pub(crate) use reviews::{
 pub(crate) use state::OverviewMarkdownState;
 use state::{
     ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
-    PullRequestDetailUiState, PullRequestInboxState, PullRequestRowEnrichmentKey,
-    PullRequestSearchState, PullRequestSelectionState, RepositoryActionsTaskKind,
-    RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestTaskKind,
-    SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
+    PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
+    PullRequestRowEnrichmentKey, PullRequestSearchState, PullRequestSelectionState,
+    RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
+    SelectedPullRequestTaskKind, SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
 };
 use status::ActionRuntimeState;
 
@@ -178,11 +177,7 @@ pub struct AppView {
     command_palette: Entity<CommandState>,
     review_action_comment_input: Entity<TextareaState>,
     pub(crate) overview_comment_input: Entity<TextareaState>,
-    pub(crate) pull_request_description_input: Entity<TextareaState>,
-    pull_request_reviewer_input: Entity<InputState>,
-    pull_request_assignee_input: Entity<InputState>,
-    pull_request_label_input: Entity<InputState>,
-    pub(crate) pull_request_metadata_options: PullRequestMetadataOptionsState,
+    pub(crate) pull_request_editor: PullRequestEditorState,
     pull_request_switcher_selection: usize,
     pull_request_search_input: Entity<InputState>,
     external_app_availability: ExternalAppAvailability,

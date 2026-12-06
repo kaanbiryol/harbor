@@ -18,9 +18,9 @@ use super::{
     external_apps::ExternalAppAvailability,
     state::{
         ChangedFilesUiState, ChecksUiState, NotificationState, OverviewUiState, PanelListState,
-        PullRequestDetailUiState, PullRequestInboxState, PullRequestSearchState,
-        PullRequestSelectionState, RepositoryActionsUiState, RepositoryUiState,
-        SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
+        PullRequestDetailUiState, PullRequestEditorState, PullRequestInboxState,
+        PullRequestSearchState, PullRequestSelectionState, RepositoryActionsUiState,
+        RepositoryUiState, SelectedPullRequestUiState, SyncRuntimeState, WorkspaceTasks,
     },
 };
 
@@ -301,11 +301,13 @@ impl AppView {
             review_action_comment_input,
             command_palette,
             overview_comment_input,
-            pull_request_description_input,
-            pull_request_reviewer_input,
-            pull_request_assignee_input,
-            pull_request_label_input,
-            pull_request_metadata_options: Default::default(),
+            pull_request_editor: PullRequestEditorState {
+                description_input: pull_request_description_input,
+                reviewer_input: pull_request_reviewer_input,
+                assignee_input: pull_request_assignee_input,
+                label_input: pull_request_label_input,
+                metadata_options: Default::default(),
+            },
             pull_request_switcher_selection: 0,
             pull_request_search_input,
             external_app_availability: ExternalAppAvailability::default(),

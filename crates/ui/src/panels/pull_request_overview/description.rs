@@ -249,7 +249,7 @@ impl AppView {
             .action_runtime
             .pull_request_description_action_error()
             .map(str::to_string);
-        let description_input = self.pull_request_description_input.clone();
+        let description_input = self.pull_request_editor.description_input.clone();
         let content = div()
             .w_full()
             .min_w_0()
