@@ -34,6 +34,10 @@ impl LoadStatus {
         matches!(self, Self::Loaded)
     }
 
+    pub(crate) fn should_load(&self) -> bool {
+        !self.is_loading() && !self.is_finished()
+    }
+
     pub(crate) fn is_finished(&self) -> bool {
         matches!(self, Self::Loaded | Self::Failed(_))
     }

@@ -188,7 +188,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
         let diffs = crate::diff::parse_files(&files);
         view.selected.detail.replace_diff_files(files, diffs);
         view.selected.detail.apply_details_success();
-        view.selected.detail.apply_files_success();
+        view.selected.detail.files_load.succeed();
         view.sync_diff_list_items(cx);
     });
 
@@ -244,13 +244,13 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
             view.repository_state.select_repository(repository.clone());
             view.repository_actions_state
                 .reset_for_repository(repository);
-            view.repository_actions_state.start_workflows_load();
-            view.repository_actions_state.start_runs_load();
+            view.repository_actions_state.workflows_load.start();
+            view.repository_actions_state.runs_load.start();
             view.pull_requests = vec![pull_request()];
-            view.selected.detail.start_files_load();
-            view.selected.detail.start_checks_load();
-            view.selected.detail.start_commits_load();
-            view.selected.detail.start_workflows_load();
+            view.selected.detail.files_load.start();
+            view.selected.detail.checks_load.start();
+            view.selected.detail.commits_load.start();
+            view.selected.detail.workflows_load.start();
             view.ensure_workflow_log_view(cx)
                 .unwrap()
                 .update(cx, |logs, cx| {

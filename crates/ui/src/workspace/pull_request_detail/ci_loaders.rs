@@ -25,11 +25,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.selected.detail.should_load_checks() {
+        if !self.selected.detail.checks_load.should_load() {
             return;
         }
 
-        self.selected.detail.start_checks_load();
+        self.selected.detail.checks_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -60,14 +60,14 @@ impl AppView {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestChecks);
                         let count = check_runs.len();
                         view.apply_check_runs(check_runs);
-                        view.selected.detail.apply_checks_success();
+                        view.selected.detail.checks_load.succeed();
 
                         view.status = format!("Loaded {count} check runs for PR #{number}");
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks);
                         view.selected.detail.clear_check_runs();
-                        view.selected.detail.apply_checks_failure(error.to_string());
+                        view.selected.detail.checks_load.fail(error.to_string());
                         view.status = format!("Failed to load checks for PR #{number}");
                     }
                 }
@@ -81,11 +81,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.selected.detail.should_load_workflows() {
+        if !self.selected.detail.workflows_load.should_load() {
             return;
         }
 
-        self.selected.detail.start_workflows_load();
+        self.selected.detail.workflows_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -116,7 +116,7 @@ impl AppView {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows);
                         let count = workflow_runs.len();
                         view.selected.detail.replace_workflow_runs(workflow_runs);
-                        view.selected.detail.apply_workflows_success();
+                        view.selected.detail.workflows_load.succeed();
                         view.status = format!("Loaded {count} workflow runs for PR #{number}");
 
                         if view.active_tab == PanelTab::Logs
@@ -129,9 +129,7 @@ impl AppView {
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows);
                         view.selected.detail.clear_workflow_runs();
-                        view.selected
-                            .detail
-                            .apply_workflows_failure(error.to_string());
+                        view.selected.detail.workflows_load.fail(error.to_string());
                         view.status = format!("Failed to load workflow runs for PR #{number}");
                     }
                 }

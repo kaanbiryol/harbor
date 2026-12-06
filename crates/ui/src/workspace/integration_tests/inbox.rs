@@ -35,8 +35,8 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
         assert_eq!(view.pull_requests.len(), 1);
         assert_eq!(view.pull_requests[0].number, pull_request.number);
         assert_eq!(view.pull_requests[0].title, pull_request.title);
-        assert_eq!(view.pull_request_inbox.load_error(), None);
-        assert!(!view.pull_request_inbox.is_loading());
+        assert_eq!(view.pull_request_inbox.load.error(), None);
+        assert!(!view.pull_request_inbox.load.is_loading());
     });
     view_entity.update(cx, |view, cx| {
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
@@ -270,7 +270,7 @@ async fn load_more_pull_requests_appends_next_page(cx: &mut TestAppContext) {
         assert_eq!(view.pull_requests[1].number, second_pull_request.number);
         assert_eq!(view.pull_request_inbox.total_count(), Some(2));
         assert!(!view.pull_request_inbox.has_next_page());
-        assert_eq!(view.pull_request_inbox.load_more_error(), None);
+        assert_eq!(view.pull_request_inbox.more_load.error(), None);
     });
 }
 
@@ -319,7 +319,7 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
 
         assert_eq!(view.pull_request_inbox.mode(), PullRequestInboxMode::Closed);
         assert!(view.pull_requests.is_empty());
-        assert!(view.pull_request_inbox.is_loading());
+        assert!(view.pull_request_inbox.load.is_loading());
     });
     cx.run_until_parked();
 
@@ -360,7 +360,7 @@ async fn switching_inbox_mode_with_snapshot_does_not_refetch(cx: &mut TestAppCon
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
         assert_eq!(view.pull_requests, vec![closed_pull_request.clone()]);
-        assert!(!view.pull_request_inbox.is_loading());
+        assert!(!view.pull_request_inbox.load.is_loading());
     });
     cx.run_until_parked();
 
@@ -449,14 +449,15 @@ async fn reports_pull_request_inbox_failure_from_service(cx: &mut TestAppContext
         assert!(view.pull_requests.is_empty());
         assert!(
             view.pull_request_inbox
-                .load_error()
+                .load
+                .error()
                 .is_some_and(|error| error.contains("inbox failed"))
         );
         assert_eq!(
             view.status,
             "Failed to load open pull requests from acme/app"
         );
-        assert!(!view.pull_request_inbox.is_loading());
+        assert!(!view.pull_request_inbox.load.is_loading());
     });
     assert_eq!(api.calls(), vec!["list_repository_pull_requests_light"]);
 }
@@ -481,14 +482,15 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
         assert_eq!(view.pull_requests, vec![pull_request.clone()]);
         assert!(
             view.pull_request_inbox
-                .load_error()
+                .load
+                .error()
                 .is_some_and(|error| error.contains("refresh failed"))
         );
         assert_eq!(
             view.status,
             "Failed to load open pull requests from acme/app; showing existing data"
         );
-        assert!(!view.pull_request_inbox.is_loading());
+        assert!(!view.pull_request_inbox.load.is_loading());
     });
     assert_eq!(api.calls(), vec!["list_repository_pull_requests_light"]);
 }
@@ -512,7 +514,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
         view.pull_requests = vec![pull_request.clone()];
         view.selection_state.reset_pull_request_index();
         view.selected.detail.apply_details_success();
-        view.selected.detail.apply_commits_success();
+        view.selected.detail.commits_load.succeed();
         view.review_state.apply_reviews_success();
         view.refresh_pull_requests(pull_request.repo, cx);
     });
@@ -527,7 +529,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
     );
     view_entity.read_with(cx, |view, _| {
         assert!(view.selected.detail.details_ready());
-        assert!(view.selected.detail.commits_finished());
+        assert!(view.selected.detail.commits_load.is_finished());
         assert!(view.review_state.reviews_finished());
     });
 }

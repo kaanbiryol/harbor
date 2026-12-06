@@ -13,8 +13,8 @@ impl AppView {
     ) -> Option<Entity<WorkflowLogView>> {
         let key = self.selected_pull_request_detail_key()?;
         let runs = self.selected.detail.shared_workflow_runs();
-        let runs_loading = self.selected.detail.workflows_loading()
-            || self.selected.detail.should_load_workflows();
+        let runs_loading = self.selected.detail.workflows_load.is_loading()
+            || self.selected.detail.workflows_load.should_load();
         if let Some(logs) = &self.workflow_log_panel.view {
             logs.update(cx, |logs, cx| {
                 logs.code_font_size = self.preferences.value.code_font_size;

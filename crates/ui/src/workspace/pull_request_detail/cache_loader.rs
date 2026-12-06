@@ -91,7 +91,7 @@ impl AppView {
                             let mut files_for_syntax = None;
 
                             if let Some(metadata) = cached.metadata
-                                && !view.selected.detail.details_loaded()
+                                && !view.selected.detail.details_load.is_loaded()
                             {
                                 view.replace_selected_pull_request_preserving_row_fields(metadata);
                                 view.selected.detail.mark_details_available();

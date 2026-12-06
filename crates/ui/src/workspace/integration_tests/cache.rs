@@ -320,7 +320,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         );
 
         assert_eq!(view.pull_requests, vec![cached_pull_request.clone()]);
-        assert!(view.pull_request_inbox.is_loading());
+        assert!(view.pull_request_inbox.load.is_loading());
         assert_eq!(
             view.status,
             "Showing cached open pull requests from acme/app"
@@ -331,7 +331,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_requests, vec![refreshed_pull_request.clone()]);
         assert_eq!(view.status, "Loaded 1 open pull requests from acme/app");
-        assert!(!view.pull_request_inbox.is_loading());
+        assert!(!view.pull_request_inbox.load.is_loading());
     });
     assert_eq!(
         api.calls(),
@@ -345,9 +345,9 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
 
 fn mark_detail_sections_loaded(view: &mut AppView) {
     view.selected.detail.apply_details_success();
-    view.selected.detail.apply_files_success();
-    view.selected.detail.apply_checks_success();
-    view.selected.detail.apply_workflows_success();
+    view.selected.detail.files_load.succeed();
+    view.selected.detail.checks_load.succeed();
+    view.selected.detail.workflows_load.succeed();
     view.review_state.apply_reviews_success();
 }
 

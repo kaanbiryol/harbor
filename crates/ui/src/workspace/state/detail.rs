@@ -17,11 +17,11 @@ pub(crate) struct PullRequestDetailUiState {
     workflow_runs: Arc<Vec<WorkflowRun>>,
     workflow_jobs: Arc<Vec<WorkflowJob>>,
     details_available: bool,
-    details_load: LoadStatus,
-    files_load: LoadStatus,
-    checks_load: LoadStatus,
-    commits_load: LoadStatus,
-    workflows_load: LoadStatus,
+    pub(crate) details_load: LoadStatus,
+    pub(crate) files_load: LoadStatus,
+    pub(crate) checks_load: LoadStatus,
+    pub(crate) commits_load: LoadStatus,
+    pub(crate) workflows_load: LoadStatus,
     pub(crate) log_chunk: Option<Arc<harbor_logs::LogChunk>>,
 }
 
@@ -227,7 +227,7 @@ impl PullRequestDetailUiState {
     }
 
     pub(crate) fn has_cache_blocking_error(&self) -> bool {
-        self.details_error().is_some() || self.files_error().is_some()
+        self.details_load.error().is_some() || self.files_load.error().is_some()
     }
 
     pub(crate) fn clear_errors(&mut self) {
@@ -236,56 +236,6 @@ impl PullRequestDetailUiState {
         self.checks_load.clear_error();
         self.commits_load.clear_error();
         self.workflows_load.clear_error();
-    }
-
-    pub(crate) fn should_load_details(&self) -> bool {
-        !self.details_load.is_loading() && !self.details_load.is_finished()
-    }
-
-    pub(crate) fn should_load_files(&self) -> bool {
-        !self.files_load.is_loading() && !self.files_load.is_finished()
-    }
-
-    pub(crate) fn should_load_checks(&self) -> bool {
-        !self.checks_load.is_loading() && !self.checks_load.is_finished()
-    }
-    pub(crate) fn should_load_commits(&self) -> bool {
-        !self.commits_load.is_loading() && !self.commits_load.is_finished()
-    }
-
-    pub(crate) fn should_load_workflows(&self) -> bool {
-        !self.workflows_load.is_loading() && !self.workflows_load.is_finished()
-    }
-
-    pub(crate) fn mark_details_stale(&mut self) {
-        self.details_load.reset();
-    }
-
-    pub(crate) fn mark_checks_stale(&mut self) {
-        self.checks_load.reset();
-    }
-
-    pub(crate) fn mark_workflows_stale(&mut self) {
-        self.workflows_load.reset();
-    }
-
-    pub(crate) fn start_details_load(&mut self) {
-        self.details_load.start();
-    }
-
-    pub(crate) fn start_files_load(&mut self) {
-        self.files_load.start();
-    }
-
-    pub(crate) fn start_checks_load(&mut self) {
-        self.checks_load.start();
-    }
-    pub(crate) fn start_commits_load(&mut self) {
-        self.commits_load.start();
-    }
-
-    pub(crate) fn start_workflows_load(&mut self) {
-        self.workflows_load.start();
     }
 
     pub(crate) fn apply_details_success(&mut self) {
@@ -297,92 +247,8 @@ impl PullRequestDetailUiState {
         self.details_available = true;
     }
 
-    pub(crate) fn apply_files_success(&mut self) {
-        self.files_load.succeed();
-    }
-
-    pub(crate) fn apply_checks_success(&mut self) {
-        self.checks_load.succeed();
-    }
-    pub(crate) fn apply_commits_success(&mut self) {
-        self.commits_load.succeed();
-    }
-
-    pub(crate) fn apply_workflows_success(&mut self) {
-        self.workflows_load.succeed();
-    }
-
-    pub(crate) fn apply_details_failure(&mut self, error: impl Into<String>) {
-        self.details_load.fail(error);
-    }
-
-    pub(crate) fn apply_files_failure(&mut self, error: impl Into<String>) {
-        self.files_load.fail(error);
-    }
-
-    pub(crate) fn apply_checks_failure(&mut self, error: impl Into<String>) {
-        self.checks_load.fail(error);
-    }
-    pub(crate) fn apply_commits_failure(&mut self, error: impl Into<String>) {
-        self.commits_load.fail(error);
-    }
-
-    pub(crate) fn apply_workflows_failure(&mut self, error: impl Into<String>) {
-        self.workflows_load.fail(error);
-    }
-
-    pub(crate) fn details_loading(&self) -> bool {
-        self.details_load.is_loading()
-    }
-
-    pub(crate) fn details_loaded(&self) -> bool {
-        self.details_load.is_loaded()
-    }
-
     pub(crate) fn details_ready(&self) -> bool {
         self.details_available || self.details_load.is_finished()
-    }
-
-    pub(crate) fn files_loading(&self) -> bool {
-        self.files_load.is_loading()
-    }
-
-    pub(crate) fn checks_loading(&self) -> bool {
-        self.checks_load.is_loading()
-    }
-    pub(crate) fn commits_loading(&self) -> bool {
-        self.commits_load.is_loading()
-    }
-
-    pub(crate) fn commits_loaded(&self) -> bool {
-        self.commits_load.is_loaded()
-    }
-
-    pub(crate) fn commits_finished(&self) -> bool {
-        self.commits_load.is_finished()
-    }
-
-    pub(crate) fn workflows_loading(&self) -> bool {
-        self.workflows_load.is_loading()
-    }
-
-    pub(crate) fn details_error(&self) -> Option<&str> {
-        self.details_load.error()
-    }
-
-    pub(crate) fn files_error(&self) -> Option<&str> {
-        self.files_load.error()
-    }
-
-    pub(crate) fn checks_error(&self) -> Option<&str> {
-        self.checks_load.error()
-    }
-    pub(crate) fn commits_error(&self) -> Option<&str> {
-        self.commits_load.error()
-    }
-
-    pub(crate) fn workflows_error(&self) -> Option<&str> {
-        self.workflows_load.error()
     }
 }
 

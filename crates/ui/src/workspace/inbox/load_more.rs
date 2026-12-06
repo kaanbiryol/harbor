@@ -10,7 +10,9 @@ use crate::workspace::{AppView, PullRequestInboxCacheKey, async_updates::AppView
 impl AppView {
     pub(in crate::workspace) fn load_more_pull_requests(&mut self, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
-        if self.pull_request_inbox.is_loading() || self.pull_request_inbox.is_loading_more() {
+        if self.pull_request_inbox.load.is_loading()
+            || self.pull_request_inbox.more_load.is_loading()
+        {
             return;
         }
 
@@ -35,7 +37,7 @@ impl AppView {
         let store = self.cache_store();
         let previous_pull_requests = self.pull_requests.clone();
 
-        self.pull_request_inbox.start_loading_more();
+        self.pull_request_inbox.more_load.start();
         self.status = format!(
             "Loading more {} from {}",
             mode.status_label(),
@@ -79,7 +81,7 @@ impl AppView {
                                 page_info,
                                 enrichment_error,
                             }) => {
-                                view.pull_request_inbox.apply_load_more_success();
+                                view.pull_request_inbox.more_load.succeed();
                                 if enrichment_error.is_none() {
                                     view.account
                                         .inbox_cache
@@ -105,7 +107,7 @@ impl AppView {
                                 view.cache_current_pull_request_inbox_snapshot();
                             }
                             Ok(PullRequestInboxRefresh::NotModified) => {
-                                view.pull_request_inbox.apply_load_more_success();
+                                view.pull_request_inbox.more_load.succeed();
                                 view.status = format!(
                                     "{} from {} unchanged",
                                     mode.status_label(),
@@ -113,8 +115,7 @@ impl AppView {
                                 );
                             }
                             Err(error) => {
-                                view.pull_request_inbox
-                                    .apply_load_more_failure(error.to_string());
+                                view.pull_request_inbox.more_load.fail(error.to_string());
                                 view.status = format!(
                                     "Failed to load more {} from {}",
                                     mode.status_label(),

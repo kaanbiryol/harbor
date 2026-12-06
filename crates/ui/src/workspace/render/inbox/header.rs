@@ -64,7 +64,7 @@ impl AppView {
                                     .compact()
                                     .icon(Octicon::Sync)
                                     .tooltip("Refresh pull requests")
-                                    .loading(self.pull_request_inbox.is_loading())
+                                    .loading(self.pull_request_inbox.load.is_loading())
                                     .disabled(!self.repository_state.has_configured_repo())
                                     .on_click(cx.listener(|view, _, _, cx| {
                                         view.reload_pull_request_inbox(cx);

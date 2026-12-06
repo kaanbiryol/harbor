@@ -39,7 +39,7 @@ impl AppView {
 
         self.active_tab = PanelTab::Diff;
         self.selected.active_commit_sha = Some(sha.clone());
-        self.selected.detail.start_files_load();
+        self.selected.detail.files_load.start();
         self.status = format!("Loading commit {short_sha}");
         self.tasks.set_selected_pull_request_task(
             SelectedPullRequestTaskKind::Files,
@@ -76,7 +76,7 @@ impl AppView {
                         match result {
                             Ok((files, diffs)) => {
                                 view.selected.detail.replace_diff_files(files, diffs);
-                                view.selected.detail.apply_files_success();
+                                view.selected.detail.files_load.succeed();
                                 view.reset_diff_selection();
                                 view.reset_changed_file_filters();
                                 view.sync_reviewed_file_paths_from_files();
@@ -87,7 +87,7 @@ impl AppView {
                                 true
                             }
                             Err(error) => {
-                                view.selected.detail.apply_files_failure(error.to_string());
+                                view.selected.detail.files_load.fail(error.to_string());
                                 view.status = format!("Failed to load commit {short_sha}");
                                 cx.notify();
                                 false
@@ -119,11 +119,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.selected.detail.should_load_commits() {
+        if !self.selected.detail.commits_load.should_load() {
             return;
         }
 
-        self.selected.detail.start_commits_load();
+        self.selected.detail.commits_load.start();
         let github_api = self.github_api_for_request();
         let detail_key = load.detail_key();
         let SelectedPullRequestLoad { repo, number, .. } = load;
@@ -136,14 +136,12 @@ impl AppView {
                 Ok(commits) => {
                     let count = commits.len();
                     view.selected.detail.replace_commits(commits);
-                    view.selected.detail.apply_commits_success();
+                    view.selected.detail.commits_load.succeed();
                     view.status = format!("Loaded {count} commits for PR #{number}");
                 }
                 Err(error) => {
                     view.selected.detail.clear_commits();
-                    view.selected
-                        .detail
-                        .apply_commits_failure(error.to_string());
+                    view.selected.detail.commits_load.fail(error.to_string());
                     view.status = format!("Failed to load commits for PR #{number}");
                 }
             },

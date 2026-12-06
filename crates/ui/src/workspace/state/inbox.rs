@@ -9,8 +9,8 @@ pub(crate) struct PullRequestInboxState {
     visible: bool,
     mode: PullRequestInboxMode,
     page_info: PullRequestInboxPageInfo,
-    load: LoadStatus,
-    more_load: LoadStatus,
+    pub(crate) load: LoadStatus,
+    pub(crate) more_load: LoadStatus,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -71,32 +71,16 @@ impl PullRequestInboxState {
         self.more_load.reset();
     }
 
-    pub(crate) fn apply_success(&mut self) {
-        self.load.succeed();
-    }
-
-    pub(crate) fn apply_failure(&mut self, error: impl Into<String>) {
-        self.load.fail(error);
-    }
-
     pub(crate) fn reset_load(&mut self) {
         self.load.reset();
         self.more_load.reset();
     }
 
-    pub(crate) fn is_loading(&self) -> bool {
-        self.load.is_loading()
-    }
-
-    pub(crate) fn load_error(&self) -> Option<&str> {
-        self.load.error()
-    }
-
     pub(crate) fn can_cache_snapshot(&self) -> bool {
-        !self.is_loading()
-            && self.load_error().is_none()
-            && !self.is_loading_more()
-            && self.load_more_error().is_none()
+        !self.load.is_loading()
+            && self.load.error().is_none()
+            && !self.more_load.is_loading()
+            && self.more_load.error().is_none()
     }
 
     pub(crate) fn page_info(&self) -> &PullRequestInboxPageInfo {
@@ -121,25 +105,5 @@ impl PullRequestInboxState {
 
     pub(crate) fn next_page_cursor(&self) -> Option<PullRequestPageCursor> {
         self.page_info.next_cursor.clone()
-    }
-
-    pub(crate) fn start_loading_more(&mut self) {
-        self.more_load.start();
-    }
-
-    pub(crate) fn apply_load_more_success(&mut self) {
-        self.more_load.succeed();
-    }
-
-    pub(crate) fn apply_load_more_failure(&mut self, error: impl Into<String>) {
-        self.more_load.fail(error);
-    }
-
-    pub(crate) fn is_loading_more(&self) -> bool {
-        self.more_load.is_loading()
-    }
-
-    pub(crate) fn load_more_error(&self) -> Option<&str> {
-        self.more_load.error()
     }
 }

@@ -55,7 +55,7 @@ async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppCont
             .contains(&"list_pull_request_commits".to_string())
     );
     view_entity.read_with(cx, |view, _| {
-        assert!(view.selected.detail.commits_finished());
+        assert!(view.selected.detail.commits_load.is_finished());
     });
 }
 
@@ -321,9 +321,9 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         view.review_state
             .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
         view.selected.detail.apply_details_success();
-        view.selected.detail.apply_files_success();
-        view.selected.detail.apply_checks_success();
-        view.selected.detail.apply_workflows_success();
+        view.selected.detail.files_load.succeed();
+        view.selected.detail.checks_load.succeed();
+        view.selected.detail.workflows_load.succeed();
         view.review_state.apply_reviews_success();
         view.selection_state.set_diff_position(0, 3);
         view.active_tab = PanelTab::Checks;
@@ -362,7 +362,7 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
         view.pull_requests = vec![first_pull_request, second_pull_request];
         view.selection_state.reset_pull_request_index();
         view.selected.detail.apply_details_success();
-        view.selected.detail.apply_files_success();
+        view.selected.detail.files_load.succeed();
         view.cache_current_pull_request_detail_snapshot();
 
         view.selection_state.set_pull_request_index(1);
@@ -689,7 +689,7 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
         view.selected.detail.apply_details_success();
-        view.selected.detail.apply_files_success();
+        view.selected.detail.files_load.succeed();
         view.review_state.apply_reviews_success();
         view.cache_current_pull_request_detail_snapshot();
 

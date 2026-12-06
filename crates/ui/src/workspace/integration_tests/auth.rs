@@ -64,7 +64,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.current_repository().is_none());
         assert!(view.selected.detail.files().is_empty());
         assert!(view.selected.detail.workflow_runs().is_empty());
-        assert!(!view.pull_request_inbox.is_loading());
+        assert!(!view.pull_request_inbox.load.is_loading());
         assert!(view.account.detail_cache.get(&detail_key).is_none());
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_none());
         assert!(view.account.login.is_none());

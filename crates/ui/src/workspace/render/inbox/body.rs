@@ -35,7 +35,7 @@ fn pull_request_inbox_body_state(
 
 impl AppView {
     pub(crate) fn pull_request_workspace_loading(&self) -> bool {
-        self.pull_request_inbox.is_loading()
+        self.pull_request_inbox.load.is_loading()
             || (!self.repository_state.has_configured_repo() && self.repository_state.is_loading())
     }
 
@@ -44,7 +44,7 @@ impl AppView {
         current_mode: PullRequestInboxMode,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let load_error = self.pull_request_inbox.load_error().map(str::to_string);
+        let load_error = self.pull_request_inbox.load.error().map(str::to_string);
         let visible_pull_request_indices = self.visible_pull_request_indices();
         let has_active_filters = self.has_active_pull_request_filters();
         let body_state = pull_request_inbox_body_state(
@@ -61,8 +61,8 @@ impl AppView {
         let has_repository = self.repository_state.has_configured_repo();
         let show_page_footer = rows_available
             && (self.pull_request_inbox.has_next_page()
-                || self.pull_request_inbox.is_loading_more()
-                || self.pull_request_inbox.load_more_error().is_some());
+                || self.pull_request_inbox.more_load.is_loading()
+                || self.pull_request_inbox.more_load.error().is_some());
         let pull_request_list_item_count =
             visible_pull_request_indices.len() + usize::from(show_page_footer);
         let show_list = rows_available && pull_request_list_item_count > 0;
@@ -357,7 +357,7 @@ mod tests {
 
         view_entity.update(cx, |view, cx| {
             view.pull_requests = vec![pull_request()];
-            view.pull_request_inbox.apply_success();
+            view.pull_request_inbox.load.succeed();
             cx.notify();
         });
         cx.refresh()
@@ -410,7 +410,7 @@ mod tests {
         assert!(cx.debug_bounds("pull-request-empty-state").is_none());
 
         view_entity.update(cx, |view, cx| {
-            view.pull_request_inbox.apply_success();
+            view.pull_request_inbox.load.succeed();
             cx.notify();
         });
         cx.refresh()
@@ -421,8 +421,7 @@ mod tests {
 
         view_entity.update(cx, |view, cx| {
             view.pull_request_inbox.start_loading();
-            view.pull_request_inbox
-                .apply_failure("GitHub is unavailable");
+            view.pull_request_inbox.load.fail("GitHub is unavailable");
             cx.notify();
         });
         cx.refresh()

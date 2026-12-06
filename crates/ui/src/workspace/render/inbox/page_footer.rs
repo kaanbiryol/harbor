@@ -28,11 +28,12 @@ impl AppView {
         };
         let load_more_error = self
             .pull_request_inbox
-            .load_more_error()
+            .more_load
+            .error()
             .map(str::to_string);
         let can_load_more = self.pull_request_inbox.has_next_page()
-            && !self.pull_request_inbox.is_loading()
-            && !self.pull_request_inbox.is_loading_more();
+            && !self.pull_request_inbox.load.is_loading()
+            && !self.pull_request_inbox.more_load.is_loading();
 
         div()
             .id("pull-request-inbox-page-footer")
@@ -68,7 +69,7 @@ impl AppView {
                             .icon(Octicon::ChevronDown)
                             .label("Load more")
                             .tooltip("Load more pull requests")
-                            .loading(self.pull_request_inbox.is_loading_more())
+                            .loading(self.pull_request_inbox.more_load.is_loading())
                             .disabled(!can_load_more)
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.load_more_pull_requests(cx);

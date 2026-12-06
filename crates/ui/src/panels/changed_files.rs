@@ -41,11 +41,11 @@ impl AppView {
     }
 
     pub(super) fn render_changed_files_body(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.selected.detail.files_loading() && self.selected.detail.files().is_empty() {
+        if self.selected.detail.files_load.is_loading() && self.selected.detail.files().is_empty() {
             return render_changed_files_loading();
         }
 
-        if let Some(error) = self.selected.detail.files_error() {
+        if let Some(error) = self.selected.detail.files_load.error() {
             return div()
                 .flex_1()
                 .p_3()
@@ -168,7 +168,7 @@ impl AppView {
                                     .text_color(color::text_muted()),
                             )
                             .when(
-                                self.selected.detail.files_loading() && total_count > 0,
+                                self.selected.detail.files_load.is_loading() && total_count > 0,
                                 |element| element.child(Spinner::new().small()),
                             )
                             .child(

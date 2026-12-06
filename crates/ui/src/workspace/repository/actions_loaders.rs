@@ -24,18 +24,18 @@ impl AppView {
         self.repository_actions_state
             .reset_for_repository(repository.clone());
 
-        if self.repository_actions_state.should_load_workflows() {
+        if self.repository_actions_state.workflows_load.should_load() {
             self.spawn_repository_workflows_loader(repository.clone(), cx);
         }
 
-        if self.repository_actions_state.should_load_runs() {
+        if self.repository_actions_state.runs_load.should_load() {
             self.spawn_repository_workflow_runs_loader(repository, cx);
         }
     }
 
     pub(crate) fn refresh_repository_actions(&mut self, cx: &mut Context<Self>) {
         self.tasks.cancel_repository_actions_tasks();
-        self.repository_actions_state.mark_workflows_stale();
+        self.repository_actions_state.workflows_load.reset();
         self.repository_actions_state.mark_runs_stale();
         self.load_repository_actions_if_needed(cx);
     }
@@ -62,7 +62,7 @@ impl AppView {
 
     fn spawn_repository_workflows_loader(&mut self, repository: RepoId, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
-        self.repository_actions_state.start_workflows_load();
+        self.repository_actions_state.workflows_load.start();
         self.status = format!("Loading workflows for {}", repository.full_name());
         let github_api = self.github_api_for_request();
 
@@ -92,7 +92,7 @@ impl AppView {
                                 Ok(workflows) => {
                                     let count = workflows.len();
                                     view.repository_actions_state.replace_workflows(workflows);
-                                    view.repository_actions_state.apply_workflows_success();
+                                    view.repository_actions_state.workflows_load.succeed();
                                     if view.active_tab == PanelTab::Actions {
                                         view.status = format!(
                                             "Loaded {count} workflows for {}",
@@ -102,7 +102,8 @@ impl AppView {
                                 }
                                 Err(error) => {
                                     view.repository_actions_state
-                                        .apply_workflows_failure(error.to_string());
+                                        .workflows_load
+                                        .fail(error.to_string());
                                     if view.active_tab == PanelTab::Actions {
                                         view.status = format!(
                                             "Failed to load workflows for {}",
@@ -126,7 +127,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let auth_generation = self.auth_generation;
-        self.repository_actions_state.start_runs_load();
+        self.repository_actions_state.runs_load.start();
         let workflow_id = self.repository_actions_state.selected_workflow_id();
         self.status = match self.repository_actions_state.selected_workflow() {
             Some(workflow) => format!("Loading runs for {}", workflow.name),
@@ -179,7 +180,7 @@ impl AppView {
                                         page.total_count,
                                         page.next_page,
                                     );
-                                    view.repository_actions_state.apply_runs_success();
+                                    view.repository_actions_state.runs_load.succeed();
                                     if view.active_tab == PanelTab::Actions {
                                         view.status = first_run.map_or_else(
                                             || format!("Loaded {count} workflow runs"),
@@ -193,7 +194,8 @@ impl AppView {
                                 }
                                 Err(error) => {
                                     view.repository_actions_state
-                                        .apply_runs_failure(error.to_string());
+                                        .runs_load
+                                        .fail(error.to_string());
                                     if view.active_tab == PanelTab::Actions {
                                         view.status = format!(
                                             "Failed to load workflow runs for {}",
@@ -213,8 +215,8 @@ impl AppView {
 
     pub(crate) fn load_more_repository_workflow_runs(&mut self, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
-        if self.repository_actions_state.runs_loading()
-            || self.repository_actions_state.is_loading_more_runs()
+        if self.repository_actions_state.runs_load.is_loading()
+            || self.repository_actions_state.more_runs_load.is_loading()
         {
             return;
         }
@@ -232,7 +234,7 @@ impl AppView {
 
         let workflow_id = self.repository_actions_state.selected_workflow_id();
         let github_api = self.github_api_for_request();
-        self.repository_actions_state.start_loading_more_runs();
+        self.repository_actions_state.more_runs_load.start();
         self.status = match self.repository_actions_state.selected_workflow() {
             Some(workflow) => format!("Loading more runs for {}", workflow.name),
             None => format!("Loading more workflow runs for {}", repository.full_name()),
@@ -281,7 +283,7 @@ impl AppView {
                                             result_page.total_count,
                                             result_page.next_page,
                                         );
-                                    view.repository_actions_state.apply_load_more_runs_success();
+                                    view.repository_actions_state.more_runs_load.succeed();
                                     view.status = format!(
                                         "Loaded {appended_count} more workflow runs; {} loaded",
                                         view.repository_actions_state.workflow_runs().len()
@@ -289,7 +291,8 @@ impl AppView {
                                 }
                                 Err(error) => {
                                     view.repository_actions_state
-                                        .apply_load_more_runs_failure(error.to_string());
+                                        .more_runs_load
+                                        .fail(error.to_string());
                                     view.status = format!(
                                         "Failed to load more workflow runs for {}",
                                         repository.full_name()

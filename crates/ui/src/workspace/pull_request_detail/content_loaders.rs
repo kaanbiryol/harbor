@@ -21,11 +21,11 @@ impl AppView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        if !self.selected.detail.should_load_details() {
+        if !self.selected.detail.details_load.should_load() {
             return;
         }
 
-        self.selected.detail.start_details_load();
+        self.selected.detail.details_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -47,9 +47,7 @@ impl AppView {
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata);
-                        view.selected
-                            .detail
-                            .apply_details_failure(error.to_string());
+                        view.selected.detail.details_load.fail(error.to_string());
                         view.status = format!("Failed to load PR #{number} details");
                     }
                 }
@@ -64,11 +62,11 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let auth_generation = self.auth_generation;
-        if !self.selected.detail.should_load_files() {
+        if !self.selected.detail.files_load.should_load() {
             return;
         }
 
-        self.selected.detail.start_files_load();
+        self.selected.detail.files_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
@@ -175,7 +173,7 @@ impl AppView {
                 self.file_list_scroll
                     .scroll_to_item(row_index, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
-                self.selected.detail.apply_files_success();
+                self.selected.detail.files_load.succeed();
                 self.status = format!("Loaded {count} changed files for PR #{number}");
             }
             Err(error) => {
@@ -197,7 +195,7 @@ impl AppView {
                 self.sync_diff_list_items(cx);
                 self.file_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
-                self.selected.detail.apply_files_failure(error.to_string());
+                self.selected.detail.files_load.fail(error.to_string());
                 self.status = format!("Failed to load changed files for PR #{number}");
             }
         }

@@ -9,9 +9,9 @@ pub(crate) struct RepositoryActionsUiState {
     workflow_run_total_count: Option<usize>,
     next_workflow_run_page: Option<usize>,
     selected_workflow_id: Option<u64>,
-    workflows_load: LoadStatus,
-    runs_load: LoadStatus,
-    more_runs_load: LoadStatus,
+    pub(crate) workflows_load: LoadStatus,
+    pub(crate) runs_load: LoadStatus,
+    pub(crate) more_runs_load: LoadStatus,
 }
 
 impl RepositoryActionsUiState {
@@ -137,53 +137,9 @@ impl RepositoryActionsUiState {
         self.more_runs_load.reset();
     }
 
-    pub(crate) fn should_load_workflows(&self) -> bool {
-        !self.workflows_load.is_loading() && !self.workflows_load.is_finished()
-    }
-
-    pub(crate) fn should_load_runs(&self) -> bool {
-        !self.runs_load.is_loading() && !self.runs_load.is_finished()
-    }
-
-    pub(crate) fn mark_workflows_stale(&mut self) {
-        self.workflows_load.reset();
-    }
-
     pub(crate) fn mark_runs_stale(&mut self) {
         self.runs_load.reset();
         self.more_runs_load.reset();
-    }
-
-    pub(crate) fn start_workflows_load(&mut self) {
-        self.workflows_load.start();
-    }
-
-    pub(crate) fn start_runs_load(&mut self) {
-        self.runs_load.start();
-    }
-
-    pub(crate) fn apply_workflows_success(&mut self) {
-        self.workflows_load.succeed();
-    }
-
-    pub(crate) fn apply_runs_success(&mut self) {
-        self.runs_load.succeed();
-    }
-
-    pub(crate) fn apply_workflows_failure(&mut self, error: impl Into<String>) {
-        self.workflows_load.fail(error);
-    }
-
-    pub(crate) fn apply_runs_failure(&mut self, error: impl Into<String>) {
-        self.runs_load.fail(error);
-    }
-
-    pub(crate) fn workflows_loading(&self) -> bool {
-        self.workflows_load.is_loading()
-    }
-
-    pub(crate) fn runs_loading(&self) -> bool {
-        self.runs_load.is_loading()
     }
 
     pub(crate) fn workflow_run_total_count(&self) -> Option<usize> {
@@ -192,34 +148,6 @@ impl RepositoryActionsUiState {
 
     pub(crate) fn next_workflow_run_page(&self) -> Option<usize> {
         self.next_workflow_run_page
-    }
-
-    pub(crate) fn start_loading_more_runs(&mut self) {
-        self.more_runs_load.start();
-    }
-
-    pub(crate) fn apply_load_more_runs_success(&mut self) {
-        self.more_runs_load.succeed();
-    }
-
-    pub(crate) fn apply_load_more_runs_failure(&mut self, error: impl Into<String>) {
-        self.more_runs_load.fail(error);
-    }
-
-    pub(crate) fn is_loading_more_runs(&self) -> bool {
-        self.more_runs_load.is_loading()
-    }
-
-    pub(crate) fn load_more_runs_error(&self) -> Option<&str> {
-        self.more_runs_load.error()
-    }
-
-    pub(crate) fn workflows_error(&self) -> Option<&str> {
-        self.workflows_load.error()
-    }
-
-    pub(crate) fn runs_error(&self) -> Option<&str> {
-        self.runs_load.error()
     }
 }
 
@@ -235,11 +163,11 @@ mod tests {
     fn selecting_workflow_resets_run_load() {
         let mut state = RepositoryActionsUiState::new();
         state.reset_for_repository(RepoId::new("acme", "app"));
-        state.start_runs_load();
-        state.apply_runs_success();
+        state.runs_load.start();
+        state.runs_load.succeed();
 
         assert!(state.select_workflow(Some(42)));
-        assert!(state.should_load_runs());
+        assert!(state.runs_load.should_load());
         assert_eq!(state.selected_workflow_id(), Some(42));
     }
 
@@ -248,15 +176,15 @@ mod tests {
         let mut state = RepositoryActionsUiState::new();
         state.reset_for_repository(RepoId::new("acme", "app"));
         state.select_workflow(Some(42));
-        state.start_workflows_load();
-        state.apply_workflows_success();
+        state.workflows_load.start();
+        state.workflows_load.succeed();
 
         state.reset_for_repository(RepoId::new("acme", "other"));
 
         assert!(state.workflows().is_empty());
         assert!(state.workflow_runs().is_empty());
         assert_eq!(state.selected_workflow_id(), None);
-        assert!(state.should_load_workflows());
+        assert!(state.workflows_load.should_load());
     }
 
     #[test]

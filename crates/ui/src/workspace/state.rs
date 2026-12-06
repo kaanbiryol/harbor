@@ -43,23 +43,23 @@ mod tests {
     fn pull_request_detail_state_tracks_section_load_transitions() {
         let mut state = PullRequestDetailUiState::new();
 
-        assert!(state.should_load_details());
+        assert!(state.details_load.should_load());
         assert!(!state.details_ready());
-        state.start_details_load();
-        assert!(state.details_loading());
+        state.details_load.start();
+        assert!(state.details_load.is_loading());
         assert!(!state.details_ready());
-        assert!(!state.should_load_details());
+        assert!(!state.details_load.should_load());
 
-        state.apply_details_failure("metadata failed");
-        assert_eq!(state.details_error(), Some("metadata failed"));
+        state.details_load.fail("metadata failed");
+        assert_eq!(state.details_load.error(), Some("metadata failed"));
         assert!(state.details_ready());
-        assert!(!state.should_load_details());
+        assert!(!state.details_load.should_load());
 
         state.reset_for_selection();
         assert!(!state.details_ready());
-        assert!(state.should_load_details());
+        assert!(state.details_load.should_load());
 
-        state.start_details_load();
+        state.details_load.start();
         state.mark_details_available();
         assert!(state.details_ready());
 
@@ -71,9 +71,9 @@ mod tests {
             workflows: false,
             reviews: true,
         });
-        assert!(state.details_loaded());
-        assert!(state.commits_finished());
-        assert!(!state.should_load_checks());
+        assert!(state.details_load.is_loaded());
+        assert!(state.commits_load.is_finished());
+        assert!(!state.checks_load.should_load());
         assert_eq!(
             state.loaded_sections(true),
             PullRequestDetailLoadedState {

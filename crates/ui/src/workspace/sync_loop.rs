@@ -61,7 +61,9 @@ impl AppView {
         let Some(repository) = self.repository_state.configured_repo_cloned() else {
             return;
         };
-        if self.pull_request_inbox.is_loading() || self.pull_request_inbox.is_loading_more() {
+        if self.pull_request_inbox.load.is_loading()
+            || self.pull_request_inbox.more_load.is_loading()
+        {
             return;
         }
 
@@ -139,10 +141,10 @@ impl AppView {
 
     fn run_scheduled_selected_pull_request_sync(&mut self, cx: &mut Context<Self>) {
         if self.selected_pull_request().is_none()
-            || self.selected.detail.details_loading()
-            || self.selected.detail.files_loading()
-            || self.selected.detail.checks_loading()
-            || self.selected.detail.workflows_loading()
+            || self.selected.detail.details_load.is_loading()
+            || self.selected.detail.files_load.is_loading()
+            || self.selected.detail.checks_load.is_loading()
+            || self.selected.detail.workflows_load.is_loading()
             || self.review_state.reviews_loading()
         {
             return;
@@ -179,10 +181,10 @@ impl AppView {
                 self.review_state.mark_reviews_stale();
             }
             SyncTarget::SelectedPullRequestChecks => {
-                self.selected.detail.mark_checks_stale();
+                self.selected.detail.checks_load.reset();
             }
             SyncTarget::SelectedPullRequestWorkflows => {
-                self.selected.detail.mark_workflows_stale();
+                self.selected.detail.workflows_load.reset();
             }
             SyncTarget::ActiveInbox
             | SyncTarget::ActiveInboxLight

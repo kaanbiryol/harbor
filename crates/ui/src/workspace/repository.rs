@@ -61,7 +61,7 @@ impl AppView {
                                 cx,
                             );
                         } else if !view.repository_state.has_configured_repo()
-                            && !view.pull_request_inbox.is_loading()
+                            && !view.pull_request_inbox.load.is_loading()
                             && view.pull_requests.is_empty()
                         {
                             view.status = if repository_count == 0 {
@@ -115,7 +115,7 @@ impl AppView {
                     let repository_count = view.repository_state.repositories().len();
 
                     if !view.repository_state.has_configured_repo()
-                        && !view.pull_request_inbox.is_loading()
+                        && !view.pull_request_inbox.load.is_loading()
                         && view.pull_requests.is_empty()
                     {
                         view.status =

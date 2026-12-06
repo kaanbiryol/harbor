@@ -343,7 +343,11 @@ impl AppView {
                                     )),
                             )
                             .when_some(
-                                self.selected.detail.details_error().map(str::to_string),
+                                self.selected
+                                    .detail
+                                    .details_load
+                                    .error()
+                                    .map(str::to_string),
                                 |element, error| {
                                     element.child(
                                         div()

@@ -116,7 +116,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
                 author_avatar_url: None,
                 authored_at: Some(test_time()),
             }]);
-        view.selected.detail.apply_commits_success();
+        view.selected.detail.commits_load.succeed();
         cx.notify();
     });
     cx.refresh()

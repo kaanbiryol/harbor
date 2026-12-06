@@ -239,7 +239,7 @@ impl AppView {
                             return;
                         }
 
-                        view.pull_request_inbox.apply_success();
+                        view.pull_request_inbox.load.succeed();
                         if let Err(error) = cache_result {
                             view.repository_state.set_error(error.to_string());
                         }
@@ -292,7 +292,7 @@ impl AppView {
                                 let mut status = pull_request_inbox_failed_status(&repo, mode);
                                 view.clear_detail_loaded_state();
 
-                                view.pull_request_inbox.apply_failure(error.to_string());
+                                view.pull_request_inbox.load.fail(error.to_string());
                                 if !view.pull_requests.is_empty() {
                                     status = format!("{status}; showing existing data");
                                 } else {

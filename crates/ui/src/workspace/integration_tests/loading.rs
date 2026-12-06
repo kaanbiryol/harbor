@@ -321,6 +321,6 @@ async fn loads_more_repository_workflow_runs(cx: &mut TestAppContext) {
             Some(2)
         );
         assert_eq!(view.repository_actions_state.next_workflow_run_page(), None);
-        assert_eq!(view.repository_actions_state.load_more_runs_error(), None);
+        assert_eq!(view.repository_actions_state.more_runs_load.error(), None);
     });
 }

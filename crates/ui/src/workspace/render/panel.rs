@@ -28,7 +28,8 @@ impl AppView {
         let commit_count = self
             .selected
             .detail
-            .commits_loaded()
+            .commits_load
+            .is_loaded()
             .then(|| self.selected.detail.commits().len());
         let file_count = self.selected.detail.files().len();
         let active_index = PanelTab::ALL
@@ -166,8 +167,8 @@ impl AppView {
                                         .inline_composer(),
                                     active_file_index: self.active_file_index(),
                                     commit_sha: self.selected.active_commit_sha.as_deref(),
-                                    is_loading: self.selected.detail.files_loading(),
-                                    error: self.selected.detail.files_error(),
+                                    is_loading: self.selected.detail.files_load.is_loading(),
+                                    error: self.selected.detail.files_load.error(),
                                     list_state: self.diff_list_state.clone(),
                                     list_items: self.diff_list_items.clone(),
                                     row_frame: DiffRowFrameState::new(self, cx),
@@ -182,8 +183,8 @@ impl AppView {
                                 check_runs: self.selected.detail.check_runs(),
                                 expanded_groups: self.expanded_check_groups(),
                                 active_filter: self.checks_filter(),
-                                is_loading: self.selected.detail.checks_loading(),
-                                error: self.selected.detail.checks_error(),
+                                is_loading: self.selected.detail.checks_load.is_loading(),
+                                error: self.selected.detail.checks_load.error(),
                                 list_state: self.panel_list_state.checks.clone(),
                             },
                             cx,
@@ -192,8 +193,8 @@ impl AppView {
                         PanelTab::Commits => render_commits_panel(
                             CommitsPanelRenderInput {
                                 commits: self.selected.detail.commits(),
-                                is_loading: self.selected.detail.commits_loading(),
-                                error: self.selected.detail.commits_error(),
+                                is_loading: self.selected.detail.commits_load.is_loading(),
+                                error: self.selected.detail.commits_load.error(),
                                 list_state: self.panel_list_state.commits.clone(),
                             },
                             cx,
@@ -219,26 +220,39 @@ impl AppView {
                                     .is_some(),
                                 repository_workflows_loading: self
                                     .repository_actions_state
-                                    .workflows_loading(),
+                                    .workflows_load
+                                    .is_loading(),
                                 repository_runs_loading: self
                                     .repository_actions_state
-                                    .runs_loading(),
+                                    .runs_load
+                                    .is_loading(),
                                 repository_runs_loading_more: self
                                     .repository_actions_state
-                                    .is_loading_more_runs(),
+                                    .more_runs_load
+                                    .is_loading(),
                                 repository_workflows_error: self
                                     .repository_actions_state
-                                    .workflows_error(),
-                                repository_runs_error: self.repository_actions_state.runs_error(),
+                                    .workflows_load
+                                    .error(),
+                                repository_runs_error: self
+                                    .repository_actions_state
+                                    .runs_load
+                                    .error(),
                                 repository_runs_load_more_error: self
                                     .repository_actions_state
-                                    .load_more_runs_error(),
+                                    .more_runs_load
+                                    .error(),
                                 selected_pr_workflow_runs: self.selected.detail.workflow_runs(),
                                 selected_pr_workflows_loading: self
                                     .selected
                                     .detail
-                                    .workflows_loading(),
-                                selected_pr_workflows_error: self.selected.detail.workflows_error(),
+                                    .workflows_load
+                                    .is_loading(),
+                                selected_pr_workflows_error: self
+                                    .selected
+                                    .detail
+                                    .workflows_load
+                                    .error(),
                                 action_error: self.action_runtime.workflow_action_error(),
                                 running_action: self.action_runtime.workflow_action_kind(),
                                 workflow_list_state: self.panel_list_state.action_workflows.clone(),

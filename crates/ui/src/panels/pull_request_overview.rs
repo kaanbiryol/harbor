@@ -85,7 +85,7 @@ impl AppView {
             error: self
                 .review_state
                 .reviews_error()
-                .or_else(|| self.selected.detail.commits_error())
+                .or_else(|| self.selected.detail.commits_load.error())
                 .map(str::to_string),
             unresolved_threads_only: self.overview_state.unresolved_threads_only(),
         };
@@ -131,7 +131,7 @@ impl AppView {
 
     fn render_overview_without_selection(&self) -> AnyElement {
         if self.pull_request_workspace_loading() {
-            let message = if self.pull_request_inbox.is_loading() {
+            let message = if self.pull_request_inbox.load.is_loading() {
                 "Loading pull requests…"
             } else {
                 "Opening workspace…"
@@ -163,7 +163,7 @@ impl AppView {
                 "No repository selected",
                 "Choose a repository from the title bar to load its pull requests.",
             )
-        } else if let Some(error) = self.pull_request_inbox.load_error() {
+        } else if let Some(error) = self.pull_request_inbox.load.error() {
             (Octicon::Alert, "Could not load pull requests", error)
         } else if self.pull_requests.is_empty() {
             (
@@ -191,7 +191,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let initial_data_finished = self.selected.detail.details_ready()
-            && self.selected.detail.commits_finished()
+            && self.selected.detail.commits_load.is_finished()
             && self.review_state.reviews_finished();
         self.overview_state
             .prepare_pull_request(detail_key.clone(), initial_data_finished);
@@ -224,7 +224,7 @@ impl AppView {
         self.advance_overview_readiness(pr, detail_key, cx);
         let overview_ready = self.overview_state.is_ready();
         let activity_loading =
-            self.review_state.reviews_loading() || self.selected.detail.commits_loading();
+            self.review_state.reviews_loading() || self.selected.detail.commits_load.is_loading();
         let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
         let activity_body = if overview_ready {
             list(
