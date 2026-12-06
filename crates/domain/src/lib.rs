@@ -47,6 +47,16 @@ pub struct PullRequestCommit {
     pub authored_at: Option<DateTime<Utc>>,
 }
 
+impl PullRequestCommit {
+    pub fn subject(&self) -> &str {
+        self.message.lines().next().unwrap_or_default()
+    }
+}
+
+pub fn short_commit_sha(sha: &str) -> &str {
+    sha.get(..7).unwrap_or(sha)
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PullRequestTeam {
     pub name: String,
@@ -375,4 +385,22 @@ pub struct CheckRun {
     pub html_url: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_commit_sha;
+
+    #[test]
+    fn short_commit_sha_limits_full_hashes_to_seven_characters() {
+        assert_eq!(
+            short_commit_sha("ffe970011a044b2d6aa767d1608993b9c94d690e"),
+            "ffe9700"
+        );
+    }
+
+    #[test]
+    fn short_commit_sha_preserves_short_hashes() {
+        assert_eq!(short_commit_sha("abc123"), "abc123");
+    }
 }

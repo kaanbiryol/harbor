@@ -1,5 +1,6 @@
 use crate::gpui_component::ActiveTheme;
 use gpui::{AppContext, Context};
+use harbor_domain::short_commit_sha;
 
 use crate::{actions::PanelTab, diff::parse_files};
 
@@ -34,7 +35,7 @@ impl AppView {
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
         let owner = pull_request.repo.owner;
         let name = pull_request.repo.name;
-        let short_sha: String = sha.chars().take(7).collect();
+        let short_sha = short_commit_sha(&sha).to_string();
         let highlight_theme = cx.theme().highlight_theme.clone();
 
         self.active_tab = PanelTab::Diff;

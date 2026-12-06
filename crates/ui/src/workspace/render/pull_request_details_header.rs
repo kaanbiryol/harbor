@@ -5,6 +5,7 @@ use crate::gpui_component::{
     menu::DropdownMenu,
 };
 use gpui::{Anchor, Context, IntoElement, div, prelude::*, px};
+use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, PullRequest,
     pull_request_signals::{
@@ -56,7 +57,7 @@ impl AppView {
         let pull_request_number = pr.number;
         let branch_name = pr.head_ref.clone();
         let head_sha = pr.head_sha.clone();
-        let short_head_sha = short_commit_sha(&head_sha);
+        let short_head_sha = short_commit_sha(&head_sha).to_string();
         let bypass_in_merge_menu = bypass_placement == Some(MergeBypassPlacement::MergeMenu);
         let show_merge_bypass_options = bypass_placement == Some(MergeBypassPlacement::Separate);
         let header_actions = div()
@@ -449,26 +450,4 @@ fn render_copy_button(
                     }
                 }),
         )
-}
-
-fn short_commit_sha(sha: &str) -> String {
-    sha.chars().take(7).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::short_commit_sha;
-
-    #[test]
-    fn short_commit_sha_limits_full_hashes_to_seven_characters() {
-        assert_eq!(
-            short_commit_sha("ffe970011a044b2d6aa767d1608993b9c94d690e"),
-            "ffe9700"
-        );
-    }
-
-    #[test]
-    fn short_commit_sha_preserves_short_hashes() {
-        assert_eq!(short_commit_sha("abc123"), "abc123");
-    }
 }

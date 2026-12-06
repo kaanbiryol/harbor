@@ -1,4 +1,5 @@
 use gpui::{ClipboardItem, Context, Window};
+use harbor_domain::short_commit_sha;
 
 use crate::actions::*;
 use crate::workspace::AppView;
@@ -154,8 +155,4 @@ impl AppView {
         let description = format!("commit {}", short_commit_sha(sha));
         self.copy_to_clipboard(sha.to_string(), &description, cx);
     }
-}
-
-fn short_commit_sha(sha: &str) -> &str {
-    sha.get(..7).unwrap_or(sha)
 }

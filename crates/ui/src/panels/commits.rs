@@ -3,7 +3,7 @@ use crate::gpui_component::{
     menu::{ContextMenuExt, PopupMenuItem},
 };
 use gpui::{Context, IntoElement, ListState, SharedString, div, list, prelude::*};
-use harbor_domain::PullRequestCommit;
+use harbor_domain::{PullRequestCommit, short_commit_sha};
 
 use crate::{
     date_time::natural_time_label,
@@ -100,13 +100,8 @@ pub(crate) fn render_commits_panel(
 }
 
 fn render_commit_row(commit: &PullRequestCommit, cx: &mut Context<AppView>) -> gpui::AnyElement {
-    let subject = commit
-        .message
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .to_string();
-    let short_sha: String = commit.sha.chars().take(7).collect();
+    let subject = commit.subject().to_string();
+    let short_sha = short_commit_sha(&commit.sha).to_string();
     let time = commit.authored_at.map(natural_time_label);
     let sha = commit.sha.clone();
     let menu_sha = SharedString::from(commit.sha.clone());

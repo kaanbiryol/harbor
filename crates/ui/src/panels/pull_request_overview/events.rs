@@ -1,6 +1,6 @@
 use crate::gpui_component::StyledExt;
 use gpui::{AnyElement, Context, div, prelude::*, px};
-use harbor_domain::{PullRequestComment, PullRequestCommit, PullRequestReview};
+use harbor_domain::{PullRequestComment, PullRequestCommit, PullRequestReview, short_commit_sha};
 
 use crate::{
     date_time::{
@@ -21,13 +21,8 @@ pub(super) fn render_overview_commit_event(
     index: usize,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
-    let subject = commit
-        .message
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .to_string();
-    let short_sha: String = commit.sha.chars().take(7).collect();
+    let subject = commit.subject().to_string();
+    let short_sha = short_commit_sha(&commit.sha).to_string();
     let sha = commit.sha.clone();
 
     render_timeline_row(

@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, Context, IntoElement, ListHorizontalSizingBehavior, div, prelude::*, px,
     uniform_list,
 };
-use harbor_domain::WorkflowRun;
+use harbor_domain::{WorkflowRun, short_commit_sha};
 use harbor_logs::{LogLine, LogSeverity};
 
 use crate::{
@@ -170,7 +170,7 @@ fn render_log_header(
                                 format!(
                                     "{} · {} · attempt {}",
                                     run.head_branch,
-                                    run.head_sha.chars().take(7).collect::<String>(),
+                                    short_commit_sha(&run.head_sha),
                                     run.run_attempt.unwrap_or(1)
                                 )
                             })

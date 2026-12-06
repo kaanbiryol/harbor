@@ -20,7 +20,7 @@ use crate::gpui_component::{
     scroll::Scrollbar,
 };
 use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
-use harbor_domain::{DiffFile, PullRequest, ReviewThread};
+use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
 
 use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
@@ -170,7 +170,7 @@ pub(crate) fn render_diff_panel(
     let review_thread_index = input.review_thread_index.clone();
     let row_frame = input.row_frame.clone();
     let commit_scope = input.commit_sha.map(|sha| {
-        let short_sha: String = sha.chars().take(7).collect();
+        let short_sha = short_commit_sha(sha).to_string();
         let pull_request = input.pull_request;
         div()
             .flex()
