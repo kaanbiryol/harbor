@@ -38,7 +38,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.auth_status = GitHubAuthStatus::SignedOut;
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], Vec::new());
@@ -49,18 +49,19 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.cache_current_pull_request_inbox_snapshot();
         let detail_key = view.selected_pull_request_detail_key().unwrap();
         let inbox_key = PullRequestInboxCacheKey::new(
-            view.pull_requests[0].repo.clone(),
+            view.pull_request_inbox.pull_requests[0].repo.clone(),
             view.pull_request_inbox.mode(),
         );
         assert!(view.account.detail_cache.get(&detail_key).is_some());
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
         view.account.login = Some("octocat".to_string());
-        view.account.notification_state.pending_pull_request = Some(view.pull_requests[0].clone());
+        view.account.notification_state.pending_pull_request =
+            Some(view.pull_request_inbox.pull_requests[0].clone());
 
         view.show_github_sign_in_required();
 
-        assert!(view.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(view.current_repository().is_none());
         assert!(view.selected.detail.files().is_empty());
         assert!(view.selected.detail.workflow_runs().is_empty());

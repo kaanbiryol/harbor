@@ -239,7 +239,7 @@ mod tests {
         let parsed = crate::diff::parse_unified_diff(&patch);
         let started = std::time::Instant::now();
         let width_task = view.update(cx, |view, cx| {
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Diff;
             view.selected.detail.replace_diff_files(
                 vec![diff_file("src/lib.rs", FileStatus::Added)],

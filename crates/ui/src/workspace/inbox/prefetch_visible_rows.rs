@@ -81,7 +81,7 @@ impl AppView {
         let mut keys = Vec::new();
 
         for index in indices {
-            let Some(pull_request) = self.pull_requests.get(*index) else {
+            let Some(pull_request) = self.pull_request_inbox.pull_requests.get(*index) else {
                 continue;
             };
             let Some(key) = PullRequestRowEnrichmentKey::new(inbox_key.clone(), pull_request)
@@ -114,7 +114,7 @@ impl AppView {
             .collect::<HashMap<_, _>>();
         let mut changed = false;
 
-        for pull_request in &mut self.pull_requests {
+        for pull_request in &mut self.pull_request_inbox.pull_requests {
             let Some(row_key) = PullRequestRowEnrichmentKey::new(inbox_key.clone(), pull_request)
             else {
                 continue;

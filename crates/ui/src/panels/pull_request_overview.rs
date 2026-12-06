@@ -165,7 +165,7 @@ impl AppView {
             )
         } else if let Some(error) = self.pull_request_inbox.load.error() {
             (Octicon::Alert, "Could not load pull requests", error)
-        } else if self.pull_requests.is_empty() {
+        } else if self.pull_request_inbox.pull_requests.is_empty() {
             (
                 Octicon::GitPullRequest,
                 self.pull_request_inbox.mode().empty_message(),

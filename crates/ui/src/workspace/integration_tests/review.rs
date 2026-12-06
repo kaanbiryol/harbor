@@ -23,7 +23,7 @@ async fn incomplete_comments_remain_visible_with_a_warning_after_cache_restore(
     api.push_review_threads(Ok(vec![thread.clone()]));
     let (view, cx) = init_workspace_service_test(cx, api);
     view.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request()];
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
         view.load_selected_review_data(cx);
     });
     cx.run_until_parked();
@@ -50,7 +50,7 @@ async fn refresh_review_data_keeps_reviews_when_threads_fail(cx: &mut TestAppCon
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.load_selected_review_data(cx);
     });
@@ -95,7 +95,7 @@ async fn refresh_review_data_keeps_threads_when_reviews_fail(cx: &mut TestAppCon
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.load_selected_review_data(cx);
     });
@@ -134,7 +134,7 @@ async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mu
     api.push_unresolve_review_thread(Err(github_error("permission denied")));
     let (view, cx) = init_workspace_service_test(cx, api);
     view.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request()];
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
         view.load_selected_review_data(cx);
     });
     cx.run_until_parked();

@@ -32,9 +32,15 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests.len(), 1);
-        assert_eq!(view.pull_requests[0].number, pull_request.number);
-        assert_eq!(view.pull_requests[0].title, pull_request.title);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].number,
+            pull_request.number
+        );
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].title,
+            pull_request.title
+        );
         assert_eq!(view.pull_request_inbox.load.error(), None);
         assert!(!view.pull_request_inbox.load.is_loading());
     });
@@ -98,15 +104,16 @@ async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut
         view.repository_state
             .select_repository(pull_requests[0].repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = pull_requests.clone();
+        view.pull_request_inbox.pull_requests = pull_requests.clone();
         view.refresh_pull_requests_light(pull_requests[0].repo.clone(), cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests.len(), 25);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 25);
         assert!(
-            view.pull_requests
+            view.pull_request_inbox
+                .pull_requests
                 .iter()
                 .all(|pull_request| pull_request.checks_summary.failed == 1)
         );
@@ -157,7 +164,8 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
         view.repository_state
             .select_repository(first_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![first_pull_request.clone(), second_pull_request.clone()];
+        view.pull_request_inbox.pull_requests =
+            vec![first_pull_request.clone(), second_pull_request.clone()];
         view.refresh_pull_requests_light(first_pull_request.repo.clone(), cx);
     });
     cx.run_until_parked();
@@ -200,7 +208,8 @@ async fn markdown_links_to_loaded_pull_requests_select_them(cx: &mut TestAppCont
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update_in(cx, |view, window, cx| {
-        view.pull_requests = vec![first_pull_request.clone(), second_pull_request.clone()];
+        view.pull_request_inbox.pull_requests =
+            vec![first_pull_request.clone(), second_pull_request.clone()];
         view.selection_state.reset_pull_request_index();
         view.open_markdown_link(
             &OpenMarkdownLink {
@@ -246,7 +255,7 @@ async fn load_more_pull_requests_appends_next_page(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert!(view.pull_request_inbox.has_next_page());
     });
 
@@ -265,9 +274,15 @@ async fn load_more_pull_requests_appends_next_page(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests.len(), 2);
-        assert_eq!(view.pull_requests[0].number, first_pull_request.number);
-        assert_eq!(view.pull_requests[1].number, second_pull_request.number);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].number,
+            first_pull_request.number
+        );
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[1].number,
+            second_pull_request.number
+        );
         assert_eq!(view.pull_request_inbox.total_count(), Some(2));
         assert!(!view.pull_request_inbox.has_next_page());
         assert_eq!(view.pull_request_inbox.more_load.error(), None);
@@ -306,7 +321,8 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
         view.repository_state
             .select_repository(open_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![open_pull_request.clone(), second_open_pull_request.clone()];
+        view.pull_request_inbox.pull_requests =
+            vec![open_pull_request.clone(), second_open_pull_request.clone()];
         view.account.inbox_cache.insert_count(
             PullRequestInboxCacheKey::new(
                 open_pull_request.repo.clone(),
@@ -318,15 +334,21 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
         assert_eq!(view.pull_request_inbox.mode(), PullRequestInboxMode::Closed);
-        assert!(view.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(view.pull_request_inbox.load.is_loading());
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_request_inbox.mode(), PullRequestInboxMode::Closed);
-        assert_eq!(view.pull_requests, vec![closed_pull_request.clone()]);
-        assert_eq!(view.pull_requests[0].state, PullRequestState::Closed);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests,
+            vec![closed_pull_request.clone()]
+        );
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].state,
+            PullRequestState::Closed
+        );
         assert_eq!(view.pull_request_inbox.total_count(), Some(1));
     });
     assert_eq!(api.light_pull_request_requests(), vec![(None, 25, false)]);
@@ -352,14 +374,17 @@ async fn switching_inbox_mode_with_snapshot_does_not_refetch(cx: &mut TestAppCon
             .select_repository(open_pull_request.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.pull_requests = vec![closed_pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![closed_pull_request.clone()];
         view.cache_current_pull_request_inbox_snapshot();
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![open_pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![open_pull_request.clone()];
 
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
-        assert_eq!(view.pull_requests, vec![closed_pull_request.clone()]);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests,
+            vec![closed_pull_request.clone()]
+        );
         assert!(!view.pull_request_inbox.load.is_loading());
     });
     cx.run_until_parked();
@@ -446,7 +471,7 @@ async fn reports_pull_request_inbox_failure_from_service(cx: &mut TestAppContext
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert!(view.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(
             view.pull_request_inbox
                 .load
@@ -473,13 +498,16 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.refresh_pull_requests(pull_request.repo.clone(), cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests, vec![pull_request.clone()]);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests,
+            vec![pull_request.clone()]
+        );
         assert!(
             view.pull_request_inbox
                 .load
@@ -511,7 +539,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.selection_state.reset_pull_request_index();
         view.selected.detail.apply_details_success();
         view.selected.detail.commits_load.succeed();
@@ -558,14 +586,22 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests[0].merge_state, Some(MergeState::Dirty));
-        assert_eq!(view.pull_requests[0].checks_summary.failed, 1);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].merge_state,
+            Some(MergeState::Dirty)
+        );
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0]
+                .checks_summary
+                .failed,
+            1
+        );
         assert!(view.selected.detail.files().is_empty());
     });
     assert_eq!(api.calls(), vec!["enrich_pull_requests_by_node_ids"]);
@@ -583,7 +619,7 @@ async fn visible_pull_request_row_prefetch_only_attempts_each_head_once(cx: &mut
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
     });
@@ -654,7 +690,7 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.account.notification_state.click_targets.insert(
             "failed".into(),
             crate::workspace::notifications::NotificationPullRequest {
@@ -705,7 +741,7 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(current.repo.clone());
-        view.pull_requests = vec![current.clone()];
+        view.pull_request_inbox.pull_requests = vec![current.clone()];
         view.check_involved_pull_requests(cx);
     });
     cx.run_until_parked();

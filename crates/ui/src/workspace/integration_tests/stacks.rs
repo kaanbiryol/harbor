@@ -44,7 +44,7 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     api.push_stack(Ok(stack.clone()));
     let (entity, cx) = init_workspace_service_test(cx, api.clone());
     entity.update(cx, |view, cx| {
-        view.pull_requests = vec![stack.pull_requests[1].clone()];
+        view.pull_request_inbox.pull_requests = vec![stack.pull_requests[1].clone()];
         view.refresh_selected_pull_request_metadata_only(cx);
     });
     cx.run_until_parked();
@@ -65,7 +65,7 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     cx.run_until_parked();
     entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request().unwrap().number, 7);
-        assert_eq!(view.pull_requests.len(), 2);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
         assert_eq!(view.selected.detail.stack.as_deref(), Some(&stack));
     });
     entity.update_in(cx, |view, window, cx| {
@@ -83,7 +83,8 @@ async fn stack_load_results_do_not_leak_to_another_selection(cx: &mut TestAppCon
     let pending = api.pending_stack();
     let (entity, cx) = init_workspace_service_test(cx, api);
     entity.update(cx, |view, cx| {
-        view.pull_requests = vec![stack.pull_requests[1].clone(), pull_request()];
+        view.pull_request_inbox.pull_requests =
+            vec![stack.pull_requests[1].clone(), pull_request()];
         view.load_selected_pull_request_stack(cx);
     });
     cx.run_until_parked();
@@ -109,7 +110,7 @@ async fn enqueue_stack_reports_confirmation_and_background_failures(cx: &mut Tes
         let expected_repository = stack.pull_requests[0].repo.clone();
         let expected_head_sha = stack.pull_requests[1].head_sha.clone();
         entity.update(cx, |view, cx| {
-            view.pull_requests = vec![stack.pull_requests[0].clone()];
+            view.pull_request_inbox.pull_requests = vec![stack.pull_requests[0].clone()];
             view.selected.detail.stack = Some(Arc::new(stack));
             view.selected.detail.stack_load.succeed();
             view.run_stack_merge(cx);
@@ -153,7 +154,7 @@ async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) 
     let mut stack = stack();
     stack.pull_requests[0].merge_state = Some(MergeState::Dirty);
     entity.update(cx, |view, cx| {
-        view.pull_requests = vec![stack.pull_requests[1].clone()];
+        view.pull_request_inbox.pull_requests = vec![stack.pull_requests[1].clone()];
         view.selected.detail.stack = Some(Arc::new(stack));
         view.run_stack_merge(cx);
         assert!(

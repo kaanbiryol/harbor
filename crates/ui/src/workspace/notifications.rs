@@ -321,9 +321,13 @@ impl AppView {
             return;
         }
 
-        let loaded_index = self.pull_requests.iter().position(|pull_request| {
-            pull_request.repo == target.repo && pull_request.number == target.number
-        });
+        let loaded_index = self
+            .pull_request_inbox
+            .pull_requests
+            .iter()
+            .position(|pull_request| {
+                pull_request.repo == target.repo && pull_request.number == target.number
+            });
         let index = match loaded_index {
             Some(index) => index,
             None => {
@@ -350,8 +354,8 @@ impl AppView {
                     self.load_pull_requests(target.repo, cx);
                     return;
                 }
-                self.pull_requests.push(pull_request);
-                self.pull_requests.len() - 1
+                self.pull_request_inbox.pull_requests.push(pull_request);
+                self.pull_request_inbox.pull_requests.len() - 1
             }
         };
 
@@ -372,14 +376,15 @@ impl AppView {
             .take_if(|pull_request| &pull_request.repo == repo)?;
         Some(
             match self
+                .pull_request_inbox
                 .pull_requests
                 .iter()
                 .position(|pull_request| pull_request.number == pending.number)
             {
                 Some(index) => index,
                 None => {
-                    self.pull_requests.push(pending);
-                    self.pull_requests.len() - 1
+                    self.pull_request_inbox.pull_requests.push(pending);
+                    self.pull_request_inbox.pull_requests.len() - 1
                 }
             },
         )

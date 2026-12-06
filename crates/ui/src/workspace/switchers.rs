@@ -27,7 +27,7 @@ impl AppView {
             repositories.push(repository);
         }
 
-        for pull_request in &self.pull_requests {
+        for pull_request in &self.pull_request_inbox.pull_requests {
             if !repositories
                 .iter()
                 .any(|repository| repository == &pull_request.repo)
@@ -79,9 +79,13 @@ impl AppView {
             .iter()
             .cloned()
             .map(|pull_request| PullRequestSwitcherResult {
-                inbox_index: self.pull_requests.iter().position(|loaded| {
-                    loaded.repo == pull_request.repo && loaded.number == pull_request.number
-                }),
+                inbox_index: self
+                    .pull_request_inbox
+                    .pull_requests
+                    .iter()
+                    .position(|loaded| {
+                        loaded.repo == pull_request.repo && loaded.number == pull_request.number
+                    }),
                 pull_request,
             })
             .collect()
@@ -207,8 +211,10 @@ impl AppView {
         }
 
         let index = result.inbox_index.unwrap_or_else(|| {
-            self.pull_requests.push(result.pull_request);
-            self.pull_requests.len() - 1
+            self.pull_request_inbox
+                .pull_requests
+                .push(result.pull_request);
+            self.pull_request_inbox.pull_requests.len() - 1
         });
         self.select_pull_request(index, cx);
         cx.notify();

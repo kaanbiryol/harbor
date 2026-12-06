@@ -148,7 +148,7 @@ impl AppView {
         self.pull_request_inbox.set_mode(mode);
         if !same_inbox {
             self.pull_request_inbox.clear_page_info();
-            self.pull_requests.clear();
+            self.pull_request_inbox.pull_requests.clear();
             self.selection_state.reset_pull_request_index();
             self.inbox_ui
                 .list_scroll
@@ -197,7 +197,7 @@ impl AppView {
         self.mark_sync_attempt(mode.active_sync_target());
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let previous_pull_requests = self.pull_requests.clone();
+        let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
 
         self.tasks
             .set_pull_request_list_task(cx.spawn(async move |this, cx| {
@@ -278,9 +278,10 @@ impl AppView {
                                     cx,
                                 );
                                 if enrichment_error.is_none() {
-                                    view.account
-                                        .inbox_cache
-                                        .mark_rows_enriched(&key, &view.pull_requests);
+                                    view.account.inbox_cache.mark_rows_enriched(
+                                        &key,
+                                        &view.pull_request_inbox.pull_requests,
+                                    );
                                 }
                                 view.status = enrichment_error
                                     .map(|error| format!("{status}; rich refresh failed: {error}"))
@@ -293,7 +294,7 @@ impl AppView {
                                 view.clear_detail_loaded_state();
 
                                 view.pull_request_inbox.load.fail(error.to_string());
-                                if !view.pull_requests.is_empty() {
+                                if !view.pull_request_inbox.pull_requests.is_empty() {
                                     status = format!("{status}; showing existing data");
                                 } else {
                                     view.clear_selected_pull_request_detail_state();
@@ -333,7 +334,7 @@ impl AppView {
 
         self.pull_request_inbox.set_mode(mode);
         self.account.inbox_cache.clear_row_enrichment_attempts();
-        self.pull_requests = pull_requests;
+        self.pull_request_inbox.pull_requests = pull_requests;
         let pending_index = self.take_pending_pull_request(&repo);
         self.repository_state.select_repository(repo);
         self.pull_request_inbox.set_page_info(page_info.clone());
@@ -342,7 +343,8 @@ impl AppView {
         let selected_pr = pending_index
             .or_else(|| {
                 previous_selected.as_ref().and_then(|(number, _)| {
-                    self.pull_requests
+                    self.pull_request_inbox
+                        .pull_requests
                         .iter()
                         .position(|pull_request| pull_request.number == *number)
                 })
@@ -352,12 +354,12 @@ impl AppView {
                 // the inbox rows, so a refresh would otherwise swap it for the first row while
                 // it is being read.
                 let selected = previous_pull_request.filter(|_| same_inbox)?;
-                self.pull_requests.push(selected);
-                Some(self.pull_requests.len() - 1)
+                self.pull_request_inbox.pull_requests.push(selected);
+                Some(self.pull_request_inbox.pull_requests.len() - 1)
             })
             .unwrap_or(0);
         self.selection_state
-            .restore_pull_request_index(selected_pr, self.pull_requests.len());
+            .restore_pull_request_index(selected_pr, self.pull_request_inbox.pull_requests.len());
 
         let selected_head_unchanged =
             previous_selected
@@ -392,7 +394,7 @@ impl AppView {
         } else if !page_info.has_next_page() {
             self.account
                 .inbox_cache
-                .insert_count(key, self.pull_requests.len());
+                .insert_count(key, self.pull_request_inbox.pull_requests.len());
         }
     }
 }

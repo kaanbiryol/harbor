@@ -35,7 +35,7 @@ impl AppView {
         let key = PullRequestInboxCacheKey::new(repo.clone(), mode);
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let previous_pull_requests = self.pull_requests.clone();
+        let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
 
         self.pull_request_inbox.more_load.start();
         self.status = format!(
@@ -88,7 +88,7 @@ impl AppView {
                                         .mark_rows_enriched(&key, &pull_requests);
                                 }
                                 let appended_count = append_pull_request_page(
-                                    &mut view.pull_requests,
+                                    &mut view.pull_request_inbox.pull_requests,
                                     pull_requests,
                                 );
                                 view.pull_request_inbox.set_page_info(page_info.clone());
@@ -97,7 +97,7 @@ impl AppView {
                                     &repo,
                                     mode,
                                     appended_count,
-                                    view.pull_requests.len(),
+                                    view.pull_request_inbox.pull_requests.len(),
                                     &page_info,
                                 );
                                 if let Some(error) = enrichment_error {

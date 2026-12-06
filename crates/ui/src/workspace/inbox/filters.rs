@@ -19,11 +19,14 @@ impl AppView {
     }
 
     pub(crate) fn pull_request_filter_sections(&self) -> PullRequestFilterSections {
-        self.inbox_ui.filters.sections(&self.pull_requests)
+        self.inbox_ui
+            .filters
+            .sections(&self.pull_request_inbox.pull_requests)
     }
 
     pub(crate) fn visible_pull_request_indices(&self) -> Vec<usize> {
-        self.pull_requests
+        self.pull_request_inbox
+            .pull_requests
             .iter()
             .enumerate()
             .filter(|(_, pull_request)| self.inbox_ui.filters.matches(pull_request))

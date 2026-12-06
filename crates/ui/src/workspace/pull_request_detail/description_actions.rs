@@ -122,6 +122,7 @@ impl AppView {
         body: Option<String>,
     ) {
         if let Some(pull_request) = self
+            .pull_request_inbox
             .pull_requests
             .iter_mut()
             .find(|pull_request| pull_request.node_id == node_id)

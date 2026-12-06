@@ -281,10 +281,13 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let loaded_index = pull_request_link_base(&action.url).and_then(|link| {
-            self.pull_requests.iter().position(|pull_request| {
-                pull_request_link_base(&pull_request.url)
-                    .is_some_and(|url| url.eq_ignore_ascii_case(link))
-            })
+            self.pull_request_inbox
+                .pull_requests
+                .iter()
+                .position(|pull_request| {
+                    pull_request_link_base(&pull_request.url)
+                        .is_some_and(|url| url.eq_ignore_ascii_case(link))
+                })
         });
         match loaded_index {
             Some(index) => self.select_pull_request(index, cx),

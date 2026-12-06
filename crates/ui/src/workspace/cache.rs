@@ -347,8 +347,9 @@ impl AppView {
         if self.showing_commit_diff() {
             return None;
         }
-        let last_index = self.pull_requests.len().checked_sub(1)?;
+        let last_index = self.pull_request_inbox.pull_requests.len().checked_sub(1)?;
         let pull_request = self
+            .pull_request_inbox
             .pull_requests
             .get(self.selected_pull_request_index().min(last_index))?
             .clone();
@@ -431,7 +432,7 @@ impl AppView {
         detail: Option<Arc<PullRequestDetailSnapshot>>,
     ) -> PullRequestInboxSnapshot {
         PullRequestInboxSnapshot {
-            pull_requests: self.pull_requests.clone(),
+            pull_requests: self.pull_request_inbox.pull_requests.clone(),
             page_info: self.pull_request_inbox.page_info().clone(),
             detail,
             selected_pr: self.selected_pull_request_index(),
@@ -516,9 +517,9 @@ impl AppView {
         self.pull_request_inbox.reset_load();
         self.prepare_detail_snapshot_restore();
 
-        self.pull_requests = pull_requests;
+        self.pull_request_inbox.pull_requests = pull_requests;
         self.selection_state
-            .restore_pull_request_index(selected_pr, self.pull_requests.len());
+            .restore_pull_request_index(selected_pr, self.pull_request_inbox.pull_requests.len());
         if let Some(detail) = detail {
             self.apply_detail_snapshot(&detail, cx);
         } else {

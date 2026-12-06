@@ -164,7 +164,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
             source: GitHubAuthSource::GhCli,
         };
         view.repository_state.select_repository(repository);
-        view.pull_requests = (1..=500)
+        view.pull_request_inbox.pull_requests = (1..=500)
             .map(|number| {
                 let mut pull_request = pull_request();
                 pull_request.number = number;
@@ -246,7 +246,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                 .reset_for_repository(repository);
             view.repository_actions_state.workflows_load.start();
             view.repository_actions_state.runs_load.start();
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.selected.detail.files_load.start();
             view.selected.detail.checks_load.start();
             view.selected.detail.commits_load.start();
@@ -383,7 +383,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 login: Some("octocat".into()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.selected
                 .detail
                 .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
@@ -500,7 +500,7 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
         crate::actions::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_without_startup_tasks(window, cx);
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view
         })
     });

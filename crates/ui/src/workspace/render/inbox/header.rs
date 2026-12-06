@@ -24,7 +24,8 @@ impl AppView {
                 .stored_count(&key)
                 .or_else(|| self.pull_request_inbox.total_count())
                 .or_else(|| {
-                    (!self.pull_request_inbox.has_next_page()).then_some(self.pull_requests.len())
+                    (!self.pull_request_inbox.has_next_page())
+                        .then_some(self.pull_request_inbox.pull_requests.len())
                 });
         }
 

@@ -65,7 +65,6 @@ impl AppView {
         github_api: Arc<dyn GitHubApi>,
         storage: Option<std::result::Result<SqliteStore, String>>,
     ) -> Self {
-        let pull_requests = Vec::new();
         let review_comment_input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 8)
@@ -233,7 +232,6 @@ impl AppView {
         });
         let mut view = Self {
             focus_handle: cx.focus_handle(),
-            pull_requests,
             github_api,
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             auth_generation: 0,

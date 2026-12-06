@@ -33,7 +33,7 @@ async fn focus_catch_up_uses_light_inbox_refresh_only(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.sync_runtime.set_sync_state(
             SyncTarget::ActiveInboxLight,

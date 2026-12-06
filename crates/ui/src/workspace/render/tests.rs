@@ -27,7 +27,7 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
                     .to_string();
             pull_request.head_ref =
                 "test/verify-long-pull-request-header-layout-across-narrow-workspaces".to_string();
-            view.pull_requests = vec![pull_request];
+            view.pull_request_inbox.pull_requests = vec![pull_request];
             view.active_tab = PanelTab::Diff;
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -91,7 +91,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
@@ -106,7 +106,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         .height;
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests[0].unresolved_threads = 1;
+        view.pull_request_inbox.pull_requests[0].unresolved_threads = 1;
         view.selected
             .detail
             .replace_commits(vec![PullRequestCommit {
@@ -136,7 +136,7 @@ async fn pull_request_columns_resize_horizontally(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Diff;
             cx.notify();
         });
@@ -217,7 +217,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Checks;
             cx.notify();
         });
@@ -289,7 +289,7 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
                     member
                 })
                 .collect::<Vec<_>>();
-            view.pull_requests = vec![members.last().unwrap().clone()];
+            view.pull_request_inbox.pull_requests = vec![members.last().unwrap().clone()];
             view.selected.detail.stack = Some(Arc::new(PullRequestStack {
                 number: 101,
                 base_ref: "main".into(),
@@ -330,7 +330,7 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
                 member.checks_summary.failed = 1;
                 member
             }).collect::<Vec<_>>();
-            view.pull_requests = vec![members[1].clone()];
+            view.pull_request_inbox.pull_requests = vec![members[1].clone()];
             view.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
             view.selected.detail.stack_load.succeed();
             view.selected.detail.stack_expanded = true;

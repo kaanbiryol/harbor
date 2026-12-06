@@ -62,7 +62,7 @@ impl AppView {
                             );
                         } else if !view.repository_state.has_configured_repo()
                             && !view.pull_request_inbox.load.is_loading()
-                            && view.pull_requests.is_empty()
+                            && view.pull_request_inbox.pull_requests.is_empty()
                         {
                             view.status = if repository_count == 0 {
                                 "Loading repositories…".to_string()
@@ -116,7 +116,7 @@ impl AppView {
 
                     if !view.repository_state.has_configured_repo()
                         && !view.pull_request_inbox.load.is_loading()
-                        && view.pull_requests.is_empty()
+                        && view.pull_request_inbox.pull_requests.is_empty()
                     {
                         view.status =
                             match (repository_count, repository_error, repository_notice) {

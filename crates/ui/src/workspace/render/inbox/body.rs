@@ -50,7 +50,7 @@ impl AppView {
         let body_state = pull_request_inbox_body_state(
             self.pull_request_workspace_loading(),
             load_error.is_some(),
-            !self.pull_requests.is_empty(),
+            !self.pull_request_inbox.pull_requests.is_empty(),
         );
         let rows_available = matches!(
             body_state,
@@ -156,7 +156,9 @@ impl AppView {
                                         else {
                                             continue;
                                         };
-                                        let Some(pr) = view.pull_requests.get(index) else {
+                                        let Some(pr) =
+                                            view.pull_request_inbox.pull_requests.get(index)
+                                        else {
                                             continue;
                                         };
                                         rows.push(render_pull_request_row(
@@ -356,7 +358,7 @@ mod tests {
         assert_eq!(loading_row.size.height, px(layout::PULL_REQUEST_ROW_HEIGHT));
 
         view_entity.update(cx, |view, cx| {
-            view.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.pull_request_inbox.load.succeed();
             cx.notify();
         });

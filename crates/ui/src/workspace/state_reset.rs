@@ -99,7 +99,7 @@ impl AppView {
         self.repository_state.finish_loading();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.clear_page_info();
-        self.pull_requests.clear();
+        self.pull_request_inbox.pull_requests.clear();
         self.reset_pull_request_filters();
         self.selection_state.reset_pull_request_index();
         self.clear_selected_pull_request_detail_state();

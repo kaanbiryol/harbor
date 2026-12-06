@@ -112,7 +112,7 @@ impl AppView {
     }
 
     pub(crate) fn open_pull_request_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(pr) = self.pull_requests.get(index) else {
+        let Some(pr) = self.pull_request_inbox.pull_requests.get(index) else {
             return;
         };
         cx.open_url(&pr.url);
@@ -121,14 +121,14 @@ impl AppView {
     }
 
     pub(crate) fn copy_pull_request_link_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(pr) = self.pull_requests.get(index) {
+        if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
             let description = format!("link to PR #{}", pr.number);
             self.copy_to_clipboard(pr.url.clone(), &description, cx);
         }
     }
 
     pub(crate) fn copy_pull_request_branch_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(pr) = self.pull_requests.get(index) {
+        if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
             let description = format!("branch {}", pr.head_ref);
             self.copy_to_clipboard(pr.head_ref.clone(), &description, cx);
         }
@@ -140,7 +140,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if index >= self.pull_requests.len() {
+        if index >= self.pull_request_inbox.pull_requests.len() {
             return;
         }
         self.select_pull_request(index, cx);

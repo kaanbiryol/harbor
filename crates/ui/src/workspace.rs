@@ -88,7 +88,6 @@ const OVERVIEW_LIST_OVERDRAW: f32 = 64.0;
 
 pub struct AppView {
     focus_handle: FocusHandle,
-    pub(crate) pull_requests: Vec<PullRequest>,
     github_api: Arc<dyn GitHubApi>,
     workflow_log_panel: WorkflowLogPanelState,
     pub(crate) auth_generation: u64,
@@ -161,12 +160,14 @@ impl AppView {
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
-        self.pull_requests
+        self.pull_request_inbox
+            .pull_requests
             .get(self.selection_state.pull_request_index())
     }
 
     fn selected_pull_request_mut(&mut self) -> Option<&mut PullRequest> {
-        self.pull_requests
+        self.pull_request_inbox
+            .pull_requests
             .get_mut(self.selection_state.pull_request_index())
     }
 
@@ -215,7 +216,7 @@ impl AppView {
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index >= self.pull_requests.len() {
+        if index >= self.pull_request_inbox.pull_requests.len() {
             self.status = "No pull requests to select".to_string();
             cx.notify();
             return;
@@ -255,7 +256,7 @@ impl AppView {
             self.switch_pull_request_inbox_mode(repository, mode, cx);
         } else {
             self.pull_request_inbox.set_mode(mode);
-            self.pull_requests.clear();
+            self.pull_request_inbox.pull_requests.clear();
             self.reset_pull_request_filters();
             self.selection_state.reset_pull_request_index();
             self.clear_selected_pull_request_detail_state();

@@ -20,7 +20,7 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request()];
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         view.selected.detail.replace_diff_files(
             vec![
@@ -72,7 +72,7 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request()];
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
@@ -119,7 +119,7 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request()];
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
         view.selection_state.reset_pull_request_index();
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
@@ -194,7 +194,7 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
@@ -208,13 +208,13 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
         view.cache_current_pull_request_inbox_snapshot();
         assert_eq!(view.account.inbox_cache.snapshot_count(&key), Some(1));
 
-        view.pull_requests.clear();
+        view.pull_request_inbox.pull_requests.clear();
         view.selected.detail.clear_diff_files();
         view.selection_state.set_pull_request_index(3);
         view.selection_state.set_diff_position(3, 0);
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
-        assert_eq!(view.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert_eq!(view.selected_pull_request_index(), 0);
         assert_eq!(view.selected_pull_request_number(), Some(7));
         assert_eq!(view.active_file_index(), 0);
@@ -239,7 +239,7 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
             .detail
@@ -255,7 +255,7 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
             .expect("configured repository should produce inbox cache key");
         view.cache_current_pull_request_inbox_snapshot();
 
-        view.pull_requests.clear();
+        view.pull_request_inbox.pull_requests.clear();
         view.selected.detail.clear_diff_files();
         view.selected.changed_files.reviewed_file_paths.clear();
         view.sync_diff_list_items(cx);
@@ -303,7 +303,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         view.repository_state
             .select_repository(cached_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_requests = vec![cached_pull_request.clone()];
+        view.pull_request_inbox.pull_requests = vec![cached_pull_request.clone()];
         mark_detail_sections_loaded(view);
         view.cache_current_pull_request_inbox_snapshot();
 
@@ -311,7 +311,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
             .select_repository(RepoId::new("acme", "other"));
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.pull_requests.clear();
+        view.pull_request_inbox.pull_requests.clear();
 
         view.load_repository_pull_requests_from_cache(
             cached_pull_request.repo.clone(),
@@ -319,7 +319,10 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
             cx,
         );
 
-        assert_eq!(view.pull_requests, vec![cached_pull_request.clone()]);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests,
+            vec![cached_pull_request.clone()]
+        );
         assert!(view.pull_request_inbox.load.is_loading());
         assert_eq!(
             view.status,
@@ -329,7 +332,10 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_requests, vec![refreshed_pull_request.clone()]);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests,
+            vec![refreshed_pull_request.clone()]
+        );
         assert_eq!(view.status, "Loaded 1 open pull requests from acme/app");
         assert!(!view.pull_request_inbox.load.is_loading());
     });

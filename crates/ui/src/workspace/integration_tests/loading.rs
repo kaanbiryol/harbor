@@ -27,7 +27,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.load_selected_pull_request(cx);
     });
@@ -106,7 +106,7 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.load_selected_pull_request(cx);
     });
@@ -145,7 +145,7 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request];
         view.active_tab = PanelTab::Overview;
         view.load_selected_pull_request(cx);
     });
@@ -195,7 +195,7 @@ async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut T
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.current_repository(), Some(&repository));
-        assert_eq!(view.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert!(!view.repository_state.is_loading());
     });
     super::assert_calls_unordered(

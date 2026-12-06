@@ -6,6 +6,7 @@ use crate::workspace::{PullRequestInboxCacheKey, PullRequestInboxMode, status::L
 
 #[derive(Default)]
 pub(crate) struct PullRequestInboxState {
+    pub(crate) pull_requests: Vec<PullRequest>,
     visible: bool,
     mode: PullRequestInboxMode,
     page_info: PullRequestInboxPageInfo,

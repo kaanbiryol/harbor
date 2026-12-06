@@ -67,6 +67,7 @@ impl AppView {
     ) {
         let stack = self.selected.detail.stack.clone();
         let index = match self
+            .pull_request_inbox
             .pull_requests
             .iter_mut()
             .enumerate()
@@ -78,8 +79,8 @@ impl AppView {
                 index
             }
             None => {
-                self.pull_requests.push(pull_request);
-                self.pull_requests.len() - 1
+                self.pull_request_inbox.pull_requests.push(pull_request);
+                self.pull_request_inbox.pull_requests.len() - 1
             }
         };
         self.select_pull_request(index, cx);

@@ -11,7 +11,7 @@ impl AppView {
         &self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let loaded_count = self.pull_requests.len();
+        let loaded_count = self.pull_request_inbox.pull_requests.len();
         let visible_count = self.visible_pull_request_indices().len();
         let total_count = self
             .current_pull_request_inbox_key()
