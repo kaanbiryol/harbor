@@ -58,13 +58,13 @@ impl PullRequestDetailUiState {
         self.pull_request_detail_cache_order.clear();
     }
 
-    pub(crate) fn new(files: Vec<DiffFile>, diffs: Vec<Option<ParsedDiff>>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             stack: None,
             stack_load: LoadStatus::Idle,
             stack_expanded: false,
-            files: Arc::new(files),
-            diffs: Arc::new(diffs),
+            files: Arc::new(Vec::new()),
+            diffs: Arc::new(Vec::new()),
             check_runs: Arc::new(Vec::new()),
             commits: Arc::new(Vec::new()),
             workflow_runs: Arc::new(Vec::new()),

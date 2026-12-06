@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn pull_request_detail_state_tracks_section_load_transitions() {
-        let mut state = PullRequestDetailUiState::new(Vec::new(), Vec::new());
+        let mut state = PullRequestDetailUiState::new();
 
         assert!(state.should_load_details());
         assert!(!state.details_ready());

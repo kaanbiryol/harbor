@@ -40,7 +40,7 @@ fn detail_snapshot() -> PullRequestDetailSnapshot {
 
 #[test]
 fn detail_cache_evicts_the_oldest_snapshot() {
-    let mut detail_state = PullRequestDetailUiState::new(Vec::new(), Vec::new());
+    let mut detail_state = PullRequestDetailUiState::new();
     let repository = RepoId::new("acme", "app");
 
     for number in 1..=9 {
@@ -116,7 +116,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
 
 #[test]
 fn detail_cache_helpers_update_review_snapshot_consistently() {
-    let mut detail_state = PullRequestDetailUiState::new(Vec::new(), Vec::new());
+    let mut detail_state = PullRequestDetailUiState::new();
     let snapshot = detail_snapshot();
     let key = PullRequestDetailCacheKey::new(
         snapshot.pull_request.repo.clone(),

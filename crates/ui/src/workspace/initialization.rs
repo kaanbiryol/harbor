@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use crate::gpui_component::{
-    ActiveTheme,
     command::CommandState,
     input::{InputState, TextareaState},
 };
@@ -10,10 +9,7 @@ use harbor_github::GitHubApi;
 use harbor_sync::SqliteStore;
 use harbor_sync::{ActivityState, SyncPolicy};
 
-use crate::{
-    actions::{PanelTab, PullRequestMetadataField},
-    diff::parse_files_with_syntax,
-};
+use crate::actions::{PanelTab, PullRequestMetadataField};
 
 use super::{
     ActionRuntimeState, AppView, DIFF_LIST_OVERDRAW, GitHubAuthStatus, GitHubCliAvailability,
@@ -70,9 +66,6 @@ impl AppView {
         storage: Option<std::result::Result<SqliteStore, String>>,
     ) -> Self {
         let pull_requests = Vec::new();
-        let files = Vec::new();
-        let pull_request_reviews = Vec::new();
-        let review_threads = Vec::new();
         let review_comment_input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 8)
@@ -227,7 +220,6 @@ impl AppView {
             view.ensure_sync_loop(cx);
             cx.notify();
         }));
-        let diffs = parse_files_with_syntax(&files, &cx.theme().highlight_theme);
         let status = if start_startup_tasks {
             "Initializing local storage...".to_string()
         } else {
@@ -263,17 +255,13 @@ impl AppView {
                 storage,
             ),
             repository_actions_state: RepositoryActionsUiState::new(),
-            detail_state: PullRequestDetailUiState::new(files, diffs),
-            review_state: ReviewRuntimeState::new(
-                pull_request_reviews,
-                review_threads,
-                ReviewComposerState::new(
-                    review_comment_input,
-                    review_thread_reply_input,
-                    review_comment_edit_input,
-                    pending_review_body_input,
-                ),
-            ),
+            detail_state: PullRequestDetailUiState::new(),
+            review_state: ReviewRuntimeState::new(ReviewComposerState::new(
+                review_comment_input,
+                review_thread_reply_input,
+                review_comment_edit_input,
+                pending_review_body_input,
+            )),
             notification_state: NotificationState::default(),
             sync_runtime: SyncRuntimeState::new(
                 if window.is_window_active() {

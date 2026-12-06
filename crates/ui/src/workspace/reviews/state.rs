@@ -51,15 +51,11 @@ pub(crate) struct ReviewRuntimeState {
 }
 
 impl ReviewRuntimeState {
-    pub(crate) fn new(
-        pull_request_reviews: Vec<PullRequestReview>,
-        review_threads: Vec<ReviewThread>,
-        review_composer_state: ReviewComposerState,
-    ) -> Self {
+    pub(crate) fn new(review_composer_state: ReviewComposerState) -> Self {
         Self {
-            pull_request_reviews: Arc::new(pull_request_reviews),
+            pull_request_reviews: Arc::new(Vec::new()),
             pull_request_comments: Arc::new(Vec::new()),
-            review_threads: Arc::new(review_threads),
+            review_threads: Arc::new(Vec::new()),
             review_thread_index: OnceCell::new(),
             review_composer_state,
             pending_review: None,

@@ -25,20 +25,6 @@ pub fn parse_files(files: &[DiffFile]) -> Vec<Option<ParsedDiff>> {
         .collect()
 }
 
-pub fn parse_files_with_syntax(
-    files: &[DiffFile],
-    highlight_theme: &HighlightTheme,
-) -> Vec<Option<ParsedDiff>> {
-    files
-        .iter()
-        .map(|file| {
-            file.patch
-                .as_deref()
-                .map(|patch| parse_unified_diff_with_syntax(file, patch, highlight_theme))
-        })
-        .collect()
-}
-
 pub fn parse_unified_diff(patch: &str) -> ParsedDiff {
     harbor_domain::diff::parse_unified_diff_with_syntax_payload(patch)
 }
@@ -443,21 +429,7 @@ mod tests {
     }
 
     #[test]
-    fn skips_syntax_for_missing_patches_and_oversized_lines() {
-        let missing_patch = DiffFile {
-            path: "src/lib.rs".to_string(),
-            previous_path: None,
-            status: FileStatus::Modified,
-            additions: 0,
-            deletions: 0,
-            changes: 0,
-            patch: None,
-            viewed_state: FileViewedState::Unviewed,
-        };
-        assert!(
-            parse_files_with_syntax(&[missing_patch], &HighlightTheme::default_dark())[0].is_none()
-        );
-
+    fn skips_syntax_for_oversized_lines() {
         let long_line = "a".repeat(MAX_SYNTAX_LINE_BYTES + 1);
         let file = DiffFile {
             path: "src/lib.rs".to_string(),
