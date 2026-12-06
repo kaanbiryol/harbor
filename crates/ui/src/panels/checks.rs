@@ -17,6 +17,7 @@ use super::{
     render_loading_panel_skeleton, render_panel_card, render_panel_header,
     sync_virtual_list_item_count,
 };
+use crate::panels::count_label;
 
 const CHECK_GROUP_HEADER_HEIGHT: f32 = 42.0;
 const CHECK_RUN_ROW_HEIGHT: f32 = 40.0;
@@ -436,11 +437,7 @@ fn check_run_duration_label(check_run: &CheckRun) -> Option<String> {
 }
 
 fn check_count_label(count: usize) -> String {
-    if count == 1 {
-        "1 check".to_string()
-    } else {
-        format!("{count} checks")
-    }
+    count_label(count, "check", "checks")
 }
 
 fn check_result_count_label(count: usize, label: &str, total: usize) -> String {

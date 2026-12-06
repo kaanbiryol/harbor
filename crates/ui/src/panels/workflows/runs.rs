@@ -15,6 +15,7 @@ use super::super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
     render_inline_error, render_loading_panel_skeleton,
 };
+use crate::panels::count_label;
 
 pub(super) struct RepositoryWorkflowRunsRenderInput<'a> {
     pub(super) repository: &'a RepoId,
@@ -207,7 +208,7 @@ fn workflow_run_count_label(loaded_count: usize, total_count: Option<usize>) -> 
         Some(total_count) if total_count != loaded_count => {
             format!("{loaded_count} of {total_count} runs")
         }
-        _ => format!("{loaded_count} runs"),
+        _ => count_label(loaded_count, "run", "runs"),
     }
 }
 

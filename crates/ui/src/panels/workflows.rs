@@ -18,6 +18,7 @@ use super::{
 mod runs;
 mod sidebar;
 
+use crate::panels::count_label;
 use runs::{RepositoryWorkflowRunsRenderInput, render_repository_workflow_runs};
 use sidebar::render_workflow_sidebar;
 
@@ -76,9 +77,9 @@ pub(crate) fn render_actions_panel(
 
     let metadata = Some(if repository.is_some() {
         format!(
-            "{} workflows, {} runs",
-            repository_workflows.len(),
-            repository_workflow_runs.len()
+            "{}, {}",
+            count_label(repository_workflows.len(), "workflow", "workflows"),
+            count_label(repository_workflow_runs.len(), "run", "runs")
         )
     } else {
         "No repository selected".to_string()

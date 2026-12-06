@@ -18,6 +18,7 @@ use crate::{
 };
 
 use super::{render_error_panel_card, render_panel_header};
+use crate::panels::count_label;
 
 pub(crate) fn render_logs_panel(
     view: &WorkflowLogView,
@@ -92,7 +93,7 @@ fn render_log_header(
                 .child(render_panel_header(
                     "Logs",
                     (!view.runs_loading)
-                        .then(|| format!("{} workflows", view.runs.as_slice().len())),
+                        .then(|| count_label(view.runs.as_slice().len(), "workflow", "workflows")),
                 ))
                 .child(div().flex_1())
                 .when(!all_skipped, |element| {

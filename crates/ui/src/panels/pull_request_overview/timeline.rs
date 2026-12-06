@@ -27,6 +27,7 @@ use crate::{
 };
 
 use super::model::OverviewTimelineMessage;
+use crate::panels::count_label;
 use crate::panels::render_inline_error;
 
 pub(super) struct OverviewThreadRenderState<'a> {
@@ -491,11 +492,7 @@ pub(super) fn render_overview_thread_comment(
 
 fn overview_thread_summary(thread: &ReviewThread) -> String {
     let comment_count = thread.comments.len();
-    let comments = if comment_count == 1 {
-        "1 comment".to_string()
-    } else {
-        format!("{comment_count} comments")
-    };
+    let comments = count_label(comment_count, "comment", "comments");
     match thread.state {
         ReviewThreadState::Resolved => format!("· {comments} · resolved"),
         ReviewThreadState::Outdated => format!("· {comments} · outdated"),

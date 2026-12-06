@@ -378,6 +378,14 @@ pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> 
     .child(label.into())
 }
 
+pub(crate) fn count_label(count: usize, singular: &str, plural: &str) -> String {
+    if count == 1 {
+        format!("1 {singular}")
+    } else {
+        format!("{count} {plural}")
+    }
+}
+
 pub(crate) fn render_inline_error(message: impl Into<SharedString>) -> Div {
     div()
         .text_xs()

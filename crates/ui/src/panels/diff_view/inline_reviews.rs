@@ -34,6 +34,7 @@ use super::{
     DIFF_ROW_HEIGHT, INLINE_REVIEW_FONT_SIZE, REVIEW_COMPOSER_MAX_WIDTH, REVIEW_MARKER_WIDTH,
     inline_review_layout::review_comment_range_label, render_line_number,
 };
+use crate::panels::count_label;
 use crate::panels::render_inline_error;
 pub(super) use comments::ReviewCommentListRenderState;
 use comments::{ReviewCommentRenderState, render_review_comment_inline};
@@ -411,11 +412,10 @@ fn render_hidden_review_comments_notice(
     hidden_comment_count: usize,
     is_resolved: bool,
 ) -> impl IntoElement {
-    let label = if hidden_comment_count == 1 {
-        "1 older reply hidden in diff view".to_string()
-    } else {
-        format!("{hidden_comment_count} older replies hidden in diff view")
-    };
+    let label = format!(
+        "{} hidden in diff view",
+        count_label(hidden_comment_count, "older reply", "older replies")
+    );
 
     div()
         .mt_2()
