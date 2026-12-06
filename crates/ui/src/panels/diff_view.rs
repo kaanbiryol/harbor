@@ -28,6 +28,7 @@ use crate::visual::{color, font};
 use crate::workspace::{AppView, ReviewComposer};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
+use crate::panels::render_error_panel_card;
 use file_section::render_diff_file_section_header;
 use layout::continuous_diff_section_for_item;
 pub(crate) use layout::{
@@ -112,15 +113,7 @@ pub(crate) fn render_diff_panel(
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(
-                div()
-                    .border_1()
-                    .border_color(color::border())
-                    .bg(color::content_background())
-                    .p_3()
-                    .text_color(color::danger())
-                    .child(error.to_string()),
-            )
+            .child(render_error_panel_card(error.to_string()))
             .into_any_element();
     }
 
@@ -169,112 +162,9 @@ pub(crate) fn render_diff_panel(
     let list_items_for_render = input.list_items.clone();
     let review_thread_index = input.review_thread_index.clone();
     let row_frame = input.row_frame.clone();
-    let commit_scope = input.commit_sha.map(|sha| {
-        let short_sha = short_commit_sha(sha).to_string();
-        let pull_request = input.pull_request;
-        div()
-            .flex()
-            .flex_none()
-            .w_full()
-            .h(px(56.0))
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .border_1()
-            .border_color(color::border())
-            .bg(color::content_background())
-            .text_sm()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .flex_none()
-                            .size_7()
-                            .rounded_md()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(color::row_hover())
-                            .child(Icon::new(Octicon::GitPullRequest).text_color(color::accent())),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap_0p5()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_medium()
-                                    .text_sm()
-                                    .text_color(color::text_primary())
-                                    .child("This diff is part of a pull request"),
-                            )
-                            .when_some(pull_request, |element, pull_request| {
-                                element.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .min_w_0()
-                                        .text_xs()
-                                        .text_color(color::text_secondary())
-                                        .child(format!(
-                                            "{}/{}",
-                                            pull_request.repo.owner, pull_request.repo.name
-                                        ))
-                                        .child(
-                                            div()
-                                                .flex_none()
-                                                .rounded_sm()
-                                                .px_1()
-                                                .bg(color::row_hover())
-                                                .text_color(color::accent())
-                                                .child(format!("#{}", pull_request.number)),
-                                        )
-                                        .child(div().truncate().child(pull_request.title.clone())),
-                                )
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .flex_none()
-                    .child(
-                        div()
-                            .rounded_full()
-                            .px_1p5()
-                            .py_0p5()
-                            .font_family(font::MONO)
-                            .text_xs()
-                            .bg(color::row_hover())
-                            .text_color(color::accent())
-                            .child(short_sha),
-                    )
-                    .child(
-                        Button::new("show-full-pull-request-diff")
-                            .label("View full PR diff")
-                            .xsmall()
-                            .compact()
-                            .ghost()
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.show_full_pull_request_diff(cx);
-                            })),
-                    ),
-            )
-    });
+    let commit_scope = input
+        .commit_sha
+        .map(|sha| render_commit_scope_banner(sha, input.pull_request, cx));
 
     div()
         .image_cache(gpui::retain_all("diff-review-avatar-cache"))
@@ -392,4 +282,114 @@ pub(crate) fn render_diff_panel(
                 ),
         )
         .into_any_element()
+}
+
+fn render_commit_scope_banner(
+    sha: &str,
+    pull_request: Option<&PullRequest>,
+    cx: &mut Context<AppView>,
+) -> impl IntoElement {
+    let short_sha = short_commit_sha(sha).to_string();
+    div()
+        .flex()
+        .flex_none()
+        .w_full()
+        .h(px(56.0))
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .border_1()
+        .border_color(color::border())
+        .bg(color::content_background())
+        .text_sm()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex_none()
+                        .size_7()
+                        .rounded_md()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(color::row_hover())
+                        .child(Icon::new(Octicon::GitPullRequest).text_color(color::accent())),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .gap_0p5()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_medium()
+                                .text_sm()
+                                .text_color(color::text_primary())
+                                .child("This diff is part of a pull request"),
+                        )
+                        .when_some(pull_request, |element, pull_request| {
+                            element.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .text_color(color::text_secondary())
+                                    .child(format!(
+                                        "{}/{}",
+                                        pull_request.repo.owner, pull_request.repo.name
+                                    ))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .rounded_sm()
+                                            .px_1()
+                                            .bg(color::row_hover())
+                                            .text_color(color::accent())
+                                            .child(format!("#{}", pull_request.number)),
+                                    )
+                                    .child(div().truncate().child(pull_request.title.clone())),
+                            )
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .flex_none()
+                .child(
+                    div()
+                        .rounded_full()
+                        .px_1p5()
+                        .py_0p5()
+                        .font_family(font::MONO)
+                        .text_xs()
+                        .bg(color::row_hover())
+                        .text_color(color::accent())
+                        .child(short_sha),
+                )
+                .child(
+                    Button::new("show-full-pull-request-diff")
+                        .label("View full PR diff")
+                        .xsmall()
+                        .compact()
+                        .ghost()
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.show_full_pull_request_diff(cx);
+                        })),
+                ),
+        )
 }
