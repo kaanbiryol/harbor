@@ -3,6 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
     scroll::{Scrollbar, ScrollbarMode},
+    spinner::Spinner,
 };
 use gpui::{
     AnyElement, Context, IntoElement, ListHorizontalSizingBehavior, div, prelude::*, px,
@@ -319,11 +320,16 @@ fn render_log_output(
         .when(
             (state.is_loading() && chunk.is_none()) || waiting_for_runs,
             |element| {
-                element.child(super::render_loading_panel_skeleton(
-                    "logs-loading-skeleton",
-                    12,
-                    22.0,
-                ))
+                element.child(
+                    div()
+                        .debug_selector(|| "logs-loading".to_string())
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Spinner::new()),
+                )
             },
         )
         .when(line_count > 0, |element| {

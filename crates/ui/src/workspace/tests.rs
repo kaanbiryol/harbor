@@ -204,7 +204,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     for (tab, selector) in [
         (PanelTab::Checks, "checks-loading-skeleton"),
         (PanelTab::Commits, "commits-loading-skeleton"),
-        (PanelTab::Logs, "logs-loading-skeleton"),
+        (PanelTab::Logs, "logs-loading"),
     ] {
         view_entity.update(cx, |view, cx| {
             view.active_tab = tab;
@@ -430,7 +430,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
             501
         );
     });
-    assert!(cx.debug_bounds("logs-loading-skeleton").is_none());
+    assert!(cx.debug_bounds("logs-loading").is_none());
 }
 
 #[gpui::test]
