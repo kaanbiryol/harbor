@@ -1,3 +1,7 @@
+pub(super) mod cli;
+pub(super) mod oauth;
+pub(super) mod state;
+
 use gpui::{AppContext, Context, Window};
 use harbor_sync::SqliteStore;
 

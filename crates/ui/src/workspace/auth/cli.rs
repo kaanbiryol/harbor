@@ -10,10 +10,10 @@ use crate::{
     },
 };
 
-use super::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability};
+use crate::workspace::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability};
 
 impl AppView {
-    pub(super) fn use_github_cli(
+    pub(in crate::workspace) fn use_github_cli(
         &mut self,
         _: &UseGitHubCli,
         _: &mut Window,
@@ -22,7 +22,7 @@ impl AppView {
         self.sign_in_with_github_cli(true, cx);
     }
 
-    pub(super) fn switch_github_auth_to_gh_cli(
+    pub(in crate::workspace) fn switch_github_auth_to_gh_cli(
         &mut self,
         _: &SwitchGitHubAuthToGhCli,
         _: &mut Window,
@@ -82,7 +82,11 @@ impl AppView {
         }));
     }
 
-    pub(super) fn sign_in_with_github_cli(&mut self, persist_source: bool, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn sign_in_with_github_cli(
+        &mut self,
+        persist_source: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.auth_status = GitHubAuthStatus::Loading;
         self.github_auth_popover_open = false;
         self.github_cli_availability = GitHubCliAvailability::Checking;

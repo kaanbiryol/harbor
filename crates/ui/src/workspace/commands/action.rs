@@ -18,7 +18,7 @@ use crate::{
 };
 
 impl AppView {
-    pub(super) fn workflow_action_request(
+    pub(in crate::workspace) fn workflow_action_request(
         &self,
         action: WorkflowAction,
     ) -> std::result::Result<WorkflowActionRequest, String> {
@@ -144,7 +144,7 @@ impl AppView {
         .detach();
     }
 
-    pub(super) fn pull_request_action_request(
+    pub(in crate::workspace) fn pull_request_action_request(
         &self,
         action: PullRequestAction,
     ) -> std::result::Result<PullRequestActionRequest, String> {
@@ -389,7 +389,7 @@ impl AppView {
         .detach();
     }
 
-    pub(super) fn approve_pr(
+    pub(in crate::workspace) fn approve_pr(
         &mut self,
         _: &ApprovePullRequest,
         window: &mut Window,
@@ -398,7 +398,7 @@ impl AppView {
         self.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
     }
 
-    pub(super) fn request_changes(
+    pub(in crate::workspace) fn request_changes(
         &mut self,
         _: &RequestChanges,
         window: &mut Window,
@@ -407,7 +407,7 @@ impl AppView {
         self.run_pull_request_action(PullRequestAction::RequestChanges { body: None }, window, cx);
     }
 
-    pub(super) fn open_approve_comment_dialog(
+    pub(in crate::workspace) fn open_approve_comment_dialog(
         &mut self,
         _: &OpenApproveCommentDialog,
         window: &mut Window,
@@ -416,7 +416,7 @@ impl AppView {
         self.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
     }
 
-    pub(super) fn open_request_changes_comment_dialog(
+    pub(in crate::workspace) fn open_request_changes_comment_dialog(
         &mut self,
         _: &OpenRequestChangesCommentDialog,
         window: &mut Window,
@@ -512,7 +512,7 @@ impl AppView {
         self.run_pull_request_action(PullRequestAction::Comment { body }, window, cx);
     }
 
-    pub(super) fn merge_pr(
+    pub(in crate::workspace) fn merge_pr(
         &mut self,
         _: &MergePullRequest,
         window: &mut Window,
@@ -528,7 +528,7 @@ impl AppView {
         );
     }
 
-    pub(super) fn merge_pr_with_merge_commit(
+    pub(in crate::workspace) fn merge_pr_with_merge_commit(
         &mut self,
         _: &MergePullRequestWithMergeCommit,
         window: &mut Window,
@@ -544,7 +544,7 @@ impl AppView {
         );
     }
 
-    pub(super) fn rebase_pr(
+    pub(in crate::workspace) fn rebase_pr(
         &mut self,
         _: &RebasePullRequest,
         window: &mut Window,
@@ -560,7 +560,7 @@ impl AppView {
         );
     }
 
-    pub(super) fn toggle_merge_requirements_bypass(
+    pub(in crate::workspace) fn toggle_merge_requirements_bypass(
         &mut self,
         _: &ToggleMergeRequirementsBypass,
         _: &mut Window,
@@ -586,7 +586,7 @@ impl AppView {
 }
 
 #[derive(Clone, Debug)]
-pub(super) enum WorkflowActionRequest {
+pub(in crate::workspace) enum WorkflowActionRequest {
     DispatchBuild {
         owner: String,
         repo: String,
@@ -638,7 +638,7 @@ impl WorkflowActionRequest {
 }
 
 #[derive(Clone, Debug)]
-pub(super) enum PullRequestActionRequest {
+pub(in crate::workspace) enum PullRequestActionRequest {
     Comment {
         owner: String,
         repo: String,

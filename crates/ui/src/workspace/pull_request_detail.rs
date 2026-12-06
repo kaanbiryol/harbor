@@ -1,3 +1,10 @@
+mod cache_loader;
+mod ci_loaders;
+mod commit_loaders;
+mod content_loaders;
+mod description_actions;
+pub(super) mod metadata_actions;
+
 use gpui::{AppContext, Context};
 use harbor_domain::{MergeState, PullRequest, RepoId};
 

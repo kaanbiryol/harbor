@@ -9,14 +9,14 @@ use crate::{
     diff::{ParsedDiff, parse_files},
     workspace::{
         AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
-        async_updates::AppViewAsyncUpdateExt, pull_request_detail_loaders::SelectedPullRequestLoad,
+        async_updates::AppViewAsyncUpdateExt, pull_request_detail::SelectedPullRequestLoad,
     },
 };
 
 type PullRequestFilesResult = harbor_github::Result<(Vec<DiffFile>, Vec<Option<ParsedDiff>>)>;
 
 impl AppView {
-    pub(super) fn spawn_pull_request_metadata_loader(
+    pub(in crate::workspace) fn spawn_pull_request_metadata_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
@@ -56,7 +56,7 @@ impl AppView {
         );
     }
 
-    pub(super) fn spawn_pull_request_files_loader(
+    pub(in crate::workspace) fn spawn_pull_request_files_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,

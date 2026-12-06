@@ -1,9 +1,5 @@
-mod action_commands;
 pub(crate) mod async_updates;
 mod auth;
-mod auth_cli;
-mod auth_oauth;
-mod auth_state;
 mod cache;
 mod changed_file_cache;
 mod changed_file_interactions;
@@ -11,26 +7,14 @@ mod command_palette;
 mod commands;
 pub(crate) mod diff_display;
 mod external_apps;
+mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
-mod local_commands;
-mod navigation_commands;
 mod notifications;
-mod panel_commands;
-mod pull_request_ci_loaders;
-mod pull_request_commit_loaders;
-mod pull_request_description_actions;
-mod pull_request_detail_cache_loader;
-mod pull_request_detail_content_loaders;
-mod pull_request_detail_loaders;
-mod pull_request_filters;
-mod pull_request_inbox_loaders;
-mod pull_request_metadata_actions;
-mod pull_request_search;
+mod pull_request_detail;
 mod render;
-mod repository_actions_loaders;
-mod repository_loaders;
+mod repository;
 mod reviews;
 mod settings;
 mod stacks;
@@ -75,7 +59,7 @@ pub(crate) use harbor_domain::pull_request_filters::{
 pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
-use pull_request_metadata_actions::PullRequestMetadataOptionsState;
+use pull_request_detail::metadata_actions::PullRequestMetadataOptionsState;
 use reviews::ReviewReactionKey;
 pub(crate) use reviews::{
     PendingReviewSession, ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer,
@@ -93,8 +77,8 @@ use state::{
 };
 use status::ActionRuntimeState;
 
-pub use auth_state::GitHubAuthSource;
-pub(crate) use auth_state::{GitHubAuthStatus, GitHubCliAvailability};
+pub use auth::state::GitHubAuthSource;
+pub(crate) use auth::state::{GitHubAuthStatus, GitHubCliAvailability};
 pub use notifications::DockBadge;
 pub(crate) use settings::{AuthSwitchStatus, SettingsSection};
 

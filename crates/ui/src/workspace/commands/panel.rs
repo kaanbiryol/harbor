@@ -5,7 +5,7 @@ use crate::actions::*;
 use crate::workspace::AppView;
 
 impl AppView {
-    pub(super) fn cycle_panel_tab(
+    pub(in crate::workspace) fn cycle_panel_tab(
         &mut self,
         _: &CyclePanelTab,
         _: &mut Window,
@@ -14,7 +14,7 @@ impl AppView {
         self.select_panel_tab(self.active_tab.next(), cx);
     }
 
-    pub(super) fn select_overview_panel(
+    pub(in crate::workspace) fn select_overview_panel(
         &mut self,
         _: &SelectOverviewPanel,
         _: &mut Window,
@@ -23,7 +23,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Overview, cx);
     }
 
-    pub(super) fn select_diff_panel(
+    pub(in crate::workspace) fn select_diff_panel(
         &mut self,
         _: &SelectDiffPanel,
         _: &mut Window,
@@ -32,7 +32,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Diff, cx);
     }
 
-    pub(super) fn select_checks_panel(
+    pub(in crate::workspace) fn select_checks_panel(
         &mut self,
         _: &SelectChecksPanel,
         _: &mut Window,
@@ -41,7 +41,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Checks, cx);
     }
 
-    pub(super) fn select_commits_panel(
+    pub(in crate::workspace) fn select_commits_panel(
         &mut self,
         _: &SelectCommitsPanel,
         _: &mut Window,
@@ -50,7 +50,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Commits, cx);
     }
 
-    pub(super) fn select_actions_panel(
+    pub(in crate::workspace) fn select_actions_panel(
         &mut self,
         _: &SelectActionsPanel,
         _: &mut Window,
@@ -59,7 +59,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Actions, cx);
     }
 
-    pub(super) fn select_logs_panel(
+    pub(in crate::workspace) fn select_logs_panel(
         &mut self,
         _: &SelectLogsPanel,
         _: &mut Window,
@@ -68,7 +68,7 @@ impl AppView {
         self.select_panel_tab(PanelTab::Logs, cx);
     }
 
-    pub(super) fn toggle_pull_request_inbox(
+    pub(in crate::workspace) fn toggle_pull_request_inbox(
         &mut self,
         _: &TogglePullRequestInbox,
         _: &mut Window,
@@ -100,7 +100,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn toggle_repository_switcher(
+    pub(in crate::workspace) fn toggle_repository_switcher(
         &mut self,
         _: &ToggleRepositorySwitcher,
         window: &mut Window,
@@ -135,7 +135,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn open_pull_request_search(
+    pub(in crate::workspace) fn open_pull_request_search(
         &mut self,
         _: &OpenPullRequestSearch,
         window: &mut Window,
@@ -162,7 +162,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn close_panel(
+    pub(in crate::workspace) fn close_panel(
         &mut self,
         _: &ClosePanel,
         window: &mut Window,
@@ -199,7 +199,7 @@ impl AppView {
         self.load_pull_requests(repository, cx);
     }
 
-    pub(super) fn filter_current_list(
+    pub(in crate::workspace) fn filter_current_list(
         &mut self,
         _: &FilterCurrentList,
         _: &mut Window,

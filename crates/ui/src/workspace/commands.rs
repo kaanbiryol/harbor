@@ -1,3 +1,8 @@
+mod action;
+mod local;
+mod navigation;
+mod panel;
+
 use gpui::{ClipboardItem, Context, Window};
 use harbor_domain::short_commit_sha;
 

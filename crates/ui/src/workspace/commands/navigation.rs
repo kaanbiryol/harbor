@@ -6,7 +6,7 @@ use crate::panels::diff_hunk_item_index;
 use crate::workspace::AppView;
 
 impl AppView {
-    pub(super) fn select_next_file(
+    pub(in crate::workspace) fn select_next_file(
         &mut self,
         _: &SelectNextFile,
         _: &mut Window,
@@ -27,7 +27,7 @@ impl AppView {
         self.select_file(visible_files[next_position], cx);
     }
 
-    pub(super) fn select_previous_file(
+    pub(in crate::workspace) fn select_previous_file(
         &mut self,
         _: &SelectPreviousFile,
         _: &mut Window,
@@ -52,7 +52,7 @@ impl AppView {
         self.select_file(visible_files[previous_position], cx);
     }
 
-    pub(super) fn select_next_hunk(
+    pub(in crate::workspace) fn select_next_hunk(
         &mut self,
         _: &SelectNextHunk,
         _: &mut Window,
@@ -68,7 +68,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn select_previous_hunk(
+    pub(in crate::workspace) fn select_previous_hunk(
         &mut self,
         _: &SelectPreviousHunk,
         _: &mut Window,
@@ -222,7 +222,7 @@ impl AppView {
         self.status = format!("Selected diff section {} in {path}", hunk_index + 1);
     }
 
-    pub(super) fn copy_active_file_path(
+    pub(in crate::workspace) fn copy_active_file_path(
         &mut self,
         _: &CopyActiveFilePath,
         _: &mut Window,
@@ -239,7 +239,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn open_active_file_on_github(
+    pub(in crate::workspace) fn open_active_file_on_github(
         &mut self,
         _: &OpenActiveFileOnGitHub,
         _: &mut Window,
@@ -271,7 +271,7 @@ impl AppView {
 }
 
 impl AppView {
-    pub(super) fn open_markdown_link(
+    pub(in crate::workspace) fn open_markdown_link(
         &mut self,
         action: &OpenMarkdownLink,
         _: &mut Window,

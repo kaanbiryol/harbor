@@ -12,7 +12,7 @@ impl GitHubAuthSource {
         }
     }
 
-    pub(super) fn from_storage_value(value: &str) -> Option<Self> {
+    pub(in crate::workspace) fn from_storage_value(value: &str) -> Option<Self> {
         match value.trim() {
             "oauth" => Some(Self::OAuth),
             "gh_cli" => Some(Self::GhCli),

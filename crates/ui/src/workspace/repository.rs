@@ -1,3 +1,5 @@
+mod actions_loaders;
+
 use std::sync::Arc;
 
 use gpui::{AppContext, Context};

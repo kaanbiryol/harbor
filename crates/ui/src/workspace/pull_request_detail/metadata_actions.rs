@@ -300,7 +300,7 @@ fn pull_request_has_metadata_value(
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct PullRequestMetadataRequest {
+pub(in crate::workspace) struct PullRequestMetadataRequest {
     pub(crate) field: PullRequestMetadataField,
     pub(crate) owner: String,
     pub(crate) repo: String,

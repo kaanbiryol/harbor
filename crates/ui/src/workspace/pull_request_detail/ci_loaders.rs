@@ -7,12 +7,12 @@ use harbor_sync::{
 use crate::{
     actions::PanelTab,
     workspace::{
-        AppView, SelectedPullRequestTaskKind, pull_request_detail_loaders::SelectedPullRequestLoad,
+        AppView, SelectedPullRequestTaskKind, pull_request_detail::SelectedPullRequestLoad,
     },
 };
 
 impl AppView {
-    pub(super) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
+    pub(in crate::workspace) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
         let summary = checks_summary_from_runs(&check_runs);
         self.detail_state.replace_check_runs(check_runs);
         if let Some(selected) = self.selected_pull_request_mut() {
@@ -20,7 +20,7 @@ impl AppView {
         }
     }
 
-    pub(super) fn spawn_pull_request_checks_loader(
+    pub(in crate::workspace) fn spawn_pull_request_checks_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
@@ -76,7 +76,7 @@ impl AppView {
         );
     }
 
-    pub(super) fn spawn_pull_request_workflows_loader(
+    pub(in crate::workspace) fn spawn_pull_request_workflows_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,

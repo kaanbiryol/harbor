@@ -10,9 +10,11 @@ use crate::workspace::{
     AppView, PullRequestInboxCacheKey, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt,
 };
 
+mod filters;
 mod load_more;
 mod prefetch_counts;
 mod prefetch_visible_rows;
+mod search;
 
 impl AppView {
     pub(super) fn load_pull_requests(&mut self, repo: RepoId, cx: &mut Context<Self>) {
@@ -375,7 +377,7 @@ impl AppView {
         }
     }
 
-    pub(in crate::workspace::pull_request_inbox_loaders) fn update_pull_request_inbox_count(
+    pub(in crate::workspace::inbox) fn update_pull_request_inbox_count(
         &mut self,
         key: PullRequestInboxCacheKey,
         page_info: &PullRequestInboxPageInfo,

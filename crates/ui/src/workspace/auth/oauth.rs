@@ -13,12 +13,12 @@ use crate::{
     },
 };
 
-use super::{GitHubAuthSource, GitHubAuthStatus};
+use crate::workspace::{GitHubAuthSource, GitHubAuthStatus};
 
 const GITHUB_CREDENTIAL_USERNAME: &str = "github";
 
 impl AppView {
-    pub(super) fn sign_in_to_github(
+    pub(in crate::workspace) fn sign_in_to_github(
         &mut self,
         _: &SignInToGitHub,
         _: &mut Window,
@@ -75,7 +75,7 @@ impl AppView {
         }));
     }
 
-    pub(super) fn switch_github_auth_to_oauth(
+    pub(in crate::workspace) fn switch_github_auth_to_oauth(
         &mut self,
         _: &SwitchGitHubAuthToOAuth,
         _: &mut Window,

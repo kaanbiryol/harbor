@@ -10,7 +10,7 @@ use crate::{
     diff::{ParsedDiff, parse_files},
     workspace::{
         AppView, SelectedPullRequestTaskKind, async_updates::AppViewAsyncUpdateExt,
-        pull_request_detail_loaders::SelectedPullRequestLoad,
+        pull_request_detail::SelectedPullRequestLoad,
     },
 };
 
@@ -28,7 +28,7 @@ struct CachedSelectedPullRequestDetail {
 }
 
 impl AppView {
-    pub(super) fn spawn_cached_selected_pull_request_detail_loader(
+    pub(in crate::workspace) fn spawn_cached_selected_pull_request_detail_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         defer_review_load_until_cache: bool,

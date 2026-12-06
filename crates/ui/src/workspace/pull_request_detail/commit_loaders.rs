@@ -6,7 +6,7 @@ use crate::{actions::PanelTab, diff::parse_files};
 
 use crate::workspace::{
     AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
-    async_updates::AppViewAsyncUpdateExt, pull_request_detail_loaders::SelectedPullRequestLoad,
+    async_updates::AppViewAsyncUpdateExt, pull_request_detail::SelectedPullRequestLoad,
 };
 
 impl AppView {
@@ -114,7 +114,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn spawn_pull_request_commits_loader(
+    pub(in crate::workspace) fn spawn_pull_request_commits_loader(
         &mut self,
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,

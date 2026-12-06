@@ -11,7 +11,7 @@ use crate::{
 mod open_with;
 
 impl AppView {
-    pub(super) fn choose_local_checkout(
+    pub(in crate::workspace) fn choose_local_checkout(
         &mut self,
         _: &ChooseLocalCheckout,
         window: &mut Window,
@@ -119,7 +119,7 @@ impl AppView {
         }));
     }
 
-    pub(super) fn checkout_pr(
+    pub(in crate::workspace) fn checkout_pr(
         &mut self,
         _: &CheckoutPullRequest,
         _: &mut Window,
