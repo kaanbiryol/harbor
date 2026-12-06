@@ -31,10 +31,6 @@ impl PullRequestInboxRefreshIntent {
     pub fn prefetches_counts(self) -> bool {
         matches!(self, Self::PreferCache | Self::ManualRefresh)
     }
-
-    pub fn refreshes_counts(self) -> bool {
-        matches!(self, Self::PreferCache | Self::ManualRefresh)
-    }
 }
 
 pub fn pull_request_inbox_loading_status(

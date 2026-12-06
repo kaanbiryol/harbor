@@ -23,13 +23,6 @@ pub use loading::{
 
 pub const PULL_REQUEST_INBOX_PAGE_SIZE: usize = 25;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InboxRefreshKind {
-    RestLight,
-    GraphQlSearch,
-    GraphQlEnrichment,
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum PullRequestInboxMode {
     #[default]
@@ -81,14 +74,6 @@ impl PullRequestInboxMode {
         }
     }
 
-    pub fn refresh_kind(self) -> InboxRefreshKind {
-        if self.uses_rest_light_refresh() {
-            InboxRefreshKind::RestLight
-        } else {
-            InboxRefreshKind::GraphQlSearch
-        }
-    }
-
     pub fn active_sync_target(self) -> SyncTarget {
         if self.uses_rest_light_refresh() {
             SyncTarget::ActiveInboxLight
@@ -122,13 +107,6 @@ impl PullRequestInboxPageInfo {
         Self {
             total_count: page.total_count,
             next_cursor: page.next_cursor.clone(),
-        }
-    }
-
-    pub fn complete(total_count: usize) -> Self {
-        Self {
-            total_count: Some(total_count),
-            next_cursor: None,
         }
     }
 

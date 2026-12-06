@@ -12,7 +12,7 @@ pub use changes::{
 pub use harbor_github::{PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource};
 pub use harbor_storage::{RecentRepository, SqliteStore, StorageError};
 pub use inbox::{
-    InboxRefreshKind, PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
+    PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
     PullRequestInboxRefresh, PullRequestInboxRefreshIntent, PullRequestInboxRefreshRequest,
     append_pull_request_page, cache_pull_request_inbox_refresh, pull_request_inbox_failed_status,
     pull_request_inbox_loaded_more_status, pull_request_inbox_loaded_status,

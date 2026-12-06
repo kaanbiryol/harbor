@@ -131,12 +131,7 @@ impl AppView {
         }
 
         if refresh_intent.prefetches_counts() {
-            self.prefetch_pull_request_inbox_counts(
-                repo.clone(),
-                mode,
-                refresh_intent.refreshes_counts(),
-                cx,
-            );
+            self.prefetch_pull_request_inbox_counts(repo.clone(), cx);
         }
 
         if refresh_intent.uses_cache() && self.restore_pull_request_inbox_snapshot(key.clone(), cx)

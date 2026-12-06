@@ -9,8 +9,6 @@ impl AppView {
     pub(super) fn prefetch_pull_request_inbox_counts(
         &mut self,
         repo: RepoId,
-        active_mode: PullRequestInboxMode,
-        force: bool,
         cx: &mut Context<Self>,
     ) {
         let auth_generation = self.auth_generation;
@@ -18,28 +16,12 @@ impl AppView {
             return;
         }
 
-        let modes = PullRequestInboxMode::ALL
-            .into_iter()
-            .filter(|mode| force || *mode != active_mode)
-            .filter(|mode| {
-                force
-                    || self
-                        .pull_request_inbox
-                        .snapshot_count(&PullRequestInboxCacheKey::new(repo.clone(), *mode))
-                        .is_none()
-            })
-            .collect::<Vec<_>>();
-
-        if modes.is_empty() {
-            return;
-        }
-
         let github_api = self.github_api_for_request();
         let task = cx.background_spawn(async move {
-            let mut counts = Vec::with_capacity(modes.len());
+            let mut counts = Vec::with_capacity(PullRequestInboxMode::ALL.len());
             let mut errors = Vec::new();
 
-            for mode in modes {
+            for mode in PullRequestInboxMode::ALL {
                 match github_api
                     .count_repository_pull_requests(&repo, mode.list_filter())
                     .await
