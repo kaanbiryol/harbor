@@ -2,12 +2,12 @@ use chrono::{DateTime, Utc};
 use harbor_domain::{
     CheckConclusion, CheckStatus, ChecksSummary, DiffFile, FileStatus, FileViewedState, Label,
     MergeQueueState, MergeState, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    PullRequestMergeCapabilities, PullRequestPerson, PullRequestState, PullRequestTeam, RepoId,
-    ReviewDecision,
+    PullRequestMergeCapabilities, PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::{ApiUser, GraphQlPageInfo};
 use crate::{GitHubError, Result};
 
 mod file_viewed_states;
@@ -49,13 +49,6 @@ struct ApiPullRequest {
     created_at: Option<DateTime<Utc>>,
     #[serde(default)]
     updated_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct ApiUser {
-    login: String,
-    #[serde(default, alias = "avatarUrl")]
-    avatar_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -144,14 +137,6 @@ struct GraphQlPullRequestSearchConnection {
 struct GraphQlPullRequestSearchCount {
     #[serde(rename = "issueCount")]
     issue_count: usize,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct GraphQlPageInfo {
-    #[serde(default, rename = "hasNextPage")]
-    has_next_page: bool,
-    #[serde(default, rename = "endCursor")]
-    end_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -563,15 +548,6 @@ impl GraphQlPullRequestEnrichmentNode {
                 self.viewer_can_merge_as_admin,
             ),
         })
-    }
-}
-
-impl ApiUser {
-    pub(super) fn into_domain(self) -> PullRequestPerson {
-        PullRequestPerson {
-            login: self.login,
-            avatar_url: self.avatar_url,
-        }
     }
 }
 

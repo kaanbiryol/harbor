@@ -2,7 +2,7 @@ use harbor_domain::{Label, PullRequestPerson, RepoId};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::pull_requests::{ApiLabel, ApiUser};
+use super::{ApiUser, pull_requests::ApiLabel};
 use crate::{GitHubError, Result};
 
 #[derive(Debug, Deserialize)]

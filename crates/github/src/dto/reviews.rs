@@ -6,21 +6,8 @@ use harbor_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::{ApiUser, GraphQlPageInfo};
 use crate::{GitHubError, Result};
-
-#[derive(Debug, Deserialize)]
-struct ApiUser {
-    login: String,
-    #[serde(default, alias = "avatarUrl")]
-    avatar_url: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiRestUser {
-    login: String,
-    #[serde(default)]
-    avatar_url: Option<String>,
-}
 
 #[derive(Debug, Deserialize)]
 struct ApiPullRequestReview {
@@ -40,7 +27,7 @@ struct ApiPullRequestComment {
     id: u64,
     body: String,
     #[serde(default)]
-    user: Option<ApiRestUser>,
+    user: Option<ApiUser>,
     #[serde(default)]
     created_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
@@ -75,14 +62,6 @@ struct GraphQlReviewThreadConnection {
     nodes: Vec<Option<GraphQlReviewThread>>,
     #[serde(default, rename = "pageInfo")]
     page_info: GraphQlPageInfo,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct GraphQlPageInfo {
-    #[serde(default, rename = "hasNextPage")]
-    has_next_page: bool,
-    #[serde(default, rename = "endCursor")]
-    end_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

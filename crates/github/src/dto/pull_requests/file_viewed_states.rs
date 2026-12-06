@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{GitHubError, Result};
 
-use super::GraphQlPageInfo;
+use crate::dto::GraphQlPageInfo;
 
 #[derive(Debug, Deserialize)]
 struct GraphQlPullRequestFileViewedStatesResponse {
