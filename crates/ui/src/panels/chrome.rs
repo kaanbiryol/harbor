@@ -429,10 +429,7 @@ mod tests {
     #[test]
     fn sync_virtual_list_item_count_keeps_empty_list_at_top_when_items_arrive() {
         let list_state = ListState::new(0, ListAlignment::Top, px(160.0));
-        list_state.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+        list_state.scroll_to(ListOffset::default());
 
         sync_virtual_list_item_count(&list_state, 6);
 

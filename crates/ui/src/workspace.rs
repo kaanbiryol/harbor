@@ -51,7 +51,7 @@ use crate::gpui_component::{
 };
 use gpui::{
     Context, Entity, FocusHandle, ListOffset, ListState, ScrollStrategy, SharedString,
-    Subscription, UniformListScrollHandle, px,
+    Subscription, UniformListScrollHandle,
 };
 use harbor_domain::{PullRequest, RepoId, changed_files};
 use harbor_github::GitHubApi;
@@ -278,10 +278,9 @@ impl AppView {
         };
 
         self.checks_state.filter = filter;
-        self.panel_list_state.checks.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+        self.panel_list_state
+            .checks
+            .scroll_to(ListOffset::default());
         self.status = filter.status_message().to_string();
         cx.notify();
     }

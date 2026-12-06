@@ -111,10 +111,7 @@ pub(super) fn sync_overview_list_items(
             list_state.splice(0..current_item_count, next_keys.len());
         }
         if was_at_top {
-            list_state.scroll_to(ListOffset {
-                item_ix: 0,
-                offset_in_item: px(0.0),
-            });
+            list_state.scroll_to(ListOffset::default());
         }
         *previous_keys = next_keys;
         return;
@@ -144,10 +141,7 @@ pub(super) fn sync_overview_list_items(
         next_suffix_start - prefix_len,
     );
     if was_at_top {
-        list_state.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+        list_state.scroll_to(ListOffset::default());
     }
     *previous_keys = next_keys;
 }

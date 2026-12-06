@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use gpui::{AppContext, Context};
-use harbor_domain::{PullRequest, PullRequestEnrichment};
+use harbor_domain::PullRequestEnrichment;
 
 use crate::workspace::{
     AppView, PullRequestInboxCacheKey, PullRequestRowEnrichmentKey,
@@ -84,9 +84,6 @@ impl AppView {
             let Some(pull_request) = self.pull_requests.get(*index) else {
                 continue;
             };
-            if !should_prefetch_pull_request_row_enrichment(pull_request) {
-                continue;
-            }
             let Some(key) = PullRequestRowEnrichmentKey::new(inbox_key.clone(), pull_request)
             else {
                 continue;
@@ -150,8 +147,4 @@ impl AppView {
 
         changed
     }
-}
-
-fn should_prefetch_pull_request_row_enrichment(pull_request: &PullRequest) -> bool {
-    !pull_request.node_id.is_empty()
 }

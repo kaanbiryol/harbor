@@ -31,11 +31,7 @@ impl AppView {
             return;
         };
         let github_api = self.github_api_for_request();
-        let detail_key = PullRequestDetailCacheKey::new(
-            pull_request.repo.clone(),
-            pull_request.number,
-            pull_request.head_sha,
-        );
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
         let owner = pull_request.repo.owner;
         let name = pull_request.repo.name;
         let short_sha: String = sha.chars().take(7).collect();
@@ -55,15 +51,12 @@ impl AppView {
                     })
                     .await;
                 let result = match result {
-                    Ok(files) => {
-                        let diffs = cx
-                            .background_spawn({
-                                let files = files.clone();
-                                async move { parse_files(&files) }
-                            })
-                            .await;
-                        Ok((files, diffs))
-                    }
+                    Ok(files) => Ok(cx
+                        .background_spawn(async move {
+                            let diffs = parse_files(&files);
+                            (files, diffs)
+                        })
+                        .await),
                     Err(error) => Err(error),
                 };
                 let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());

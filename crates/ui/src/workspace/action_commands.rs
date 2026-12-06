@@ -29,17 +29,12 @@ impl AppView {
 
         match action {
             WorkflowAction::DispatchBuild => {
-                let Some(run) = self
+                let Some((run, workflow_id)) = self
                     .detail_state
                     .workflow_runs()
                     .iter()
-                    .find(|run| run.workflow_id.is_some())
+                    .find_map(|run| Some((run, run.workflow_id?)))
                 else {
-                    return Err(
-                        "No workflow id is available for the selected pull request head".into(),
-                    );
-                };
-                let Some(workflow_id) = run.workflow_id else {
                     return Err(
                         "No workflow id is available for the selected pull request head".into(),
                     );

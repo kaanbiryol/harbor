@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{Context, ListOffset, ScrollStrategy, Window, px};
+use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
 use crate::{actions::PanelTab, workspace::AppView};
 
@@ -87,24 +87,18 @@ impl AppView {
     }
 
     pub(super) fn reset_panel_list_scrolls(&mut self) {
-        self.overview_state.list_state.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
-        self.panel_list_state.checks.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+        self.overview_state
+            .list_state
+            .scroll_to(ListOffset::default());
+        self.panel_list_state
+            .checks
+            .scroll_to(ListOffset::default());
         self.panel_list_state
             .action_workflows
-            .scroll_to(ListOffset {
-                item_ix: 0,
-                offset_in_item: px(0.0),
-            });
-        self.panel_list_state.action_runs.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+            .scroll_to(ListOffset::default());
+        self.panel_list_state
+            .action_runs
+            .scroll_to(ListOffset::default());
     }
 
     pub(super) fn clear_authenticated_github_content(&mut self) {

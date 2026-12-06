@@ -1,4 +1,4 @@
-use gpui::{AppContext, Context, ListOffset, px};
+use gpui::{AppContext, Context, ListOffset};
 use harbor_domain::RepoId;
 use harbor_github::{GitHubApi, WorkflowRunPage};
 
@@ -49,10 +49,9 @@ impl AppView {
             return;
         }
 
-        self.panel_list_state.action_runs.scroll_to(ListOffset {
-            item_ix: 0,
-            offset_in_item: px(0.0),
-        });
+        self.panel_list_state
+            .action_runs
+            .scroll_to(ListOffset::default());
         self.status = match self.repository_actions_state.selected_workflow() {
             Some(workflow) => format!("Showing runs for {}", workflow.name),
             None => "Showing runs from all workflows".to_string(),
