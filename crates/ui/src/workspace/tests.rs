@@ -144,6 +144,85 @@ fn benchmark_scroll_review_index(cx: &mut TestAppContext) {
     });
 }
 
+/// Measures what one `cx.notify()` on `AppView` costs, since every panel shares its render
+/// scope. Run with `--release` for meaningful numbers.
+#[gpui::test]
+#[ignore = "manual CPU benchmark: script/test -p harbor-ui --release benchmark_workspace_frame -- --ignored --nocapture"]
+async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
+    use std::time::Instant;
+
+    const FRAMES: u32 = 50;
+
+    cx.update(|cx| {
+        crate::gpui_component::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
+    });
+    let mut view_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
+        view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view_entity = view_entity.expect("test AppView should be created");
+
+    view_entity.update(cx, |view, cx| {
+        let repository = RepoId::new("harbor", "harbor-fixtures");
+        view.auth_status = GitHubAuthStatus::SignedIn {
+            login: Some("octocat".to_string()),
+            source: GitHubAuthSource::GhCli,
+        };
+        view.repository_state.select_repository(repository);
+        view.pull_requests = (1..=500)
+            .map(|number| {
+                let mut pull_request = pull_request();
+                pull_request.number = number;
+                pull_request
+            })
+            .collect();
+        let patch = std::iter::once("@@ -1,200 +1,200 @@".to_string())
+            .chain((0..200).map(|line| format!("+let value_{line} = compute({line});")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let files = (0..300)
+            .map(|index| {
+                let mut file = crate::test_fixtures::diff_file(
+                    &format!("src/module_{index}.rs"),
+                    harbor_domain::FileStatus::Modified,
+                );
+                file.patch = Some(patch.clone());
+                file
+            })
+            .collect::<Vec<_>>();
+        let diffs = crate::diff::parse_files(&files);
+        view.selected.detail.replace_diff_files(files, diffs);
+        view.selected.detail.apply_details_success();
+        view.selected.detail.apply_files_success();
+        view.sync_diff_list_items(cx);
+    });
+
+    let frames = std::env::var("HARBOR_BENCH_FRAMES")
+        .ok()
+        .and_then(|frames| frames.parse().ok())
+        .unwrap_or(FRAMES);
+    for tab in [PanelTab::Overview, PanelTab::Diff, PanelTab::Checks] {
+        view_entity.update(cx, |view, cx| {
+            view.active_tab = tab;
+            cx.notify();
+        });
+        cx.refresh().expect("workspace should render");
+
+        let started_at = Instant::now();
+        for _ in 0..frames {
+            view_entity.update(cx, |_, cx| cx.notify());
+            cx.refresh().expect("workspace should render");
+        }
+        println!(
+            "{tab:?}: {:?} per AppView frame",
+            started_at.elapsed() / frames
+        );
+    }
+}
+
 #[test]
 fn defaults_pull_request_inbox_to_open_mode() {
     assert_eq!(PullRequestInboxMode::default(), PullRequestInboxMode::Open);
