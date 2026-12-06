@@ -43,7 +43,7 @@ impl AppView {
             &logs,
             move |view, _, update: &WorkflowLogUpdate, cx| {
                 if view.auth_generation != auth_generation
-                    || view.selected_pull_request_detail_key().as_ref() != Some(&key)
+                    || !view.selected_pull_request_matches(&key)
                 {
                     return;
                 }

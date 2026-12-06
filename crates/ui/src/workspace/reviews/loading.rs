@@ -5,7 +5,6 @@ use harbor_sync::{PullRequestReviewRefreshRequest, SyncTarget, refresh_pull_requ
 use crate::workspace::{
     AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
     async_updates::AppViewAsyncUpdateExt,
-    pull_request_detail_loaders::selected_pull_request_matches,
 };
 
 #[derive(Clone, Debug)]
@@ -161,7 +160,7 @@ impl AppView {
             .await } }).await;
 
             this.update_in_session_or_log(cx, auth_generation, mode.update_error_log_message(), move |view, cx| {
-                if !selected_pull_request_matches(view, &detail_key) {
+                if !view.selected_pull_request_matches(&detail_key) {
                     return;
                 }
                 if view.review_state.review_data_generation() != target.generation {

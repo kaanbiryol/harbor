@@ -54,8 +54,22 @@ impl PullRequestDetailCacheKey {
         }
     }
 
+    pub(crate) fn for_pull_request(pull_request: &PullRequest) -> Self {
+        Self::new(
+            pull_request.repo.clone(),
+            pull_request.number,
+            pull_request.head_sha.clone(),
+        )
+    }
+
     pub(crate) fn number(&self) -> u64 {
         self.number
+    }
+
+    fn matches(&self, pull_request: &PullRequest) -> bool {
+        self.number == pull_request.number
+            && self.repository == pull_request.repo
+            && self.head_sha == pull_request.head_sha
     }
 }
 
@@ -126,13 +140,13 @@ impl AppView {
     }
 
     pub(crate) fn selected_pull_request_detail_key(&self) -> Option<PullRequestDetailCacheKey> {
-        self.selected_pull_request().map(|pull_request| {
-            PullRequestDetailCacheKey::new(
-                pull_request.repo.clone(),
-                pull_request.number,
-                pull_request.head_sha.clone(),
-            )
-        })
+        self.selected_pull_request()
+            .map(PullRequestDetailCacheKey::for_pull_request)
+    }
+
+    pub(crate) fn selected_pull_request_matches(&self, key: &PullRequestDetailCacheKey) -> bool {
+        self.selected_pull_request()
+            .is_some_and(|pull_request| key.matches(pull_request))
     }
 
     pub(crate) fn cache_current_pull_request_detail_snapshot(&mut self) {

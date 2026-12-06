@@ -13,7 +13,6 @@ use crate::{
     workspace::{
         AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
         async_updates::AppViewAsyncUpdateExt, pull_request_detail_loaders::SelectedPullRequestLoad,
-        pull_request_detail_loaders::selected_pull_request_matches,
     },
 };
 
@@ -161,7 +160,7 @@ impl AppView {
         cache_error: Option<StorageError>,
         cx: &mut Context<Self>,
     ) -> Option<Vec<DiffFile>> {
-        if !selected_pull_request_matches(self, detail_key) {
+        if !self.selected_pull_request_matches(detail_key) {
             return None;
         }
         let number = detail_key.number();
@@ -317,7 +316,7 @@ impl AppView {
         detail_key: &PullRequestDetailCacheKey,
         commit_sha: Option<&str>,
     ) -> bool {
-        selected_pull_request_matches(self, detail_key)
+        self.selected_pull_request_matches(detail_key)
             && self.active_commit_sha.as_deref() == commit_sha
     }
 }

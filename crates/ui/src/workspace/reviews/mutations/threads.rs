@@ -137,8 +137,7 @@ impl AppView {
         } else {
             None
         };
-        let detail_key =
-            PullRequestDetailCacheKey::new(pr.repo.clone(), pr.number, pr.head_sha.clone());
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         let Some(optimistic_comment) = self
             .review_state
             .append_optimistic_review_reply(&thread_id, body.clone())
@@ -175,8 +174,7 @@ impl AppView {
                 move |view, cx| {
                     match result {
                         Ok(()) => {
-                            if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key)
-                            {
+                            if view.selected_pull_request_matches(&detail_key) {
                                 view.review_state.clear_review_thread_reply_error();
                                 view.status = format!("Posted reply on PR #{}", pr.number);
                                 view.load_selected_review_data(cx);
@@ -195,8 +193,7 @@ impl AppView {
                             }
 
                             let message = format!("Failed to post reply: {error}");
-                            if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key)
-                            {
+                            if view.selected_pull_request_matches(&detail_key) {
                                 if view
                                     .review_state
                                     .review_composer_state

@@ -11,7 +11,6 @@ use crate::{
     workspace::{
         AppView, SelectedPullRequestTaskKind, async_updates::AppViewAsyncUpdateExt,
         pull_request_detail_loaders::SelectedPullRequestLoad,
-        pull_request_detail_loaders::selected_pull_request_matches,
     },
 };
 
@@ -75,7 +74,7 @@ impl AppView {
                         cx,
                         "failed to update cached pull request detail state",
                         move |view, cx| {
-                            if !selected_pull_request_matches(view, &update_detail_key) {
+                            if !view.selected_pull_request_matches(&update_detail_key) {
                                 return None;
                             }
 

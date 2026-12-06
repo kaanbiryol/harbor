@@ -61,7 +61,7 @@ impl AppView {
         self.overview_state.reveal_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(OVERVIEW_REVEAL_DELAY).await;
             if let Err(error) = this.update(cx, |view, cx| {
-                if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key) {
+                if view.selected_pull_request_matches(&detail_key) {
                     view.overview_state.mark_ready();
                     cx.notify();
                 }

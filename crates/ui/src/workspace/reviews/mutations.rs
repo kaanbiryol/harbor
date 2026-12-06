@@ -16,7 +16,7 @@ impl AppView {
         detail_key: &PullRequestDetailCacheKey,
         comment_id: &str,
     ) {
-        if self.selected_pull_request_detail_key().as_ref() == Some(detail_key) {
+        if self.selected_pull_request_matches(detail_key) {
             self.review_state.remove_review_comment(comment_id);
             self.sync_unresolved_thread_count();
         }
@@ -30,7 +30,7 @@ impl AppView {
         detail_key: &PullRequestDetailCacheKey,
         previous_pending_review: Option<&PendingReviewSession>,
     ) {
-        if self.selected_pull_request_detail_key().as_ref() == Some(detail_key) {
+        if self.selected_pull_request_matches(detail_key) {
             self.review_state
                 .rollback_pending_review_comment_count(previous_pending_review);
         }
@@ -44,7 +44,7 @@ impl AppView {
         detail_key: &PullRequestDetailCacheKey,
         pending_review: PendingReviewSession,
     ) {
-        if self.selected_pull_request_detail_key().as_ref() == Some(detail_key) {
+        if self.selected_pull_request_matches(detail_key) {
             self.review_state.set_pending_review(pending_review.clone());
         }
 

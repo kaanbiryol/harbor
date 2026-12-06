@@ -86,7 +86,7 @@ impl Render for AppView {
         let panel_region = regions.panel.clone();
         let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
 
-        let selected_pr = self.selected_pull_request().cloned();
+        let has_selected_pr = self.selected_pull_request().is_some();
         let show_auth_gate = self.github_auth_gate_visible();
         let content = if show_auth_gate {
             self.render_github_auth_gate(cx).into_any_element()
@@ -94,12 +94,12 @@ impl Render for AppView {
             let mut pull_request_workspace =
                 div().flex_1().flex().flex_col().min_h_0().min_w_0().gap_3();
 
-            if let Some(pr) = selected_pr.as_ref() {
+            if let Some(pr) = self.selected_pull_request() {
                 pull_request_workspace =
                     pull_request_workspace.child(self.render_pull_request_details_header(pr, cx));
             }
 
-            let panel_workspace = if self.active_tab == PanelTab::Diff && selected_pr.is_some() {
+            let panel_workspace = if self.active_tab == PanelTab::Diff && has_selected_pr {
                 div()
                     .flex()
                     .flex_1()

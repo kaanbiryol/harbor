@@ -16,7 +16,6 @@ use crate::{
 use super::{
     AppView, ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailCacheKey,
     changed_file_type_filters, log_entity_update_error,
-    pull_request_detail_loaders::selected_pull_request_matches,
 };
 
 impl AppView {
@@ -340,11 +339,7 @@ impl AppView {
         self.set_changed_file_reviewed_by_path(&path, reviewed);
 
         let github_api = self.github_api_for_request();
-        let detail_key = PullRequestDetailCacheKey::new(
-            pull_request.repo.clone(),
-            pull_request.number,
-            pull_request.head_sha.clone(),
-        );
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
         let pull_request_node_id = pull_request.node_id.clone();
         let sync_path = path.clone();
         cx.spawn(async move |this, cx| {
@@ -365,7 +360,7 @@ impl AppView {
                     auth_generation,
                     "failed to update pull request file viewed state",
                     move |view, cx| {
-                        if !selected_pull_request_matches(view, &detail_key) {
+                        if !view.selected_pull_request_matches(&detail_key) {
                             return;
                         }
 

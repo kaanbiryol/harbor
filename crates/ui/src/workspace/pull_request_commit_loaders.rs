@@ -6,7 +6,6 @@ use crate::{actions::PanelTab, diff::parse_files};
 use crate::workspace::{
     AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
     async_updates::AppViewAsyncUpdateExt, pull_request_detail_loaders::SelectedPullRequestLoad,
-    pull_request_detail_loaders::selected_pull_request_matches,
 };
 
 impl AppView {
@@ -75,7 +74,7 @@ impl AppView {
                     auth_generation,
                     "failed to show commit diff",
                     move |view, cx| {
-                        if !selected_pull_request_matches(view, &update_detail_key)
+                        if !view.selected_pull_request_matches(&update_detail_key)
                             || view.active_commit_sha.as_deref() != Some(update_sha.as_str())
                         {
                             return false;
@@ -133,19 +132,14 @@ impl AppView {
         self.detail_state.start_commits_load();
         let github_api = self.github_api_for_request();
         let detail_key = load.detail_key();
-        let SelectedPullRequestLoad {
-            owner,
-            name,
-            number,
-            ..
-        } = load;
+        let SelectedPullRequestLoad { repo, number, .. } = load;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Commits,
             detail_key,
             "failed to update pull request commits",
             async move {
                 github_api
-                    .list_pull_request_commits(&owner, &name, number)
+                    .list_pull_request_commits(&repo.owner, &repo.name, number)
                     .await
             },
             move |view, result, _| match result {

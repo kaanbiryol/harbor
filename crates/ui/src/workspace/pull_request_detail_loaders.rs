@@ -34,20 +34,14 @@ enum PullRequestDetailLoadScope {
 #[derive(Clone, Debug)]
 pub(super) struct SelectedPullRequestLoad {
     pub(super) repo: RepoId,
-    pub(super) owner: String,
-    pub(super) name: String,
     pub(super) number: u64,
     pub(super) head_sha: String,
 }
 
 impl SelectedPullRequestLoad {
     fn from_pull_request(pull_request: &PullRequest) -> Self {
-        let repo = pull_request.repo.clone();
-
         Self {
-            owner: repo.owner.clone(),
-            name: repo.name.clone(),
-            repo,
+            repo: pull_request.repo.clone(),
             number: pull_request.number,
             head_sha: pull_request.head_sha.clone(),
         }
@@ -70,11 +64,7 @@ impl AppView {
             return;
         };
         let description_changed = detail.body != selected.body;
-        let detail_key = PullRequestDetailCacheKey::new(
-            selected.repo.clone(),
-            selected.number,
-            selected.head_sha.clone(),
-        );
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(selected);
 
         if detail.head_sha == selected.head_sha {
             if detail.review_decision.is_none() {
@@ -147,15 +137,15 @@ impl AppView {
     }
 
     pub(crate) fn refresh_selected_pull_request_metadata_only(&mut self, cx: &mut Context<Self>) {
-        let Some(pull_request) = self.selected_pull_request().cloned() else {
+        let Some(load) = self
+            .selected_pull_request()
+            .map(SelectedPullRequestLoad::from_pull_request)
+        else {
             return;
         };
 
         self.detail_state.mark_details_stale();
-        self.spawn_pull_request_metadata_loader(
-            SelectedPullRequestLoad::from_pull_request(&pull_request),
-            cx,
-        );
+        self.spawn_pull_request_metadata_loader(load, cx);
     }
 
     fn load_selected_pull_request_with_policy(
@@ -163,10 +153,12 @@ impl AppView {
         fetch_policy: PullRequestDetailFetchPolicy,
         cx: &mut Context<Self>,
     ) {
-        let Some(pull_request) = self.selected_pull_request().cloned() else {
+        let Some(load) = self
+            .selected_pull_request()
+            .map(SelectedPullRequestLoad::from_pull_request)
+        else {
             return;
         };
-        let load = SelectedPullRequestLoad::from_pull_request(&pull_request);
 
         if fetch_policy == PullRequestDetailFetchPolicy::PreferCache
             && self.restore_selected_pull_request_detail_snapshot(cx)
@@ -210,10 +202,12 @@ impl AppView {
             self.load_repository_actions_if_needed(cx);
         }
 
-        let Some(pull_request) = self.selected_pull_request().cloned() else {
+        let Some(load) = self
+            .selected_pull_request()
+            .map(SelectedPullRequestLoad::from_pull_request)
+        else {
             return;
         };
-        let load = SelectedPullRequestLoad::from_pull_request(&pull_request);
 
         if self.detail_state.should_load_details() {
             self.spawn_pull_request_metadata_loader(load.clone(), cx);
@@ -308,7 +302,7 @@ impl AppView {
                     auth_generation,
                     update_error_context,
                     move |view, cx| {
-                        if !selected_pull_request_matches(view, &detail_key) {
+                        if !view.selected_pull_request_matches(&detail_key) {
                             return;
                         }
                         apply(view, result, cx);
@@ -319,13 +313,6 @@ impl AppView {
             }),
         );
     }
-}
-
-pub(super) fn selected_pull_request_matches(
-    view: &AppView,
-    detail_key: &PullRequestDetailCacheKey,
-) -> bool {
-    view.selected_pull_request_detail_key().as_ref() == Some(detail_key)
 }
 
 fn should_defer_review_load_until_cache(

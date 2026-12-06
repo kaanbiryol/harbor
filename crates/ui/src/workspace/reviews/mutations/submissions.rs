@@ -86,8 +86,7 @@ impl AppView {
             return;
         }
 
-        let detail_key =
-            PullRequestDetailCacheKey::new(pr.repo.clone(), pr.number, pr.head_sha.clone());
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         let optimistic_comment =
             self.insert_optimistic_review_thread(composer.range.clone(), body.clone());
         let increments_pending_review_count = submission == ReviewCommentSubmission::AddToReview;
@@ -178,8 +177,7 @@ impl AppView {
                                 );
                             }
 
-                            if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key)
-                            {
+                            if view.selected_pull_request_matches(&detail_key) {
                                 view.review_state.clear_review_comment_error();
                                 view.status = match submission {
                                     ReviewCommentSubmission::SingleComment => {
@@ -208,8 +206,7 @@ impl AppView {
                             }
 
                             let message = format!("Failed to submit review comment: {error}");
-                            if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key)
-                            {
+                            if view.selected_pull_request_matches(&detail_key) {
                                 if view
                                     .review_state
                                     .review_composer_state
