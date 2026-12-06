@@ -13,11 +13,11 @@ use crate::actions::{PanelTab, PullRequestMetadataField};
 
 use super::{
     ActionRuntimeState, AppView, DIFF_LIST_OVERDRAW, GitHubAuthStatus, GitHubCliAvailability,
-    OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestDetailCache, PullRequestFilters,
+    OVERVIEW_LIST_OVERDRAW, PANEL_LIST_OVERDRAW, PullRequestFilters,
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState, SettingsSection,
     external_apps::ExternalAppAvailability,
     state::{
-        InboxUiState, NotificationState, OverviewUiState, PanelListState, PullRequestEditorState,
+        AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
         PullRequestInboxState, PullRequestSearchState, PullRequestSelectionState,
         RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestState, SyncRuntimeState,
         WorkflowLogPanelState, WorkspaceTasks,
@@ -237,7 +237,7 @@ impl AppView {
             github_api,
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             auth_generation: 0,
-            cache_account: None,
+            account: AccountState::default(),
             auth_status: GitHubAuthStatus::Loading,
             github_cli_availability: GitHubCliAvailability::Checking,
             github_auth_popover_open: false,
@@ -253,14 +253,12 @@ impl AppView {
                 storage,
             ),
             repository_actions_state: RepositoryActionsUiState::new(),
-            detail_cache: PullRequestDetailCache::default(),
             review_state: ReviewRuntimeState::new(ReviewComposerState::new(
                 review_comment_input,
                 review_thread_reply_input,
                 review_comment_edit_input,
                 pending_review_body_input,
             )),
-            notification_state: NotificationState::default(),
             sync_runtime: SyncRuntimeState::new(
                 if window.is_window_active() {
                     ActivityState::Focused
@@ -313,7 +311,6 @@ impl AppView {
                 metadata_options: Default::default(),
             },
             external_app_availability: ExternalAppAvailability::default(),
-            changed_file_cache: Default::default(),
             action_runtime: ActionRuntimeState::default(),
             status,
             pending_error_toasts: Vec::new(),

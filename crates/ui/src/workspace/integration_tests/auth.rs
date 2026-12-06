@@ -54,9 +54,11 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
             view.pull_requests[0].repo.clone(),
             view.pull_request_inbox.mode(),
         );
-        assert!(view.detail_cache.get(&detail_key).is_some());
+        assert!(view.account.detail_cache.get(&detail_key).is_some());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
+        view.account.cache_account = Some("octocat".to_string());
+        view.account.notification_state.pending_pull_request = Some(view.pull_requests[0].clone());
 
         view.show_github_sign_in_required();
 
@@ -66,8 +68,15 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.selected.detail.workflow_runs().is_empty());
         assert_eq!(view.review_state.current_user_login(), None);
         assert!(!view.pull_request_inbox.is_loading());
-        assert!(view.detail_cache.get(&detail_key).is_none());
+        assert!(view.account.detail_cache.get(&detail_key).is_none());
         assert!(view.pull_request_inbox.snapshot(&inbox_key).is_none());
+        assert!(view.account.cache_account.is_none());
+        assert!(
+            view.account
+                .notification_state
+                .pending_pull_request
+                .is_none()
+        );
         assert_eq!(
             view.status,
             "Choose a GitHub sign-in method to load repositories"
@@ -94,7 +103,7 @@ async fn delayed_account_response_cannot_replace_new_session(cx: &mut TestAppCon
     old_account.send(Ok("old-account".into())).unwrap();
     cx.run_until_parked();
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.cache_account.as_deref(), Some("new-account"));
+        assert_eq!(view.account.cache_account.as_deref(), Some("new-account"));
         assert_eq!(view.review_state.current_user_login(), Some("new-account"));
         assert!(matches!(&view.auth_status, GitHubAuthStatus::SignedIn { login: Some(login), .. } if login == "new-account"));
     });

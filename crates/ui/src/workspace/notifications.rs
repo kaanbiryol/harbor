@@ -163,6 +163,7 @@ impl AppView {
             .filter(|event| {
                 event.kind.enabled_by(preferences)
                     && self
+                        .account
                         .notification_state
                         .notification_dedupe
                         .insert(event.dedupe_key())
@@ -178,7 +179,8 @@ impl AppView {
             .map(NotificationPullRequest::actions)
             .unwrap_or_default();
         if let Some(pull_request) = notification.pull_request {
-            self.notification_state
+            self.account
+                .notification_state
                 .click_targets
                 .insert(notification.tag.clone(), pull_request);
         }
@@ -198,58 +200,60 @@ impl AppView {
         let checked_at = Utc::now();
         let notifications_enabled = self.preferences.value.notifications.enabled;
         self.mark_sync_attempt(SyncTarget::InvolvedPullRequests);
-        self.notification_state.involved_check_task = Some(cx.spawn(async move |this, cx| {
-            let (involved, review_requests) = cx
-                .background_spawn(async move {
-                    let involved = if notifications_enabled {
-                        Some(github_api.list_involved_pull_requests().await)
-                    } else {
-                        None
-                    };
-                    (involved, github_api.count_review_requests().await)
-                })
-                .await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update involved pull requests",
-                move |view, cx| {
-                    let mut failed = false;
-                    match review_requests {
-                        Ok(count) => {
-                            view.notification_state.review_request_count = Some(count);
-                            view.sync_dock_badge(cx);
+        self.account.notification_state.involved_check_task =
+            Some(cx.spawn(async move |this, cx| {
+                let (involved, review_requests) = cx
+                    .background_spawn(async move {
+                        let involved = if notifications_enabled {
+                            Some(github_api.list_involved_pull_requests().await)
+                        } else {
+                            None
+                        };
+                        (involved, github_api.count_review_requests().await)
+                    })
+                    .await;
+                this.update_in_session_or_log(
+                    cx,
+                    auth_generation,
+                    "failed to update involved pull requests",
+                    move |view, cx| {
+                        let mut failed = false;
+                        match review_requests {
+                            Ok(count) => {
+                                view.account.notification_state.review_request_count = Some(count);
+                                view.sync_dock_badge(cx);
+                            }
+                            Err(error) => {
+                                failed = true;
+                                tracing::warn!(%error, "review request count failed");
+                            }
                         }
-                        Err(error) => {
-                            failed = true;
-                            tracing::warn!(%error, "review request count failed");
+                        match involved {
+                            Some(Ok(pull_requests)) => {
+                                view.apply_involved_pull_requests(pull_requests, checked_at, cx);
+                            }
+                            Some(Err(error)) => {
+                                failed = true;
+                                tracing::warn!(%error, "involved pull request check failed");
+                            }
+                            None => {}
                         }
-                    }
-                    match involved {
-                        Some(Ok(pull_requests)) => {
-                            view.apply_involved_pull_requests(pull_requests, checked_at, cx);
+                        if failed {
+                            view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
+                        } else {
+                            view.mark_sync_success(SyncTarget::InvolvedPullRequests);
                         }
-                        Some(Err(error)) => {
-                            failed = true;
-                            tracing::warn!(%error, "involved pull request check failed");
-                        }
-                        None => {}
-                    }
-                    if failed {
-                        view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
-                    } else {
-                        view.mark_sync_success(SyncTarget::InvolvedPullRequests);
-                    }
-                },
-            );
-        }));
+                    },
+                );
+            }));
     }
 
     /// Also runs on render, so clearing the count on sign-out clears the badge.
     pub(crate) fn sync_dock_badge(&self, cx: &App) {
         if let Some(badge) = cx.try_global::<DockBadge>() {
             badge.show(
-                self.notification_state
+                self.account
+                    .notification_state
                     .review_request_count
                     .filter(|count| *count > 0),
             );
@@ -263,17 +267,19 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         // The first result only sets the baseline; everything in it predates this session.
-        let Some(previous) =
-            self.notification_state
-                .involved_pull_requests
-                .replace(InvolvedPullRequests {
-                    pull_requests,
-                    checked_at,
-                })
+        let Some(previous) = self
+            .account
+            .notification_state
+            .involved_pull_requests
+            .replace(InvolvedPullRequests {
+                pull_requests,
+                checked_at,
+            })
         else {
             return;
         };
         let current = self
+            .account
             .notification_state
             .involved_pull_requests
             .as_ref()
@@ -305,7 +311,7 @@ impl AppView {
         action_id: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = self.notification_state.click_targets.remove(tag) else {
+        let Some(target) = self.account.notification_state.click_targets.remove(tag) else {
             cx.activate(true);
             return;
         };
@@ -322,6 +328,7 @@ impl AppView {
             Some(index) => index,
             None => {
                 let Some(pull_request) = self
+                    .account
                     .notification_state
                     .involved_pull_request(&target.repo, target.number)
                     .cloned()
@@ -339,7 +346,7 @@ impl AppView {
                     if view_checks {
                         self.select_panel_tab(PanelTab::Checks, cx);
                     }
-                    self.notification_state.pending_pull_request = Some(pull_request);
+                    self.account.notification_state.pending_pull_request = Some(pull_request);
                     self.load_pull_requests(target.repo, cx);
                     return;
                 }
@@ -359,6 +366,7 @@ impl AppView {
     /// in the freshly loaded inbox, even when it is not on the first page, and returns its index.
     pub(crate) fn take_pending_pull_request(&mut self, repo: &RepoId) -> Option<usize> {
         let pending = self
+            .account
             .notification_state
             .pending_pull_request
             .take_if(|pull_request| &pull_request.repo == repo)?;

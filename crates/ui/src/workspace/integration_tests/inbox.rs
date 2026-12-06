@@ -127,7 +127,7 @@ async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut
         "#1 Checks failed: Add feature\n#2 Checks failed: Add feature\n#3 Checks failed: Add feature\nand 22 more"
     );
     view_entity.read_with(cx, |view, _| {
-        assert!(view.notification_state.click_targets.is_empty());
+        assert!(view.account.notification_state.click_targets.is_empty());
     });
 }
 
@@ -649,7 +649,7 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
 
     view_entity.update(cx, |view, cx| {
         view.pull_requests = vec![pull_request.clone()];
-        view.notification_state.click_targets.insert(
+        view.account.notification_state.click_targets.insert(
             "failed".into(),
             crate::workspace::notifications::NotificationPullRequest {
                 repo: pull_request.repo.clone(),
@@ -668,7 +668,7 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
             Some(pull_request.number)
         );
         assert_eq!(view.active_tab, crate::actions::PanelTab::Checks);
-        assert!(view.notification_state.click_targets.is_empty());
+        assert!(view.account.notification_state.click_targets.is_empty());
     });
 }
 
@@ -724,6 +724,11 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
                 .map(|pull_request| pull_request.number),
             Some(42)
         );
-        assert!(view.notification_state.pending_pull_request.is_none());
+        assert!(
+            view.account
+                .notification_state
+                .pending_pull_request
+                .is_none()
+        );
     });
 }

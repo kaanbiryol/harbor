@@ -116,11 +116,6 @@ pub(crate) struct PullRequestDetailCache {
 }
 
 impl PullRequestDetailCache {
-    pub(crate) fn clear(&mut self) {
-        self.snapshots.clear();
-        self.order.clear();
-    }
-
     pub(crate) fn insert(
         &mut self,
         key: PullRequestDetailCacheKey,
@@ -251,7 +246,7 @@ impl AppView {
         }
 
         if let Some(snapshot) = self.current_pull_request_detail_snapshot().map(Arc::new) {
-            self.detail_cache.insert(key, snapshot.clone());
+            self.account.detail_cache.insert(key, snapshot.clone());
             if let Some(inbox_key) = self.current_pull_request_inbox_key() {
                 self.cache_current_pull_request_inbox_snapshot_with_detail(
                     inbox_key,
@@ -323,7 +318,7 @@ impl AppView {
         let Some(key) = self.selected_pull_request_detail_key() else {
             return false;
         };
-        let Some(snapshot) = self.detail_cache.get(&key).cloned() else {
+        let Some(snapshot) = self.account.detail_cache.get(&key).cloned() else {
             return false;
         };
 

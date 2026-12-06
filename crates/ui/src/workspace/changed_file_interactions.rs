@@ -44,14 +44,14 @@ impl AppView {
     }
 
     pub(crate) fn changed_file_tree_rows(&self, _cx: &App) -> Arc<[ChangedFileTreeRow]> {
-        self.changed_file_cache.rows(
+        self.account.changed_file_cache.rows(
             self.selected.detail.shared_files(),
             &self.selected.changed_files,
         )
     }
 
     pub(crate) fn visible_file_indices(&self, _cx: &App) -> Arc<[usize]> {
-        self.changed_file_cache.visible_indices(
+        self.account.changed_file_cache.visible_indices(
             self.selected.detail.shared_files(),
             &self.selected.changed_files,
         )

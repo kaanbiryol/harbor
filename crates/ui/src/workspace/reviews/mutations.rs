@@ -21,7 +21,8 @@ impl AppView {
             self.sync_unresolved_thread_count();
         }
 
-        self.detail_cache
+        self.account
+            .detail_cache
             .remove_optimistic_comment(detail_key, comment_id);
     }
 
@@ -35,7 +36,8 @@ impl AppView {
                 .rollback_pending_review_comment_count(previous_pending_review);
         }
 
-        self.detail_cache
+        self.account
+            .detail_cache
             .rollback_pending_review_comment_count(detail_key, previous_pending_review);
     }
 
@@ -48,7 +50,8 @@ impl AppView {
             self.review_state.set_pending_review(pending_review.clone());
         }
 
-        self.detail_cache
+        self.account
+            .detail_cache
             .set_pending_review(detail_key, pending_review);
     }
 

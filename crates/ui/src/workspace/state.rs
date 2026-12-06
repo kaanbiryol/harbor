@@ -1,3 +1,4 @@
+mod account;
 mod changed_files;
 mod checks;
 mod detail;
@@ -15,6 +16,7 @@ mod selection;
 mod sync_runtime;
 mod tasks;
 mod workflow_log_panel;
+pub(crate) use account::AccountState;
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};

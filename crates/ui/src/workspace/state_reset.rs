@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
-use crate::{actions::PanelTab, workspace::AppView};
+use crate::{
+    actions::PanelTab,
+    workspace::{AppView, state::AccountState},
+};
 
 impl AppView {
     pub(super) fn reset_diff_selection(&mut self) {
@@ -81,16 +84,13 @@ impl AppView {
 
     pub(super) fn clear_authenticated_github_content(&mut self) {
         self.auth_generation = self.auth_generation.wrapping_add(1);
-        self.cache_account = None;
+        self.account = AccountState::default();
         self.tasks.cancel_repository_task();
         self.pull_request_inbox.clear_cache();
-        self.detail_cache.clear();
-        self.changed_file_cache.clear();
         self.diff_display = Default::default();
         self.sync_runtime.clear();
         self.action_runtime = Default::default();
         self.pull_request_editor.metadata_options = Default::default();
-        self.notification_state = Default::default();
         self.tasks.cancel_pull_request_list_task();
         self.clear_pull_request_search();
         self.tasks.cancel_selected_pull_request_tasks();

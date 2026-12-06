@@ -65,7 +65,7 @@ pub(crate) use reviews::{
 };
 pub(crate) use state::OverviewMarkdownState;
 use state::{
-    InboxUiState, NotificationState, OverviewUiState, PanelListState, PullRequestEditorState,
+    AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
     PullRequestInboxState, PullRequestRowEnrichmentKey, PullRequestSelectionState,
     RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
     SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkflowLogPanelState,
@@ -92,7 +92,7 @@ pub struct AppView {
     github_api: Arc<dyn GitHubApi>,
     workflow_log_panel: WorkflowLogPanelState,
     pub(crate) auth_generation: u64,
-    cache_account: Option<String>,
+    pub(crate) account: AccountState,
     auth_status: GitHubAuthStatus,
     github_cli_availability: GitHubCliAvailability,
     github_auth_popover_open: bool,
@@ -104,9 +104,7 @@ pub struct AppView {
     tasks: WorkspaceTasks,
     pub(crate) repository_state: RepositoryUiState,
     pub(crate) repository_actions_state: RepositoryActionsUiState,
-    pub(crate) detail_cache: PullRequestDetailCache,
     pub(crate) review_state: ReviewRuntimeState,
-    notification_state: NotificationState,
     sync_runtime: SyncRuntimeState,
     pub(crate) file_list_scroll: UniformListScrollHandle,
     diff_list_state: ListState,
@@ -125,7 +123,6 @@ pub struct AppView {
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
     external_app_availability: ExternalAppAvailability,
-    changed_file_cache: changed_file_cache::ChangedFileTreeCache,
     pub(crate) action_runtime: ActionRuntimeState,
     pub(crate) status: String,
     pending_error_toasts: Vec<SharedString>,

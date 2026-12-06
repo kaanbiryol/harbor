@@ -8,7 +8,7 @@ use harbor_domain::{
 use super::{ChangedFileFilters, state::ChangedFilesUiState};
 
 #[derive(Default)]
-pub(super) struct ChangedFileTreeCache(RefCell<Option<CachedTree>>);
+pub(crate) struct ChangedFileTreeCache(RefCell<Option<CachedTree>>);
 
 struct CachedTree {
     files: Arc<Vec<DiffFile>>,
@@ -78,10 +78,6 @@ impl ChangedFileTreeCache {
         let result = read(&tree);
         *cache = Some(tree);
         result
-    }
-
-    pub(super) fn clear(&self) {
-        self.0.borrow_mut().take();
     }
 }
 
