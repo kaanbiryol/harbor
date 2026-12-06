@@ -3,8 +3,6 @@ use std::collections::HashMap;
 use crate::{DiffFile, ReviewCommentPosition, ReviewSide, ReviewThread};
 
 use crate::diff::DiffLine;
-#[cfg(test)]
-use crate::diff::ParsedDiff;
 
 mod rows;
 
@@ -132,54 +130,6 @@ impl ReviewThreadIndex {
     }
 }
 
-#[cfg(test)]
-pub fn diff_row_count_with_reviews<T>(
-    diff: &ParsedDiff<T>,
-    file: &DiffFile,
-    review_threads: &[ReviewThread],
-) -> usize {
-    let anchored_threads = anchored_review_threads(file, review_threads);
-    let mut row_count = diff_row_count(diff);
-
-    for hunk in &diff.hunks {
-        for line in &hunk.lines {
-            row_count += review_threads_for_line(&anchored_threads, line)
-                .into_iter()
-                .map(review_thread_inline_rows)
-                .sum::<usize>();
-        }
-    }
-
-    row_count
-}
-
-#[cfg(test)]
-pub fn diff_hunk_row_index_with_reviews<T>(
-    diff: &ParsedDiff<T>,
-    hunk_index: usize,
-    file: &DiffFile,
-    review_threads: &[ReviewThread],
-) -> Option<usize> {
-    let anchored_threads = anchored_review_threads(file, review_threads);
-    let mut row_index = 0;
-
-    for (index, hunk) in diff.hunks.iter().enumerate() {
-        if index == hunk_index {
-            return Some(row_index);
-        }
-
-        row_index += 1;
-        for line in &hunk.lines {
-            row_index += 1 + review_threads_for_line(&anchored_threads, line)
-                .into_iter()
-                .map(review_thread_inline_rows)
-                .sum::<usize>();
-        }
-    }
-
-    None
-}
-
 pub fn anchored_review_threads<'a>(
     file: &DiffFile,
     review_threads: &'a [ReviewThread],
@@ -202,11 +152,6 @@ pub fn review_threads_for_line<'a, T>(
             anchored_thread_matches_line(anchored_thread, line).then_some(anchored_thread.thread)
         })
         .collect()
-}
-
-#[cfg(test)]
-fn diff_row_count<T>(diff: &ParsedDiff<T>) -> usize {
-    diff.hunks.iter().map(|hunk| hunk.lines.len() + 1).sum()
 }
 
 fn anchored_thread_matches_line<T>(
@@ -293,29 +238,6 @@ fn normalize_path(path: &str) -> &str {
 }
 
 #[cfg(test)]
-fn review_thread_anchor_row<T>(
-    diff: &ParsedDiff<T>,
-    file: &DiffFile,
-    review_thread: &ReviewThread,
-) -> Option<usize> {
-    let anchor = review_thread_anchor(file, review_thread)?;
-    let mut row_index = 0;
-
-    for hunk in &diff.hunks {
-        row_index += 1;
-
-        for line in &hunk.lines {
-            if review_anchor_matches_line(anchor, line) {
-                return Some(row_index);
-            }
-            row_index += 1;
-        }
-    }
-
-    None
-}
-
-#[cfg(test)]
 mod tests {
     use crate::{
         DiffFile, FileStatus, FileViewedState, ReviewComment, ReviewCommentPosition,
@@ -323,9 +245,81 @@ mod tests {
     };
     use chrono::{DateTime, Utc};
 
-    use crate::diff::parse_unified_diff;
+    use crate::diff::{ParsedDiff, parse_unified_diff};
 
     use super::*;
+
+    fn diff_row_count<T>(diff: &ParsedDiff<T>) -> usize {
+        diff.hunks.iter().map(|hunk| hunk.lines.len() + 1).sum()
+    }
+
+    fn diff_row_count_with_reviews<T>(
+        diff: &ParsedDiff<T>,
+        file: &DiffFile,
+        review_threads: &[ReviewThread],
+    ) -> usize {
+        let anchored_threads = anchored_review_threads(file, review_threads);
+        let mut row_count = diff_row_count(diff);
+
+        for hunk in &diff.hunks {
+            for line in &hunk.lines {
+                row_count += review_threads_for_line(&anchored_threads, line)
+                    .into_iter()
+                    .map(review_thread_inline_rows)
+                    .sum::<usize>();
+            }
+        }
+
+        row_count
+    }
+
+    fn diff_hunk_row_index_with_reviews<T>(
+        diff: &ParsedDiff<T>,
+        hunk_index: usize,
+        file: &DiffFile,
+        review_threads: &[ReviewThread],
+    ) -> Option<usize> {
+        let anchored_threads = anchored_review_threads(file, review_threads);
+        let mut row_index = 0;
+
+        for (index, hunk) in diff.hunks.iter().enumerate() {
+            if index == hunk_index {
+                return Some(row_index);
+            }
+
+            row_index += 1;
+            for line in &hunk.lines {
+                row_index += 1 + review_threads_for_line(&anchored_threads, line)
+                    .into_iter()
+                    .map(review_thread_inline_rows)
+                    .sum::<usize>();
+            }
+        }
+
+        None
+    }
+
+    fn review_thread_anchor_row<T>(
+        diff: &ParsedDiff<T>,
+        file: &DiffFile,
+        review_thread: &ReviewThread,
+    ) -> Option<usize> {
+        let anchor = review_thread_anchor(file, review_thread)?;
+        let mut row_index = 0;
+
+        for hunk in &diff.hunks {
+            row_index += 1;
+
+            for line in &hunk.lines {
+                if review_anchor_matches_line(anchor, line) {
+                    return Some(row_index);
+                }
+                row_index += 1;
+            }
+        }
+
+        None
+    }
 
     #[test]
     fn anchors_right_side_thread_to_added_line() {
