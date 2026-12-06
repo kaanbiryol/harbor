@@ -1,10 +1,10 @@
-use crate::gpui_component::{Root, Theme, ThemeMode};
+use crate::gpui_component::Root;
 use gpui::{
     Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext, Window, div, px,
 };
 
 use crate::diff::{DiffHunk, DiffLineKind};
-use crate::workspace::AppView;
+use crate::workspace::{AppView, test_support::init_test_theme};
 
 use super::super::DIFF_ROW_HEIGHT;
 
@@ -58,10 +58,7 @@ fn init_visual_diff_line_test(
     wrap_lines: bool,
     code_font_size: f32,
 ) -> &mut VisualTestContext {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let (_, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));

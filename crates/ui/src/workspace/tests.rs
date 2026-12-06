@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::gpui_component::{Root, Theme, ThemeMode, WindowExt};
+use crate::gpui_component::{Root, WindowExt};
 use crate::{
     actions::ToggleRepositorySwitcher,
     test_fixtures::{pull_request, review_thread},
-    workspace::test_support::FakeGitHubApi,
+    workspace::test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
 };
 use gpui::{AppContext, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 use harbor_domain::ReviewThreadState;
@@ -153,17 +153,9 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
 
     const FRAMES: u32 = 50;
 
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
+    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
     });
-    let mut view_entity = None;
-    let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
-        view_entity = Some(view.clone());
-        Root::new(view, window, cx)
-    });
-    let view_entity = view_entity.expect("test AppView should be created");
 
     view_entity.update(cx, |view, cx| {
         let repository = RepoId::new("harbor", "harbor-fixtures");
@@ -237,10 +229,7 @@ fn defaults_pull_request_inbox_to_open_mode() {
 
 #[gpui::test]
 async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -314,10 +303,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
 
 #[gpui::test]
 async fn repository_switcher_starts_closed(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -335,10 +321,7 @@ async fn repository_switcher_starts_closed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -365,10 +348,7 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
 
 #[gpui::test]
 async fn repository_switcher_does_not_open_while_auth_gate_is_visible(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -393,10 +373,7 @@ async fn repository_switcher_does_not_open_while_auth_gate_is_visible(cx: &mut T
 async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     cx: &mut TestAppContext,
 ) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
@@ -519,7 +496,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
 
 #[gpui::test]
 async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppContext) {
-    let (view, cx) = crate::workspace::test_support::open_workspace_window(cx, |window, cx| {
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
         crate::actions::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_without_startup_tasks(window, cx);
@@ -543,7 +520,7 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 
 #[gpui::test]
 async fn reported_errors_show_one_toast_per_message(cx: &mut TestAppContext) {
-    let (view, cx) = crate::workspace::test_support::open_workspace_window(cx, |window, cx| {
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
         cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
     });
     cx.run_until_parked();
@@ -562,7 +539,7 @@ async fn reported_errors_show_one_toast_per_message(cx: &mut TestAppContext) {
 
 #[gpui::test]
 async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mut TestAppContext) {
-    let (view, cx) = crate::workspace::test_support::open_workspace_window(cx, |window, cx| {
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
         cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
     });
     cx.update(|window, cx| {

@@ -1,10 +1,13 @@
-use crate::gpui_component::{Root, Theme, ThemeMode, input::TextareaState};
+use crate::gpui_component::{Root, input::TextareaState};
 use gpui::{
     Context, Entity, IntoElement, Modifiers, Render, TestAppContext, VisualTestContext, Window,
 };
 
 use crate::test_fixtures::review_thread as test_review_thread;
-use crate::workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError};
+use crate::workspace::{
+    AppView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+    test_support::init_test_theme,
+};
 
 use super::*;
 
@@ -86,10 +89,7 @@ fn init_visual_review_test(
     Entity<InlineReviewThreadHarness>,
     &mut VisualTestContext,
 ) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let mut view_entity = None;
     let mut harness_entity = None;

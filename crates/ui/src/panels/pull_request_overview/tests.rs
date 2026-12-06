@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::gpui_component::{Root, Theme, ThemeMode};
+use crate::gpui_component::Root;
 use gpui::{
     AppContext, ListAlignment, ListOffset, ListState, Modifiers, ScrollDelta, ScrollEvent,
     TestAppContext, point, px,
@@ -20,7 +20,7 @@ use crate::test_fixtures::{pull_request, review_thread, test_time};
 use crate::visual::Tone;
 use crate::workspace::{
     AppView,
-    test_support::{FakeGitHubApi, open_workspace_window},
+    test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
 };
 
 #[test]
@@ -197,10 +197,7 @@ fn description_markdown_blocks_are_individual_overview_rows() {
 
 #[gpui::test]
 async fn overview_markdown_state_survives_virtual_row_recreation(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
+    init_test_theme(cx);
 
     let (_, _) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
