@@ -1,7 +1,7 @@
 use crate::gpui_component::{Disableable, Icon, Sizable, StyledExt, button::Button};
 use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
 
-use super::settings::preferences::group;
+use super::preferences::group;
 use crate::{
     actions::{SwitchGitHubAuthToGhCli, SwitchGitHubAuthToOAuth},
     icons::Octicon,

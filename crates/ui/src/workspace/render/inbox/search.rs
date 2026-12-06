@@ -17,7 +17,7 @@ use crate::{
     workspace::{AppView, normalized_search_query},
 };
 
-use super::inbox_search_rows::{
+use super::search_rows::{
     pull_request_inbox_search_list_height, render_pull_request_inbox_search_empty_row,
     render_pull_request_inbox_search_row,
 };

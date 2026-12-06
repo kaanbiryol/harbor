@@ -65,13 +65,13 @@ fn row_rail_color(tone: PullRequestRowRailTone) -> Option<gpui::Rgba> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum PullRequestCheckIndicator {
+pub(in crate::workspace::render) enum PullRequestCheckIndicator {
     Failed,
     Pending,
     Passed,
 }
 
-pub(super) fn pull_request_check_indicator(
+pub(in crate::workspace::render) fn pull_request_check_indicator(
     summary: ChecksSummary,
 ) -> Option<PullRequestCheckIndicator> {
     if summary.failed > 0 {
@@ -85,7 +85,9 @@ pub(super) fn pull_request_check_indicator(
     }
 }
 
-pub(super) fn render_check_indicator(indicator: PullRequestCheckIndicator) -> impl IntoElement {
+pub(in crate::workspace::render) fn render_check_indicator(
+    indicator: PullRequestCheckIndicator,
+) -> impl IntoElement {
     let (icon, tone, tooltip) = match indicator {
         PullRequestCheckIndicator::Failed => (Octicon::XCircle, Tone::Danger, "CI failed"),
         PullRequestCheckIndicator::Pending => (Octicon::Clock, Tone::Warning, "CI pending"),

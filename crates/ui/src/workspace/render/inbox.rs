@@ -1,3 +1,11 @@
+mod body;
+mod filters;
+mod header;
+mod page_footer;
+pub(super) mod pull_request_row;
+mod search;
+mod search_rows;
+
 use gpui::{Context, IntoElement, div, prelude::*};
 
 use crate::{visual::color, workspace::AppView};

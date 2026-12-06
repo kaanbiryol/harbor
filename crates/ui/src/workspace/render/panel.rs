@@ -13,7 +13,7 @@ use crate::{
     workspace::AppView,
 };
 
-use super::inbox_pull_request_row::{pull_request_check_indicator, render_check_indicator};
+use super::inbox::pull_request_row::{pull_request_check_indicator, render_check_indicator};
 
 impl AppView {
     pub(super) fn render_panel_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {

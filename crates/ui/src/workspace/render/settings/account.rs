@@ -4,7 +4,7 @@ use crate::gpui_component::{
 };
 use gpui::{Entity, IntoElement, div, prelude::*, px};
 
-use super::settings::preferences::group;
+use super::preferences::group;
 use crate::{
     actions::SignOutOfGitHub,
     icons::Octicon,

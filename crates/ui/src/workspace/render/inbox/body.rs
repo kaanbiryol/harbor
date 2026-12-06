@@ -1,7 +1,7 @@
 use crate::gpui_component::skeleton::Skeleton;
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, uniform_list};
 
-use super::inbox_pull_request_row::render_pull_request_row;
+use super::pull_request_row::render_pull_request_row;
 use crate::{
     icons::Octicon,
     panels::{render_empty_state, render_error_panel_card},

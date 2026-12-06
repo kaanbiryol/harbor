@@ -10,6 +10,9 @@ use crate::{
     workspace::{AppView, SettingsSection},
 };
 
+mod account;
+mod auth_methods;
+mod auth_status;
 pub(super) mod preferences;
 
 impl AppView {
@@ -148,10 +151,7 @@ fn render_github_settings(view: Entity<AppView>, cx: &mut App) -> impl IntoEleme
         .child(view_state.render_github_settings_account_for_dialog(view.clone()));
 
     if let Some(status) = auth_switch_status {
-        content = content.child(super::settings_auth_status::render_auth_switch_status(
-            status,
-            view.clone(),
-        ));
+        content = content.child(auth_status::render_auth_switch_status(status, view.clone()));
     }
 
     content.child(view_state.render_auth_method_rows_for_dialog(view.clone()))
