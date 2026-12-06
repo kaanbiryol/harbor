@@ -80,7 +80,7 @@ fn main() {
 fn install_rustls_provider() {
     // Octocrab and GPUI's HTTP client can enable different Rustls providers
     // through feature unification, so choose the provider before either client
-    // performs TLS setup.
+    // performs TLS setup. An error only means a provider is already installed.
     drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
 }
 
@@ -90,10 +90,11 @@ fn init_logging() {
         .with_target("harbor_github", tracing::Level::INFO)
         .with_target("harbor_ui", tracing::Level::INFO);
 
-    drop(
-        tracing_subscriber::registry()
-            .with(tracing_subscriber::fmt::layer().with_target(true))
-            .with(filter)
-            .try_init(),
-    );
+    if let Err(error) = tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_target(true))
+        .with(filter)
+        .try_init()
+    {
+        eprintln!("failed to initialize logging: {error}");
+    }
 }
