@@ -1,6 +1,4 @@
-use harbor_domain::{PullRequest, RepoId};
-
-use super::{PullRequestInboxMode, PullRequestInboxPageInfo};
+use harbor_domain::PullRequest;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PullRequestInboxRefreshIntent {
@@ -33,71 +31,6 @@ impl PullRequestInboxRefreshIntent {
     }
 }
 
-pub fn pull_request_inbox_loading_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-) -> String {
-    format!(
-        "Loading {} from {}",
-        mode.status_label(),
-        repository.full_name()
-    )
-}
-
-pub fn pull_request_inbox_loaded_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-    count: usize,
-    page_info: &PullRequestInboxPageInfo,
-) -> String {
-    match page_info.total_count {
-        Some(total_count) if count < total_count => format!(
-            "Loaded {count} of {total_count} {} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-        _ if page_info.has_next_page() => format!(
-            "Loaded first {count} {} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-        _ => format!(
-            "Loaded {count} {} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-    }
-}
-
-pub fn pull_request_inbox_loaded_more_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-    appended_count: usize,
-    loaded_count: usize,
-    page_info: &PullRequestInboxPageInfo,
-) -> String {
-    match page_info.total_count {
-        Some(total_count) => format!(
-            "Loaded {appended_count} more {}; showing {loaded_count} of {total_count} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-        None => format!(
-            "Loaded {appended_count} more {}; showing {loaded_count} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-    }
-}
-
-pub fn pull_request_inbox_failed_status(repository: &RepoId, mode: PullRequestInboxMode) -> String {
-    format!(
-        "Failed to load {} from {}",
-        mode.status_label(),
-        repository.full_name()
-    )
-}
-
 pub fn append_pull_request_page(
     pull_requests: &mut Vec<PullRequest>,
     page_pull_requests: Vec<PullRequest>,
@@ -120,8 +53,7 @@ pub fn append_pull_request_page(
 
 #[cfg(test)]
 mod tests {
-    use harbor_domain::{ChecksSummary, MergeState, PullRequestState};
-    use harbor_github::PullRequestPageCursor;
+    use harbor_domain::{ChecksSummary, MergeState, PullRequestState, RepoId};
 
     use super::*;
 
@@ -178,46 +110,6 @@ mod tests {
                 .map(|pull_request| (pull_request.number, pull_request.title.as_str()))
                 .collect::<Vec<_>>(),
             vec![(7, "Updated title"), (8, "Add feature")]
-        );
-    }
-
-    #[test]
-    fn formats_pull_request_inbox_refresh_statuses() {
-        let repository = RepoId::new("acme", "app");
-        let mode = PullRequestInboxMode::Open;
-        let partial_page = PullRequestInboxPageInfo {
-            total_count: Some(12),
-            next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-        };
-        let paged_without_total = PullRequestInboxPageInfo {
-            total_count: None,
-            next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-        };
-        let complete_page = PullRequestInboxPageInfo::default();
-
-        assert_eq!(
-            pull_request_inbox_loading_status(&repository, mode),
-            "Loading open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &partial_page),
-            "Loaded 10 of 12 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &paged_without_total),
-            "Loaded first 10 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &complete_page),
-            "Loaded 10 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_more_status(&repository, mode, 2, 12, &partial_page),
-            "Loaded 2 more open pull requests; showing 12 of 12 from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_failed_status(&repository, mode),
-            "Failed to load open pull requests from acme/app"
         );
     }
 }
