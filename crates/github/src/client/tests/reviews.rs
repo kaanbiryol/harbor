@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::super::{
     GitHubClient, SubmitPullRequestReviewEvent,
-    test_support::{REVIEW_COMMENT_PAGE_SIZE, RecordingTransport, review_thread_comment_json},
+    test_support::{REST_PAGE_SIZE, RecordingTransport, review_thread_comment_json},
 };
 use harbor_domain::{ReactionContent, ReviewCommentRange, ReviewSide};
 
@@ -106,7 +106,7 @@ fn counts_pull_request_review_comments_endpoint() {
         .get_responses
         .lock()
         .expect("get responses mutex should not be poisoned") = vec![
-        Value::Array((0..REVIEW_COMMENT_PAGE_SIZE).map(|_| json!({})).collect()),
+        Value::Array((0..REST_PAGE_SIZE).map(|_| json!({})).collect()),
         json!([{}, {}]),
     ];
     let client = GitHubClient::new(transport.clone());
@@ -114,7 +114,7 @@ fn counts_pull_request_review_comments_endpoint() {
     let count = smol::block_on(client.pull_request_review_comment_count("acme", "app", 7, "12345"))
         .unwrap();
 
-    assert_eq!(count, REVIEW_COMMENT_PAGE_SIZE + 2);
+    assert_eq!(count, REST_PAGE_SIZE + 2);
     let gets = transport
         .gets
         .lock()

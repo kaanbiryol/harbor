@@ -601,5 +601,3 @@ pub(super) const REVIEW_REQUESTS_SEARCH_QUERY: &str =
 
 pub(super) const REPOSITORY_PAGE_SIZE: usize = 100;
 pub(super) const REPOSITORY_PAGE_SIZE_QUERY: &str = "100";
-pub(super) const REVIEW_COMMENT_PAGE_SIZE: usize = 100;
-pub(super) const REVIEW_COMMENT_PAGE_SIZE_QUERY: &str = "100";

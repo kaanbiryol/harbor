@@ -13,8 +13,7 @@ use super::{
         ADD_PULL_REQUEST_REVIEW_MUTATION, ADD_PULL_REQUEST_REVIEW_THREAD_MUTATION,
         ADD_PULL_REQUEST_REVIEW_THREAD_REPLY_MUTATION, ADD_REACTION_MUTATION,
         DELETE_REVIEW_COMMENT_MUTATION, REMOVE_REACTION_MUTATION, RESOLVE_REVIEW_THREAD_MUTATION,
-        REVIEW_COMMENT_PAGE_SIZE, REVIEW_COMMENT_PAGE_SIZE_QUERY, REVIEW_THREAD_COMMENTS_QUERY,
-        REVIEW_THREADS_QUERY, SUBMIT_PULL_REQUEST_REVIEW_MUTATION,
+        REVIEW_THREAD_COMMENTS_QUERY, REVIEW_THREADS_QUERY, SUBMIT_PULL_REQUEST_REVIEW_MUTATION,
         UNRESOLVE_REVIEW_THREAD_MUTATION, UPDATE_REVIEW_COMMENT_MUTATION,
         add_review_thread_reply_input, graphql_review_thread_input, graphql_string_at,
         rest_review_comment_body, submit_pull_request_review_input,
@@ -29,7 +28,6 @@ const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
 const REVIEW_THREAD_PAGE_SIZE: usize = 100;
 const REVIEW_THREAD_INITIAL_COMMENT_PAGE_SIZE: usize = 1;
 const REVIEW_THREAD_COMMENT_PAGE_SIZE: usize = 50;
-const PULL_REQUEST_COMMENT_PAGE_SIZE: usize = 100;
 
 impl<T> GitHubClient<T>
 where
@@ -58,37 +56,16 @@ where
         review_id: &str,
     ) -> Result<usize> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/comments");
-        let mut count = 0;
-        let mut page = 1;
-
-        loop {
-            let page_string = page.to_string();
-            let response = self
-                .transport
-                .rest_get(
-                    &path,
-                    &[
-                        ("per_page", REVIEW_COMMENT_PAGE_SIZE_QUERY),
-                        ("page", page_string.as_str()),
-                    ],
-                )
-                .await?;
-            let comments = response.as_array().ok_or_else(|| {
-                GitHubError::Mapping(
+        let comments = self
+            .rest_get_pages(&path, &[], usize::MAX, |response| match response {
+                Value::Array(comments) => Ok(comments),
+                _ => Err(GitHubError::Mapping(
                     "pull request review comments response was not an array".to_string(),
-                )
-            })?;
-            let page_count = comments.len();
-            count += page_count;
+                )),
+            })
+            .await?;
 
-            if page_count < REVIEW_COMMENT_PAGE_SIZE {
-                break;
-            }
-
-            page += 1;
-        }
-
-        Ok(count)
+        Ok(comments.len())
     }
 
     pub async fn list_pull_request_comments(
@@ -98,30 +75,13 @@ where
         number: u64,
     ) -> Result<Vec<PullRequestComment>> {
         let path = format!("/repos/{owner}/{repo}/issues/{number}/comments");
-        let mut comments = Vec::new();
-        let mut page = 1;
-
-        loop {
-            let page_string = page.to_string();
-            let response = self
-                .transport
-                .rest_get(
-                    &path,
-                    &[("per_page", "100"), ("page", page_string.as_str())],
-                )
-                .await?;
-            let page_comments = dto::pull_request_comments_from_value(response)?;
-            let page_count = page_comments.len();
-            comments.extend(page_comments);
-
-            if page_count < PULL_REQUEST_COMMENT_PAGE_SIZE {
-                break;
-            }
-
-            page += 1;
-        }
-
-        Ok(comments)
+        self.rest_get_pages(
+            &path,
+            &[],
+            usize::MAX,
+            dto::pull_request_comments_from_value,
+        )
+        .await
     }
 
     pub async fn create_pull_request_comment(

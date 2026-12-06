@@ -26,9 +26,7 @@ use super::{
 const PULL_REQUEST_ENRICHMENT_CHUNK_SIZE: usize = 25;
 const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
 const PULL_REQUEST_FILE_PAGE_SIZE: usize = 100;
-const PULL_REQUEST_FILE_PAGE_SIZE_QUERY: &str = "100";
 const PULL_REQUEST_COMMIT_PAGE_LIMIT: usize = 3;
-const PULL_REQUEST_COMMIT_PAGE_SIZE: usize = 100;
 
 impl<T> GitHubClient<T>
 where
@@ -273,40 +271,14 @@ where
         number: u64,
     ) -> Result<Vec<DiffFile>> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/files");
-        let mut files = Vec::new();
-        let mut page = 1;
-
-        loop {
-            if page > PULL_REQUEST_FILE_PAGE_LIMIT {
-                return Err(GitHubError::RequestBudget(format!(
-                    "stopped loading pull request files after {PULL_REQUEST_FILE_PAGE_LIMIT} pages"
-                )));
-            }
-
-            let page_string = page.to_string();
-            let response = self
-                .transport
-                .rest_get(
-                    &path,
-                    &[
-                        ("per_page", PULL_REQUEST_FILE_PAGE_SIZE_QUERY),
-                        ("page", page_string.as_str()),
-                    ],
-                )
-                .await?;
-            let mut page_files = dto::diff_files_from_value(response)?;
-            let page_count = page_files.len();
-            files.append(&mut page_files);
-
-            if page_count < PULL_REQUEST_FILE_PAGE_SIZE {
-                break;
-            }
-            if page == PULL_REQUEST_FILE_PAGE_LIMIT {
-                break;
-            }
-
-            page += 1;
-        }
+        let mut files = self
+            .rest_get_pages(
+                &path,
+                &[],
+                PULL_REQUEST_FILE_PAGE_LIMIT,
+                dto::diff_files_from_value,
+            )
+            .await?;
 
         let viewed_states = self
             .list_pull_request_file_viewed_states(owner, repo, number)
@@ -343,26 +315,13 @@ where
         number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/commits");
-        let mut commits = Vec::new();
-
-        for page in 1..=PULL_REQUEST_COMMIT_PAGE_LIMIT {
-            let page_string = page.to_string();
-            let response = self
-                .transport
-                .rest_get(
-                    &path,
-                    &[("per_page", "100"), ("page", page_string.as_str())],
-                )
-                .await?;
-            let mut page_commits = dto::pull_request_commits_from_value(response)?;
-            let page_count = page_commits.len();
-            commits.append(&mut page_commits);
-            if page_count < PULL_REQUEST_COMMIT_PAGE_SIZE {
-                break;
-            }
-        }
-
-        Ok(commits)
+        self.rest_get_pages(
+            &path,
+            &[],
+            PULL_REQUEST_COMMIT_PAGE_LIMIT,
+            dto::pull_request_commits_from_value,
+        )
+        .await
     }
 
     async fn list_pull_request_file_viewed_states(

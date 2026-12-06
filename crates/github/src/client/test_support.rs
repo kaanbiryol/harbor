@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-pub(super) use super::requests::{REPOSITORY_PAGE_SIZE, REVIEW_COMMENT_PAGE_SIZE};
+pub(super) use super::{REST_PAGE_SIZE, requests::REPOSITORY_PAGE_SIZE};
 use crate::{ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, Result};
 
 pub(super) type RecordedGet = (String, Vec<(String, String)>);

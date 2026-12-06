@@ -66,23 +66,8 @@ where
         git_ref: &str,
     ) -> Result<Vec<CheckRun>> {
         let path = format!("/repos/{owner}/{repo}/commits/{git_ref}/check-runs");
-        let mut checks = Vec::new();
-        let mut page = 1;
-        loop {
-            let page_number = page.to_string();
-            let mut query = vec![("per_page", "100")];
-            if page > 1 {
-                query.push(("page", page_number.as_str()));
-            }
-            let response = self.transport.rest_get(&path, &query).await?;
-            let batch = dto::check_runs_from_value(response)?;
-            let complete = batch.len() < 100;
-            checks.extend(batch);
-            if complete {
-                return Ok(checks);
-            }
-            page += 1;
-        }
+        self.rest_get_pages(&path, &[], usize::MAX, dto::check_runs_from_value)
+            .await
     }
 
     pub async fn list_workflow_runs_for_head(
@@ -92,23 +77,13 @@ where
         head_sha: &str,
     ) -> Result<Vec<WorkflowRun>> {
         let path = format!("/repos/{owner}/{repo}/actions/runs");
-        let mut runs = Vec::new();
-        let mut page = 1;
-        loop {
-            let page_number = page.to_string();
-            let mut query = vec![("head_sha", head_sha), ("per_page", "100")];
-            if page > 1 {
-                query.push(("page", page_number.as_str()));
-            }
-            let response = self.transport.rest_get(&path, &query).await?;
-            let batch = dto::workflow_runs_from_value(response)?;
-            let complete = batch.len() < 100;
-            runs.extend(batch);
-            if complete {
-                return Ok(runs);
-            }
-            page += 1;
-        }
+        self.rest_get_pages(
+            &path,
+            &[("head_sha", head_sha)],
+            usize::MAX,
+            dto::workflow_runs_from_value,
+        )
+        .await
     }
 
     pub async fn list_workflow_jobs_for_run(
@@ -122,22 +97,8 @@ where
             .map(|attempt| format!("/attempts/{attempt}"))
             .unwrap_or_default();
         let path = format!("/repos/{owner}/{repo}/actions/runs/{run_id}{suffix}/jobs");
-        let mut jobs = Vec::new();
-        let mut page = 1;
-        loop {
-            let page_number = page.to_string();
-            let response = self
-                .transport
-                .rest_get(&path, &[("per_page", "100"), ("page", &page_number)])
-                .await?;
-            let batch = dto::workflow_jobs_from_value(response)?;
-            let complete = batch.len() < 100;
-            jobs.extend(batch);
-            if complete {
-                return Ok(jobs);
-            }
-            page += 1;
-        }
+        self.rest_get_pages(&path, &[], usize::MAX, dto::workflow_jobs_from_value)
+            .await
     }
 
     pub async fn workflow_run_log(
