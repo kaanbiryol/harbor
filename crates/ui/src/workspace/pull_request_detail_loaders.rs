@@ -57,10 +57,7 @@ impl AppView {
         &mut self,
         mut detail: PullRequest,
     ) {
-        let Some(selected) = self
-            .pull_requests
-            .get_mut(self.selection_state.pull_request_index())
-        else {
+        let Some(selected) = self.selected_pull_request_mut() else {
             return;
         };
         let description_changed = detail.body != selected.body;

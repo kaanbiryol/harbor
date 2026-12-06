@@ -1,5 +1,5 @@
 use gpui::Context;
-use harbor_domain::checks_summary_from_runs;
+use harbor_domain::{CheckRun, checks_summary_from_runs};
 use harbor_sync::{
     SyncTarget, refresh_pull_request_check_runs, refresh_pull_request_workflow_runs,
 };
@@ -12,6 +12,14 @@ use crate::{
 };
 
 impl AppView {
+    pub(super) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
+        let summary = checks_summary_from_runs(&check_runs);
+        self.detail_state.replace_check_runs(check_runs);
+        if let Some(selected) = self.selected_pull_request_mut() {
+            selected.checks_summary = summary;
+        }
+    }
+
     pub(super) fn spawn_pull_request_checks_loader(
         &mut self,
         load: SelectedPullRequestLoad,
@@ -53,16 +61,8 @@ impl AppView {
                     Ok(check_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestChecks);
                         let count = check_runs.len();
-                        let summary = checks_summary_from_runs(&check_runs);
-                        view.detail_state.replace_check_runs(check_runs);
+                        view.apply_check_runs(check_runs);
                         view.detail_state.apply_checks_success();
-
-                        if let Some(selected) = view
-                            .pull_requests
-                            .get_mut(view.selection_state.pull_request_index())
-                        {
-                            selected.checks_summary = summary;
-                        }
 
                         view.status = format!("Loaded {count} check runs for PR #{number}");
                     }

@@ -97,10 +97,7 @@ impl AppView {
     }
 
     fn set_selected_unresolved_thread_count(&mut self, unresolved_count: usize) {
-        if let Some(selected) = self
-            .pull_requests
-            .get_mut(self.selection_state.pull_request_index())
-        {
+        if let Some(selected) = self.selected_pull_request_mut() {
             selected.unresolved_threads = unresolved_count;
         }
     }

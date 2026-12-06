@@ -243,6 +243,11 @@ impl AppView {
             .get(self.selection_state.pull_request_index())
     }
 
+    fn selected_pull_request_mut(&mut self) -> Option<&mut PullRequest> {
+        self.pull_requests
+            .get_mut(self.selection_state.pull_request_index())
+    }
+
     fn selected_pull_request_number(&self) -> Option<u64> {
         self.selected_pull_request().map(|pr| pr.number)
     }

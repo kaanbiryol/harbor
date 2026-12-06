@@ -2,7 +2,7 @@ use crate::gpui_component::ActiveTheme;
 use gpui::{AppContext, Context};
 use harbor_domain::{
     CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestReview, ReviewThread,
-    WorkflowRun, checks_summary_from_runs,
+    WorkflowRun,
 };
 use harbor_sync::SyncTarget;
 
@@ -112,14 +112,7 @@ impl AppView {
                             if let Some(check_runs) = cached.check_runs
                                 && view.detail_state.check_runs().is_empty()
                             {
-                                let summary = checks_summary_from_runs(&check_runs);
-                                view.detail_state.replace_check_runs(check_runs);
-                                if let Some(selected) = view
-                                    .pull_requests
-                                    .get_mut(view.selection_state.pull_request_index())
-                                {
-                                    selected.checks_summary = summary;
-                                }
+                                view.apply_check_runs(check_runs);
                                 applied_any = true;
                             }
 
