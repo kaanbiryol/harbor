@@ -25,6 +25,14 @@ impl AppView {
     ) -> AnyElement {
         let (_, review_tone) = review_readiness(pr.review_decision);
         let (_, merge_description, merge_tone) = merge_readiness(pr);
+        // Most merge states repeat the status headline; only surface the ones it cannot express.
+        let show_merge_row = match classify_merge_readiness(pr) {
+            MergeReadiness::Behind => true,
+            MergeReadiness::Blocked => {
+                classify_pull_request_readiness(pr) == PullRequestReadiness::Ready
+            }
+            _ => false,
+        };
         let (status_label, status_description, status_tone) = pull_request_readiness(pr);
         let merge_queue_status = pull_request_merge_queue_status(pr);
         let unresolved_tone = if pr.unresolved_threads == 0 {
@@ -46,17 +54,10 @@ impl AppView {
         } else {
             format!("{} passed", pr.checks_summary.passed)
         };
-        let checks_summary_title = if pr.checks_summary.failed > 0 {
-            "Checks need attention"
-        } else if pr.checks_summary.pending > 0 {
-            "Checks running"
-        } else {
-            "Checks passed"
-        };
         let (conflicts_label, conflicts_tone) = if pr.merge_state == Some(MergeState::Dirty) {
-            ("Conflicts", Tone::Danger)
+            ("Resolve to merge", Tone::Danger)
         } else {
-            ("No conflicts", Tone::Success)
+            ("None", Tone::Success)
         };
 
         render_overview_card("PR status")
@@ -67,7 +68,7 @@ impl AppView {
                 status_description,
                 status_tone,
             ))
-            .child(render_readiness_section_title("Readiness checklist"))
+            .child(render_readiness_divider())
             .child(render_readiness_row(
                 "pull-request-review-readiness-row",
                 "Review",
@@ -76,14 +77,16 @@ impl AppView {
                 review_tone,
                 false,
             ))
-            .child(render_readiness_row(
-                "pull-request-merge-readiness-row",
-                "Merge",
-                merge_description,
-                Octicon::CheckCircle,
-                merge_tone,
-                false,
-            ))
+            .when(show_merge_row, |card| {
+                card.child(render_readiness_row(
+                    "pull-request-merge-readiness-row",
+                    "Merge",
+                    merge_description,
+                    Octicon::CheckCircle,
+                    merge_tone,
+                    false,
+                ))
+            })
             .child(
                 div()
                     .debug_selector(|| "pull-request-unresolved-conversations".to_string())
@@ -109,7 +112,7 @@ impl AppView {
                         })),
                     ),
             )
-            .child(render_readiness_section_title("Summary"))
+            .child(render_readiness_divider())
             .when_some(merge_queue_status, |card, queue_status| {
                 let (icon, value) = match queue_status {
                     PullRequestMergeQueueStatus::Waiting => {
@@ -130,19 +133,15 @@ impl AppView {
             })
             .child(render_summary_row(
                 "pull-request-checks-summary-row",
-                checks_summary_title,
+                "Checks",
                 checks_label,
                 Octicon::CheckCircle,
                 checks_tone,
             ))
             .child(render_summary_row(
                 "pull-request-conflicts-summary-row",
+                "Conflicts",
                 conflicts_label,
-                if conflicts_tone == Tone::Success {
-                    "Up to date"
-                } else {
-                    "Resolve to merge"
-                },
                 Octicon::CheckCircle,
                 conflicts_tone,
             ))
@@ -241,17 +240,11 @@ pub(super) fn render_readiness_status(
         )
 }
 
-pub(super) fn render_readiness_section_title(title: &'static str) -> Div {
+fn render_readiness_divider() -> Div {
     div()
-        .mt_2()
-        .pt_3()
-        .pb_1()
+        .my_2()
         .border_t_1()
         .border_color(color::border_subtle())
-        .text_sm()
-        .font_semibold()
-        .text_color(color::text_primary())
-        .child(title)
 }
 
 pub(super) fn render_summary_row(
