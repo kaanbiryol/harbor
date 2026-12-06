@@ -104,8 +104,6 @@ impl AppView {
         pr: Option<&PullRequest>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let dense_content = matches!(self.active_tab, PanelTab::Diff | PanelTab::Logs);
-
         div()
             .debug_selector(|| "pull-request-panel".to_string())
             .flex_1()
@@ -125,8 +123,11 @@ impl AppView {
                     .flex_col()
                     .min_h_0()
                     .min_w_0()
-                    .when(dense_content, |element| element.p_2())
-                    .when(!dense_content, |element| element.p_3())
+                    .map(|element| match self.active_tab {
+                        PanelTab::Diff => element,
+                        PanelTab::Logs => element.p_2(),
+                        _ => element.p_3(),
+                    })
                     .text_sm()
                     .child(match self.active_tab {
                         PanelTab::Overview => self

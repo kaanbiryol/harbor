@@ -24,7 +24,7 @@ use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
 
 use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
-use crate::visual::{color, font};
+use crate::visual::{color, font, layout as visual_layout};
 use crate::workspace::{AppView, ReviewComposer};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
@@ -99,6 +99,7 @@ pub(crate) fn render_diff_panel(
             .flex_col()
             .flex_1()
             .min_h_0()
+            .p_2()
             .child(render_loading_panel_skeleton(
                 "diff-loading-skeleton",
                 24,
@@ -113,6 +114,7 @@ pub(crate) fn render_diff_panel(
             .flex_col()
             .flex_1()
             .min_h_0()
+            .p_2()
             .child(render_error_panel_card(error.to_string()))
             .into_any_element();
     }
@@ -164,7 +166,7 @@ pub(crate) fn render_diff_panel(
     let row_frame = input.row_frame.clone();
     let commit_scope = input
         .commit_sha
-        .map(|sha| render_commit_scope_banner(sha, input.pull_request, cx));
+        .map(|sha| render_commit_scope_banner(sha, input.pull_request, cx).into_any_element());
 
     div()
         .image_cache(gpui::retain_all("diff-review-avatar-cache"))
@@ -174,25 +176,35 @@ pub(crate) fn render_diff_panel(
         .flex_1()
         .min_h_0()
         .min_w_0()
-        .when_some(commit_scope, |element, scope| element.gap_2().child(scope))
         .child(
-            div().flex().justify_end().pb_1().child(
-                Button::new("diff-wrap-lines")
-                    .xsmall()
-                    .compact()
-                    .ghost()
-                    .label("Wrap lines")
-                    .selected(wrap_lines)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.update_preferences(
-                            |preferences| {
-                                preferences.wrap_diff_lines = !preferences.wrap_diff_lines
-                            },
-                            cx,
-                        )
-                    })),
-            ),
+            div()
+                .flex_none()
+                .h(px(visual_layout::CHANGED_FILE_TOOLBAR_HEIGHT))
+                .px_3()
+                .flex()
+                .items_center()
+                .justify_end()
+                .border_b_1()
+                .border_color(color::border())
+                .bg(color::content_background())
+                .child(
+                    Button::new("diff-wrap-lines")
+                        .xsmall()
+                        .compact()
+                        .ghost()
+                        .label("Wrap lines")
+                        .selected(wrap_lines)
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.update_preferences(
+                                |preferences| {
+                                    preferences.wrap_diff_lines = !preferences.wrap_diff_lines
+                                },
+                                cx,
+                            )
+                        })),
+                ),
         )
+        .when_some(commit_scope, |element, scope| element.child(scope))
         .child(
             div()
                 .flex()
@@ -200,8 +212,6 @@ pub(crate) fn render_diff_panel(
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
-                .border_1()
-                .border_color(color::border())
                 .bg(color::content_background())
                 .overflow_hidden()
                 .child(
@@ -300,7 +310,7 @@ fn render_commit_scope_banner(
         .gap_3()
         .px_3()
         .py_2()
-        .border_1()
+        .border_b_1()
         .border_color(color::border())
         .bg(color::content_background())
         .text_sm()
