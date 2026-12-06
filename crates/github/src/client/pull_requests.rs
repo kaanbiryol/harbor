@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
 use harbor_domain::{
-    DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, RepoId,
+    DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
+    RepoId,
 };
 use serde_json::json;
 
 use crate::{
-    ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, PullRequestEnrichment,
-    PullRequestPage, PullRequestPageCursor, Result, dto,
+    ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, PullRequestPage,
+    PullRequestPageCursor, Result, dto,
 };
 
 use super::{
@@ -22,7 +23,6 @@ use super::{
     },
 };
 
-const REPOSITORY_PULL_REQUEST_PAGE_LIMIT: usize = 10;
 const PULL_REQUEST_ENRICHMENT_CHUNK_SIZE: usize = 25;
 const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
 const PULL_REQUEST_FILE_PAGE_SIZE: usize = 100;
@@ -34,59 +34,6 @@ impl<T> GitHubClient<T>
 where
     T: GitHubTransport,
 {
-    pub async fn list_open_pull_requests(
-        &self,
-        owner: &str,
-        repo: &str,
-    ) -> Result<Vec<PullRequest>> {
-        let path = format!("/repos/{owner}/{repo}/pulls");
-        let response = self
-            .transport
-            .rest_get(
-                &path,
-                &[
-                    ("state", "open"),
-                    ("per_page", "50"),
-                    ("sort", "created"),
-                    ("direction", "desc"),
-                ],
-            )
-            .await?;
-
-        dto::pull_requests_from_value(RepoId::new(owner, repo), response)
-    }
-
-    pub async fn list_repository_pull_requests(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-    ) -> Result<Vec<PullRequest>> {
-        let mut pull_requests = Vec::new();
-        let mut cursor = None;
-        let mut pages_loaded = 0;
-
-        loop {
-            if pages_loaded >= REPOSITORY_PULL_REQUEST_PAGE_LIMIT {
-                return Err(GitHubError::RequestBudget(format!(
-                    "stopped loading repository pull requests after {REPOSITORY_PULL_REQUEST_PAGE_LIMIT} pages"
-                )));
-            }
-            pages_loaded += 1;
-
-            let page = self
-                .list_repository_pull_request_page(repository, filter, cursor, 100)
-                .await?;
-            pull_requests.extend(page.pull_requests);
-
-            match page.next_cursor {
-                Some(next_cursor) => cursor = Some(next_cursor),
-                None => break,
-            }
-        }
-
-        Ok(pull_requests)
-    }
-
     pub async fn list_repository_pull_request_page(
         &self,
         repository: &RepoId,
@@ -212,71 +159,6 @@ where
             .await?;
 
         dto::pull_request_search_count_from_graphql_value(response)
-    }
-
-    pub async fn list_repository_pull_requests_light(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-        validator: Option<&HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<PullRequest>>> {
-        if filter == PullRequestListFilter::NeedsReview {
-            return self
-                .list_repository_pull_requests(repository, filter)
-                .await
-                .map(|pull_requests| ConditionalFetch::Modified {
-                    value: pull_requests,
-                    validator: None,
-                });
-        }
-
-        let path = format!("/repos/{}/{}/pulls", repository.owner, repository.name);
-        let state = pull_request_rest_state(filter);
-        let first_page_query = [
-            ("state", state),
-            ("per_page", "100"),
-            ("sort", "created"),
-            ("direction", "desc"),
-        ];
-        let first_page = self
-            .transport
-            .rest_get_conditional(&path, &first_page_query, validator)
-            .await?;
-        let (mut pull_requests, validator) = match first_page {
-            ConditionalFetch::NotModified { validator } => {
-                return Ok(ConditionalFetch::NotModified { validator });
-            }
-            ConditionalFetch::Modified { value, validator } => (
-                dto::pull_requests_from_value(repository.clone(), value)?,
-                validator,
-            ),
-        };
-
-        let mut page = 2;
-        while pull_requests.len() == (page - 1) * 100 && page <= REPOSITORY_PULL_REQUEST_PAGE_LIMIT
-        {
-            let page_string = page.to_string();
-            let page_query = [
-                ("state", state),
-                ("per_page", "100"),
-                ("sort", "created"),
-                ("direction", "desc"),
-                ("page", page_string.as_str()),
-            ];
-            let value = self.transport.rest_get(&path, &page_query).await?;
-            let page_pull_requests = dto::pull_requests_from_value(repository.clone(), value)?;
-            let page_count = page_pull_requests.len();
-            pull_requests.extend(page_pull_requests);
-            if page_count < 100 {
-                break;
-            }
-            page += 1;
-        }
-
-        Ok(ConditionalFetch::Modified {
-            value: pull_requests,
-            validator,
-        })
     }
 
     pub async fn list_repository_pull_requests_light_page(

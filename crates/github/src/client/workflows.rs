@@ -152,13 +152,6 @@ where
             .await
     }
 
-    pub async fn rerun_workflow_run(&self, owner: &str, repo: &str, run_id: u64) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/actions/runs/{run_id}/rerun");
-        self.transport.rest_post(&path, json!({})).await?;
-
-        Ok(())
-    }
-
     pub async fn rerun_failed_jobs(&self, owner: &str, repo: &str, run_id: u64) -> Result<()> {
         let path = format!("/repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs");
         self.transport.rest_post(&path, json!({})).await?;

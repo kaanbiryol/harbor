@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use gpui::TestAppContext;
-use harbor_github::{ConditionalFetch, PullRequestEnrichment};
+use harbor_domain::PullRequestEnrichment;
+use harbor_github::ConditionalFetch;
 use harbor_sync::{SyncState, SyncTarget};
 
 use crate::{

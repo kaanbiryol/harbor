@@ -51,10 +51,6 @@ impl<T> GitHubClient<T> {
     pub fn new(transport: T) -> Self {
         Self { transport }
     }
-
-    pub fn transport(&self) -> &T {
-        &self.transport
-    }
 }
 
 impl<T> GitHubClient<T>

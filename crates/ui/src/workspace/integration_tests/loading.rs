@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{RepoId, ReviewThreadState, Workflow, WorkflowState};
+use harbor_domain::{PullRequestEnrichment, RepoId, ReviewThreadState, Workflow, WorkflowState};
 use harbor_github::{ConditionalFetch, WorkflowRunPage};
 
 use crate::{
@@ -136,7 +136,7 @@ async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut T
         value: vec![pull_request.clone()],
         validator: None,
     }));
-    api.push_pull_request_enrichments(Ok(vec![harbor_github::PullRequestEnrichment {
+    api.push_pull_request_enrichments(Ok(vec![PullRequestEnrichment {
         node_id: pull_request.node_id.clone(),
         review_decision: pull_request.review_decision,
         merge_state: pull_request.merge_state,

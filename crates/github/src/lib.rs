@@ -4,18 +4,13 @@ mod dto;
 mod session;
 mod transport;
 
+use client::GitHubClient;
 pub use client::{
-    GitHubClient, PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList,
-    WorkflowRunPage,
-};
-pub use harbor_domain::{
-    PullRequestEnrichment, PullRequestMetadataOptions, SubmitPullRequestReviewEvent,
+    PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, WorkflowRunPage,
 };
 pub use session::GitHubSession;
-pub use transport::{
-    GhCliTransport, GitHubDeviceFlow, GitHubTransport, GitHubTransportSource, OctocrabTransport,
-    start_oauth_device_flow,
-};
+pub use transport::{GhCliTransport, GitHubDeviceFlow, start_oauth_device_flow};
+use transport::{GitHubTransport, GitHubTransportSource, OctocrabTransport};
 
 pub type Result<T> = std::result::Result<T, GitHubError>;
 

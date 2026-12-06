@@ -54,10 +54,6 @@ impl OctocrabTransport {
             runtime: Arc::new(runtime),
         })
     }
-
-    pub async fn preflight(&self) -> Result<()> {
-        self.rest_get("/user", &[]).await.map(drop)
-    }
 }
 
 pub(super) type OctocrabRequestFuture =

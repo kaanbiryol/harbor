@@ -1,6 +1,6 @@
-use harbor_domain::RepoId;
+use harbor_domain::{PullRequestMetadataOptions, RepoId};
 
-use crate::{GitHubTransport, PullRequestMetadataOptions, RepositoryList, Result, dto};
+use crate::{GitHubTransport, RepositoryList, Result, dto};
 
 use super::{
     GitHubClient,

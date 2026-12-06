@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use gpui::{SystemNotificationResponse, TestAppContext};
-use harbor_domain::{ChecksSummary, MergeState, PullRequest, PullRequestState};
-use harbor_github::{
-    ConditionalFetch, PullRequestEnrichment, PullRequestPage, PullRequestPageCursor,
+use harbor_domain::{
+    ChecksSummary, MergeState, PullRequest, PullRequestEnrichment, PullRequestState,
 };
+use harbor_github::{ConditionalFetch, PullRequestPage, PullRequestPageCursor};
 
 use crate::{
     actions::OpenMarkdownLink,

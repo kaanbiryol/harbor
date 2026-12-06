@@ -1,7 +1,7 @@
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::super::{GitHubClient, PullRequestListFilter, test_support::RecordingTransport};
-use crate::{ConditionalFetch, HttpCacheValidator, PullRequestPageCursor};
+use crate::{ConditionalFetch, PullRequestPageCursor};
 use harbor_domain::{FileViewedState, MergeMethod, MergeQueueState, RepoId};
 
 #[test]
@@ -106,8 +106,13 @@ fn queries_repository_pull_request_filters() {
         }));
         let client = GitHubClient::new(transport.clone());
 
-        smol::block_on(client.list_repository_pull_requests(&RepoId::new("acme", "app"), filter))
-            .unwrap();
+        smol::block_on(client.list_repository_pull_request_page(
+            &RepoId::new("acme", "app"),
+            filter,
+            None,
+            100,
+        ))
+        .unwrap();
 
         let calls = transport
             .graphql_calls
@@ -131,63 +136,6 @@ fn queries_repository_pull_request_filters() {
             })
         );
     }
-}
-
-#[test]
-fn paginates_repository_pull_requests() {
-    let transport = RecordingTransport::default();
-    *transport
-        .graphql_responses
-        .lock()
-        .expect("graphql responses mutex should not be poisoned") = vec![
-        json!({
-            "data": {
-                "search": {
-                    "pageInfo": {
-                        "hasNextPage": true,
-                        "endCursor": "cursor-1"
-                    },
-                    "nodes": []
-                }
-            }
-        }),
-        json!({
-            "data": {
-                "search": {
-                    "pageInfo": {
-                        "hasNextPage": false,
-                        "endCursor": null
-                    },
-                    "nodes": []
-                }
-            }
-        }),
-    ];
-    let client = GitHubClient::new(transport.clone());
-
-    smol::block_on(
-        client.list_repository_pull_requests(
-            &RepoId::new("acme", "app"),
-            PullRequestListFilter::Open,
-        ),
-    )
-    .unwrap();
-
-    let calls = transport
-        .graphql_calls
-        .lock()
-        .expect("graphql calls mutex should not be poisoned");
-    assert_eq!(calls.len(), 2);
-    assert_eq!(
-        calls[0].1["searchQuery"],
-        "repo:acme/app is:pr is:open archived:false sort:created-desc"
-    );
-    assert_eq!(calls[0].1["after"], Value::Null);
-    assert_eq!(calls[0].1["first"], 100);
-    assert_eq!(calls[0].1["includeLabels"], false);
-    assert_eq!(calls[1].1["after"], "cursor-1");
-    assert_eq!(calls[1].1["first"], 100);
-    assert_eq!(calls[1].1["includeLabels"], false);
 }
 
 #[test]
@@ -275,90 +223,6 @@ fn counts_repository_pull_requests() {
         json!({
             "searchQuery": "repo:acme/app is:pr is:open archived:false review-requested:@me sort:created-desc",
         })
-    );
-}
-
-#[test]
-fn lists_light_pull_requests_with_conditional_validator() {
-    let transport = RecordingTransport::default();
-    let validator = HttpCacheValidator {
-        etag: Some("\"etag\"".to_string()),
-        last_modified: None,
-    };
-    *transport
-        .conditional_get_response
-        .lock()
-        .expect("conditional get response mutex should not be poisoned") =
-        Some(ConditionalFetch::Modified {
-            value: json!([{
-                "node_id": "pr-node",
-                "number": 7,
-                "title": "Add feature",
-                "body": null,
-                "html_url": "https://github.com/acme/app/pull/7",
-                "state": "open",
-                "draft": false,
-                "user": { "login": "octocat" },
-                "head": { "ref": "feature", "sha": "abc123" },
-                "base": { "ref": "main", "sha": "def456" },
-                "labels": [],
-                "merged": false,
-                "mergeable_state": "clean",
-                "created_at": "2026-05-01T09:00:00Z",
-                "updated_at": "2026-05-01T10:00:00Z"
-            }]),
-            validator: Some(validator.clone()),
-        });
-    let client = GitHubClient::new(transport.clone());
-
-    let result = smol::block_on(client.list_repository_pull_requests_light(
-        &RepoId::new("acme", "app"),
-        PullRequestListFilter::Open,
-        Some(&validator),
-    ))
-    .unwrap();
-
-    let ConditionalFetch::Modified {
-        value,
-        validator: returned_validator,
-    } = result
-    else {
-        panic!("expected modified response");
-    };
-    assert_eq!(value.len(), 1);
-    assert_eq!(value[0].number, 7);
-    assert_eq!(
-        value[0].created_at.map(|time| time.to_rfc3339()),
-        Some("2026-05-01T09:00:00+00:00".to_string())
-    );
-    assert_eq!(returned_validator, Some(validator.clone()));
-
-    let calls = transport
-        .conditional_gets
-        .lock()
-        .expect("conditional gets mutex should not be poisoned");
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "/repos/acme/app/pulls");
-    assert_eq!(calls[0].2, Some(validator));
-    assert!(
-        calls[0]
-            .1
-            .contains(&("state".to_string(), "open".to_string()))
-    );
-    assert!(
-        calls[0]
-            .1
-            .contains(&("per_page".to_string(), "100".to_string()))
-    );
-    assert!(
-        calls[0]
-            .1
-            .contains(&("sort".to_string(), "created".to_string()))
-    );
-    assert!(
-        calls[0]
-            .1
-            .contains(&("direction".to_string(), "desc".to_string()))
     );
 }
 

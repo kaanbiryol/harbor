@@ -5,14 +5,15 @@ use crate::{
     GitHubPullRequestApi, GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi,
     GitHubReviewApi, GitHubReviewMutationApi, GitHubTransportSource, GitHubWorkflowApi,
     GitHubWorkflowMutationApi, HttpCacheValidator, OctocrabTransport, PullRequestCiSource,
-    PullRequestContentSource, PullRequestEnrichment, PullRequestInboxSource, PullRequestListFilter,
-    PullRequestPage, PullRequestPageCursor, RepositoryList, Result, SubmitPullRequestReviewEvent,
+    PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter, PullRequestPage,
+    PullRequestPageCursor, RepositoryList, Result,
 };
 use async_trait::async_trait;
 use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId, ReviewCommentRange,
-    ReviewThread, Workflow, WorkflowJob, WorkflowRun,
+    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
+    ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
+    WorkflowRun,
 };
 
 // One search page keeps the background check to a single request per interval.

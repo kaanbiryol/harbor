@@ -1,13 +1,14 @@
 use chrono::{DateTime, Utc};
 use harbor_domain::{
     CheckConclusion, CheckStatus, ChecksSummary, DiffFile, FileStatus, FileViewedState, Label,
-    MergeQueueState, MergeState, PullRequest, PullRequestCommit, PullRequestMergeCapabilities,
-    PullRequestPerson, PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
+    MergeQueueState, MergeState, PullRequest, PullRequestCommit, PullRequestEnrichment,
+    PullRequestMergeCapabilities, PullRequestPerson, PullRequestState, PullRequestTeam, RepoId,
+    ReviewDecision,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{GitHubError, PullRequestEnrichment, Result};
+use crate::{GitHubError, Result};
 
 mod file_viewed_states;
 mod stacks;

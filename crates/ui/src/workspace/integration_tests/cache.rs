@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{FileStatus, RepoId};
+use harbor_domain::{FileStatus, PullRequestEnrichment, RepoId};
 use harbor_github::ConditionalFetch;
 
 use crate::{
@@ -273,7 +273,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         value: vec![refreshed_pull_request.clone()],
         validator: None,
     }));
-    api.push_pull_request_enrichments(Ok(vec![harbor_github::PullRequestEnrichment {
+    api.push_pull_request_enrichments(Ok(vec![PullRequestEnrichment {
         node_id: refreshed_pull_request.node_id.clone(),
         review_decision: refreshed_pull_request.review_decision,
         merge_state: refreshed_pull_request.merge_state,
