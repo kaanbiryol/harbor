@@ -250,6 +250,10 @@ impl AppView {
             GitHubAuthSource::OAuth => "Signed in to GitHub".to_string(),
             GitHubAuthSource::GhCli => "Signed in with GitHub CLI".to_string(),
         };
+        // The sync loop may be sleeping through an idle delay it chose before sign-in, which
+        // would hold back the first notification and Dock badge check for up to a minute.
+        self.tasks.clear_sync_task();
+        self.ensure_sync_loop(cx);
         self.refresh_authenticated_github_user(cx);
     }
 
