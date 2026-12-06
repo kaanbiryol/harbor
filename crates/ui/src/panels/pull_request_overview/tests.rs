@@ -713,7 +713,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
         cx.debug_bounds("pull-request-unresolved-conversations")
             .is_some()
     );
-    assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());
+    assert!(cx.debug_bounds("overview-tab-unresolved-dot").is_some());
     assert!(cx.debug_bounds("commits-tab-count").is_some());
     let author_chip = cx
         .debug_bounds("pull-request-person-octocat")

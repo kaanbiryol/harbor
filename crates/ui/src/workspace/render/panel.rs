@@ -1,5 +1,5 @@
 use crate::gpui_component::{Icon, Sizable, tab::TabBar, tooltip::Tooltip};
-use gpui::{Context, IntoElement, div, prelude::*};
+use gpui::{Context, IntoElement, div, prelude::*, px};
 use harbor_domain::PullRequest;
 
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
         DiffPanelRenderInput, DiffRowFrameState, navigation_tab, render_actions_panel,
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
-    visual::{Tone, color},
+    visual::{Tone, color, tone_colors},
     workspace::AppView,
 };
 
@@ -45,8 +45,10 @@ impl AppView {
                 .when(tab == PanelTab::Overview && unresolved_threads > 0, |tab| {
                     tab.suffix(
                         div()
-                            .debug_selector(|| "overview-tab-unresolved-count".to_string())
-                            .child(render_tab_count(unresolved_threads, Tone::Neutral)),
+                            .debug_selector(|| "overview-tab-unresolved-dot".to_string())
+                            .size(px(6.0))
+                            .rounded_full()
+                            .bg(tone_colors(Tone::Warning).text),
                     )
                 })
                 .when(tab == PanelTab::Diff && file_count > 0, |tab| {
