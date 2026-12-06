@@ -13,19 +13,6 @@ impl AppView {
         self.selection_state.select_file_index(file_index);
     }
 
-    pub(super) fn set_detail_loading(&mut self, loading: bool) {
-        if loading {
-            self.detail_state.start_details_load();
-            self.detail_state.start_files_load();
-            self.detail_state.start_checks_load();
-            self.detail_state.start_workflows_load();
-            self.review_state.start_reviews_load();
-        } else {
-            self.detail_state.reset_for_selection();
-            self.review_state.reset_reviews_load();
-        }
-    }
-
     pub(super) fn clear_detail_loaded_state(&mut self) {
         self.detail_state.reset_for_selection();
         self.review_state.reset_reviews_load();

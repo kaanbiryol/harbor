@@ -252,7 +252,7 @@ impl AppView {
 
     fn prepare_detail_snapshot_restore(&mut self) {
         self.tasks.cancel_selected_pull_request_tasks();
-        self.set_detail_loading(false);
+        self.clear_detail_loaded_state();
         self.clear_detail_errors();
         self.clear_action_errors();
         self.clear_review_submission_errors();

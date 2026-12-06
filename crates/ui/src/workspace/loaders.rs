@@ -171,7 +171,6 @@ impl AppView {
             self.clear_review_submission_errors();
             self.changed_files_state.reset();
             self.clear_detail_loaded_state();
-            self.set_detail_loading(false);
 
             self.sync_diff_list_items(cx);
         }
@@ -292,7 +291,7 @@ impl AppView {
                             Err(error) => {
                                 view.mark_sync_failure(mode.active_sync_target());
                                 let mut status = pull_request_inbox_failed_status(&repo, mode);
-                                view.set_detail_loading(false);
+                                view.clear_detail_loaded_state();
 
                                 view.pull_request_inbox.apply_failure(error.to_string());
                                 if !view.pull_requests.is_empty() {
