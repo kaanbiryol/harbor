@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use crate::gpui_component::{
-    Disableable, Sizable,
+    Disableable, Icon, Sizable,
     button::{Button, DropdownButton},
 };
-use gpui::{Anchor, Context, IntoElement, div, prelude::*, px};
+use gpui::{Anchor, AnyElement, Context, Image, IntoElement, div, img, prelude::*, px};
 use harbor_git::ExternalApp;
 
 use crate::actions::*;
@@ -32,6 +34,42 @@ pub(super) fn open_with_icon(app: ExternalApp) -> Octicon {
     }
 }
 
+// Grayscale keeps differently colored app icons uniform with the monochrome UI, and the
+// images do not follow the muted text color of disabled controls on their own.
+fn app_icon_image(icon: Arc<Image>, disabled: bool) -> impl IntoElement {
+    img(icon)
+        .grayscale(true)
+        .size_4()
+        .flex_shrink_0()
+        .when(disabled, |this| this.opacity(0.5))
+}
+
+fn open_with_menu_item(
+    label: &'static str,
+    app: ExternalApp,
+    icon: Option<Arc<Image>>,
+    disabled: bool,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .map(|this| match icon {
+            Some(icon) => this.child(app_icon_image(icon, disabled)),
+            None => this.child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .size_4()
+                    .items_center()
+                    .justify_center()
+                    .child(Icon::new(open_with_icon(app)).xsmall()),
+            ),
+        })
+        .child(label)
+        .into_any_element()
+}
+
 pub(crate) fn open_with_app_disabled(
     has_local_path: bool,
     local_action_running: bool,
@@ -47,8 +85,22 @@ impl AppView {
         let has_local_path = local_path.is_some();
         let local_action_running = self.tasks.local_task_running();
         let app_availability = ExternalApp::ALL.map(|app| self.external_app_is_available(app));
+        let app_icons = ExternalApp::ALL.map(|app| self.external_app_icon(app));
         let editor = preferred_editor_app(self.preferences.value.editor);
+        let editor_label = format!("Open in {}", editor.label());
+        let editor_icon = self.external_app_icon(editor);
         let terminal = preferred_terminal_app(self.preferences.value.terminal);
+        let terminal_icon = self.external_app_icon(terminal);
+        let editor_disabled = open_with_app_disabled(
+            has_local_path,
+            local_action_running,
+            self.external_app_is_available(editor),
+        );
+        let terminal_disabled = open_with_app_disabled(
+            has_local_path,
+            local_action_running,
+            self.external_app_is_available(terminal),
+        );
 
         div()
             .flex()
@@ -58,15 +110,17 @@ impl AppView {
                 DropdownButton::new("open-with")
                     .button(
                         Button::new("open-with-primary")
-                            .icon(open_with_icon(editor))
-                            .label(format!("Open in {}", editor.label()))
+                            // Button places children after its label, so an image icon carries
+                            // the label as a child to keep the icon first.
+                            .map(|button| match editor_icon {
+                                Some(icon) => button
+                                    .child(app_icon_image(icon, editor_disabled))
+                                    .child(editor_label),
+                                None => button.icon(open_with_icon(editor)).label(editor_label),
+                            })
                             .small()
                             .compact()
-                            .disabled(open_with_app_disabled(
-                                has_local_path,
-                                local_action_running,
-                                self.external_app_is_available(editor),
-                            ))
+                            .disabled(editor_disabled)
                             .on_click(
                                 cx.listener(move |view, _, _, cx| view.open_with_app(editor, cx)),
                             ),
@@ -95,11 +149,13 @@ impl AppView {
                                 local_action_running,
                                 app_availability[app_index],
                             );
-                            menu = menu.menu_with_icon_and_disabled(
-                                app.label(),
-                                open_with_icon(app),
+                            let icon = app_icons[app_index].clone();
+                            menu = menu.menu_element_with_disabled(
                                 open_with_action(app),
                                 disabled,
+                                move |_, _| {
+                                    open_with_menu_item(app.label(), app, icon.clone(), disabled)
+                                },
                             );
                         }
 
@@ -111,13 +167,12 @@ impl AppView {
                     .accessibility_label(format!("Open PR worktree in {}", terminal.label()))
                     .small()
                     .compact()
-                    .icon(Octicon::Terminal)
+                    .map(|button| match terminal_icon {
+                        Some(icon) => button.child(app_icon_image(icon, terminal_disabled)),
+                        None => button.icon(Octicon::Terminal),
+                    })
                     .tooltip(format!("Open PR worktree in {}", terminal.label()))
-                    .disabled(open_with_app_disabled(
-                        has_local_path,
-                        local_action_running,
-                        self.external_app_is_available(terminal),
-                    ))
+                    .disabled(terminal_disabled)
                     .on_click(cx.listener(move |view, _, _, cx| view.open_with_app(terminal, cx))),
             )
     }

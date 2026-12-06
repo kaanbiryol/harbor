@@ -8,3 +8,14 @@ rust-version.workspace = true
 
 [dependencies]
 thiserror.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "NSBitmapImageRep",
+    "NSGraphicsContext",
+    "NSImageRep",
+    "NSWorkspace",
+    "objc2-core-graphics",
+] }
+objc2-foundation = { workspace = true, features = ["NSDictionary", "NSGeometry"] }

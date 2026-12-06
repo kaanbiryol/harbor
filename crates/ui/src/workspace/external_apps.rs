@@ -1,6 +1,6 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
-use gpui::{AppContext, Context};
+use gpui::{AppContext, Context, Image, ImageFormat};
 use harbor_git::ExternalApp;
 
 use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
@@ -8,6 +8,7 @@ use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
 #[derive(Clone, Debug)]
 pub(crate) struct ExternalAppAvailability {
     apps: HashMap<ExternalApp, bool>,
+    icons: HashMap<ExternalApp, Arc<Image>>,
     is_loading: bool,
 }
 
@@ -18,6 +19,7 @@ impl Default for ExternalAppAvailability {
                 .into_iter()
                 .map(|app| (app, default_app_availability(app)))
                 .collect(),
+            icons: HashMap::new(),
             is_loading: true,
         }
     }
@@ -30,8 +32,19 @@ impl ExternalAppAvailability {
                 .into_iter()
                 .map(|app| (app, app.is_available()))
                 .collect(),
+            icons: ExternalApp::ALL
+                .into_iter()
+                .filter_map(|app| {
+                    let png = app.icon_png()?;
+                    Some((app, Arc::new(Image::from_bytes(ImageFormat::Png, png))))
+                })
+                .collect(),
             is_loading: false,
         }
+    }
+
+    pub(crate) fn icon(&self, app: ExternalApp) -> Option<Arc<Image>> {
+        self.icons.get(&app).cloned()
     }
 
     pub(crate) fn is_available(&self, app: ExternalApp) -> bool {
@@ -46,6 +59,10 @@ impl ExternalAppAvailability {
 impl AppView {
     pub(crate) fn external_app_is_available(&self, app: ExternalApp) -> bool {
         self.external_app_availability.is_available(app)
+    }
+
+    pub(crate) fn external_app_icon(&self, app: ExternalApp) -> Option<Arc<Image>> {
+        self.external_app_availability.icon(app)
     }
 
     pub(crate) fn is_loading_external_app_availability(&self) -> bool {
