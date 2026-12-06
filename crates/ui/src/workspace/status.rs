@@ -103,13 +103,6 @@ pub(crate) struct ActionRuntimeState {
 }
 
 impl ActionRuntimeState {
-    pub(crate) fn is_any_running(&self) -> bool {
-        self.workflow_action.is_running()
-            || self.pull_request_action.is_running()
-            || self.pull_request_description_action.is_running()
-            || self.pull_request_metadata_action.is_running()
-    }
-
     pub(crate) fn workflow_action_running(&self) -> bool {
         self.workflow_action.is_running()
     }

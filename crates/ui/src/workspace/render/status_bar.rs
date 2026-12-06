@@ -32,28 +32,6 @@ impl AppView {
         } else {
             "Show pull request inbox"
         };
-        let is_busy = self.repository_state.is_loading()
-            || self.pull_request_inbox.is_loading()
-            || self.pull_request_inbox.is_loading_more()
-            || self.detail_state.is_any_loading()
-            || self.review_state.reviews_loading()
-            || self.repository_actions_state.workflows_loading()
-            || self.repository_actions_state.runs_loading()
-            || self.repository_actions_state.is_loading_more_runs()
-            || self.action_runtime.is_any_running();
-        let status_label = (!is_busy)
-            .then(|| self.selected_pull_request())
-            .flatten()
-            .map(|pr| {
-                let file_count = self.detail_state.files().len();
-                format!(
-                    "{file_count} {} changed · {} reviewed · {} unresolved",
-                    if file_count == 1 { "file" } else { "files" },
-                    self.reviewed_file_count(),
-                    pr.unresolved_threads
-                )
-            })
-            .unwrap_or_else(|| self.status.clone());
         let rate_limit_indicator = if SHOW_STATUS_BAR_RATE_LIMITS {
             let rate_limits = self.github_api.latest_rate_limits();
             let fallback_rate_limit = self.github_api.latest_rate_limit();
@@ -83,7 +61,13 @@ impl AppView {
                         view.toggle_pull_request_inbox(&TogglePullRequestInbox, window, cx);
                     })),
             )
-            .child(div().min_w_0().flex_1().truncate().child(status_label))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .child(self.status.clone()),
+            )
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })
