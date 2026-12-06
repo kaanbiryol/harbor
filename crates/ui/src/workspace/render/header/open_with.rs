@@ -34,14 +34,25 @@ pub(super) fn open_with_icon(app: ExternalApp) -> Octicon {
     }
 }
 
-// Grayscale keeps differently colored app icons uniform with the monochrome UI, and the
-// images do not follow the muted text color of disabled controls on their own.
+const APP_ICON_COLOR_MIX: f32 = 0.4;
+
+// GPUI images are either full color or grayscale, so a faint color copy over a grayscale
+// copy mutes app icons toward the monochrome UI while keeping each app's hue. The images
+// also do not follow the muted text color of disabled controls on their own.
 fn app_icon_image(icon: Arc<Image>, disabled: bool) -> impl IntoElement {
-    img(icon)
-        .grayscale(true)
+    div()
+        .relative()
         .size_4()
         .flex_shrink_0()
         .when(disabled, |this| this.opacity(0.5))
+        .child(img(icon.clone()).grayscale(true).size_full())
+        .child(
+            img(icon)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .opacity(APP_ICON_COLOR_MIX),
+        )
 }
 
 fn open_with_menu_item(
@@ -88,6 +99,11 @@ impl AppView {
         let app_icons = ExternalApp::ALL.map(|app| self.external_app_icon(app));
         let editor = preferred_editor_app(self.preferences.value.editor);
         let editor_label = format!("Open in {}", editor.label());
+        let editor_tooltip = if has_local_path {
+            editor_label.clone()
+        } else {
+            format!("Choose a local checkout to open in {}", editor.label())
+        };
         let editor_icon = self.external_app_icon(editor);
         let terminal = preferred_terminal_app(self.preferences.value.terminal);
         let terminal_icon = self.external_app_icon(terminal);
@@ -110,13 +126,13 @@ impl AppView {
                 DropdownButton::new("open-with")
                     .button(
                         Button::new("open-with-primary")
-                            // Button places children after its label, so an image icon carries
-                            // the label as a child to keep the icon first.
+                            .accessibility_label(editor_label)
+                            .tooltip(editor_tooltip)
                             .map(|button| match editor_icon {
-                                Some(icon) => button
-                                    .child(app_icon_image(icon, editor_disabled))
-                                    .child(editor_label),
-                                None => button.icon(open_with_icon(editor)).label(editor_label),
+                                Some(icon) => {
+                                    button.child(app_icon_image(icon, editor_disabled)).px_1()
+                                }
+                                None => button.icon(open_with_icon(editor)),
                             })
                             .small()
                             .compact()
@@ -168,7 +184,8 @@ impl AppView {
                     .small()
                     .compact()
                     .map(|button| match terminal_icon {
-                        Some(icon) => button.child(app_icon_image(icon, terminal_disabled)),
+                        // Image icons are children, which the button pads like a label.
+                        Some(icon) => button.child(app_icon_image(icon, terminal_disabled)).px_1(),
                         None => button.icon(Octicon::Terminal),
                     })
                     .tooltip(format!("Open PR worktree in {}", terminal.label()))
