@@ -221,6 +221,9 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                                             })
                                             .xsmall()
                                             .ghost()
+                                            .when(ui_state.is_resolved, |button| {
+                                                button.text_color(color::text_muted())
+                                            })
                                             .loading(ui_state.action_running)
                                             .disabled(ui_state.action_running);
 
