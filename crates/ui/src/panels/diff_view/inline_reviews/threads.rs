@@ -2,7 +2,7 @@ use gpui::{Entity, IntoElement, div, prelude::*};
 use harbor_domain::ReviewThreadState;
 
 use crate::{
-    panels::review_thread_chrome::{
+    panels::review::thread_chrome::{
         ReviewThreadActionIds, ReviewThreadActionsState, render_review_thread_actions,
         render_review_thread_status_pill,
     },
@@ -10,7 +10,7 @@ use crate::{
     workspace::AppView,
 };
 
-pub(crate) use crate::panels::review_thread_chrome::review_thread_ui_state;
+pub(crate) use crate::panels::review::thread_chrome::review_thread_ui_state;
 
 pub(super) struct ReviewThreadHeaderState {
     pub(super) thread_id: String,

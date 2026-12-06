@@ -1,14 +1,7 @@
-mod comment_actions;
 mod comments;
-mod reactions;
 mod threads;
 
-pub(crate) use comment_actions::{
-    ReviewCommentActionsMenuState, render_review_comment_actions_menu,
-    render_review_comment_edit_composer,
-};
 pub(crate) use comments::review_comment_ui_state;
-pub(crate) use reactions::render_review_reactions;
 
 use crate::gpui_component::{
     Disableable, Sizable, StyledExt,
@@ -21,7 +14,7 @@ use harbor_domain::{ReviewThread, ReviewThreadState};
 use crate::{
     panels::{
         ReviewSuggestionContext,
-        review_thread_chrome::{
+        review::thread_chrome::{
             ReviewThreadReplyComposerChrome, ReviewThreadReplyComposerIds,
             ReviewThreadReplyComposerState, render_review_thread_reply_composer,
         },

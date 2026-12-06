@@ -14,13 +14,12 @@ use crate::{
         people::{render_avatar, render_time_metadata},
         render_review_comment_actions_menu, render_review_comment_edit_composer,
         render_review_diff_preview, render_review_reactions, render_status_pill,
-        review_comment_ui_state,
-        review_thread_chrome::{
+        review::thread_chrome::{
             ReviewThreadReplyComposerChrome, ReviewThreadReplyComposerIds,
             ReviewThreadReplyComposerState, render_review_thread_reply_composer,
             review_thread_state_presentation, review_thread_ui_state,
         },
-        review_thread_line_label,
+        review_comment_ui_state, review_thread_line_label,
     },
     visual::{Tone, color, tone_colors},
     workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError},

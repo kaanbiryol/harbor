@@ -6,10 +6,7 @@ mod line_style;
 mod row_render;
 mod row_state;
 
-pub(crate) use inline_reviews::{
-    ReviewCommentActionsMenuState, render_review_comment_actions_menu,
-    render_review_comment_edit_composer, render_review_reactions, review_comment_ui_state,
-};
+pub(crate) use inline_reviews::review_comment_ui_state;
 pub(crate) use row_state::DiffRowFrameState;
 
 use std::{collections::HashSet, sync::Arc};

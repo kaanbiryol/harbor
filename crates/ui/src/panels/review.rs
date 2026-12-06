@@ -1,4 +1,13 @@
+mod comment_actions;
 mod diff_preview;
+mod reactions;
+pub(crate) mod thread_chrome;
+
+pub(crate) use comment_actions::{
+    ReviewCommentActionsMenuState, render_review_comment_actions_menu,
+    render_review_comment_edit_composer, review_comment_action_visibility,
+};
+pub(crate) use reactions::render_review_reactions;
 
 #[cfg(test)]
 use diff_preview::ReviewDiffPreviewLine;

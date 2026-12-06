@@ -9,14 +9,11 @@ use crate::{
     workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, review_comment_pending_sync},
 };
 
-use super::{
-    comment_actions::{
-        ReviewCommentActionsMenuState, render_review_comment_actions_menu,
-        render_review_comment_edit_composer, review_comment_action_visibility,
-    },
-    reactions::render_review_reactions,
-};
 use crate::panels::render_inline_error;
+use crate::panels::{
+    ReviewCommentActionsMenuState, render_review_comment_actions_menu,
+    render_review_comment_edit_composer, render_review_reactions, review_comment_action_visibility,
+};
 
 #[derive(Clone)]
 pub(in crate::panels::diff_view) struct ReviewCommentListRenderState<'a> {
