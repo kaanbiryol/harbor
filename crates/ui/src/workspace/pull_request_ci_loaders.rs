@@ -54,9 +54,7 @@ impl AppView {
                 .await
             },
             move |view, refresh, _| {
-                if let Some(error) = refresh.cache_error {
-                    view.repository_state.set_error(error.to_string());
-                }
+                view.report_cache_error(refresh.cache_error);
                 match refresh.result {
                     Ok(check_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestChecks);
@@ -112,9 +110,7 @@ impl AppView {
                 .await
             },
             move |view, refresh, cx| {
-                if let Some(error) = refresh.cache_error {
-                    view.repository_state.set_error(error.to_string());
-                }
+                view.report_cache_error(refresh.cache_error);
                 match refresh.result {
                     Ok(workflow_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows);

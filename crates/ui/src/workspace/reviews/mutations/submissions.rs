@@ -11,6 +11,12 @@ use crate::{
 };
 
 impl AppView {
+    fn reject_review_comment(&mut self, message: &'static str, cx: &mut Context<Self>) {
+        self.review_state.set_review_comment_error(message);
+        self.status = message.to_string();
+        cx.notify();
+    }
+
     pub(crate) fn submit_review_comment(
         &mut self,
         submission: ReviewCommentSubmission,
@@ -29,10 +35,7 @@ impl AppView {
             .inline_composer()
             .cloned()
         else {
-            self.review_state
-                .set_review_comment_error("Select diff lines before commenting");
-            self.status = "Select diff lines before commenting".to_string();
-            cx.notify();
+            self.reject_review_comment("Select diff lines before commenting", cx);
             return;
         };
         let line_selection = self
@@ -41,10 +44,7 @@ impl AppView {
             .line_selection()
             .cloned();
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state
-                .set_review_comment_error("Select a pull request before commenting");
-            self.status = "Select a pull request before commenting".to_string();
-            cx.notify();
+            self.reject_review_comment("Select a pull request before commenting", cx);
             return;
         };
 
@@ -57,20 +57,14 @@ impl AppView {
             .to_string();
         let body = body.trim().to_string();
         if body.is_empty() {
-            self.review_state
-                .set_review_comment_error("Enter a comment before sending");
-            self.status = "Enter a comment before sending".to_string();
-            cx.notify();
+            self.reject_review_comment("Enter a comment before sending", cx);
             return;
         }
 
         let pending_review_node_id = match submission {
             ReviewCommentSubmission::AddToReview => {
                 let Some(pending_review) = self.review_state.pending_review_cloned() else {
-                    self.review_state
-                        .set_review_comment_error("Start a review before adding a review comment");
-                    self.status = "Start a review before adding a review comment".to_string();
-                    cx.notify();
+                    self.reject_review_comment("Start a review before adding a review comment", cx);
                     return;
                 };
                 Some(pending_review.node_id)

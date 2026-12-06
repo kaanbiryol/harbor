@@ -228,6 +228,12 @@ impl AppView {
         cx.notify();
     }
 
+    fn report_cache_error(&mut self, error: Option<harbor_sync::StorageError>) {
+        if let Some(error) = error {
+            self.repository_state.set_error(error.to_string());
+        }
+    }
+
     pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.merge_bypass_enabled = enabled;
         self.status = if enabled {

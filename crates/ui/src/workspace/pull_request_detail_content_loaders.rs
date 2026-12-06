@@ -53,9 +53,7 @@ impl AppView {
                     .await
             },
             move |view, refresh, cx| {
-                if let Some(error) = refresh.cache_error {
-                    view.repository_state.set_error(error.to_string());
-                }
+                view.report_cache_error(refresh.cache_error);
                 match refresh.result {
                     Ok(detail) => {
                         view.apply_pull_request_metadata(detail, cx);
@@ -165,9 +163,7 @@ impl AppView {
         }
         let number = detail_key.number();
 
-        if let Some(error) = cache_error {
-            self.repository_state.set_error(error.to_string());
-        }
+        self.report_cache_error(cache_error);
         let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());
         match result {
             Ok((files, diffs)) => {

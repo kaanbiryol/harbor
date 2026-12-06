@@ -56,6 +56,14 @@ impl AppView {
             )
     }
 
+    fn fail_github_credential_load(&mut self, error: String) {
+        self.auth_status = GitHubAuthStatus::Failed(error);
+        if !self.github_api.has_auth() {
+            self.show_github_sign_in_required();
+        }
+        self.status = "Failed to load GitHub credentials".to_string();
+    }
+
     pub(crate) fn open_github_auth_popover(&mut self, cx: &mut Context<Self>) {
         self.github_auth_popover_open = true;
         cx.notify();
@@ -103,11 +111,7 @@ impl AppView {
                         view.load_github_oauth_credentials(source, cx);
                     }
                     Err(error) => {
-                        view.auth_status = GitHubAuthStatus::Failed(error);
-                        if !view.github_api.has_auth() {
-                            view.show_github_sign_in_required();
-                        }
-                        view.status = "Failed to load GitHub credentials".to_string();
+                        view.fail_github_credential_load(error);
                     }
                 }
 
@@ -145,12 +149,8 @@ impl AppView {
                             match token {
                                 Ok(source) => view.finish_authenticated_github_sign_in(source, cx),
                                 Err(error) => {
-                                    view.auth_status = GitHubAuthStatus::Failed(error);
                                     view.github_auth_popover_open = true;
-                                    if !view.github_api.has_auth() {
-                                        view.show_github_sign_in_required();
-                                    }
-                                    view.status = "Failed to load GitHub credentials".to_string();
+                                    view.fail_github_credential_load(error);
                                 }
                             }
                         }
@@ -162,11 +162,7 @@ impl AppView {
                             view.probe_github_cli_availability(cx);
                         }
                         Err(error) => {
-                            view.auth_status = GitHubAuthStatus::Failed(error);
-                            if !view.github_api.has_auth() {
-                                view.show_github_sign_in_required();
-                            }
-                            view.status = "Failed to load GitHub credentials".to_string();
+                            view.fail_github_credential_load(error);
                         }
                     }
 
@@ -184,11 +180,8 @@ impl AppView {
     ) {
         let delete_token_task = cx.delete_credentials(GITHUB_CREDENTIAL_URL);
         let store = self.repository_state.store();
-        let delete_source_task = cx.background_spawn(async move {
-            delete_saved_github_auth_source(store)
-                .await
-                .map_err(|error| error.to_string())
-        });
+        let delete_source_task =
+            cx.background_spawn(async move { delete_saved_github_auth_source(store).await });
         let clear_result = self.github_api.clear_auth();
         self.auth_status = GitHubAuthStatus::SignedOut;
         self.github_auth_popover_open = false;
