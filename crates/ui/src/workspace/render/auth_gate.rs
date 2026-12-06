@@ -20,15 +20,6 @@ enum AuthGateButton {
 
 impl AppView {
     pub(super) fn render_github_auth_gate(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        if matches!(self.auth_status(), GitHubAuthStatus::SignedOut) {
-            return div()
-                .flex_1()
-                .min_h_0()
-                .min_w_0()
-                .p_2()
-                .child(self.render_signed_out_github_gate(cx));
-        }
-
         let (title, message, button, show_icon, show_spinner, is_error) = match self.auth_status() {
             GitHubAuthStatus::Loading => (
                 Some("Checking GitHub sign-in…".to_string()),
@@ -80,7 +71,14 @@ impl AppView {
                 false,
                 true,
             ),
-            GitHubAuthStatus::SignedOut => unreachable!("signed-out auth gate is rendered above"),
+            GitHubAuthStatus::SignedOut => {
+                return div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .p_2()
+                    .child(self.render_signed_out_github_gate(cx));
+            }
             GitHubAuthStatus::SignedIn { .. } => (
                 Some("Signed in to GitHub".to_string()),
                 Some("Loading repositories…".to_string()),
