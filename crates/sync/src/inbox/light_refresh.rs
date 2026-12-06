@@ -1,5 +1,5 @@
 use harbor_domain::{PullRequest, RepoId};
-use harbor_github::{ConditionalFetch, GitHubError, PullRequestPageCursor};
+use harbor_github::{ConditionalFetch, GitHubError, HttpCacheValidator, PullRequestPageCursor};
 use harbor_storage::SqliteStore;
 
 use super::{
@@ -30,11 +30,18 @@ where
     let validator_key = http_validator_key(repository, mode);
     let validator = if is_first_page && !previous_pull_requests.is_empty() {
         match store {
-            Some(store) => store
-                .load_http_cache_validator(&validator_key)
-                .await
-                .map_err(|error| GitHubError::Transport(error.to_string()))?
-                .map(github_validator_from_storage),
+            Some(store) => match store.load_http_cache_validator(&validator_key).await {
+                Ok(validator) => validator.map(github_validator_from_storage),
+                Err(error) => {
+                    tracing::warn!(
+                        repository = %repository.full_name(),
+                        mode = mode.key(),
+                        %error,
+                        "failed to load inbox http cache validator, fetching without it"
+                    );
+                    None
+                }
+            },
             None => None,
         }
     } else {
@@ -54,13 +61,7 @@ where
     let (page, validator) = match fetch {
         ConditionalFetch::NotModified { validator } => {
             if let (Some(store), Some(validator)) = (store, validator) {
-                store
-                    .save_http_cache_validator(
-                        &validator_key,
-                        &storage_validator_from_github(validator),
-                    )
-                    .await
-                    .map_err(|error| GitHubError::Transport(error.to_string()))?;
+                save_validator(store, repository, mode, &validator_key, validator).await;
             }
             return Ok(PullRequestInboxRefresh::NotModified);
         }
@@ -68,10 +69,7 @@ where
     };
 
     if is_first_page && let (Some(store), Some(validator)) = (store, validator) {
-        store
-            .save_http_cache_validator(&validator_key, &storage_validator_from_github(validator))
-            .await
-            .map_err(|error| GitHubError::Transport(error.to_string()))?;
+        save_validator(store, repository, mode, &validator_key, validator).await;
     }
 
     let page_info = PullRequestInboxPageInfo::from_page(&page);
@@ -104,4 +102,24 @@ where
         page_info,
         enrichment_error,
     })
+}
+
+async fn save_validator(
+    store: &SqliteStore,
+    repository: &RepoId,
+    mode: PullRequestInboxMode,
+    validator_key: &str,
+    validator: HttpCacheValidator,
+) {
+    if let Err(error) = store
+        .save_http_cache_validator(validator_key, &storage_validator_from_github(validator))
+        .await
+    {
+        tracing::warn!(
+            repository = %repository.full_name(),
+            mode = mode.key(),
+            %error,
+            "failed to save inbox http cache validator"
+        );
+    }
 }
