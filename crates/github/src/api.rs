@@ -303,11 +303,14 @@ pub trait GitHubReviewApi: Send + Sync {
         number: u64,
         review_id: &str,
     ) -> Result<usize>;
+    /// `on_page` receives the threads loaded so far after each page except the last.
+    // The explicit `for<'page>` stops async_trait from tying the slice to a named lifetime.
     async fn list_review_threads(
         &self,
         owner: &str,
         repo: &str,
         number: u64,
+        on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>>;
 }
 

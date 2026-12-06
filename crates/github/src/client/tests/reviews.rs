@@ -2,7 +2,10 @@ use serde_json::{Value, json};
 
 use super::super::{
     GitHubClient, SubmitPullRequestReviewEvent,
-    test_support::{REST_PAGE_SIZE, RecordingTransport, review_thread_comment_json},
+    test_support::{
+        REST_CONCURRENT_PAGES, REST_PAGE_SIZE, REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT,
+        RecordingTransport, review_thread_comment_json,
+    },
 };
 use harbor_domain::{ReactionContent, ReviewCommentRange, ReviewSide};
 
@@ -71,7 +74,8 @@ fn paginates_pull_request_comments_endpoint() {
         .gets
         .lock()
         .expect("gets mutex should not be poisoned");
-    assert_eq!(gets.len(), 2);
+    // Pages after the first load in a batch, so the short second page still had siblings.
+    assert_eq!(gets.len(), 1 + REST_CONCURRENT_PAGES);
     assert_eq!(gets[0].0, "/repos/acme/app/issues/7/comments");
     assert_eq!(
         gets[0].1,
@@ -125,7 +129,8 @@ fn counts_pull_request_review_comments_endpoint() {
         .gets
         .lock()
         .expect("gets mutex should not be poisoned");
-    assert_eq!(gets.len(), 2);
+    // Pages after the first load in a batch, so the short second page still had siblings.
+    assert_eq!(gets.len(), 1 + REST_CONCURRENT_PAGES);
     assert_eq!(gets[0].0, "/repos/acme/app/pulls/7/reviews/12345/comments");
     assert_eq!(
         gets[0].1,
@@ -162,7 +167,7 @@ fn queries_pull_request_review_threads() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_review_threads("acme", "app", 7)).unwrap();
+    smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -223,9 +228,14 @@ fn paginates_pull_request_review_threads() {
         }),
     ];
     let client = GitHubClient::new(transport.clone());
+    let reported_pages = std::sync::Mutex::new(0);
 
-    smol::block_on(client.list_review_threads("acme", "app", 7)).unwrap();
+    smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {
+        *reported_pages.lock().unwrap() += 1;
+    }))
+    .unwrap();
 
+    assert_eq!(*reported_pages.lock().unwrap(), 1);
     let calls = transport
         .graphql_calls
         .lock()
@@ -333,7 +343,7 @@ fn paginates_pull_request_review_thread_comments() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let threads = smol::block_on(client.list_review_threads("acme", "app", 7)).unwrap();
+    let threads = smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
 
     assert_eq!(threads.len(), 2);
     assert!(threads.iter().all(|thread| thread.comments_complete));
@@ -416,7 +426,7 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
             }
         }
     })];
-    for index in 2..=9 {
+    for index in 2..=REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT + 1 {
         responses.push(json!({
             "data": {
                 "node": {
@@ -442,16 +452,19 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
         .expect("graphql responses mutex should not be poisoned") = responses;
     let client = GitHubClient::new(transport.clone());
 
-    let threads = smol::block_on(client.list_review_threads("acme", "app", 7)).unwrap();
+    let threads = smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
 
     assert_eq!(threads.len(), 1);
-    assert_eq!(threads[0].comments.len(), 9);
+    assert_eq!(
+        threads[0].comments.len(),
+        REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT + 1
+    );
     assert!(!threads[0].comments_complete);
     let calls = transport
         .graphql_calls
         .lock()
         .expect("graphql calls mutex should not be poisoned");
-    assert_eq!(calls.len(), 9);
+    assert_eq!(calls.len(), REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT + 1);
 }
 
 #[test]

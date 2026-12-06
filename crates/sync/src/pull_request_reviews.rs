@@ -22,6 +22,8 @@ pub struct PullRequestReviewRefreshRequest<'a> {
     pub head_sha: &'a str,
     pub cached_current_user: Option<String>,
     pub existing_pending_review: Option<&'a PendingReviewSession>,
+    /// Receives the review threads loaded so far while later pages are still loading.
+    pub on_thread_page: &'a (dyn Fn(&[ReviewThread]) + Sync),
 }
 
 pub async fn refresh_pull_request_reviews<S>(
@@ -36,7 +38,7 @@ where
     let current_user = load_current_user(source, request.cached_current_user);
     let reviews = source.list_pull_request_reviews(owner, repo, request.number);
     let comments = source.list_pull_request_comments(owner, repo, request.number);
-    let threads = source.list_review_threads(owner, repo, request.number);
+    let threads = source.list_review_threads(owner, repo, request.number, request.on_thread_page);
     let (current_user, (reviews, (comments, threads))) =
         zip(current_user, zip(reviews, zip(comments, threads))).await;
 

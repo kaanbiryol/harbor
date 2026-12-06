@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use futures::future::try_join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
     RepoId,
@@ -271,18 +272,16 @@ where
         number: u64,
     ) -> Result<Vec<DiffFile>> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/files");
-        let mut files = self
-            .rest_get_pages(
+        let (mut files, viewed_states) = try_join(
+            self.rest_get_pages(
                 &path,
                 &[],
                 PULL_REQUEST_FILE_PAGE_LIMIT,
                 dto::diff_files_from_value,
-            )
-            .await?;
-
-        let viewed_states = self
-            .list_pull_request_file_viewed_states(owner, repo, number)
-            .await?;
+            ),
+            self.list_pull_request_file_viewed_states(owner, repo, number),
+        )
+        .await?;
         for file in &mut files {
             if let Some(viewed_state) = viewed_states.get(&file.path) {
                 file.viewed_state = *viewed_state;

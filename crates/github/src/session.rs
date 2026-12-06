@@ -423,9 +423,10 @@ impl GitHubReviewApi for GitHubSession {
         owner: &str,
         repo: &str,
         number: u64,
+        on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         self.client()?
-            .list_review_threads(owner, repo, number)
+            .list_review_threads(owner, repo, number, on_page)
             .await
     }
 }

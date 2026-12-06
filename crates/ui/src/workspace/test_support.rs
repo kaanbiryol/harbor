@@ -128,6 +128,7 @@ pub(crate) struct FakeGitHubApi {
     pull_request_comments: FakeQueue<Vec<PullRequestComment>>,
     review_comment_counts: FakeQueue<usize>,
     review_threads: FakeQueue<Vec<ReviewThread>>,
+    review_thread_pages: Arc<Mutex<Vec<Vec<ReviewThread>>>>,
     dispatch_workflow_results: FakeQueue<()>,
     rerun_failed_jobs_results: FakeQueue<()>,
     update_pull_request_body_results: FakeQueue<()>,
@@ -306,6 +307,20 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_review_threads(&self, result: Result<Vec<ReviewThread>>) {
         push_result(&self.review_threads, result);
+    }
+
+    /// Queues a partial page that `list_review_threads` reports before its result.
+    pub(crate) fn push_review_thread_page(&self, threads: Vec<ReviewThread>) {
+        self.review_thread_pages
+            .lock()
+            .expect("review thread pages mutex should not be poisoned")
+            .push(threads);
+    }
+
+    pub(crate) fn pending_review_threads(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<Vec<ReviewThread>>> {
+        push_pending_result(&self.review_threads)
     }
 
     pub(crate) fn push_dispatch_workflow(&self, result: Result<()>) {
@@ -749,8 +764,18 @@ impl GitHubReviewApi for FakeGitHubApi {
         _owner: &str,
         _repo: &str,
         _number: u64,
+        on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         self.record_call("list_review_threads");
+        let pages = std::mem::take(
+            &mut *self
+                .review_thread_pages
+                .lock()
+                .expect("review thread pages mutex should not be poisoned"),
+        );
+        for page in pages {
+            on_page(&page);
+        }
         pop_result(&self.review_threads, "list_review_threads").await
     }
 }

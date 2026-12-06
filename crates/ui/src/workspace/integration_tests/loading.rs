@@ -90,6 +90,48 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
 }
 
 #[gpui::test]
+async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    let first = review_thread(ReviewThreadState::Unresolved);
+    let mut second = review_thread(ReviewThreadState::Unresolved);
+    second.id = "thread-2".to_string();
+    api.push_pull_request_detail(Ok(pull_request.clone()));
+    api.push_files(Ok(vec![patched_diff_file()]));
+    api.push_current_user(Ok("octocat".to_string()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_thread_page(vec![first.clone()]);
+    let remaining_threads = api.pending_review_threads();
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_requests = vec![pull_request];
+        view.selection_state.reset_pull_request_index();
+        view.load_selected_pull_request(cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.review_state.review_threads(),
+            std::slice::from_ref(&first)
+        );
+        assert!(view.review_state.reviews_loading());
+    });
+
+    remaining_threads
+        .send(Ok(vec![first.clone(), second.clone()]))
+        .expect("review threads receiver should be waiting");
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.review_state.review_threads(), &[first, second]);
+        assert!(!view.review_state.reviews_loading());
+    });
+}
+
+#[gpui::test]
 async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();

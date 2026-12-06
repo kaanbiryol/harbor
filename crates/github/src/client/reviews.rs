@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use futures::future::join_all;
 use harbor_domain::{
     PullRequestComment, PullRequestReview, ReactionContent, ReviewCommentRange, ReviewThread,
 };
@@ -21,7 +22,9 @@ use super::{
 };
 
 const REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE: usize = 8;
-const REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT: usize = 8;
+// Every thread with a reply needs one extra request, since the first page carries only its
+// opening comment, so the budget has to cover a busy pull request.
+pub(super) const REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT: usize = 64;
 const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
 // GitHub answers in about 3s for 100 threads but 1s for 5, so larger pages finish a big pull
 // request in far fewer sequential round trips.
@@ -40,13 +43,8 @@ where
         number: u64,
     ) -> Result<Vec<PullRequestReview>> {
         let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews");
-        self.rest_get_pages(
-            &path,
-            &[],
-            usize::MAX,
-            dto::pull_request_reviews_from_value,
-        )
-        .await
+        self.rest_get_pages(&path, &[], usize::MAX, dto::pull_request_reviews_from_value)
+            .await
     }
 
     pub async fn pull_request_review_comment_count(
@@ -100,11 +98,14 @@ where
         Ok(())
     }
 
+    /// Loads every review thread. `on_page` receives the threads loaded so far after each
+    /// page except the last, so a large pull request can show its first threads early.
     pub async fn list_review_threads(
         &self,
         owner: &str,
         repo: &str,
         number: u64,
+        on_page: &(dyn Fn(&[ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         let mut threads = Vec::new();
         let mut after = None;
@@ -145,6 +146,7 @@ where
             if !page.has_next_page {
                 break;
             }
+            on_page(&threads);
 
             after = Some(page.end_cursor.ok_or_else(|| {
                 GitHubError::Mapping("review threads page was missing an end cursor".to_string())
@@ -160,41 +162,35 @@ where
         cursors: Vec<dto::ReviewThreadCommentCursor>,
         loaded_pages: &mut usize,
     ) -> Result<()> {
-        let mut pending = cursors.into_iter().collect::<VecDeque<_>>();
+        let mut pending = VecDeque::from(cursors);
 
         while !pending.is_empty() {
-            let batch_size = pending.len().min(REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE);
-            for _ in 0..batch_size {
-                if *loaded_pages >= REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT {
-                    tracing::warn!(
-                        pending_comment_pages = pending.len(),
-                        loaded_comment_pages = *loaded_pages,
-                        "stopped paginating review thread comments; rendering partial review threads"
-                    );
-                    return Ok(());
-                }
+            let remaining_budget =
+                REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT.saturating_sub(*loaded_pages);
+            if remaining_budget == 0 {
+                tracing::warn!(
+                    pending_comment_pages = pending.len(),
+                    loaded_comment_pages = *loaded_pages,
+                    "stopped paginating review thread comments; rendering partial review threads"
+                );
+                return Ok(());
+            }
 
-                *loaded_pages += 1;
-                let mut cursor = pending.pop_front().ok_or_else(|| {
-                    GitHubError::Mapping("review thread comment cursor queue was empty".into())
-                })?;
-                let after = cursor.after.clone().ok_or_else(|| {
-                    GitHubError::Mapping(
-                        "review thread comments page was missing an end cursor".into(),
-                    )
-                })?;
-                let response = self
-                    .transport
-                    .graphql(
-                        REVIEW_THREAD_COMMENTS_QUERY,
-                        json!({
-                            "threadId": cursor.thread_id.clone(),
-                            "after": after,
-                            "commentPageSize": REVIEW_THREAD_COMMENT_PAGE_SIZE,
-                        }),
-                    )
-                    .await?;
-                let page = dto::review_thread_comments_page_from_graphql_value(response, &cursor)?;
+            let batch_size = pending
+                .len()
+                .min(REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE)
+                .min(remaining_budget);
+            let batch = pending.drain(..batch_size).collect::<Vec<_>>();
+            *loaded_pages += batch.len();
+            let pages = join_all(
+                batch
+                    .iter()
+                    .map(|cursor| self.review_thread_comment_page(cursor)),
+            )
+            .await;
+
+            for (mut cursor, page) in batch.into_iter().zip(pages) {
+                let page = page?;
                 let thread = threads
                     .iter_mut()
                     .find(|thread| thread.id == cursor.thread_id)
@@ -219,6 +215,27 @@ where
         }
 
         Ok(())
+    }
+
+    async fn review_thread_comment_page(
+        &self,
+        cursor: &dto::ReviewThreadCommentCursor,
+    ) -> Result<dto::ReviewThreadCommentsPage> {
+        let after = cursor.after.as_deref().ok_or_else(|| {
+            GitHubError::Mapping("review thread comments page was missing an end cursor".into())
+        })?;
+        let response = self
+            .transport
+            .graphql(
+                REVIEW_THREAD_COMMENTS_QUERY,
+                json!({
+                    "threadId": cursor.thread_id,
+                    "after": after,
+                    "commentPageSize": REVIEW_THREAD_COMMENT_PAGE_SIZE,
+                }),
+            )
+            .await?;
+        dto::review_thread_comments_page_from_graphql_value(response, cursor)
     }
 
     pub async fn create_pull_request_review_comment(

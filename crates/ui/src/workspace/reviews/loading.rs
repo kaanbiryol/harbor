@@ -1,3 +1,7 @@
+use futures::{
+    StreamExt,
+    channel::mpsc::{UnboundedReceiver, unbounded},
+};
 use gpui::Context;
 use harbor_domain::{PullRequestComment, PullRequestReview, RepoId, ReviewThread};
 use harbor_sync::{
@@ -138,9 +142,16 @@ impl AppView {
             mode = ?mode,
             "github graphql source: selected pull request review threads"
         );
+        let (thread_page_sender, thread_page_receiver) = unbounded::<Vec<ReviewThread>>();
+        self.spawn_partial_review_thread_updates(target.clone(), thread_page_receiver, cx);
         let load = {
             let target = target.clone();
             async move {
+                let on_thread_page = |threads: &[ReviewThread]| {
+                    if thread_page_sender.unbounded_send(threads.to_vec()).is_err() {
+                        tracing::debug!("review thread page arrived after its loader was dropped");
+                    }
+                };
                 refresh_pull_request_reviews(
                     github_api.as_ref(),
                     PullRequestReviewRefreshRequest {
@@ -150,6 +161,7 @@ impl AppView {
                         head_sha: &target.head_sha,
                         cached_current_user: cached_current_user_login,
                         existing_pending_review: existing_pending_review.as_ref(),
+                        on_thread_page: &on_thread_page,
                     },
                 )
                 .await
@@ -167,6 +179,36 @@ impl AppView {
             },
             cx,
         );
+    }
+
+    fn spawn_partial_review_thread_updates(
+        &mut self,
+        target: ReviewDataLoadTarget,
+        mut thread_pages: UnboundedReceiver<Vec<ReviewThread>>,
+        cx: &mut Context<Self>,
+    ) {
+        let detail_key = target.detail_key();
+        cx.spawn(async move |this, cx| {
+            while let Some(threads) = thread_pages.next().await {
+                let update = this.update(cx, |view, cx| {
+                    // Only fill an empty or shorter list, so a refresh never swaps a complete
+                    // set of threads for a partial one.
+                    if view.review_state.review_data_generation() == target.generation
+                        && view.review_state.reviews_loading()
+                        && view.selected_pull_request_matches(&detail_key)
+                        && threads.len() > view.review_state.review_threads().len()
+                    {
+                        view.replace_loaded_review_threads(threads);
+                        view.sync_diff_list_items(cx);
+                        cx.notify();
+                    }
+                });
+                if update.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn apply_review_refresh(
