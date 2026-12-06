@@ -23,7 +23,7 @@ use harbor_github::{
     RepositoryList, Result, SubmitPullRequestReviewEvent, WorkflowRunPage,
 };
 
-use harbor_sync::{PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource};
+use harbor_github::{PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource};
 
 use crate::gpui_component::{Root, Theme, ThemeMode};
 use crate::workspace::AppView;
