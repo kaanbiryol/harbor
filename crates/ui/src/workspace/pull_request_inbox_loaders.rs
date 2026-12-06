@@ -381,7 +381,7 @@ impl AppView {
         }
     }
 
-    pub(in crate::workspace::loaders) fn update_pull_request_inbox_count(
+    pub(in crate::workspace::pull_request_inbox_loaders) fn update_pull_request_inbox_count(
         &mut self,
         key: PullRequestInboxCacheKey,
         page_info: &PullRequestInboxPageInfo,

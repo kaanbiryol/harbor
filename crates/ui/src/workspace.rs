@@ -14,7 +14,6 @@ mod external_apps;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
-mod loaders;
 mod local_commands;
 mod navigation_commands;
 mod notifications;
@@ -26,6 +25,7 @@ mod pull_request_detail_cache_loader;
 mod pull_request_detail_content_loaders;
 mod pull_request_detail_loaders;
 mod pull_request_filters;
+mod pull_request_inbox_loaders;
 mod pull_request_metadata_actions;
 mod pull_request_search;
 mod render;
