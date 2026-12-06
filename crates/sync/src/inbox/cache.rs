@@ -14,23 +14,14 @@ pub async fn cache_pull_request_inbox_refresh(
         return Ok(());
     };
 
+    let target_key = harbor_storage::inbox_target_key(repository, mode.key());
     match refresh {
-        Ok(PullRequestInboxRefresh::Modified { .. }) => {
-            store
-                .record_sync_success(&harbor_storage::inbox_target_key(repository, mode.key()))
-                .await
-        }
-        Ok(PullRequestInboxRefresh::NotModified) => {
-            store
-                .record_sync_success(&harbor_storage::inbox_target_key(repository, mode.key()))
-                .await
+        Ok(PullRequestInboxRefresh::Modified { .. } | PullRequestInboxRefresh::NotModified) => {
+            store.record_sync_success(&target_key).await
         }
         Err(error) => {
             store
-                .record_sync_failure(
-                    &harbor_storage::inbox_target_key(repository, mode.key()),
-                    &error.to_string(),
-                )
+                .record_sync_failure(&target_key, &error.to_string())
                 .await
         }
     }
