@@ -13,8 +13,9 @@ use crate::{
 };
 
 use super::{
-    ci_status_icon, render_empty_state, render_error_panel_card, render_loading_panel_skeleton,
-    render_panel_card, render_panel_header, sync_virtual_list_item_count,
+    ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
+    render_loading_panel_skeleton, render_panel_card, render_panel_header,
+    sync_virtual_list_item_count,
 };
 
 const CHECK_GROUP_HEADER_HEIGHT: f32 = 42.0;
@@ -258,8 +259,7 @@ fn render_check_group_header(group: CheckRunGroup, cx: &mut Context<AppView>) ->
     let group_name = group.name.clone();
     let toggle_group_name = group.name.clone();
     let group_id = group.check_indices.first().copied().unwrap_or(0);
-    let (_, summary_tone) = check_group_summary_label(group.summary);
-    let summary_icon = check_group_status_icon(group.summary);
+    let (summary_label, summary_tone, summary_icon) = check_group_summary(group.summary);
 
     div()
         .id(("check-group", group_id))
@@ -305,49 +305,40 @@ fn render_check_group_header(group: CheckRunGroup, cx: &mut Context<AppView>) ->
                         .child(check_count_label(group.summary.total)),
                 ),
         )
-        .child(render_check_group_summary(group.summary))
+        .child(render_check_outcome_label(summary_label, summary_tone))
 }
 
-fn render_check_group_summary(summary: ChecksSummary) -> impl IntoElement {
-    let (label, tone) = check_group_summary_label(summary);
-
-    render_check_outcome_label(label, tone)
-}
-
-fn check_group_summary_label(summary: ChecksSummary) -> (String, Tone) {
-    let (label, tone) = if summary.failed > 0 {
-        (
-            check_result_count_label(summary.failed, "failed", summary.total),
-            Tone::Danger,
-        )
+fn check_group_summary(summary: ChecksSummary) -> (String, Tone, Octicon) {
+    let (count, label, tone, icon) = if summary.failed > 0 {
+        (summary.failed, "failed", Tone::Danger, Octicon::XCircle)
     } else if summary.pending > 0 {
-        (
-            check_result_count_label(summary.pending, "pending", summary.total),
-            Tone::Warning,
-        )
+        (summary.pending, "pending", Tone::Warning, Octicon::Sync)
     } else if summary.passed > 0 {
         (
-            check_result_count_label(summary.passed, "passed", summary.total),
+            summary.passed,
+            "passed",
             Tone::Success,
+            Octicon::CheckCircle,
         )
     } else {
-        (
-            check_result_count_label(summary.skipped, "skipped", summary.total),
-            Tone::Neutral,
-        )
+        (summary.skipped, "skipped", Tone::Neutral, Octicon::Skip)
     };
 
-    (label, tone)
+    (
+        check_result_count_label(count, label, summary.total),
+        tone,
+        icon,
+    )
 }
 
-pub(crate) fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElement {
+fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElement {
     let check_url = check_run
         .html_url
         .clone()
         .or_else(|| check_run.details_url.clone());
     let click_url = check_url.clone();
     let display_name = check_run_display_name(check_run);
-    let (_, tone) = check_conclusion_label(check_run.conclusion, check_run.status);
+    let tone = ci_status_tone(check_run.conclusion, check_run.status);
     let status_icon = ci_status_icon(check_run.conclusion, check_run.status);
 
     div()
@@ -480,18 +471,6 @@ fn render_check_status_icon(icon: Octicon, tone: Tone) -> impl IntoElement {
         .child(Icon::new(icon).small().text_color(colors.text))
 }
 
-fn check_group_status_icon(summary: ChecksSummary) -> Octicon {
-    if summary.failed > 0 {
-        Octicon::XCircle
-    } else if summary.pending > 0 {
-        Octicon::Sync
-    } else if summary.passed > 0 {
-        Octicon::CheckCircle
-    } else {
-        Octicon::Skip
-    }
-}
-
 fn render_check_outcome_label(label: impl Into<String>, tone: Tone) -> impl IntoElement {
     let colors = tone_colors(tone);
 
@@ -503,31 +482,30 @@ fn render_check_outcome_label(label: impl Into<String>, tone: Tone) -> impl Into
         .child(label.into())
 }
 
-pub(crate) fn render_check_conclusion(
+fn render_check_conclusion(
     conclusion: Option<CheckConclusion>,
     status: CheckStatus,
 ) -> impl IntoElement {
-    let (label, tone) = check_conclusion_label(conclusion, status);
-
-    render_check_outcome_label(label, tone)
+    render_check_outcome_label(
+        check_conclusion_label(conclusion, status),
+        ci_status_tone(conclusion, status),
+    )
 }
 
 fn check_conclusion_label(
     conclusion: Option<CheckConclusion>,
     status: CheckStatus,
-) -> (&'static str, Tone) {
+) -> &'static str {
     match (status, conclusion) {
-        (CheckStatus::Completed, Some(CheckConclusion::Success)) => ("Passed", Tone::Success),
-        (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => ("Skipped", Tone::Neutral),
-        (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => ("Neutral", Tone::Neutral),
-        (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => ("Cancelled", Tone::Warning),
-        (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => ("Timed out", Tone::Danger),
-        (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => {
-            ("Action required", Tone::Warning)
-        }
-        (CheckStatus::Completed, Some(CheckConclusion::Failure) | None) => ("Failed", Tone::Danger),
-        (CheckStatus::InProgress, _) => ("Running", Tone::Info),
-        (CheckStatus::Queued, _) => ("Queued", Tone::Warning),
+        (CheckStatus::Completed, Some(CheckConclusion::Success)) => "Passed",
+        (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => "Skipped",
+        (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => "Neutral",
+        (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => "Cancelled",
+        (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => "Timed out",
+        (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => "Action required",
+        (CheckStatus::Completed, Some(CheckConclusion::Failure) | None) => "Failed",
+        (CheckStatus::InProgress, _) => "Running",
+        (CheckStatus::Queued, _) => "Queued",
     }
 }
 
@@ -554,8 +532,8 @@ mod tests {
         };
 
         assert_eq!(
-            check_group_summary_label(summary),
-            ("Skipped".to_string(), Tone::Neutral)
+            check_group_summary(summary),
+            ("Skipped".to_string(), Tone::Neutral, Octicon::Skip)
         );
     }
 
@@ -569,8 +547,8 @@ mod tests {
         };
 
         assert_eq!(
-            check_group_summary_label(summary),
-            ("1 failed".to_string(), Tone::Danger)
+            check_group_summary(summary),
+            ("1 failed".to_string(), Tone::Danger, Octicon::XCircle)
         );
 
         let summary = ChecksSummary {
@@ -580,8 +558,8 @@ mod tests {
         };
 
         assert_eq!(
-            check_group_summary_label(summary),
-            ("3 passed".to_string(), Tone::Success)
+            check_group_summary(summary),
+            ("3 passed".to_string(), Tone::Success, Octicon::CheckCircle)
         );
     }
 

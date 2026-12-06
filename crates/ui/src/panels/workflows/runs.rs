@@ -4,17 +4,16 @@ use crate::gpui_component::{
 };
 use chrono::Duration;
 use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
-use harbor_domain::{
-    RepoId, Workflow, WorkflowConclusion, WorkflowRun, WorkflowStatus, workflow_outcome_label,
-};
+use harbor_domain::{RepoId, Workflow, WorkflowRun, WorkflowStatus};
 
 use crate::date_time::{natural_time_label, short_duration_label};
 use crate::icons::Octicon;
-use crate::visual::{Tone, color, tone_colors};
+use crate::visual::{color, tone_colors};
 use crate::workspace::AppView;
 
 use super::super::{
-    ci_status_icon, render_empty_state, render_error_panel_card, render_loading_panel_skeleton,
+    ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
+    render_loading_panel_skeleton,
 };
 
 pub(super) struct RepositoryWorkflowRunsRenderInput<'a> {
@@ -216,8 +215,7 @@ fn workflow_run_count_label(loaded_count: usize, total_count: Option<usize>) -> 
 }
 
 fn render_repository_workflow_run(run: &WorkflowRun) -> impl IntoElement {
-    let (_, tone) = workflow_conclusion_tone(run.conclusion, run.status);
-    let colors = tone_colors(tone);
+    let colors = tone_colors(ci_status_tone(run.conclusion, run.status));
 
     div()
         .w_full()
@@ -319,27 +317,6 @@ fn run_duration_label(run: &WorkflowRun) -> Option<String> {
     let duration = run.updated_at.signed_duration_since(start);
     (duration >= Duration::zero() && duration <= Duration::days(35))
         .then(|| short_duration_label(duration))
-}
-
-pub(crate) fn workflow_conclusion_tone(
-    conclusion: Option<WorkflowConclusion>,
-    status: WorkflowStatus,
-) -> (&'static str, Tone) {
-    let tone = match (status, conclusion) {
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Success)) => Tone::Success,
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Skipped)) => Tone::Neutral,
-        (
-            WorkflowStatus::Completed,
-            Some(WorkflowConclusion::Cancelled | WorkflowConclusion::ActionRequired),
-        ) => Tone::Warning,
-        (
-            WorkflowStatus::Completed,
-            Some(WorkflowConclusion::TimedOut | WorkflowConclusion::Failure) | None,
-        ) => Tone::Danger,
-        (WorkflowStatus::InProgress, _) => Tone::Info,
-        (WorkflowStatus::Queued, _) => Tone::Warning,
-    };
-    (workflow_outcome_label(status, conclusion), tone)
 }
 
 #[cfg(test)]

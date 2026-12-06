@@ -378,6 +378,28 @@ pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> 
     .child(label.into())
 }
 
+pub(crate) fn ci_status_tone(
+    conclusion: Option<impl Into<CheckConclusion>>,
+    status: impl Into<CheckStatus>,
+) -> Tone {
+    match (status.into(), conclusion.map(Into::into)) {
+        (CheckStatus::Completed, Some(CheckConclusion::Success)) => Tone::Success,
+        (CheckStatus::Completed, Some(CheckConclusion::Skipped | CheckConclusion::Neutral)) => {
+            Tone::Neutral
+        }
+        (
+            CheckStatus::Completed,
+            Some(CheckConclusion::Cancelled | CheckConclusion::ActionRequired),
+        ) => Tone::Warning,
+        (
+            CheckStatus::Completed,
+            Some(CheckConclusion::TimedOut | CheckConclusion::Failure) | None,
+        ) => Tone::Danger,
+        (CheckStatus::InProgress, _) => Tone::Info,
+        (CheckStatus::Queued, _) => Tone::Warning,
+    }
+}
+
 pub(crate) fn ci_status_icon(
     conclusion: Option<impl Into<CheckConclusion>>,
     status: impl Into<CheckStatus>,

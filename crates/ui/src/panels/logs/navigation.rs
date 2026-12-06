@@ -3,7 +3,7 @@ use crate::gpui_component::{
     list::ListItem,
     scroll::{Scrollbar, ScrollbarMode},
 };
-use crate::panels::{ci_status_icon, workflows::workflow_conclusion_tone};
+use crate::panels::{ci_status_icon, ci_status_tone};
 use crate::{
     icons::Octicon,
     visual::{Tone, color, tone_text},
@@ -24,7 +24,7 @@ pub(super) fn render_navigation_row(
     let tone = if row.jobs_unavailable {
         Tone::Danger
     } else {
-        workflow_conclusion_tone(row.conclusion, row.status).1
+        ci_status_tone(row.conclusion, row.status)
     };
     let icon = ci_status_icon(row.conclusion, row.status);
     div()

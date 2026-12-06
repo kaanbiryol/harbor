@@ -18,7 +18,6 @@ use super::{
 mod runs;
 mod sidebar;
 
-pub(crate) use runs::workflow_conclusion_tone;
 use runs::{RepositoryWorkflowRunsRenderInput, render_repository_workflow_runs};
 use sidebar::render_workflow_sidebar;
 
