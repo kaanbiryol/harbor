@@ -278,6 +278,47 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut TestAppContext) {
+    let (_view, cx) = open_workspace_window(cx, |window, cx| {
+        let view = cx
+            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
+        view.update(cx, |view, cx| {
+            view.pull_requests = vec![pull_request()];
+            view.detail_state.apply_details_success();
+            view.detail_state.apply_commits_success();
+            view.review_state.start_reviews_load();
+            view.active_tab = PanelTab::Overview;
+            cx.notify();
+        });
+        view
+    });
+
+    cx.refresh().expect("test window should refresh");
+    cx.run_until_parked();
+    cx.refresh()
+        .expect("test window should refresh after description parsing");
+    assert!(
+        cx.debug_bounds("pull-request-overview-description-loading")
+            .is_some(),
+        "the overview should briefly wait so fast loads still appear at once"
+    );
+
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    cx.refresh()
+        .expect("test window should refresh after the reveal delay");
+    assert!(
+        cx.debug_bounds("pull-request-overview-description")
+            .is_some()
+    );
+    assert!(
+        cx.debug_bounds("pull-request-overview-activity-header")
+            .is_some()
+    );
+}
+
+#[gpui::test]
 async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut TestAppContext) {
     let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
         let view = cx

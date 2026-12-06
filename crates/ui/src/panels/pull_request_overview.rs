@@ -4,6 +4,8 @@ use crate::gpui_component::{
     skeleton::Skeleton,
     spinner::Spinner,
 };
+use std::{sync::Arc, time::Duration};
+
 use gpui::{AnyElement, Context, IntoElement, div, list, prelude::*, px};
 use harbor_domain::{PullRequest, ReviewThreadState};
 
@@ -11,10 +13,11 @@ use crate::{
     icons::Octicon,
     panels::render_empty_state,
     visual::{Tone, color, tone_colors},
-    workspace::AppView,
+    workspace::{AppView, PullRequestDetailCacheKey},
 };
 
 const OVERVIEW_SIDEBAR_WIDTH: f32 = 280.0;
+const OVERVIEW_REVEAL_DELAY: Duration = Duration::from_secs(1);
 
 mod activity;
 mod description;
@@ -26,6 +29,7 @@ mod sidebar;
 mod timeline;
 
 use events::*;
+pub(crate) use model::OverviewPanelItemsCache;
 use model::*;
 #[cfg(test)]
 use readiness::{merge_readiness, pull_request_readiness};
@@ -41,6 +45,88 @@ impl AppView {
             0 => OverviewDescriptionItems::Empty,
             block_count => OverviewDescriptionItems::Blocks(block_count),
         }
+    }
+
+    /// Large pull requests can take many seconds to load every review thread, so once the
+    /// description is ready the overview stops waiting and shows what has arrived. Small pull
+    /// requests usually finish first and still appear all at once.
+    fn schedule_overview_reveal(
+        &mut self,
+        detail_key: PullRequestDetailCacheKey,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overview_state.reveal_task.is_some() {
+            return;
+        }
+        self.overview_state.reveal_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(OVERVIEW_REVEAL_DELAY).await;
+            if let Err(error) = this.update(cx, |view, cx| {
+                if view.selected_pull_request_detail_key().as_ref() == Some(&detail_key) {
+                    view.overview_state.mark_ready();
+                    cx.notify();
+                }
+            }) {
+                tracing::debug!(%error, "overview reveal fired after the workspace closed");
+            }
+        }));
+    }
+
+    fn overview_panel_items_cached(
+        &mut self,
+    ) -> (Arc<[OverviewPanelItem]>, usize, OverviewPanelData) {
+        let inputs = OverviewPanelItemsInputs {
+            description: self.overview_description_items(),
+            data: OverviewPanelData {
+                commits: self.detail_state.shared_commits(),
+                reviews: self.review_state.shared_pull_request_reviews(),
+                comments: self.review_state.shared_pull_request_comments(),
+                threads: self.review_state.shared_review_threads(),
+            },
+            error: self
+                .review_state
+                .reviews_error()
+                .or_else(|| self.detail_state.commits_error())
+                .map(str::to_string),
+            unresolved_threads_only: self.overview_state.unresolved_threads_only(),
+        };
+        if let Some(cache) = self.overview_state.panel_items.as_ref()
+            && cache.inputs.matches(&inputs)
+        {
+            return (
+                cache.items.clone(),
+                cache.unresolved_thread_count,
+                inputs.data,
+            );
+        }
+
+        let items: Arc<[OverviewPanelItem]> = overview_panel_items(
+            inputs.description,
+            &inputs.data.commits,
+            &inputs.data.reviews,
+            &inputs.data.comments,
+            &inputs.data.threads,
+            inputs.error.as_deref(),
+            inputs.unresolved_threads_only,
+        )
+        .into();
+        sync_overview_list_items(
+            &self.overview_state.list_state,
+            &mut self.overview_state.list_item_keys,
+            items.iter().map(OverviewPanelItem::key).collect(),
+        );
+        let unresolved_thread_count = inputs
+            .data
+            .threads
+            .iter()
+            .filter(|thread| thread.state == ReviewThreadState::Unresolved)
+            .count();
+        let data = inputs.data.clone();
+        self.overview_state.panel_items = Some(OverviewPanelItemsCache {
+            inputs,
+            items: items.clone(),
+            unresolved_thread_count,
+        });
+        (items, unresolved_thread_count, data)
     }
 
     pub(crate) fn render_pull_request_overview_panel(
@@ -128,45 +214,26 @@ impl AppView {
             .prepare_pull_request(detail_key.clone(), initial_data_finished);
         let metadata_ready = self.overview_state.is_ready() || self.detail_state.details_ready();
         if metadata_ready && !self.overview_state.description_ready() {
-            self.prepare_pull_request_description(pr, detail_key, cx);
+            self.prepare_pull_request_description(pr, detail_key.clone(), cx);
         }
         let initial_load_finished =
             initial_data_finished && self.overview_state.description_ready();
-        if !self.overview_state.is_ready() && initial_load_finished {
-            self.overview_state.mark_ready();
+        if !self.overview_state.is_ready() {
+            if initial_load_finished {
+                self.overview_state.mark_ready();
+            } else if self.overview_state.description_ready() {
+                self.schedule_overview_reveal(detail_key, cx);
+            }
         }
         let overview_ready = self.overview_state.is_ready();
         let activity_loading =
             self.review_state.reviews_loading() || self.detail_state.commits_loading();
-        let unresolved_thread_count = self
-            .review_state
-            .review_threads()
-            .iter()
-            .filter(|thread| thread.state == ReviewThreadState::Unresolved)
-            .count();
-        let panel_items = overview_panel_items(
-            self.overview_description_items(),
-            self.detail_state.commits(),
-            self.review_state.pull_request_reviews(),
-            self.review_state.pull_request_comments(),
-            self.review_state.review_threads(),
-            self.review_state
-                .reviews_error()
-                .or_else(|| self.detail_state.commits_error()),
-            self.overview_state.unresolved_threads_only(),
-        );
-        let panel_item_keys = panel_items.iter().map(OverviewPanelItem::key).collect();
-        sync_overview_list_items(
-            &self.overview_state.list_state,
-            &mut self.overview_state.list_item_keys,
-            panel_item_keys,
-        );
-        let panel_items_for_render = panel_items.clone();
+        let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
         let activity_body = if overview_ready {
             list(
                 self.overview_state.list_state.clone(),
                 cx.processor(move |view, index: usize, _window, cx| {
-                    let Some(item) = panel_items_for_render.get(index) else {
+                    let Some(item) = panel_items.get(index) else {
                         return div().into_any_element();
                     };
 
@@ -186,35 +253,29 @@ impl AppView {
                             cx,
                         )
                         .into_any_element(),
-                        OverviewPanelItem::Commit { sha } => view
-                            .detail_state
-                            .commits()
+                        OverviewPanelItem::Commit { sha } => data
+                            .commits
                             .iter()
                             .find(|commit| commit.sha == *sha)
-                            .cloned()
-                            .map(|commit| render_overview_commit_event(&commit, index, cx))
+                            .map(|commit| render_overview_commit_event(commit, index, cx))
                             .unwrap_or_else(|| div().into_any_element()),
-                        OverviewPanelItem::Comment { id } => view
-                            .review_state
-                            .pull_request_comments()
+                        OverviewPanelItem::Comment { id } => data
+                            .comments
                             .iter()
                             .find(|comment| comment.id == *id)
-                            .cloned()
                             .map(|comment| {
                                 let markdown = view.render_overview_markdown(
                                     format!("overview-comment-body-{}", comment.id),
                                     &comment.body,
                                     cx,
                                 );
-                                render_overview_comment_event(&comment, index, markdown)
+                                render_overview_comment_event(comment, index, markdown)
                             })
                             .unwrap_or_else(|| div().into_any_element()),
-                        OverviewPanelItem::Review { id } => view
-                            .review_state
-                            .pull_request_reviews()
+                        OverviewPanelItem::Review { id } => data
+                            .reviews
                             .iter()
                             .find(|review| review.id == *id)
-                            .cloned()
                             .map(|review| {
                                 let markdown = review
                                     .body
@@ -228,21 +289,19 @@ impl AppView {
                                             cx,
                                         )
                                     });
-                                render_overview_review_event(&review, index, markdown)
+                                render_overview_review_event(review, index, markdown)
                             })
                             .unwrap_or_else(|| div().into_any_element()),
-                        OverviewPanelItem::Thread { id } => view
-                            .review_state
-                            .review_threads()
+                        OverviewPanelItem::Thread { id } => data
+                            .threads
                             .iter()
                             .find(|thread| thread.id == *id)
-                            .cloned()
                             .map(|thread| {
                                 let expanded = overview_thread_expanded(
                                     thread.state,
                                     view.overview_state.thread_expansion_override(&thread.id),
                                 );
-                                view.render_overview_thread_event(&thread, index, expanded, cx)
+                                view.render_overview_thread_event(thread, index, expanded, cx)
                             })
                             .unwrap_or_else(|| div().into_any_element()),
                         OverviewPanelItem::Message(message) => render_timeline_message(message),

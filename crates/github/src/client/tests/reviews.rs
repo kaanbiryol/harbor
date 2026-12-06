@@ -172,7 +172,7 @@ fn queries_pull_request_review_threads() {
             "repo": "app",
             "number": 7,
             "after": null,
-            "threadPageSize": 5,
+            "threadPageSize": 100,
             "commentPageSize": 1,
         })
     );
@@ -227,7 +227,7 @@ fn paginates_pull_request_review_threads() {
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].1["after"], Value::Null);
     assert_eq!(calls[1].1["after"], "cursor-1");
-    assert_eq!(calls[0].1["threadPageSize"], 5);
+    assert_eq!(calls[0].1["threadPageSize"], 100);
     assert_eq!(calls[0].1["commentPageSize"], 1);
 }
 

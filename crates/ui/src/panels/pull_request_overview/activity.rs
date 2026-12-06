@@ -257,17 +257,27 @@ impl AppView {
             .map(str::to_string);
         let action_error = self.review_state.review_comment_action_error().cloned();
         let view_entity = cx.entity().clone();
-        let diff_preview = review_thread_diff_preview(
-            thread,
-            self.detail_state.files(),
-            self.detail_state.diffs(),
-        );
+        // Collapsed threads show only a summary, so skip the diff search and markdown work
+        // that scrolling past them would otherwise repeat every frame.
+        let diff_preview = expanded
+            .then(|| {
+                review_thread_diff_preview(
+                    thread,
+                    self.detail_state.files(),
+                    self.detail_state.diffs(),
+                )
+            })
+            .flatten();
         let suggestion_context = diff_preview
             .as_ref()
             .and_then(ReviewDiffPreview::suggestion_context)
             .cloned();
-        let comments = thread
-            .comments
+        let visible_comments = if expanded {
+            thread.comments.as_slice()
+        } else {
+            &[]
+        };
+        let comments = visible_comments
             .iter()
             .enumerate()
             .map(|(comment_index, comment)| {

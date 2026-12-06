@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui::{ListOffset, px};
 use harbor_domain::{
     PullRequestComment, PullRequestCommit, PullRequestReview, ReviewThread, ReviewThreadState,
@@ -35,6 +37,49 @@ impl OverviewPanelItem {
             Self::Message(OverviewTimelineMessage::Error(_)) => "activity:error".to_string(),
             Self::Composer => "composer".to_string(),
         }
+    }
+}
+
+/// Overview rows built from one set of loaded data, reused until that data changes so
+/// scrolling does not rebuild and re-sort the whole timeline every frame.
+pub(crate) struct OverviewPanelItemsCache {
+    pub(super) inputs: OverviewPanelItemsInputs,
+    pub(super) items: Arc<[OverviewPanelItem]>,
+    pub(super) unresolved_thread_count: usize,
+}
+
+pub(super) struct OverviewPanelItemsInputs {
+    pub(super) description: OverviewDescriptionItems,
+    pub(super) data: OverviewPanelData,
+    pub(super) error: Option<String>,
+    pub(super) unresolved_threads_only: bool,
+}
+
+impl OverviewPanelItemsInputs {
+    pub(super) fn matches(&self, other: &Self) -> bool {
+        self.description == other.description
+            && self.data.is_same(&other.data)
+            && self.error == other.error
+            && self.unresolved_threads_only == other.unresolved_threads_only
+    }
+}
+
+/// Loaded data is replaced with new `Arc`s rather than edited in place, and holding these
+/// clones keeps the old allocations alive, so pointer equality means the data is unchanged.
+#[derive(Clone)]
+pub(super) struct OverviewPanelData {
+    pub(super) commits: Arc<Vec<PullRequestCommit>>,
+    pub(super) reviews: Arc<Vec<PullRequestReview>>,
+    pub(super) comments: Arc<Vec<PullRequestComment>>,
+    pub(super) threads: Arc<Vec<ReviewThread>>,
+}
+
+impl OverviewPanelData {
+    fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.commits, &other.commits)
+            && Arc::ptr_eq(&self.reviews, &other.reviews)
+            && Arc::ptr_eq(&self.comments, &other.comments)
+            && Arc::ptr_eq(&self.threads, &other.threads)
     }
 }
 

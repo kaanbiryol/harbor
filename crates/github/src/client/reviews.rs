@@ -24,7 +24,9 @@ use super::{
 const REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE: usize = 8;
 const REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT: usize = 8;
 const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
-const REVIEW_THREAD_PAGE_SIZE: usize = 5;
+// GitHub answers in about 3s for 100 threads but 1s for 5, so larger pages finish a big pull
+// request in far fewer sequential round trips.
+const REVIEW_THREAD_PAGE_SIZE: usize = 100;
 const REVIEW_THREAD_INITIAL_COMMENT_PAGE_SIZE: usize = 1;
 const REVIEW_THREAD_COMMENT_PAGE_SIZE: usize = 50;
 const PULL_REQUEST_COMMENT_PAGE_SIZE: usize = 100;
