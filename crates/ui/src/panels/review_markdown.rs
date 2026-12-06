@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::actions::OpenMarkdownLink;
 
-use crate::visual::{Tone, color, tone_colors};
+use crate::visual::{Tone, color, font, tone_colors};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewSuggestionContext {
@@ -121,7 +121,7 @@ fn render_review_suggestion(
                         .flex()
                         .items_stretch()
                         .bg(line_colors.background)
-                        .font_family("Lilex")
+                        .font_family(font::MONO)
                         .text_size(px(12.0))
                         .line_height(px(20.0))
                         .text_color(color::text_primary())

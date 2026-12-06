@@ -8,7 +8,7 @@ use crate::{
         people::{render_avatar, render_time_metadata},
         render_status_pill,
     },
-    visual::{color, tone_colors},
+    visual::{color, font, tone_colors},
     workspace::AppView,
 };
 
@@ -60,7 +60,7 @@ pub(super) fn render_overview_commit_event(
                     .flex_none()
                     .px_1()
                     .rounded_xs()
-                    .font_family("monospace")
+                    .font_family(font::MONO)
                     .text_color(color::text_secondary())
                     .group_hover("overview-commit-row", |style| {
                         style.text_color(color::accent()).bg(color::row_hover())

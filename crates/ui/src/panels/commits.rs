@@ -8,7 +8,7 @@ use harbor_domain::{PullRequestCommit, short_commit_sha};
 use crate::{
     date_time::natural_time_label,
     icons::Octicon,
-    visual::color,
+    visual::{color, font},
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
 };
 
@@ -156,7 +156,7 @@ fn render_commit_row(commit: &PullRequestCommit, cx: &mut Context<AppView>) -> g
         .child(
             div()
                 .flex_none()
-                .font_family("Lilex")
+                .font_family(font::MONO)
                 .text_xs()
                 .text_color(color::text_secondary())
                 .child(short_sha),

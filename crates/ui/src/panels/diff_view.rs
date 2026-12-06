@@ -24,7 +24,7 @@ use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
 
 use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
-use crate::visual::color;
+use crate::visual::{color, font};
 use crate::workspace::{AppView, ReviewComposer};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
@@ -257,7 +257,7 @@ pub(crate) fn render_diff_panel(
                             .rounded_full()
                             .px_1p5()
                             .py_0p5()
-                            .font_family("Lilex")
+                            .font_family(font::MONO)
                             .text_xs()
                             .bg(color::row_hover())
                             .text_color(color::accent())

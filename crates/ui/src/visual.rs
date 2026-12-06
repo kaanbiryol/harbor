@@ -2,6 +2,7 @@ use gpui::{Rgba, rgb};
 
 pub(crate) mod font {
     pub(crate) const UI: &str = "IBM Plex Sans";
+    pub(crate) const MONO: &str = "Lilex";
 }
 
 pub(crate) mod opacity {
