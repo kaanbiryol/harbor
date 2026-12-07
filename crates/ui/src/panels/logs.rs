@@ -63,12 +63,12 @@ fn render_log_header(
         .map(|run| {
             (
                 run.id,
-                format!(
-                    "{} · #{} · attempt {}",
-                    run.label(),
+                gpui::SharedString::from(run.label().to_owned()),
+                gpui::SharedString::from(format!(
+                    "#{} · attempt {}",
                     run.run_number.unwrap_or(run.id),
                     run.run_attempt.unwrap_or(1)
-                ),
+                )),
             )
         })
         .collect::<Vec<_>>();
@@ -137,20 +137,40 @@ fn render_log_header(
                         .ghost()
                         .max_w(px(300.))
                         .disabled(runs.len() < 2)
-                        .dropdown_menu(move |mut menu, _, _| {
-                            for (run_id, label) in &runs {
+                        .dropdown_menu(move |menu, window, _| {
+                            let width = px(500.).min(window.viewport_size().width - px(16.));
+                            let mut menu = menu.min_w(width).max_w(width).scrollable(true);
+                            for (run_id, label, details) in &runs {
+                                let label = label.clone();
+                                let details = details.clone();
                                 let run_id = *run_id;
                                 let weak_view = weak_view.clone();
                                 menu = menu.item(
-                                    PopupMenuItem::new(label.clone())
-                                        .checked(Some(run_id) == selected_run)
-                                        .on_click(move |_, _, cx| {
+                                    PopupMenuItem::element(move |_, _| {
+                                        div()
+                                            .flex()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .child(label.clone()),
+                                            )
+                                            .child(div().flex_shrink_0().child(details.clone()))
+                                    })
+                                    .checked(Some(run_id) == selected_run)
+                                    .on_click(
+                                        move |_, _, cx| {
                                             if let Err(error) = weak_view.update(cx, |view, cx| {
                                                 view.select_workflow_log_section(run_id, None, cx);
                                             }) {
                                                 tracing::debug!(%error, "log run selector closed");
                                             }
-                                        }),
+                                        },
+                                    ),
                                 );
                             }
                             menu
