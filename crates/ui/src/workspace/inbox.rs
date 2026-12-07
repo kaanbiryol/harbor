@@ -11,6 +11,7 @@ use crate::workspace::{
 };
 
 mod filters;
+pub(crate) use filters::PullRequestInboxListRow;
 mod load_more;
 mod prefetch_counts;
 mod prefetch_visible_rows;
@@ -486,10 +487,12 @@ mod tests {
         let partial_page = PullRequestInboxPageInfo {
             total_count: Some(12),
             next_cursor: Some(PullRequestPageCursor::RestPage(2)),
+            sections: None,
         };
         let paged_without_total = PullRequestInboxPageInfo {
             total_count: None,
             next_cursor: Some(PullRequestPageCursor::RestPage(2)),
+            sections: None,
         };
         let complete_page = PullRequestInboxPageInfo::default();
 

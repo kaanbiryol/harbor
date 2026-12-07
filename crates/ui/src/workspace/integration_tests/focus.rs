@@ -33,6 +33,8 @@ async fn focus_catch_up_uses_light_inbox_refresh_only(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
         view.pull_request_inbox.pull_requests = vec![pull_request];
         view.selection_state.reset_pull_request_index();
         view.sync_runtime.set_sync_state(
@@ -64,6 +66,8 @@ async fn focus_catch_up_before_threshold_does_not_refresh(cx: &mut TestAppContex
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
         view.sync_runtime.set_sync_state(
             SyncTarget::ActiveInboxLight,
             SyncState {
@@ -109,7 +113,8 @@ async fn active_inbox_stale_marks_current_mode_target(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, _| {
-        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
         view.mark_active_inbox_stale();
         assert!(
             view.sync_runtime

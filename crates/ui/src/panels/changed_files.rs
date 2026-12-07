@@ -1,5 +1,5 @@
 use crate::gpui_component::{Icon, Sizable, StyledExt, spinner::Spinner};
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, uniform_list};
+use gpui::{AnyElement, Context, IntoElement, div, prelude::*, uniform_list};
 
 use crate::{
     icons::Octicon,
@@ -32,8 +32,6 @@ impl AppView {
             .flex()
             .flex_col()
             .min_h_0()
-            .border_1()
-            .border_color(color::border())
             .bg(color::panel_background())
             .overflow_hidden()
             .child(self.render_changed_files_header(cx))
@@ -149,7 +147,7 @@ impl AppView {
             .bg(color::content_background())
             .child(
                 div()
-                    .h(px(layout::CHANGED_FILE_TOOLBAR_HEIGHT))
+                    .h(layout::scaled(layout::CHANGED_FILE_TOOLBAR_HEIGHT))
                     .px_3()
                     .flex()
                     .items_center()

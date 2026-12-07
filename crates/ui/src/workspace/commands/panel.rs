@@ -117,6 +117,8 @@ impl AppView {
         self.repository_state.repository_switcher_open =
             !self.repository_state.repository_switcher_open;
         if self.repository_state.repository_switcher_open {
+            // The switcher lives in the list sidebar, so it needs the list on screen.
+            self.pull_request_inbox.set_visible(true);
             self.inbox_ui.search_open = false;
             self.inbox_ui.filter_popover_open = false;
             self.file_filter_popover_open = false;
@@ -153,7 +155,6 @@ impl AppView {
             return;
         }
 
-        self.pull_request_inbox.set_visible(true);
         self.inbox_ui.search_open = true;
         self.repository_state.repository_switcher_open = false;
         self.file_filter_popover_open = false;
@@ -175,6 +176,28 @@ impl AppView {
     ) {
         if self.settings.open {
             self.close_settings(&CloseSettings, window, cx);
+            return;
+        }
+
+        let transient_ui_open = self.repository_state.repository_switcher_open
+            || self.inbox_ui.search_open
+            || self.inbox_ui.filter_popover_open
+            || self.file_filter_popover_open
+            || self.selected.detail.stack_expanded
+            || self.review_action_comment.target.is_some();
+        // Escape inside a text field (a comment draft, a search box) belongs to that field.
+        let workspace_has_focus = self.focus_handle.is_focused(window);
+        if !transient_ui_open
+            && workspace_has_focus
+            && !self.pull_request_inbox.is_visible()
+            && self.selected_pull_request().is_some()
+        {
+            self.pull_request_inbox.set_visible(true);
+            self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);
+            self.set_status(
+                format!("Back to {}", self.pull_request_inbox.mode().label()),
+                cx,
+            );
             return;
         }
 

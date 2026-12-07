@@ -5,8 +5,6 @@ use gpui::{
 use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use harbor_domain::MergeMethod;
 
-use crate::icons::Octicon;
-
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
@@ -16,6 +14,10 @@ actions!(
     [
         /// Selects the next pull request in the current list.
         SelectNextPullRequest,
+        /// Opens the selected pull request in the full window.
+        OpenSelectedPullRequest,
+        /// Asks for confirmation, then squashes and merges the selected pull request.
+        ConfirmMergePullRequest,
         /// Selects the previous pull request in the current list.
         SelectPreviousPullRequest,
         /// Selects the pull request below the current one in its stack.
@@ -160,6 +162,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-o", OpenPullRequestInBrowser, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-,", OpenSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("down", SelectNextPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("cmd-k", OpenCommandPalette, Some(KEY_CONTEXT)),
+        KeyBinding::new("j", SelectNextPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("k", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("enter", OpenSelectedPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("c", CheckoutPullRequest, Some(KEY_BINDING_CONTEXT)),
+        // Approve and merge go through a dialog so a stray keypress cannot act on its own.
+        KeyBinding::new("a", OpenApproveCommentDialog, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("m", ConfirmMergePullRequest, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("up", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),
@@ -265,17 +275,6 @@ impl PanelTab {
             Self::Checks => Box::new(SelectChecksPanel),
             Self::Actions => Box::new(SelectActionsPanel),
             Self::Logs => Box::new(SelectLogsPanel),
-        }
-    }
-
-    pub(crate) fn icon(self) -> Octicon {
-        match self {
-            Self::Overview => Octicon::Eye,
-            Self::Diff => Octicon::CodeSquare,
-            Self::Commits => Octicon::Clock,
-            Self::Checks => Octicon::CheckCircle,
-            Self::Actions => Octicon::Gear,
-            Self::Logs => Octicon::Terminal,
         }
     }
 

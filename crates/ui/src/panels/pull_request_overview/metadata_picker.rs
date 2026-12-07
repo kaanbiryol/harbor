@@ -1,7 +1,13 @@
 use super::sidebar::parse_label_color;
 use crate::gpui_component::{
-    Icon, Sizable, avatar::Avatar, button::Button, input::Input, list::ListItem, popover::Popover,
-    scroll::ScrollableElement, spinner::Spinner,
+    Icon, Sizable,
+    avatar::Avatar,
+    button::{Button, ButtonVariants},
+    input::Input,
+    list::ListItem,
+    popover::Popover,
+    scroll::ScrollableElement,
+    spinner::Spinner,
 };
 use crate::panels::people::render_initial_avatar;
 use crate::panels::render_inline_error;
@@ -9,7 +15,6 @@ use crate::{
     actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
     icons::Octicon,
-    panels::ImmediateTooltip,
     visual::{Tone, color, tone_colors},
     workspace::AppView,
 };
@@ -17,9 +22,12 @@ use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
 use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};
 
 impl AppView {
+    /// With `empty_label` the trigger reads as inline text ("Add reviewer…") in place of an
+    /// empty value; without it the trigger is a small plus button beside existing values.
     pub(super) fn render_metadata_add_control(
         &self,
         field: PullRequestMetadataField,
+        empty_label: Option<&'static str>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let input = self.pull_request_metadata_input(field);
@@ -62,7 +70,11 @@ impl AppView {
             .child(
                 Popover::new(format!("add-{field_name}-popover"))
                     .appearance(false)
-                    .anchor(Anchor::TopRight)
+                    .anchor(if empty_label.is_some() {
+                        Anchor::TopLeft
+                    } else {
+                        Anchor::TopRight
+                    })
                     .on_open_change({
                         let input = input.clone();
                         let view = view.clone();
@@ -75,16 +87,21 @@ impl AppView {
                             }
                         }
                     })
-                    .trigger(ImmediateTooltip::new(
-                        format!("open-add-{field_name}-tooltip"),
-                        format!("Add {field_name}"),
-                        Button::new(format!("open-add-{field_name}"))
+                    .trigger({
+                        let button = Button::new(format!("open-add-{field_name}"))
                             .accessibility_label(format!("Add {field_name}"))
-                            .icon(Octicon::Plus)
                             .xsmall()
-                            .compact()
-                            .outline(),
-                    ))
+                            .compact();
+                        match empty_label {
+                            Some(label) => button.ghost().px_0().child(
+                                div().text_sm().text_color(color::text_muted()).child(label),
+                            ),
+                            None => button
+                                .icon(Octicon::Plus)
+                                .outline()
+                                .tooltip(format!("Add {field_name}")),
+                        }
+                    })
                     .content(move |_, _window, popover_cx| {
                         let popover = popover_cx.entity().clone();
                         let mut content = dropdown_menu_surface(popover_cx, 264.0)

@@ -51,7 +51,7 @@ pub fn overview_timeline_items<'a>(
             .filter(|thread| !thread.comments.is_empty())
             .map(OverviewTimelineItem::Thread),
     );
-    items.sort_by(|left, right| compare_present_first(left.time(), right.time()));
+    items.sort_by(|left, right| compare_newest_first(left.time(), right.time()));
     items
 }
 
@@ -68,9 +68,10 @@ fn overview_review_visible(review: &PullRequestReview) -> bool {
     }
 }
 
-fn compare_present_first<T: Ord>(left: Option<T>, right: Option<T>) -> Ordering {
+/// Newest activity first; undated items sink to the end.
+fn compare_newest_first<T: Ord>(left: Option<T>, right: Option<T>) -> Ordering {
     match (left, right) {
-        (Some(left), Some(right)) => left.cmp(&right),
+        (Some(left), Some(right)) => right.cmp(&left),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
         (None, None) => Ordering::Equal,

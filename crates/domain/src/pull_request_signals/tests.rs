@@ -1,5 +1,7 @@
 use super::*;
-use crate::{ChecksSummary, PullRequestMergeCapabilities, test_fixtures::pull_request};
+use crate::{
+    ChecksSummary, PullRequestMergeCapabilities, PullRequestPerson, test_fixtures::pull_request,
+};
 
 #[test]
 fn missing_checks_and_review_do_not_add_a_row_signal() {
@@ -49,10 +51,6 @@ fn approval_and_threads_do_not_add_row_signals() {
 
     pr.unresolved_threads = 2;
     assert_eq!(pull_request_row_signal(&pr), None);
-    assert_eq!(
-        pull_request_row_rail_tone(&pr),
-        PullRequestRowRailTone::Neutral
-    );
 }
 
 #[test]
@@ -87,29 +85,21 @@ fn review_required_stays_visible_alongside_ci() {
     let mut pr = pull_request();
     pr.review_decision = Some(ReviewDecision::ReviewRequired);
 
-    for (failed, pending, expected_rail) in [
-        (0, 0, PullRequestRowRailTone::Warning),
-        (0, 1, PullRequestRowRailTone::Warning),
-        (1, 0, PullRequestRowRailTone::Danger),
-    ] {
+    for (failed, pending) in [(0, 0), (0, 1), (1, 0)] {
         pr.checks_summary.failed = failed;
         pr.checks_summary.pending = pending;
         assert_eq!(
             pull_request_row_signal(&pr),
             Some(PullRequestRowSignal::ReviewNeeded)
         );
-        assert_eq!(pull_request_row_rail_tone(&pr), expected_rail);
     }
 }
 
 #[test]
-fn approval_only_gets_a_green_rail_when_ready_to_merge() {
+fn ready_to_merge_requires_a_clean_merge_state() {
     let mut pr = pull_request();
     pr.review_decision = Some(ReviewDecision::Approved);
-    assert_eq!(
-        pull_request_row_rail_tone(&pr),
-        PullRequestRowRailTone::Success
-    );
+    assert!(is_ready_to_merge(&pr));
 
     for merge_state in [
         None,
@@ -118,37 +108,24 @@ fn approval_only_gets_a_green_rail_when_ready_to_merge() {
         Some(MergeState::Behind),
     ] {
         pr.merge_state = merge_state;
-        assert_eq!(
-            pull_request_row_rail_tone(&pr),
-            PullRequestRowRailTone::Neutral
-        );
+        assert!(!is_ready_to_merge(&pr));
     }
 }
 
 #[test]
-fn ci_failure_sets_a_red_rail_without_a_duplicate_blocker_icon() {
+fn ci_status_does_not_add_a_duplicate_blocker_icon() {
     let mut pr = pull_request();
     pr.review_decision = Some(ReviewDecision::Approved);
     pr.checks_summary.failed = 1;
-
-    assert_eq!(
-        pull_request_row_rail_tone(&pr),
-        PullRequestRowRailTone::Danger
-    );
     assert_eq!(pull_request_row_signal(&pr), None);
 
     pr.checks_summary.failed = 0;
     pr.checks_summary.pending = 1;
-
-    assert_eq!(
-        pull_request_row_rail_tone(&pr),
-        PullRequestRowRailTone::Neutral
-    );
     assert_eq!(pull_request_row_signal(&pr), None);
 }
 
 #[test]
-fn drafts_and_finished_pull_requests_have_no_action_signal_or_colored_rail() {
+fn drafts_and_finished_pull_requests_have_no_action_signal() {
     let mut pr = pull_request();
     pr.merge_state = Some(MergeState::Dirty);
     pr.review_decision = Some(ReviewDecision::ChangesRequested);
@@ -163,10 +140,6 @@ fn drafts_and_finished_pull_requests_have_no_action_signal_or_colored_rail() {
         pr.is_draft = is_draft;
         assert!(!is_ready_to_merge(&pr));
         assert_eq!(pull_request_row_signal(&pr), None);
-        assert_eq!(
-            pull_request_row_rail_tone(&pr),
-            PullRequestRowRailTone::Neutral
-        );
     }
 }
 
@@ -381,5 +354,81 @@ fn keeps_merge_action_eligibility_distinct_from_visual_approval_readiness() {
     assert_eq!(
         pull_request_readiness(&pr),
         PullRequestReadiness::ReviewRequired
+    );
+}
+
+#[test]
+fn inbox_group_puts_review_requests_for_the_viewer_first() {
+    let mut pr = pull_request();
+    pr.checks_summary.failed = 1;
+    pr.requested_reviewers = vec![PullRequestPerson {
+        login: "Reviewer".to_string(),
+        avatar_url: None,
+    }];
+
+    assert_eq!(
+        pull_request_inbox_group(&pr, Some("reviewer")),
+        PullRequestInboxGroup::NeedsYourReview
+    );
+    assert_eq!(
+        pull_request_inbox_group(&pr, Some("someone-else")),
+        PullRequestInboxGroup::FailingChecks
+    );
+}
+
+#[test]
+fn inbox_group_separates_attention_failures_ready_and_in_review() {
+    let mut pr = pull_request();
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::ReadyToMerge
+    );
+
+    pr.review_decision = Some(ReviewDecision::ReviewRequired);
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::InReview
+    );
+
+    pr.review_decision = Some(ReviewDecision::Approved);
+    pr.checks_summary.pending = 1;
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::InReview
+    );
+
+    pr.checks_summary.failed = 1;
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::FailingChecks
+    );
+
+    pr.merge_state = Some(MergeState::Dirty);
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::NeedsAttention
+    );
+}
+
+#[test]
+fn inbox_group_keeps_drafts_and_finished_pull_requests_apart() {
+    let mut pr = pull_request();
+    pr.is_draft = true;
+    pr.merge_state = Some(MergeState::Dirty);
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::Drafts
+    );
+
+    pr.state = PullRequestState::Merged;
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::Merged
+    );
+
+    pr.state = PullRequestState::Closed;
+    assert_eq!(
+        pull_request_inbox_group(&pr, None),
+        PullRequestInboxGroup::Closed
     );
 }

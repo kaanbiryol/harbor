@@ -43,7 +43,7 @@ impl AppView {
         StatusBar::new()
             .bg(color::app_background())
             .text_color(color::text_muted())
-            .border_1()
+            .border_t_1()
             .border_color(color::border())
             .child(
                 Button::new("toggle-pull-request-inbox")

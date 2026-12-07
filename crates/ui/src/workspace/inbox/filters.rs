@@ -1,9 +1,29 @@
 use gpui::{Context, ScrollStrategy};
-use harbor_domain::pull_request_filters::{
-    PullRequestFilterChip, PullRequestFilterFacet, PullRequestFilterSections,
+use harbor_domain::{
+    pull_request_filters::{
+        PullRequestFilterChip, PullRequestFilterFacet, PullRequestFilterSections,
+    },
+    pull_request_signals::{PullRequestInboxGroup, pull_request_inbox_group},
 };
+use harbor_sync::PullRequestInboxSections;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PullRequestInboxListRow {
+    Group(PullRequestInboxGroup, usize),
+    PullRequest(usize),
+}
 
 use crate::workspace::AppView;
+
+fn section_group(sections: PullRequestInboxSections, index: usize) -> PullRequestInboxGroup {
+    if index < sections.review_requested {
+        PullRequestInboxGroup::NeedsYourReview
+    } else if index < sections.review_requested + sections.authored {
+        PullRequestInboxGroup::YourPullRequests
+    } else {
+        PullRequestInboxGroup::EverythingElse
+    }
+}
 
 impl AppView {
     pub(crate) fn has_active_pull_request_filters(&self) -> bool {
@@ -33,24 +53,61 @@ impl AppView {
         )
     }
 
+    /// Indices of the pull requests the list shows, in display order: grouped, and in
+    /// load order within each group.
     pub(crate) fn visible_pull_request_indices(&self) -> Vec<usize> {
-        self.pull_request_inbox
+        self.grouped_visible_pull_requests()
+            .into_iter()
+            .map(|(_, index)| index)
+            .collect()
+    }
+
+    fn grouped_visible_pull_requests(&self) -> Vec<(PullRequestInboxGroup, usize)> {
+        let viewer_login = self.account.login.as_deref();
+        let sections = self.pull_request_inbox.page_info().sections;
+        let mut rows: Vec<_> = self
+            .pull_request_inbox
             .pull_requests
             .iter()
             .enumerate()
             .filter(|(_, pull_request)| self.inbox_ui.filters.matches(pull_request))
-            .map(|(index, _)| index)
-            .collect()
+            .map(|(index, pull_request)| {
+                let group = match sections {
+                    Some(sections) => section_group(sections, index),
+                    None => pull_request_inbox_group(pull_request, viewer_login),
+                };
+                (group, index)
+            })
+            .collect();
+        rows.sort_by_key(|(group, _)| *group);
+        rows
+    }
+
+    pub(crate) fn pull_request_inbox_list_rows(&self) -> Vec<PullRequestInboxListRow> {
+        let grouped = self.grouped_visible_pull_requests();
+        let mut rows = Vec::with_capacity(grouped.len() + 8);
+        for (position, (group, index)) in grouped.iter().enumerate() {
+            let starts_group = position == 0
+                || grouped
+                    .get(position - 1)
+                    .is_some_and(|(previous, _)| previous != group);
+            if starts_group {
+                let count = grouped[position..]
+                    .iter()
+                    .take_while(|(next, _)| next == group)
+                    .count();
+                rows.push(PullRequestInboxListRow::Group(*group, count));
+            }
+            rows.push(PullRequestInboxListRow::PullRequest(*index));
+        }
+        rows
     }
 
     pub(crate) fn selected_pull_request_list_position(&self) -> usize {
-        if !self.inbox_ui.filters.has_active_filter() {
-            return self.selected_pull_request_index();
-        }
-
-        self.visible_pull_request_indices()
+        let selected = self.selected_pull_request_index();
+        self.pull_request_inbox_list_rows()
             .iter()
-            .position(|index| *index == self.selected_pull_request_index())
+            .position(|row| *row == PullRequestInboxListRow::PullRequest(selected))
             .unwrap_or(0)
     }
 

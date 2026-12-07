@@ -5,7 +5,83 @@ use crate::{GitHubError, Result};
 
 use super::{PullRequestListFilter, SubmitPullRequestReviewEvent};
 
-pub(super) const REPOSITORY_PULL_REQUESTS_QUERY: &str = r#"
+/// Rows of a pull request search, shared by every query that lists pull requests.
+macro_rules! pull_request_search_results_fragment {
+    () => {
+        r#"
+fragment HarborPullRequestSearchResults on SearchResultItemConnection {
+  issueCount
+  pageInfo {
+    hasNextPage
+    endCursor
+  }
+  nodes {
+    __typename
+    ... on PullRequest {
+      id
+      number
+      title
+      url
+      state
+      isDraft
+      author {
+        login
+        avatarUrl(size: 48)
+      }
+      repository {
+        name
+        viewerPermission
+        owner {
+          login
+        }
+      }
+      headRefName
+      baseRefName
+      headRefOid
+      createdAt
+      updatedAt
+      reviewDecision
+      mergeStateStatus
+      isMergeQueueEnabled
+      isInMergeQueue
+      viewerCanMergeAsAdmin
+      autoMergeRequest {
+        enabledAt
+      }
+      statusCheckRollup {
+        contexts(first: 100) {
+          nodes {
+            __typename
+            ... on CheckRun {
+              status
+              conclusion
+            }
+            ... on StatusContext {
+              state
+            }
+          }
+        }
+      }
+      assignees(first: 20) {
+        nodes {
+          login
+        }
+      }
+      labels(first: 20) @include(if: $includeLabels) {
+        nodes {
+          name
+          color
+        }
+      }
+    }
+  }
+}
+"#
+    };
+}
+
+pub(super) const REPOSITORY_PULL_REQUESTS_QUERY: &str = concat!(
+    r#"
 query HarborRepositoryPullRequests(
   $searchQuery: String!,
   $first: Int!,
@@ -13,71 +89,7 @@ query HarborRepositoryPullRequests(
   $includeLabels: Boolean!
 ) {
   search(query: $searchQuery, type: ISSUE, first: $first, after: $after) {
-    issueCount
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-    nodes {
-      __typename
-      ... on PullRequest {
-        id
-        number
-        title
-        url
-        state
-        isDraft
-        author {
-          login
-          avatarUrl(size: 48)
-        }
-        repository {
-          name
-          viewerPermission
-          owner {
-            login
-          }
-        }
-        headRefName
-        baseRefName
-        headRefOid
-        createdAt
-        updatedAt
-        reviewDecision
-        mergeStateStatus
-        isMergeQueueEnabled
-        isInMergeQueue
-        viewerCanMergeAsAdmin
-        autoMergeRequest {
-          enabledAt
-        }
-        statusCheckRollup {
-          contexts(first: 100) {
-            nodes {
-              __typename
-              ... on CheckRun {
-                status
-                conclusion
-              }
-              ... on StatusContext {
-                state
-              }
-            }
-          }
-        }
-        assignees(first: 20) {
-          nodes {
-            login
-          }
-        }
-        labels(first: 20) @include(if: $includeLabels) {
-          nodes {
-            name
-            color
-          }
-        }
-      }
-    }
+    ...HarborPullRequestSearchResults
   }
   rateLimit {
     cost
@@ -86,7 +98,41 @@ query HarborRepositoryPullRequests(
     used
   }
 }
-"#;
+"#,
+    pull_request_search_results_fragment!()
+);
+
+/// The All open list in one request: the viewer's review requests and pull requests in full,
+/// plus the first page of everything else.
+pub(super) const OPEN_PULL_REQUEST_SECTIONS_QUERY: &str = concat!(
+    r#"
+query HarborOpenPullRequestSections(
+  $reviewRequestedQuery: String!,
+  $authoredQuery: String!,
+  $othersQuery: String!,
+  $pinnedFirst: Int!,
+  $othersFirst: Int!,
+  $includeLabels: Boolean!
+) {
+  reviewRequested: search(query: $reviewRequestedQuery, type: ISSUE, first: $pinnedFirst) {
+    ...HarborPullRequestSearchResults
+  }
+  authored: search(query: $authoredQuery, type: ISSUE, first: $pinnedFirst) {
+    ...HarborPullRequestSearchResults
+  }
+  others: search(query: $othersQuery, type: ISSUE, first: $othersFirst) {
+    ...HarborPullRequestSearchResults
+  }
+  rateLimit {
+    cost
+    remaining
+    limit
+    used
+  }
+}
+"#,
+    pull_request_search_results_fragment!()
+);
 
 pub(super) const REPOSITORY_PULL_REQUEST_COUNT_QUERY: &str = r#"
 query HarborRepositoryPullRequestCount($searchQuery: String!) {
@@ -575,8 +621,17 @@ pub(super) fn repository_pull_request_search_query(
 ) -> String {
     let mode = match filter {
         PullRequestListFilter::Open => "is:open archived:false",
+        PullRequestListFilter::OpenOthers => {
+            "is:open archived:false -author:@me -review-requested:@me"
+        }
         PullRequestListFilter::Closed => "is:closed archived:false",
         PullRequestListFilter::NeedsReview => "is:open archived:false review-requested:@me",
+        PullRequestListFilter::Authored => "is:open archived:false author:@me",
+        PullRequestListFilter::FailingChecks => "is:open archived:false status:failure",
+        PullRequestListFilter::ReadyToMerge => {
+            "is:open archived:false draft:false review:approved status:success"
+        }
+        PullRequestListFilter::Drafts => "is:open archived:false draft:true",
     };
 
     let query = query.trim();

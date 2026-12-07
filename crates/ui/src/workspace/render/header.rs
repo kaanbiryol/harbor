@@ -4,10 +4,15 @@ pub(crate) use open_with::open_with_action;
 mod repository_switcher_rows;
 mod switchers;
 
-use crate::gpui_component::{StyledExt, TitleBar};
+use crate::gpui_component::{Sizable, StyledExt, TitleBar, button::Button, tooltip::Tooltip};
 use gpui::{Anchor, Context, IntoElement, Window, div, prelude::*, px};
 
-use crate::{visual::color, workspace::AppView};
+use crate::{
+    actions::{ClosePanel, SelectNextPullRequest, SelectPreviousPullRequest},
+    icons::Octicon,
+    visual::color,
+    workspace::AppView,
+};
 
 impl AppView {
     fn header_repository_label(&self) -> String {
@@ -22,19 +27,103 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let is_fullscreen = window.is_fullscreen();
-        let show_repository_switcher = !self.github_auth_gate_visible();
-        let mut left_controls = div().flex().h_full().min_w_0().items_center().gap_1();
-        if show_repository_switcher {
-            left_controls = left_controls.child(self.render_repository_switcher(is_fullscreen, cx));
-        } else {
-            left_controls = left_controls.child(
-                div()
-                    .when(!is_fullscreen, |element| element.pl_2())
-                    .font_medium()
-                    .text_color(color::text_secondary())
-                    .child("Harbor"),
-            );
-        }
+        let show_auth_control = self.github_auth_gate_visible();
+        let is_pull_request_open = !show_auth_control && self.is_pull_request_open();
+        let left_controls = div()
+            .flex()
+            .h_full()
+            .min_w_0()
+            .items_center()
+            .gap_1()
+            .when(show_auth_control, |element| {
+                element.child(
+                    div()
+                        .when(!is_fullscreen, |element| element.pl_2())
+                        .font_medium()
+                        .text_color(color::text_secondary())
+                        .child("Harbor"),
+                )
+            })
+            .when(is_pull_request_open, |element| {
+                element
+                    .pl_2()
+                    .gap_2()
+                    .text_sm()
+                    .text_color(color::text_muted())
+                    .child(self.header_repository_label())
+                    .child(render_breadcrumb_separator())
+                    .child(
+                        div()
+                            .id("pull-request-back-to-list")
+                            .cursor_pointer()
+                            .hover(|style| style.text_color(color::text_primary()))
+                            .tooltip(|window, cx| {
+                                Tooltip::new("Back to list")
+                                    .action(&ClosePanel, None)
+                                    .build(window, cx)
+                            })
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.close_panel(&ClosePanel, window, cx);
+                            }))
+                            .child(self.pull_request_inbox.mode().label()),
+                    )
+                    .children(self.selected_pull_request().map(|pr| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(render_breadcrumb_separator())
+                            .child(
+                                div()
+                                    .text_color(color::text_secondary())
+                                    .child(format!("#{}", pr.number)),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_0p5()
+                                    .child(
+                                        Button::new("previous-pull-request")
+                                            .accessibility_label("Previous pull request")
+                                            .icon(Octicon::ChevronUp)
+                                            .xsmall()
+                                            .outline()
+                                            .tooltip_with_action(
+                                                "Previous pull request",
+                                                &SelectPreviousPullRequest,
+                                                None,
+                                            )
+                                            .on_click(cx.listener(|view, _, window, cx| {
+                                                view.select_previous(
+                                                    &SelectPreviousPullRequest,
+                                                    window,
+                                                    cx,
+                                                );
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("next-pull-request")
+                                            .accessibility_label("Next pull request")
+                                            .icon(Octicon::ChevronDown)
+                                            .xsmall()
+                                            .outline()
+                                            .tooltip_with_action(
+                                                "Next pull request",
+                                                &SelectNextPullRequest,
+                                                None,
+                                            )
+                                            .on_click(cx.listener(|view, _, window, cx| {
+                                                view.select_next(
+                                                    &SelectNextPullRequest,
+                                                    window,
+                                                    cx,
+                                                );
+                                            })),
+                                    ),
+                            )
+                    }))
+            });
 
         TitleBar::new()
             .bg(color::app_background())
@@ -56,11 +145,15 @@ impl AppView {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .when(!show_repository_switcher, |element| {
+                            .when(show_auth_control, |element| {
                                 element.child(self.render_github_auth_control(Anchor::TopRight, cx))
                             })
                             .child(self.render_open_with_dropdown(cx)),
                     ),
             )
     }
+}
+
+fn render_breadcrumb_separator() -> impl IntoElement {
+    div().text_color(color::text_disabled()).child("›")
 }

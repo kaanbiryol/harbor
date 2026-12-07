@@ -103,6 +103,19 @@ struct GraphQlPullRequestSearchData {
 }
 
 #[derive(Debug, Deserialize)]
+struct GraphQlOpenPullRequestSectionsResponse {
+    data: Option<GraphQlOpenPullRequestSectionsData>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphQlOpenPullRequestSectionsData {
+    review_requested: GraphQlPullRequestSearchConnection,
+    authored: GraphQlPullRequestSearchConnection,
+    others: GraphQlPullRequestSearchConnection,
+}
+
+#[derive(Debug, Deserialize)]
 struct GraphQlPullRequestSearchCountResponse {
     data: Option<GraphQlPullRequestSearchCountData>,
 }
@@ -344,8 +357,36 @@ pub(crate) fn pull_request_search_page_from_graphql_value(
         .data
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
 
+    search_page_from_connection(data.search)
+}
+
+pub(crate) struct OpenPullRequestSearchSections {
+    pub(crate) review_requested: PullRequestSearchPage,
+    pub(crate) authored: PullRequestSearchPage,
+    pub(crate) others: PullRequestSearchPage,
+}
+
+pub(crate) fn open_pull_request_sections_from_graphql_value(
+    value: Value,
+) -> Result<OpenPullRequestSearchSections> {
+    let response: GraphQlOpenPullRequestSectionsResponse =
+        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let data = response
+        .data
+        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+
+    Ok(OpenPullRequestSearchSections {
+        review_requested: search_page_from_connection(data.review_requested)?,
+        authored: search_page_from_connection(data.authored)?,
+        others: search_page_from_connection(data.others)?,
+    })
+}
+
+fn search_page_from_connection(
+    connection: GraphQlPullRequestSearchConnection,
+) -> Result<PullRequestSearchPage> {
     let mut pull_requests = Vec::new();
-    for node in data.search.nodes.into_iter().flatten() {
+    for node in connection.nodes.into_iter().flatten() {
         if node.is_pull_request() {
             pull_requests.push(node.into_domain()?);
         }
@@ -353,9 +394,9 @@ pub(crate) fn pull_request_search_page_from_graphql_value(
 
     Ok(PullRequestSearchPage {
         pull_requests,
-        total_count: data.search.issue_count,
-        has_next_page: data.search.page_info.has_next_page,
-        end_cursor: data.search.page_info.end_cursor,
+        total_count: connection.issue_count,
+        has_next_page: connection.page_info.has_next_page,
+        end_cursor: connection.page_info.end_cursor,
     })
 }
 

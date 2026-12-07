@@ -1,5 +1,5 @@
-use crate::gpui_component::{Icon, Sizable, tab::TabBar, tooltip::Tooltip};
-use gpui::{Context, IntoElement, div, prelude::*, px};
+use crate::gpui_component::{tab::TabBar, tooltip::Tooltip};
+use gpui::{Context, IntoElement, div, prelude::*};
 use harbor_domain::PullRequest;
 
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
         DiffPanelRenderInput, DiffRowFrameState, navigation_tab, render_actions_panel,
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
-    visual::{Tone, color, tone_colors},
+    visual::{Tone, color},
     workspace::AppView,
 };
 
@@ -37,20 +37,18 @@ impl AppView {
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
         let tabs = PanelTab::ALL.into_iter().map(|tab| {
-            navigation_tab(tab.label())
+            navigation_tab(tab.label(), tab == self.active_tab)
                 .tooltip(move |window, cx| {
                     Tooltip::new(tab.label())
                         .action(tab.select_action().as_ref(), Some(KEY_CONTEXT))
                         .build(window, cx)
                 })
-                .prefix(div().mr_0p5().child(Icon::new(tab.icon()).xsmall()))
                 .when(tab == PanelTab::Overview && unresolved_threads > 0, |tab| {
+                    // The number of open conversations says more than a bare dot.
                     tab.suffix(
                         div()
-                            .debug_selector(|| "overview-tab-unresolved-dot".to_string())
-                            .size(px(6.0))
-                            .rounded_full()
-                            .bg(tone_colors(Tone::Warning).text),
+                            .debug_selector(|| "overview-tab-unresolved-count".to_string())
+                            .child(render_tab_count(unresolved_threads, Tone::Warning)),
                     )
                 })
                 .when(tab == PanelTab::Diff && file_count > 0, |tab| {
@@ -81,15 +79,14 @@ impl AppView {
         div()
             .debug_selector(|| "pull-request-panel-tabs".to_string())
             .flex_none()
-            .h_12()
             .flex()
-            .items_end()
-            .px_3()
+            .items_center()
+            .px_5()
             .pt_1()
+            .pb_3()
             .child(
                 TabBar::new("pull-request-panel-tab-bar")
-                    .w_full()
-                    .underline()
+                    .segmented()
                     .selected_index(active_index)
                     .children(tabs)
                     .on_click(move |index, _, cx| {
@@ -115,8 +112,6 @@ impl AppView {
             .flex_col()
             .min_h_0()
             .min_w_0()
-            .border_1()
-            .border_color(color::border())
             .bg(color::panel_background())
             .overflow_hidden()
             .child(
@@ -130,6 +125,8 @@ impl AppView {
                     .map(|element| match self.active_tab {
                         PanelTab::Diff => element,
                         PanelTab::Logs => element.p_2(),
+                        // The overview pads its own columns so its sidebar can run edge to edge.
+                        PanelTab::Overview => element,
                         _ => element.p_3(),
                     })
                     .text_sm()

@@ -8,8 +8,9 @@ use harbor_domain::{
 use std::sync::Arc;
 
 use crate::{
-    ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, PullRequestListFilter,
-    PullRequestPage, PullRequestPageCursor, RepositoryList, Result, WorkflowRunPage,
+    ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, OpenPullRequestSections,
+    PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
+    WorkflowRunPage,
 };
 
 #[async_trait]
@@ -38,6 +39,12 @@ pub trait PullRequestInboxSource: Send + Sync {
         repository: &RepoId,
         filter: PullRequestListFilter,
     ) -> Result<usize>;
+
+    async fn list_open_pull_request_sections(
+        &self,
+        repository: &RepoId,
+        page_size: usize,
+    ) -> Result<OpenPullRequestSections>;
 
     async fn list_repository_pull_requests_light_page(
         &self,

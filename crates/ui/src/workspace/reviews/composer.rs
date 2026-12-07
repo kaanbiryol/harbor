@@ -322,6 +322,46 @@ impl AppView {
             cx.notify();
         }
     }
+
+    pub(crate) fn on_overview_comment_input_event(
+        &mut self,
+        input: &Entity<TextareaState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(
+            event,
+            InputEvent::PressEnter {
+                secondary: true,
+                ..
+            }
+        ) {
+            self.submit_overview_comment(window, cx);
+        } else {
+            self.on_review_input_event(input, event, window, cx);
+        }
+    }
+
+    pub(crate) fn on_description_input_event(
+        &mut self,
+        input: &Entity<TextareaState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(
+            event,
+            InputEvent::PressEnter {
+                secondary: true,
+                ..
+            }
+        ) {
+            self.save_pull_request_description(window, cx);
+        } else {
+            self.on_review_input_event(input, event, window, cx);
+        }
+    }
 }
 
 #[cfg(test)]

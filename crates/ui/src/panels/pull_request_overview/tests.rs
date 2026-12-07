@@ -79,7 +79,7 @@ fn finds_thread_index_in_virtual_overview_items() {
         false,
     );
 
-    assert_eq!(overview_thread_item_index(&items, "thread-1"), Some(3));
+    assert_eq!(overview_thread_item_index(&items, "thread-1"), Some(4));
     assert_eq!(overview_thread_item_index(&items, "missing"), None);
 }
 
@@ -160,8 +160,9 @@ fn overview_rows_include_description_and_activity_in_one_list() {
             "description:header",
             "description:empty",
             "activity:header",
+            "composer",
             "activity:empty",
-            "composer"
+            "activity:opened"
         ]
     );
 }
@@ -189,8 +190,9 @@ fn description_markdown_blocks_are_individual_overview_rows() {
             "description:block:1",
             "description:block:2",
             "activity:header",
+            "composer",
             "activity:empty",
-            "composer"
+            "activity:opened"
         ]
     );
 }
@@ -227,6 +229,7 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -263,11 +266,12 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         cx.debug_bounds("pull-request-overview-description")
             .is_none()
     );
+    // The sidebar only needs pull request metadata, so it shows before the activity does.
     assert!(
         cx.debug_bounds("pull-request-overview-sidebar-loading")
-            .is_some()
+            .is_none()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_some());
     assert!(
         cx.debug_bounds("pull-request-overview-comment-input")
             .is_none()
@@ -281,6 +285,7 @@ async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut Tes
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.start_reviews_load();
@@ -327,6 +332,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             second_pull_request.number = 8;
             second_pull_request.head_sha = "def456".to_string();
             view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.apply_reviews_success();
@@ -477,6 +483,7 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
             let mut pull_request = pull_request();
             pull_request.body = Some("description paragraph\n\n".repeat(400));
             view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.apply_reviews_success();
@@ -544,6 +551,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 color: Some("34d399".to_string()),
             }];
             view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected
                 .detail
@@ -705,14 +713,14 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
     let comment_input = cx
         .debug_bounds("pull-request-overview-comment-input")
         .expect("overview comment input should render");
-    assert!(comment_input.size.height > px(60.));
+    assert!(comment_input.size.height > px(36.));
     assert!(comment_input.size.height < px(160.));
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_some());
     assert!(
         cx.debug_bounds("pull-request-unresolved-conversations")
             .is_some()
     );
-    assert!(cx.debug_bounds("overview-tab-unresolved-dot").is_some());
+    assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());
     assert!(cx.debug_bounds("commits-tab-count").is_some());
     let author_chip = cx
         .debug_bounds("pull-request-person-octocat")
@@ -740,6 +748,7 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.replace_commits(
                 (0..24)
@@ -800,6 +809,7 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                 })
                 .collect();
             view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.apply_reviews_success();
@@ -860,6 +870,7 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
             view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.apply_reviews_success();

@@ -11,7 +11,7 @@ use crate::{
 use super::init_workspace_service_test;
 
 #[gpui::test]
-async fn empty_pull_request_search_does_not_show_loaded_inbox(cx: &mut TestAppContext) {
+async fn empty_pull_request_search_lists_the_open_view_without_searching(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
     let (view, cx) = init_workspace_service_test(cx, api.clone());
@@ -19,11 +19,14 @@ async fn empty_pull_request_search_does_not_show_loaded_inbox(cx: &mut TestAppCo
     view.update(cx, |view, _| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_request_inbox.pull_requests = vec![pull_request];
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
     });
 
     view.read_with(cx, |view, cx| {
-        assert!(view.pull_request_switcher_results(cx).is_empty());
+        let results = view.pull_request_switcher_results(cx);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].inbox_index, Some(0));
+        assert_eq!(results[0].pull_request.number, pull_request.number);
     });
     assert!(api.calls().is_empty());
 }
@@ -189,11 +192,7 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
     linked.number = 42;
     linked.node_id = "pr-node-42".to_string();
     api.push_pull_request_detail(Ok(linked.clone()));
-    api.push_light_pull_requests(Ok(harbor_github::ConditionalFetch::Modified {
-        value: Vec::new(),
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(Vec::new()));
+    api.push_open_pull_requests(Ok(Vec::new()));
     super::enqueue_successful_detail_load(&api, &linked);
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
@@ -260,11 +259,7 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
     });
     cx.run_until_parked();
 
-    api.push_light_pull_requests(Ok(harbor_github::ConditionalFetch::Modified {
-        value: vec![current.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(Vec::new()));
+    api.push_open_pull_requests(Ok(vec![current.clone()]));
     view.update(cx, |view, cx| view.reload_pull_request_inbox(cx));
     cx.run_until_parked();
 

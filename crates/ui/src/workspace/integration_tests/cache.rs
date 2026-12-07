@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{FileStatus, PullRequestEnrichment, RepoId};
-use harbor_github::ConditionalFetch;
+use harbor_domain::{FileStatus, RepoId};
 
 use crate::{
     actions::PanelTab,
@@ -286,17 +285,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
     let cached_pull_request = pull_request();
     let mut refreshed_pull_request = cached_pull_request.clone();
     refreshed_pull_request.title = "Updated pull request".to_string();
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: vec![refreshed_pull_request.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![PullRequestEnrichment {
-        node_id: refreshed_pull_request.node_id.clone(),
-        review_decision: refreshed_pull_request.review_decision,
-        merge_state: refreshed_pull_request.merge_state,
-        checks_summary: refreshed_pull_request.checks_summary,
-        merge_capabilities: refreshed_pull_request.merge_capabilities,
-    }]));
+    api.push_open_pull_requests(Ok(vec![refreshed_pull_request.clone()]));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
@@ -343,8 +332,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         api.calls(),
         vec![
             "list_pull_request_commits",
-            "list_repository_pull_requests_light",
-            "enrich_pull_requests_by_node_ids"
+            "list_open_pull_request_sections",
         ]
     );
 }

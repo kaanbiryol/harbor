@@ -189,6 +189,61 @@ fn searches_repository_pull_requests_without_loading_the_inbox() {
 }
 
 #[test]
+fn lists_open_pull_request_sections_in_one_request() {
+    let transport = RecordingTransport::default();
+    let section = |count: usize, cursor: Option<&str>| {
+        json!({
+            "issueCount": count,
+            "pageInfo": { "hasNextPage": cursor.is_some(), "endCursor": cursor },
+            "nodes": []
+        })
+    };
+    *transport
+        .graphql_response
+        .lock()
+        .expect("graphql response mutex should not be poisoned") = Some(json!({
+        "data": {
+            "reviewRequested": section(1, None),
+            "authored": section(2, None),
+            "others": section(30, Some("others-cursor"))
+        }
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    let sections =
+        smol::block_on(client.list_open_pull_request_sections(&RepoId::new("acme", "app"), 25))
+            .unwrap();
+
+    assert_eq!(sections.review_requested.total_count, Some(1));
+    assert_eq!(sections.authored.total_count, Some(2));
+    assert_eq!(
+        sections.others.next_cursor,
+        Some(PullRequestPageCursor::GraphQl("others-cursor".to_string()))
+    );
+    let calls = transport
+        .graphql_calls
+        .lock()
+        .expect("graphql calls mutex should not be poisoned");
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0]
+            .0
+            .contains("fragment HarborPullRequestSearchResults")
+    );
+    assert_eq!(
+        calls[0].1,
+        json!({
+            "reviewRequestedQuery": "repo:acme/app is:pr is:open archived:false review-requested:@me sort:created-desc",
+            "authoredQuery": "repo:acme/app is:pr is:open archived:false author:@me sort:created-desc",
+            "othersQuery": "repo:acme/app is:pr is:open archived:false -author:@me -review-requested:@me sort:created-desc",
+            "pinnedFirst": 100,
+            "othersFirst": 25,
+            "includeLabels": false,
+        })
+    );
+}
+
+#[test]
 fn counts_repository_pull_requests() {
     let transport = RecordingTransport::default();
     *transport

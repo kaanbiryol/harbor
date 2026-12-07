@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use crate::gpui_component::{
     Disableable, Icon, Sizable,
-    button::{Button, DropdownButton},
+    button::{Button, ButtonVariants},
+    menu::DropdownMenu,
 };
 use gpui::{Anchor, AnyElement, Context, Image, IntoElement, div, img, prelude::*, px};
 use harbor_git::ExternalApp;
@@ -98,101 +99,84 @@ impl AppView {
         let app_availability = ExternalApp::ALL.map(|app| self.external_app_is_available(app));
         let app_icons = ExternalApp::ALL.map(|app| self.external_app_icon(app));
         let editor = preferred_editor_app(self.preferences.value.editor);
-        let editor_label = format!("Open in {}", editor.label());
-        let editor_tooltip = if has_local_path {
-            editor_label.clone()
-        } else {
-            format!("Choose a local checkout to open in {}", editor.label())
-        };
         let editor_icon = self.external_app_icon(editor);
         let terminal = preferred_terminal_app(self.preferences.value.terminal);
         let terminal_icon = self.external_app_icon(terminal);
-        let editor_disabled = open_with_app_disabled(
-            has_local_path,
-            local_action_running,
-            self.external_app_is_available(editor),
-        );
         let terminal_disabled = open_with_app_disabled(
             has_local_path,
             local_action_running,
             self.external_app_is_available(terminal),
         );
 
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
+        let open_menu = Button::new("open-with")
+            .accessibility_label("Open in")
+            .tooltip(if has_local_path {
+                "Open in an editor or terminal".to_string()
+            } else {
+                format!("Choose a local checkout to open in {}", editor.label())
+            })
+            .ghost()
+            .small()
+            .disabled(!has_repository || local_action_running)
             .child(
-                DropdownButton::new("open-with")
-                    .button(
-                        Button::new("open-with-primary")
-                            .accessibility_label(editor_label)
-                            .tooltip(editor_tooltip)
-                            .map(|button| match editor_icon {
-                                Some(icon) => {
-                                    button.child(app_icon_image(icon, editor_disabled)).px_1()
-                                }
-                                None => button.icon(open_with_icon(editor)),
-                            })
-                            .small()
-                            .compact()
-                            .disabled(editor_disabled)
-                            .on_click(
-                                cx.listener(move |view, _, _, cx| view.open_with_app(editor, cx)),
-                            ),
-                    )
-                    .small()
-                    .outline()
-                    .disabled(!has_repository || local_action_running)
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        let mut menu = menu.max_w(px(320.)).menu_with_disabled(
-                            "Choose Local Checkout...",
-                            Box::new(ChooseLocalCheckout),
-                            !has_repository || local_action_running,
-                        );
-
-                        if let Some(local_path) = local_path.clone() {
-                            menu = menu.label(format!("Local: {}", local_path.display()));
-                        } else {
-                            menu = menu.label("No local checkout selected");
-                        }
-
-                        menu = menu.separator();
-
-                        for (app_index, app) in ExternalApp::ALL.into_iter().enumerate() {
-                            let disabled = open_with_app_disabled(
-                                has_local_path,
-                                local_action_running,
-                                app_availability[app_index],
-                            );
-                            let icon = app_icons[app_index].clone();
-                            menu = menu.menu_element_with_disabled(
-                                open_with_action(app),
-                                disabled,
-                                move |_, _| {
-                                    open_with_menu_item(app.label(), app, icon.clone(), disabled)
-                                },
-                            );
-                        }
-
-                        menu
-                    }),
-            )
-            .child(
-                Button::new("open-preferred-terminal")
-                    .accessibility_label(format!("Open PR worktree in {}", terminal.label()))
-                    .small()
-                    .compact()
-                    .outline()
-                    .map(|button| match terminal_icon {
-                        // Image icons are children, which the button pads like a label.
-                        Some(icon) => button.child(app_icon_image(icon, terminal_disabled)).px_1(),
-                        None => button.icon(Octicon::Terminal),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .map(|element| match editor_icon {
+                        Some(icon) => element.child(app_icon_image(icon, !has_local_path)),
+                        None => element.child(Icon::new(open_with_icon(editor)).small()),
                     })
-                    .tooltip(format!("Open PR worktree in {}", terminal.label()))
-                    .disabled(terminal_disabled)
-                    .on_click(cx.listener(move |view, _, _, cx| view.open_with_app(terminal, cx))),
+                    .child("Open")
+                    .child(Icon::new(Octicon::ChevronDown).xsmall()),
             )
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                let mut menu = menu.max_w(px(320.)).menu_with_disabled(
+                    "Choose Local Checkout...",
+                    Box::new(ChooseLocalCheckout),
+                    !has_repository || local_action_running,
+                );
+
+                if let Some(local_path) = local_path.clone() {
+                    menu = menu.label(format!("Local: {}", local_path.display()));
+                } else {
+                    menu = menu.label("No local checkout selected");
+                }
+
+                menu = menu.separator();
+
+                for (app_index, app) in ExternalApp::ALL.into_iter().enumerate() {
+                    let disabled = open_with_app_disabled(
+                        has_local_path,
+                        local_action_running,
+                        app_availability[app_index],
+                    );
+                    let icon = app_icons[app_index].clone();
+                    menu = menu.menu_element_with_disabled(
+                        open_with_action(app),
+                        disabled,
+                        move |_, _| open_with_menu_item(app.label(), app, icon.clone(), disabled),
+                    );
+                }
+
+                menu
+            });
+
+        div().flex().items_center().gap_1().child(open_menu).child(
+            Button::new("open-preferred-terminal")
+                .accessibility_label(format!("Open PR worktree in {}", terminal.label()))
+                .tooltip(format!("Open PR worktree in {}", terminal.label()))
+                .ghost()
+                .small()
+                .compact()
+                .map(|button| match terminal_icon {
+                    // Image icons are children, which the button pads like a label.
+                    Some(icon) => button.child(app_icon_image(icon, terminal_disabled)).px_1(),
+                    None => button.icon(Octicon::Terminal),
+                })
+                .disabled(terminal_disabled)
+                .on_click(cx.listener(move |view, _, _, cx| view.open_with_app(terminal, cx))),
+        )
     }
 }
 

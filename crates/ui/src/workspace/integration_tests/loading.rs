@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{PullRequestEnrichment, RepoId, ReviewThreadState, Workflow, WorkflowState};
-use harbor_github::{ConditionalFetch, WorkflowRunPage};
+use harbor_domain::{RepoId, ReviewThreadState, Workflow, WorkflowState};
+use harbor_github::WorkflowRunPage;
 
 use crate::{
     actions::PanelTab,
@@ -174,17 +174,7 @@ async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut T
     let repository = RepoId::new("acme", "app");
     let pull_request = pull_request();
     api.push_repository_lookup(Ok(repository.clone()));
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: vec![pull_request.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![PullRequestEnrichment {
-        node_id: pull_request.node_id.clone(),
-        review_decision: pull_request.review_decision,
-        merge_state: pull_request.merge_state,
-        checks_summary: pull_request.checks_summary,
-        merge_capabilities: pull_request.merge_capabilities,
-    }]));
+    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
     enqueue_successful_detail_load(&api, &pull_request);
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
@@ -202,8 +192,7 @@ async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut T
         api.calls(),
         vec![
             "get_repository",
-            "list_repository_pull_requests_light",
-            "enrich_pull_requests_by_node_ids",
+            "list_open_pull_request_sections",
             "get_pull_request",
             "list_pull_request_files",
             "current_user",

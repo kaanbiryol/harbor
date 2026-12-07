@@ -5,7 +5,7 @@ use crate::ReviewThreadState;
 use crate::test_fixtures::{review_thread as test_review_thread, test_time};
 
 #[test]
-fn orders_timeline_activity_and_hides_pending_reviews() {
+fn orders_timeline_activity_newest_first_and_hides_pending_reviews() {
     let time = test_time();
     let commits = vec![PullRequestCommit {
         sha: "abc123".to_string(),
@@ -58,10 +58,10 @@ fn orders_timeline_activity_and_hides_pending_reviews() {
     let items = overview_timeline_items(&commits, &reviews, &comments, &threads);
 
     assert_eq!(items.len(), 4);
-    assert!(matches!(items[0], OverviewTimelineItem::Commit(_)));
-    assert!(matches!(items[1], OverviewTimelineItem::Review(_)));
-    assert!(matches!(items[2], OverviewTimelineItem::Comment(_)));
-    assert!(matches!(items[3], OverviewTimelineItem::Thread(_)));
+    assert!(matches!(items[0], OverviewTimelineItem::Thread(_)));
+    assert!(matches!(items[1], OverviewTimelineItem::Comment(_)));
+    assert!(matches!(items[2], OverviewTimelineItem::Review(_)));
+    assert!(matches!(items[3], OverviewTimelineItem::Commit(_)));
 }
 
 #[test]

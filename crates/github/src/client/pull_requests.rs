@@ -13,18 +13,20 @@ use crate::{
 };
 
 use super::{
-    GitHubClient, PullRequestListFilter,
+    GitHubClient, OpenPullRequestSections, PullRequestListFilter,
     requests::{
         INVOLVED_PULL_REQUESTS_SEARCH_QUERY, MARK_FILE_AS_VIEWED_MUTATION,
-        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, PULL_REQUEST_ENRICHMENT_QUERY,
-        PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
-        REPOSITORY_PULL_REQUESTS_QUERY, REVIEW_REQUESTS_SEARCH_QUERY,
-        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
+        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
+        PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
+        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
+        REVIEW_REQUESTS_SEARCH_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
         repository_pull_request_search_query, repository_pull_requests_query,
     },
 };
 
 const PULL_REQUEST_ENRICHMENT_CHUNK_SIZE: usize = 25;
+/// GitHub's largest search page; the viewer's own sections load in one go.
+const PINNED_PULL_REQUEST_SECTION_SIZE: usize = 100;
 const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
 const PULL_REQUEST_FILE_PAGE_SIZE: usize = 100;
 const PULL_REQUEST_COMMIT_PAGE_LIMIT: usize = 3;
@@ -64,6 +66,43 @@ where
             true,
         )
         .await
+    }
+
+    pub async fn list_open_pull_request_sections(
+        &self,
+        repository: &RepoId,
+        page_size: usize,
+    ) -> Result<OpenPullRequestSections> {
+        let response = self
+            .transport
+            .graphql(
+                OPEN_PULL_REQUEST_SECTIONS_QUERY,
+                json!({
+                    "reviewRequestedQuery": repository_pull_requests_query(
+                        repository,
+                        PullRequestListFilter::NeedsReview,
+                    ),
+                    "authoredQuery": repository_pull_requests_query(
+                        repository,
+                        PullRequestListFilter::Authored,
+                    ),
+                    "othersQuery": repository_pull_requests_query(
+                        repository,
+                        PullRequestListFilter::OpenOthers,
+                    ),
+                    "pinnedFirst": PINNED_PULL_REQUEST_SECTION_SIZE,
+                    "othersFirst": page_size.clamp(1, 100),
+                    "includeLabels": false,
+                }),
+            )
+            .await?;
+        let sections = dto::open_pull_request_sections_from_graphql_value(response)?;
+
+        Ok(OpenPullRequestSections {
+            review_requested: pull_request_page(sections.review_requested)?,
+            authored: pull_request_page(sections.authored)?,
+            others: pull_request_page(sections.others)?,
+        })
     }
 
     /// The most recently updated pull requests the viewer is involved in, across repositories.
@@ -106,24 +145,7 @@ where
                 }),
             )
             .await?;
-        let page = dto::pull_request_search_page_from_graphql_value(response)?;
-        let next_cursor = if page.has_next_page {
-            Some(PullRequestPageCursor::GraphQl(page.end_cursor.ok_or_else(
-                || {
-                    GitHubError::Mapping(
-                        "repository pull request page was missing an end cursor".to_string(),
-                    )
-                },
-            )?))
-        } else {
-            None
-        };
-
-        Ok(PullRequestPage {
-            pull_requests: page.pull_requests,
-            total_count: page.total_count,
-            next_cursor,
-        })
+        pull_request_page(dto::pull_request_search_page_from_graphql_value(response)?)
     }
 
     /// Open pull requests in any repository that request the viewer's review.
@@ -168,7 +190,7 @@ where
         page_size: usize,
         validator: Option<&HttpCacheValidator>,
     ) -> Result<ConditionalFetch<PullRequestPage>> {
-        if filter == PullRequestListFilter::NeedsReview {
+        if filter.requires_search() {
             return self
                 .list_repository_pull_request_page(repository, filter, cursor, page_size)
                 .await
@@ -529,9 +551,35 @@ pub(super) fn merge_method_name(method: MergeMethod) -> &'static str {
     }
 }
 
+fn pull_request_page(page: dto::PullRequestSearchPage) -> Result<PullRequestPage> {
+    let next_cursor = if page.has_next_page {
+        Some(PullRequestPageCursor::GraphQl(page.end_cursor.ok_or_else(
+            || {
+                GitHubError::Mapping(
+                    "repository pull request page was missing an end cursor".to_string(),
+                )
+            },
+        )?))
+    } else {
+        None
+    };
+
+    Ok(PullRequestPage {
+        pull_requests: page.pull_requests,
+        total_count: page.total_count,
+        next_cursor,
+    })
+}
+
 fn pull_request_rest_state(filter: PullRequestListFilter) -> &'static str {
     match filter {
-        PullRequestListFilter::Open | PullRequestListFilter::NeedsReview => "open",
         PullRequestListFilter::Closed => "closed",
+        PullRequestListFilter::Open
+        | PullRequestListFilter::OpenOthers
+        | PullRequestListFilter::NeedsReview
+        | PullRequestListFilter::Authored
+        | PullRequestListFilter::FailingChecks
+        | PullRequestListFilter::ReadyToMerge
+        | PullRequestListFilter::Drafts => "open",
     }
 }

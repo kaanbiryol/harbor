@@ -52,10 +52,7 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
         assert!(!view.pull_request_inbox.has_next_page());
     });
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: Vec::new(),
-        validator: None,
-    }));
+    api.push_open_pull_requests(Ok(Vec::new()));
     view.update(cx, |view, cx| view.clear_pull_request_filters(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
@@ -67,11 +64,7 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
 async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: vec![pull_request.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![enrichment(&pull_request)]));
+    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
     enqueue_successful_detail_load(&api, &pull_request);
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
@@ -100,8 +93,7 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
     super::assert_calls_unordered(
         api.calls(),
         vec![
-            "list_repository_pull_requests_light",
-            "enrich_pull_requests_by_node_ids",
+            "list_open_pull_request_sections",
             "get_pull_request",
             "list_pull_request_files",
             "current_user",
@@ -111,11 +103,10 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
             "list_pull_request_commits",
         ],
     );
-    assert_eq!(api.light_pull_request_requests(), vec![(None, 25, false)]);
 }
 
 #[gpui::test]
-async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut TestAppContext) {
+async fn closed_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_requests = (1..=25)
         .map(|number| {
@@ -152,7 +143,8 @@ async fn open_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &mut
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_requests[0].repo.clone());
-        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
         view.pull_request_inbox.pull_requests = pull_requests.clone();
         view.refresh_pull_requests_light(pull_requests[0].repo.clone(), cx);
     });
@@ -200,11 +192,7 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
         first_pull_request.clone(),
         refreshed_second_pull_request.clone(),
     ];
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: refreshed.clone(),
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(refreshed.iter().map(enrichment).collect()));
+    api.push_open_pull_requests(Ok(refreshed.clone()));
     enqueue_successful_detail_load(&api, &refreshed_second_pull_request);
     cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
@@ -280,61 +268,61 @@ async fn markdown_links_to_loaded_pull_requests_select_them(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-async fn load_more_pull_requests_appends_next_page(cx: &mut TestAppContext) {
+async fn all_open_lists_viewer_sections_first_and_pages_only_the_rest(cx: &mut TestAppContext) {
+    use crate::workspace::PullRequestInboxListRow;
+    use harbor_domain::pull_request_signals::PullRequestInboxGroup;
+    use harbor_github::{OpenPullRequestSections, PullRequestListFilter};
+
     let api = Arc::new(FakeGitHubApi::default());
-    let first_pull_request = pull_request();
-    let mut second_pull_request = pull_request();
-    second_pull_request.number = 8;
-    second_pull_request.title = "Follow-up feature".to_string();
-    api.push_light_pull_request_page(Ok(ConditionalFetch::Modified {
-        value: PullRequestPage {
-            pull_requests: vec![first_pull_request.clone()],
-            total_count: Some(2),
-            next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-        },
-        validator: None,
+    let row = |number: u64| {
+        let mut pull_request = pull_request();
+        pull_request.number = number;
+        pull_request.node_id = format!("pr-node-{number}");
+        pull_request
+    };
+    let page = |pull_requests: Vec<PullRequest>, total_count, next_cursor| PullRequestPage {
+        pull_requests,
+        total_count: Some(total_count),
+        next_cursor,
+    };
+    let cursor = PullRequestPageCursor::GraphQl("next".into());
+    api.push_open_pull_request_sections(Ok(OpenPullRequestSections {
+        review_requested: page(vec![row(1)], 1, None),
+        // Requested from a team the author is in, so it is listed once, as a review request.
+        authored: page(vec![row(1), row(2)], 2, None),
+        others: page(vec![row(3)], 2, Some(cursor.clone())),
     }));
-    api.push_pull_request_enrichments(Ok(vec![enrichment(&first_pull_request)]));
-    enqueue_successful_detail_load(&api, &first_pull_request);
+    enqueue_successful_detail_load(&api, &row(1));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.load_pull_requests(first_pull_request.repo.clone(), cx);
+        view.load_pull_requests(row(1).repo, cx);
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
-        assert!(view.pull_request_inbox.has_next_page());
-    });
-
-    api.push_light_pull_request_page(Ok(ConditionalFetch::Modified {
-        value: PullRequestPage {
-            pull_requests: vec![second_pull_request.clone()],
-            total_count: Some(2),
-            next_cursor: None,
-        },
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![enrichment(&second_pull_request)]));
-    view_entity.update(cx, |view, cx| {
-        view.load_more_pull_requests(cx);
-    });
+    api.push_pull_request_page(Ok(page(vec![row(4)], 2, None)));
+    view_entity.update(cx, |view, cx| view.load_more_pull_requests(cx));
     cx.run_until_parked();
 
+    assert_eq!(
+        api.pull_request_page_requests(),
+        vec![(PullRequestListFilter::OpenOthers, Some(cursor))]
+    );
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[0].number,
-            first_pull_request.number
-        );
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[1].number,
-            second_pull_request.number
-        );
-        assert_eq!(view.pull_request_inbox.total_count(), Some(2));
+        assert_eq!(view.pull_request_inbox.total_count(), Some(4));
         assert!(!view.pull_request_inbox.has_next_page());
-        assert_eq!(view.pull_request_inbox.more_load.error(), None);
+        assert_eq!(
+            view.pull_request_inbox_list_rows(),
+            vec![
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::NeedsYourReview, 1),
+                PullRequestInboxListRow::PullRequest(0),
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::YourPullRequests, 1),
+                PullRequestInboxListRow::PullRequest(1),
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::EverythingElse, 2),
+                PullRequestInboxListRow::PullRequest(2),
+                PullRequestInboxListRow::PullRequest(3),
+            ]
+        );
     });
 }
 
@@ -447,14 +435,11 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
 ) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
-    api.push_pull_request_count(Ok(1));
-    api.push_pull_request_count(Ok(4));
-    api.push_pull_request_count(Ok(2));
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: vec![pull_request.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![enrichment(&pull_request)]));
+    // One count per view, in `PullRequestInboxMode::ALL` order; closed is last.
+    for count in [1, 2, 3, 5, 6, 7, 4] {
+        api.push_pull_request_count(Ok(count));
+    }
+    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
     enqueue_successful_detail_load(&api, &pull_request);
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
@@ -498,7 +483,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             .iter()
             .filter(|call| call.as_str() == "count_repository_pull_requests")
             .count(),
-        3
+        PullRequestInboxMode::ALL.len()
     );
     assert!(
         !calls
@@ -511,7 +496,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
 async fn reports_pull_request_inbox_failure_from_service(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
-    api.push_light_pull_requests(Err(github_error("inbox failed")));
+    api.push_open_pull_requests(Err(github_error("inbox failed")));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
@@ -533,14 +518,14 @@ async fn reports_pull_request_inbox_failure_from_service(cx: &mut TestAppContext
         );
         assert!(!view.pull_request_inbox.load.is_loading());
     });
-    assert_eq!(api.calls(), vec!["list_repository_pull_requests_light"]);
+    assert_eq!(api.calls(), vec!["list_open_pull_request_sections"]);
 }
 
 #[gpui::test]
 async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
-    api.push_light_pull_requests(Err(github_error("refresh failed")));
+    api.push_open_pull_requests(Err(github_error("refresh failed")));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
@@ -569,7 +554,7 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
         );
         assert!(!view.pull_request_inbox.load.is_loading());
     });
-    assert_eq!(api.calls(), vec!["list_repository_pull_requests_light"]);
+    assert_eq!(api.calls(), vec!["list_open_pull_request_sections"]);
 }
 
 #[gpui::test]
@@ -588,6 +573,8 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
     view_entity.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
         view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
         view.selection_state.reset_pull_request_index();
         view.selected.detail.apply_details_success();
@@ -778,11 +765,7 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
     failed.checks_summary.failed = 1;
     api.push_involved_pull_requests(Ok(vec![target.clone()]));
     api.push_involved_pull_requests(Ok(vec![failed.clone()]));
-    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
-        value: vec![inbox_row.clone()],
-        validator: None,
-    }));
-    api.push_pull_request_enrichments(Ok(vec![enrichment(&inbox_row)]));
+    api.push_open_pull_requests(Ok(vec![inbox_row.clone()]));
     enqueue_successful_detail_load(&api, &failed);
     cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());

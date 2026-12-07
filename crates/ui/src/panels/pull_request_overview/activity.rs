@@ -1,16 +1,12 @@
-use crate::gpui_component::{
-    ActiveTheme, Disableable, Sizable, StyledExt,
-    button::{Button, ButtonVariants},
-    input::Textarea,
-};
+use crate::gpui_component::{ActiveTheme, input::Textarea};
 use gpui::{AnyElement, Context, Entity, IntoElement, ListOffset, div, prelude::*, px};
 use harbor_domain::{PullRequest, ReviewThread};
 
 use crate::{
     panels::{
-        ReviewDiffPreview, ReviewSuggestionContext, render_review_markdown_body_with_context,
-        render_review_markdown_state, review_markdown_body, review_markdown_has_suggestion,
-        review_thread_diff_preview,
+        ReviewDiffPreview, ReviewSuggestionContext, render_key_hint,
+        render_review_markdown_body_with_context, render_review_markdown_state,
+        review_markdown_body, review_markdown_has_suggestion, review_thread_diff_preview,
     },
     visual::color,
     workspace::{AppView, OverviewMarkdownState, ReviewRuntimeState},
@@ -214,7 +210,9 @@ impl AppView {
                             .iter()
                             .find(|thread| thread.id == *id)
                 }
-                OverviewPanelItem::Message(_) | OverviewPanelItem::Composer => false,
+                OverviewPanelItem::Message(_)
+                | OverviewPanelItem::Composer
+                | OverviewPanelItem::Opened => false,
             };
             if changed {
                 self.overview_state
@@ -347,55 +345,62 @@ impl AppView {
         let commenter = self.account.login.as_deref().unwrap_or(pr.author.as_str());
 
         render_timeline_row(
-            render_avatar(commenter, None, 24.0),
+            render_avatar(commenter, None, 20.0),
             div()
                 .debug_selector(|| "pull-request-overview-comment-composer".to_string())
                 .w_full()
                 .min_w_0()
-                .rounded_md()
-                .border_1()
-                .border_color(color::border())
-                .bg(color::content_background())
-                .p_2()
                 .flex()
                 .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .text_sm()
-                        .font_semibold()
-                        .text_color(color::text_primary())
-                        .child("Add a comment"),
-                )
+                .gap_2()
                 .child(
                     div()
                         .debug_selector(|| "pull-request-overview-comment-input".to_string())
+                        .min_h(px(44.0))
+                        .flex()
+                        .items_center()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(color::border())
+                        .bg(color::input_background())
+                        .px_1()
                         .child(
-                            Textarea::new(&input)
-                                .w_full()
-                                .h(px(64.0))
-                                .appearance(false)
-                                .bordered(true),
+                            div().flex_1().min_w_0().child(
+                                Textarea::new(&input)
+                                    .w_full()
+                                    .appearance(false)
+                                    .bordered(false),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .id("submit-overview-comment")
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .mr_2()
+                                .text_xs()
+                                .text_color(color::text_muted())
+                                .when(input_empty || action_running, |hint| hint.opacity(0.5))
+                                .when(!input_empty && !action_running, |hint| {
+                                    hint.cursor_pointer().on_click(cx.listener(
+                                        |view, _, window, cx| {
+                                            view.submit_overview_comment(window, cx);
+                                        },
+                                    ))
+                                })
+                                .when(action_running, |hint| hint.child("Sending…"))
+                                .when(!action_running, |hint| {
+                                    hint.child(render_key_hint("⌘")).child(render_key_hint("↵"))
+                                }),
                         ),
                 )
                 .when_some(action_error, |element, error| {
                     element.child(render_inline_error(error))
                 })
-                .child(
-                    div().flex().justify_end().child(
-                        Button::new("submit-overview-comment")
-                            .label("Comment")
-                            .small()
-                            .primary()
-                            .loading(action_running)
-                            .disabled(action_running || input_empty)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.submit_overview_comment(window, cx);
-                            })),
-                    ),
-                )
                 .into_any_element(),
-            false,
+            true,
         )
     }
 }

@@ -164,7 +164,6 @@ fn render_diff_line_item(
         view_entity: row_state.view_entity.clone(),
         mono_font_family: &row_state.mono_font_family,
         code_font_size: row_state.code_font_size,
-        wrap_lines: row_state.wrap_lines,
     })
     .into_any_element()
 }
@@ -277,7 +276,6 @@ struct DiffLineRenderInput<'a> {
     view_entity: Entity<AppView>,
     mono_font_family: &'a SharedString,
     code_font_size: f32,
-    wrap_lines: bool,
 }
 
 fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
@@ -296,7 +294,6 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
         view_entity,
         mono_font_family,
         code_font_size,
-        wrap_lines,
     } = input;
     let line_id = format!("diff-line-{item_index}");
     let style = diff_line_style(DiffLineStyleInput {
@@ -353,8 +350,7 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
                 .min_w_0()
                 .flex_1()
                 .text_color(style.code_text_color)
-                .when(wrap_lines, |element| element.whitespace_normal())
-                .when(!wrap_lines, |element| element.whitespace_nowrap())
+                .whitespace_nowrap()
                 .child(StyledText::new(line.text.clone()).with_highlights(highlights)),
         )
         .when_some(review_line_target, move |element, target| {

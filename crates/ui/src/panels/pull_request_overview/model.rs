@@ -19,6 +19,7 @@ pub(super) enum OverviewPanelItem {
     Thread { id: String },
     Message(OverviewTimelineMessage),
     Composer,
+    Opened,
 }
 
 impl OverviewPanelItem {
@@ -36,6 +37,7 @@ impl OverviewPanelItem {
             Self::Message(OverviewTimelineMessage::Empty) => "activity:empty".to_string(),
             Self::Message(OverviewTimelineMessage::Error(_)) => "activity:error".to_string(),
             Self::Composer => "composer".to_string(),
+            Self::Opened => "activity:opened".to_string(),
         }
     }
 }
@@ -182,7 +184,7 @@ pub(super) fn overview_panel_items(
         OverviewDescriptionItems::Blocks(block_count) => block_count,
         OverviewDescriptionItems::Empty | OverviewDescriptionItems::Editor => 1,
     };
-    let mut items = Vec::with_capacity(timeline_items.len() + description_item_count + 4);
+    let mut items = Vec::with_capacity(timeline_items.len() + description_item_count + 5);
     items.push(OverviewPanelItem::DescriptionHeader);
     match description {
         OverviewDescriptionItems::Blocks(block_count) => {
@@ -194,6 +196,8 @@ pub(super) fn overview_panel_items(
         OverviewDescriptionItems::Editor => items.push(OverviewPanelItem::DescriptionEditor),
     }
     items.push(OverviewPanelItem::ActivityHeader);
+    // Newest first: the composer and latest activity lead, the opening event closes the list.
+    items.push(OverviewPanelItem::Composer);
 
     if let Some(error) = error {
         items.push(OverviewPanelItem::Message(OverviewTimelineMessage::Error(
@@ -220,6 +224,6 @@ pub(super) fn overview_panel_items(
         }));
     }
 
-    items.push(OverviewPanelItem::Composer);
+    items.push(OverviewPanelItem::Opened);
     items
 }

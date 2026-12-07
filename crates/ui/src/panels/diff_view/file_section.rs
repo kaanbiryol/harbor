@@ -34,15 +34,22 @@ pub(super) fn render_diff_file_section_header(
         ),
         reviewed,
     );
-    let review_button = review_button.on_click({
-        let view_entity = view_entity.clone();
-        move |_, _, cx| {
-            view_entity.update(cx, |view, cx| {
-                view.toggle_changed_file_reviewed(file_index, cx);
-            });
-            cx.stop_propagation();
-        }
-    });
+    let review_button = review_button
+        .child(
+            div()
+                .text_xs()
+                .text_color(color::text_muted())
+                .child("Viewed"),
+        )
+        .on_click({
+            let view_entity = view_entity.clone();
+            move |_, _, cx| {
+                view_entity.update(cx, |view, cx| {
+                    view.toggle_changed_file_reviewed(file_index, cx);
+                });
+                cx.stop_propagation();
+            }
+        });
     let path = file.path.clone();
     let display_path = leading_truncated_path(&path, 72);
     let copy_path = path.clone();

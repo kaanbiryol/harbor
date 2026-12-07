@@ -13,7 +13,8 @@ pub use harbor_storage::{RecentRepository, SqliteStore, StorageError};
 pub use inbox::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
     PullRequestInboxRefresh, PullRequestInboxRefreshIntent, PullRequestInboxRefreshRequest,
-    append_pull_request_page, cache_pull_request_inbox_refresh, refresh_pull_request_inbox,
+    PullRequestInboxSections, append_pull_request_page, cache_pull_request_inbox_refresh,
+    refresh_pull_request_inbox,
 };
 pub use policy::{
     ActivityState, SyncBackoff, SyncDecision, SyncPolicy, SyncReason, SyncState, SyncTarget,

@@ -1,12 +1,12 @@
 use crate::gpui_component::skeleton::Skeleton;
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, uniform_list};
 
-use super::pull_request_row::render_pull_request_row;
+use super::pull_request_row::{render_pull_request_group_row, render_pull_request_row};
 use crate::{
     icons::Octicon,
     panels::{render_empty_state, render_error_panel_card},
     visual::{color, layout},
-    workspace::{AppView, PullRequestInboxMode},
+    workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,8 +65,8 @@ impl AppView {
             && (self.pull_request_inbox.has_next_page()
                 || self.pull_request_inbox.more_load.is_loading()
                 || self.pull_request_inbox.more_load.error().is_some());
-        let pull_request_list_item_count =
-            visible_pull_request_indices.len() + usize::from(show_page_footer);
+        let list_rows = self.pull_request_inbox_list_rows();
+        let pull_request_list_item_count = list_rows.len() + usize::from(show_page_footer);
         let show_list = rows_available && pull_request_list_item_count > 0;
         let mut body = Vec::new();
 
@@ -136,11 +136,17 @@ impl AppView {
                             pull_request_list_item_count,
                             cx.processor(
                                 move |view, range: std::ops::Range<usize>, _window, cx| {
-                                    let visible_indices = &visible_pull_request_indices;
-                                    let visible_count = visible_indices.len();
-                                    let prefetch_indices = range.clone().filter_map(|row_index| {
-                                        visible_indices.get(row_index).copied()
-                                    });
+                                    let row_count = list_rows.len();
+                                    let prefetch_indices = list_rows
+                                        .get(range.clone())
+                                        .into_iter()
+                                        .flatten()
+                                        .filter_map(|row| match row {
+                                            PullRequestInboxListRow::PullRequest(index) => {
+                                                Some(*index)
+                                            }
+                                            PullRequestInboxListRow::Group(..) => None,
+                                        });
                                     view.prefetch_visible_pull_request_row_enrichments(
                                         prefetch_indices,
                                         cx,
@@ -148,16 +154,24 @@ impl AppView {
                                     let mut rows = Vec::with_capacity(range.len());
 
                                     for row_index in range {
-                                        if row_index == visible_count {
+                                        if row_index == row_count {
                                             rows.push(
                                                 view.render_pull_request_inbox_page_footer(cx),
                                             );
                                             continue;
                                         }
 
-                                        let Some(index) = visible_indices.get(row_index).copied()
-                                        else {
-                                            continue;
+                                        let index = match list_rows.get(row_index) {
+                                            Some(PullRequestInboxListRow::PullRequest(index)) => {
+                                                *index
+                                            }
+                                            Some(PullRequestInboxListRow::Group(group, count)) => {
+                                                rows.push(render_pull_request_group_row(
+                                                    *group, *count,
+                                                ));
+                                                continue;
+                                            }
+                                            None => continue,
                                         };
                                         let Some(pr) =
                                             view.pull_request_inbox.pull_requests.get(index)
@@ -216,6 +230,14 @@ fn render_pull_request_inbox_empty_state(
                 "Nothing to review",
                 "You're all caught up. No pull requests currently need your review.",
             ),
+            PullRequestInboxMode::Authored
+            | PullRequestInboxMode::FailingChecks
+            | PullRequestInboxMode::ReadyToMerge
+            | PullRequestInboxMode::Drafts => (
+                Octicon::CheckCircle,
+                mode.empty_message(),
+                "Pull requests in this view will appear here.",
+            ),
         }
     };
 
@@ -240,7 +262,7 @@ fn render_pull_request_inbox_skeleton_row(index: usize) -> AnyElement {
 
     div()
         .debug_selector(move || format!("pull-request-inbox-loading-row-{index}"))
-        .h(px(layout::PULL_REQUEST_ROW_HEIGHT))
+        .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
         .w_full()
         .min_w_0()
         .flex()
@@ -353,8 +375,6 @@ mod tests {
 
         cx.refresh().expect("test window should refresh");
         assert!(cx.debug_bounds("pull-request-inbox-loading").is_some());
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_some());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_none());
         let loading_row = cx
             .debug_bounds("pull-request-inbox-loading-row-0")
             .expect("pull request skeleton row should render");
@@ -368,7 +388,6 @@ mod tests {
         cx.refresh()
             .expect("test window should refresh after pull requests load");
         assert!(cx.debug_bounds("pull-request-inbox-loading").is_none());
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_none());
 
         view_entity.update(cx, |view, cx| {
             view.pull_request_inbox.start_loading();
@@ -377,7 +396,6 @@ mod tests {
         cx.refresh()
             .expect("loaded pull requests should remain visible during refresh");
         assert!(cx.debug_bounds("pull-request-inbox-loading").is_none());
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_none());
     }
 
     #[gpui::test]
@@ -390,7 +408,6 @@ mod tests {
 
         cx.refresh().expect("test window should refresh");
         assert!(cx.debug_bounds("pull-request-inbox-empty-state").is_some());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_some());
 
         view_entity.update(cx, |view, cx| {
             view.repository_state.start_loading();
@@ -399,8 +416,6 @@ mod tests {
         cx.refresh()
             .expect("repository loading state should render");
         assert!(cx.debug_bounds("pull-request-inbox-loading").is_some());
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_some());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_none());
 
         view_entity.update(cx, |view, cx| {
             view.repository_state.finish_loading();
@@ -411,8 +426,6 @@ mod tests {
         });
         cx.refresh()
             .expect("inbox loading should continue after repository loading");
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_some());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_none());
 
         view_entity.update(cx, |view, cx| {
             view.pull_request_inbox.load.succeed();
@@ -420,9 +433,7 @@ mod tests {
         });
         cx.refresh()
             .expect("an empty result should replace the loading state");
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_none());
         assert!(cx.debug_bounds("pull-request-inbox-empty-state").is_some());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_some());
 
         view_entity.update(cx, |view, cx| {
             view.pull_request_inbox.start_loading();
@@ -431,7 +442,5 @@ mod tests {
         });
         cx.refresh()
             .expect("a failed load should leave the loading state");
-        assert!(cx.debug_bounds("pull-request-workspace-loading").is_none());
-        assert!(cx.debug_bounds("pull-request-empty-state").is_some());
     }
 }

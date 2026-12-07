@@ -312,7 +312,6 @@ fn preferences_round_trip_and_accept_missing_fields() {
         );
         let mut preferences = AppPreferences {
             code_font_size: 18.0,
-            wrap_diff_lines: false,
             editor: PreferredEditor::Zed,
             terminal: PreferredTerminal::Ghostty,
             focused_refresh: RefreshInterval::Manual,

@@ -88,6 +88,8 @@ impl AppView {
                                 enrichment_error,
                             }) => {
                                 view.pull_request_inbox.more_load.succeed();
+                                let page_info =
+                                    page_info.continuing(view.pull_request_inbox.page_info());
                                 if enrichment_error.is_none() {
                                     view.account
                                         .inbox_cache

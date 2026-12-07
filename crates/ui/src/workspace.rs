@@ -37,6 +37,7 @@ use gpui::{
 use harbor_domain::{PullRequest, RepoId, changed_files};
 use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
+pub(crate) use inbox::PullRequestInboxListRow;
 
 use crate::actions::PanelTab;
 use crate::panels::{CheckRunFilter, DiffListItem};
@@ -209,6 +210,22 @@ impl AppView {
             format!("Expanded {group_name} checks")
         };
         cx.notify();
+    }
+
+    /// Whether an opened pull request fills the window instead of the list.
+    pub(crate) fn is_pull_request_open(&self) -> bool {
+        !self.pull_request_inbox.is_visible() && self.selected_pull_request().is_some()
+    }
+
+    /// Selects the pull request and swaps the list for its full-window detail view.
+    pub(crate) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index != self.selected_pull_request_index() || self.selected_pull_request().is_none() {
+            self.select_pull_request(index, cx);
+        }
+        if self.selected_pull_request().is_some() {
+            self.pull_request_inbox.set_visible(false);
+            cx.notify();
+        }
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {

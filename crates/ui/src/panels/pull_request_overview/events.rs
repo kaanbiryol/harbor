@@ -1,14 +1,17 @@
-use crate::gpui_component::StyledExt;
+use crate::gpui_component::{Icon, StyledExt};
 use gpui::{AnyElement, Context, div, prelude::*, px};
-use harbor_domain::{PullRequestComment, PullRequestCommit, PullRequestReview, short_commit_sha};
+use harbor_domain::{
+    PullRequest, PullRequestComment, PullRequestCommit, PullRequestReview, short_commit_sha,
+};
 
 use crate::{
     icons::Octicon,
     panels::{
+        count_label,
         people::{render_avatar, render_time_metadata},
         render_status_pill,
     },
-    visual::{color, font, tone_colors},
+    visual::{Tone, color, font, tone_colors},
     workspace::AppView,
 };
 
@@ -22,7 +25,14 @@ pub(super) fn render_overview_commit_event(
     let sha = commit.sha.clone();
 
     render_timeline_row(
-        render_avatar(&commit.author, commit.author_avatar_url.as_deref(), 24.0),
+        render_small_node(
+            div()
+                .size(px(6.0))
+                .rounded_full()
+                .border_1()
+                .border_color(color::text_muted()),
+            color::elevated_background(),
+        ),
         div()
             .debug_selector({
                 let sha = commit.sha.clone();
@@ -32,25 +42,21 @@ pub(super) fn render_overview_commit_event(
             .group("overview-commit-row")
             .w_full()
             .min_w_0()
+            .h(px(20.0))
             .flex()
             .items_center()
-            .gap_1()
-            .text_xs()
+            .gap_1p5()
+            .text_sm()
+            .text_color(color::text_muted())
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.select_commit(sha.clone(), cx);
             }))
-            .child(
-                div()
-                    .font_semibold()
-                    .text_color(color::text_primary())
-                    .child(commit.author.clone()),
-            )
-            .child(div().text_color(color::text_secondary()).child("committed"))
+            .child(div().flex_none().child("Pushed"))
             .child(
                 div()
                     .min_w_0()
-                    .flex_1()
+                    .flex_shrink(1.)
                     .truncate()
                     .text_color(color::text_primary())
                     .child(subject),
@@ -60,15 +66,15 @@ pub(super) fn render_overview_commit_event(
                     .flex_none()
                     .px_1()
                     .rounded_xs()
+                    .text_xs()
                     .font_family(font::MONO)
-                    .text_color(color::text_secondary())
                     .group_hover("overview-commit-row", |style| {
                         style.text_color(color::accent()).bg(color::row_hover())
                     })
                     .child(short_sha),
             )
             .when_some(commit.authored_at, |element, authored_at| {
-                element.child(render_time_metadata(
+                element.child("·").child(render_time_metadata(
                     format!("overview-commit-time-{}", commit.sha),
                     authored_at,
                     None,
@@ -78,6 +84,93 @@ pub(super) fn render_overview_commit_event(
             .into_any_element(),
         true,
     )
+}
+
+pub(super) fn render_overview_opened_event(pr: &PullRequest) -> Option<AnyElement> {
+    let created_at = pr.created_at?;
+    Some(render_timeline_row(
+        render_avatar(&pr.author, pr.author_avatar_url.as_deref(), 20.0),
+        div()
+            .h(px(20.0))
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .text_sm()
+            .text_color(color::text_muted())
+            .child(
+                div()
+                    .font_medium()
+                    .text_color(color::text_primary())
+                    .child(pr.author.clone()),
+            )
+            .child("opened this pull request")
+            .child("·")
+            .child(render_time_metadata(
+                format!("overview-opened-time-{}", pr.number),
+                created_at,
+                None,
+                color::text_muted(),
+            ))
+            .into_any_element(),
+        false,
+    ))
+}
+
+pub(super) fn render_overview_checks_event(pr: &PullRequest) -> Option<AnyElement> {
+    let checks = pr.checks_summary;
+    let (label, tone, icon) = if checks.failed > 0 {
+        (
+            format!("{} failed", count_label(checks.failed, "check", "checks")),
+            Tone::Danger,
+            Octicon::X,
+        )
+    } else if checks.pending > 0 {
+        (
+            format!("{} running", count_label(checks.pending, "check", "checks")),
+            Tone::Warning,
+            Octicon::Clock,
+        )
+    } else if checks.passed > 0 {
+        (
+            format!(
+                "All {} passed",
+                count_label(checks.passed, "check", "checks")
+            ),
+            Tone::Success,
+            Octicon::Check,
+        )
+    } else {
+        return None;
+    };
+    let colors = tone_colors(tone);
+
+    Some(render_timeline_row(
+        render_small_node(
+            Icon::new(icon).size(px(11.0)).text_color(colors.text),
+            colors.background,
+        ),
+        div()
+            .h(px(20.0))
+            .flex()
+            .items_center()
+            .text_sm()
+            .text_color(color::text_muted())
+            .child(label)
+            .into_any_element(),
+        true,
+    ))
+}
+
+fn render_small_node(child: impl IntoElement, background: gpui::Rgba) -> AnyElement {
+    div()
+        .size(px(20.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(background)
+        .child(child)
+        .into_any_element()
 }
 
 use super::timeline::{overview_review_state, render_timeline_icon, render_timeline_row};

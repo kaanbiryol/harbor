@@ -1,15 +1,15 @@
 use crate::gpui_component::{
-    ActiveTheme, Disableable, Sizable, StyledExt,
+    ActiveTheme, Disableable, Icon, Sizable, StyledExt,
     button::{Button, ButtonVariants, DropdownButton},
     clipboard::Clipboard,
     menu::DropdownMenu,
 };
-use gpui::{Anchor, Context, IntoElement, div, prelude::*, px};
+use gpui::{Anchor, Context, Div, IntoElement, div, prelude::*, px};
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, PullRequest,
     pull_request_signals::{
-        MergeActionPlan, MergeBypassPlacement, MergeControl, merge_action_plan,
+        MergeActionPlan, MergeBypassPlacement, MergeControl, merge_action_plan, merge_readiness,
     },
 };
 
@@ -20,7 +20,9 @@ use crate::{
         PullRequestActionKind, RebasePullRequest, ToggleMergeRequirementsBypass,
     },
     icons::Octicon,
-    panels::{PullRequestMergeQueueStatus, review_action_blocker},
+    panels::{
+        PullRequestMergeQueueStatus, people::render_avatar, render_key_hint, review_action_blocker,
+    },
     visual::{color, layout},
     workspace::{AppView, log_entity_update_error},
 };
@@ -33,8 +35,9 @@ impl AppView {
     ) -> impl IntoElement {
         let header_content = div()
             .group(HEADER_HOVER_GROUP)
-            .px_3()
-            .pt_2()
+            .px_5()
+            .pt_5()
+            .pb_2()
             .child(
                 div()
                     .flex()
@@ -69,7 +72,7 @@ impl AppView {
         div()
             .debug_selector(|| "pull-request-workspace-header".to_string())
             .flex_none()
-            .border_1()
+            .border_b_1()
             .border_color(color::border())
             .bg(color::panel_background())
             .child(header_content)
@@ -80,9 +83,62 @@ impl AppView {
         let pull_request_url = pr.url.clone();
         let pull_request_link = pr.url.clone();
         let pull_request_number = pr.number;
-        let branch_name = pr.head_ref.clone();
         let head_sha = pr.head_sha.clone();
         let short_head_sha = short_commit_sha(&head_sha).to_string();
+        let mono_font = cx.theme().mono_font_family.clone();
+
+        let metadata = div()
+            .debug_selector(|| "pull-request-header-metadata".to_string())
+            .flex()
+            .pt_2()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .min_w_0()
+            .child(
+                header_chip()
+                    .pl_1()
+                    .child(render_avatar(
+                        &pr.author,
+                        pr.author_avatar_url.as_deref(),
+                        16.,
+                    ))
+                    .child(pr.author.clone()),
+            )
+            .when(pr.stack.is_some(), |metadata| {
+                metadata.child(self.render_stack_badge(pr, cx))
+            })
+            .child(
+                header_chip()
+                    .min_w_0()
+                    .font_family(mono_font.clone())
+                    .child(
+                        Icon::new(Octicon::GitBranch)
+                            .xsmall()
+                            .text_color(color::accent()),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .max_w(px(320.))
+                            .truncate()
+                            .child(pr.head_ref.clone()),
+                    )
+                    .child(div().text_color(color::text_muted()).child("→"))
+                    .child(div().flex_none().child(pr.base_ref.clone())),
+            )
+            .child(
+                header_chip()
+                    .font_family(mono_font)
+                    .child(short_head_sha.clone()),
+            )
+            .child(render_copy_button(
+                format!("copy-pr-sha-{}", pr.number),
+                "Copy commit SHA",
+                head_sha,
+                format!("Copied commit {short_head_sha}"),
+                cx,
+            ));
 
         div()
             .flex_1()
@@ -99,7 +155,7 @@ impl AppView {
                             .min_w_0()
                             .flex_initial()
                             .truncate()
-                            .text_size(px(layout::PULL_REQUEST_TITLE_FONT_SIZE))
+                            .text_size(layout::scaled(layout::PULL_REQUEST_TITLE_FONT_SIZE))
                             .font_semibold()
                             .text_color(color::text_primary())
                             .cursor_pointer()
@@ -110,7 +166,7 @@ impl AppView {
                                     format!("Opened PR #{pull_request_number} in browser");
                                 cx.notify();
                             }))
-                            .child(format!("#{} {}", pr.number, pr.title)),
+                            .child(pr.title.clone()),
                     )
                     .child(div().flex_none().child(render_copy_button(
                         format!("copy-pr-link-{}", pr.number),
@@ -120,58 +176,7 @@ impl AppView {
                         cx,
                     ))),
             )
-            .child(
-                div()
-                    .debug_selector(|| "pull-request-header-metadata".to_string())
-                    .pt_1()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .min_w_0()
-                    .text_xs()
-                    .text_color(color::text_muted())
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_medium()
-                            .text_color(color::text_secondary())
-                            .child(pr.author.clone()),
-                    )
-                    .when(pr.stack.is_some(), |metadata| {
-                        metadata.child(self.render_stack_badge(pr, cx))
-                    })
-                    .child(div().flex_none().child("·"))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .max_w(px(260.))
-                            .truncate()
-                            .text_color(color::accent())
-                            .child(branch_name.clone()),
-                    )
-                    .child(div().flex_none().child("→"))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(color::accent())
-                            .child(pr.base_ref.clone()),
-                    )
-                    .child(div().flex_none().child("·"))
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .child(short_head_sha.clone()),
-                    )
-                    .child(render_copy_button(
-                        format!("copy-pr-sha-{}", pr.number),
-                        "Copy commit SHA",
-                        head_sha,
-                        format!("Copied commit {short_head_sha}"),
-                        cx,
-                    )),
-            )
+            .child(metadata)
             .when_some(
                 self.selected
                     .detail
@@ -215,7 +220,8 @@ impl AppView {
                 let dropdown = DropdownButton::new("review-pr")
                     .button(
                         Button::new("approve-pr-primary")
-                            .label("Approve")
+                            .accessibility_label("Approve")
+                            .child(button_label_with_key("Approve", "A"))
                             .small()
                             .tooltip(approve_tooltip)
                             .loading(review_action_running)
@@ -278,6 +284,10 @@ impl AppView {
             pull_request_action_running,
         );
         let bypass_in_merge_menu = bypass_placement == Some(MergeBypassPlacement::MergeMenu);
+        // A faded button alone does not say why merging is blocked; the full reason stays in
+        // its tooltip.
+        let blocked_reason = (merge_action_disabled && !pull_request_action_running)
+            .then(|| merge_readiness(pr).description());
         let show_merge_bypass_options = bypass_placement == Some(MergeBypassPlacement::Separate);
 
         let merge_control = match merge_control {
@@ -316,7 +326,11 @@ impl AppView {
             }
             MergeControl::Merge => {
                 let button = Button::new("merge-pr-primary")
-                    .label(merge_method_button_label(MergeMethod::Squash))
+                    .accessibility_label(merge_method_button_label(MergeMethod::Squash))
+                    .child(button_label_with_key(
+                        merge_method_button_label(MergeMethod::Squash),
+                        "M",
+                    ))
                     .small()
                     .tooltip(merge_tooltip)
                     .loading(merge_action_running)
@@ -380,6 +394,13 @@ impl AppView {
             .flex()
             .items_center()
             .gap_1()
+            .children(blocked_reason.map(|reason| {
+                div()
+                    .mr_1()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child(reason)
+            }))
             .child(merge_control)
             .when(show_merge_bypass_options, |controls| {
                 controls.child(render_merge_bypass_options(
@@ -431,6 +452,15 @@ fn merge_method_button_label(method: MergeMethod) -> &'static str {
     }
 }
 
+fn button_label_with_key(label: &'static str, key: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(label)
+        .child(render_key_hint(key))
+}
+
 const HEADER_HOVER_GROUP: &str = "pull-request-details-header";
 
 fn render_copy_button(
@@ -457,4 +487,19 @@ fn render_copy_button(
                     }
                 }),
         )
+}
+
+fn header_chip() -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_1p5()
+        .h(layout::scaled(24.))
+        .px_2p5()
+        .rounded_full()
+        .border_1()
+        .border_color(color::border())
+        .text_sm()
+        .text_color(color::text_secondary())
 }

@@ -10,7 +10,7 @@ use super::super::DIFF_ROW_HEIGHT;
 
 #[gpui::test]
 async fn unwrapped_diff_lines_stay_one_row_and_follow_font_size(cx: &mut TestAppContext) {
-    let cx = init_visual_diff_line_test(cx, false, 20.0);
+    let cx = init_visual_diff_line_test(cx, 20.0);
     cx.refresh().expect("render unwrapped line");
     let bounds = cx
         .debug_bounds("diff-line-wrap-harness")
@@ -20,25 +20,8 @@ async fn unwrapped_diff_lines_stay_one_row_and_follow_font_size(cx: &mut TestApp
 use super::*;
 
 #[gpui::test]
-async fn wraps_long_diff_line_in_narrow_panel(cx: &mut TestAppContext) {
-    let cx = init_visual_diff_line_test(cx, true, DIFF_CODE_FONT_SIZE);
-
-    cx.refresh().expect("test window should refresh");
-    cx.run_until_parked();
-
-    let bounds = cx
-        .debug_bounds("diff-line-wrap-harness")
-        .expect("diff line should render");
-    assert!(
-        bounds.size.height > px(DIFF_ROW_HEIGHT),
-        "wrapped diff line height should exceed one row, got {:?}",
-        bounds.size.height
-    );
-}
-
-#[gpui::test]
-async fn keeps_line_numbers_single_line_in_wrapped_rows(cx: &mut TestAppContext) {
-    let cx = init_visual_diff_line_test(cx, true, DIFF_CODE_FONT_SIZE);
+async fn keeps_line_numbers_single_line(cx: &mut TestAppContext) {
+    let cx = init_visual_diff_line_test(cx, DIFF_CODE_FONT_SIZE);
 
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
@@ -55,16 +38,14 @@ async fn keeps_line_numbers_single_line_in_wrapped_rows(cx: &mut TestAppContext)
 
 fn init_visual_diff_line_test(
     cx: &mut TestAppContext,
-    wrap_lines: bool,
     code_font_size: f32,
 ) -> &mut VisualTestContext {
     init_test_theme(cx);
 
     let (_, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
-        let harness = cx.new(|_| DiffLineWrapHarness {
+        let harness = cx.new(|_| DiffLineHarness {
             view_entity: view,
-            wrap_lines,
             code_font_size,
         });
         Root::new(harness, window, cx)
@@ -73,13 +54,12 @@ fn init_visual_diff_line_test(
     cx
 }
 
-struct DiffLineWrapHarness {
+struct DiffLineHarness {
     view_entity: Entity<AppView>,
-    wrap_lines: bool,
     code_font_size: f32,
 }
 
-impl Render for DiffLineWrapHarness {
+impl Render for DiffLineHarness {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let mono_font_family = gpui::SharedString::from("monospace");
         let line = DiffLine {
@@ -111,7 +91,6 @@ impl Render for DiffLineWrapHarness {
                     view_entity: self.view_entity.clone(),
                     mono_font_family: &mono_font_family,
                     code_font_size: self.code_font_size,
-                    wrap_lines: self.wrap_lines,
                 })),
             div()
                 .id("diff-line-number-wrap-harness")
@@ -155,7 +134,6 @@ impl Render for DiffLineWrapHarness {
                     view_entity: self.view_entity.clone(),
                     mono_font_family: &mono_font_family,
                     code_font_size: self.code_font_size,
-                    wrap_lines: self.wrap_lines,
                 })),
         ])
     }

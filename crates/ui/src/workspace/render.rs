@@ -18,6 +18,7 @@ mod auth_preview;
 mod github_auth;
 pub(crate) mod header;
 mod inbox;
+mod merge_confirm_dialog;
 mod panel;
 mod pending_review;
 mod pull_request_details_header;
@@ -82,8 +83,7 @@ impl Render for AppView {
         let content = if show_auth_gate {
             self.render_github_auth_gate(cx).into_any_element()
         } else {
-            let mut pull_request_workspace =
-                div().flex_1().flex().flex_col().min_h_0().min_w_0().gap_3();
+            let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
 
             if let Some(pr) = self.selected_pull_request() {
                 pull_request_workspace =
@@ -115,7 +115,6 @@ impl Render for AppView {
                                     .size_range(
                                         px(layout::PULL_REQUEST_DIFF_MIN_WIDTH)..Pixels::MAX,
                                     )
-                                    .pl_3()
                                     .child(panel_region.cached(panel_style)),
                             ),
                     )
@@ -125,20 +124,22 @@ impl Render for AppView {
             };
             pull_request_workspace = pull_request_workspace.child(panel_workspace);
 
-            let pull_request_workspace = if self.pull_request_inbox.is_visible() {
-                h_resizable("pull-request-inbox-resizable")
+            // List-first navigation: the inbox fills the window until a pull request is
+            // opened, and the open pull request fills it until the user goes back.
+            let pull_request_workspace = if !self.is_pull_request_open() {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(self.render_inbox_views_sidebar(cx))
                     .child(
-                        resizable_panel()
-                            .size(px(layout::PULL_REQUEST_INBOX_WIDTH))
-                            .size_range(px(layout::PULL_REQUEST_INBOX_MIN_WIDTH)..Pixels::MAX)
-                            .flex_none()
+                        div()
+                            .flex()
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
                             .child(inbox_region.cached(StyleRefinement::default().size_full())),
-                    )
-                    .child(
-                        resizable_panel()
-                            .size_range(px(layout::PULL_REQUEST_DIFF_MIN_WIDTH)..Pixels::MAX)
-                            .pl_3()
-                            .child(pull_request_workspace),
                     )
                     .into_any_element()
             } else {
@@ -151,7 +152,6 @@ impl Render for AppView {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .p_2()
                 .child(pull_request_workspace)
                 .into_any_element()
         };
@@ -160,6 +160,8 @@ impl Render for AppView {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::select_next))
+            .on_action(cx.listener(Self::open_selected_pull_request))
+            .on_action(cx.listener(Self::confirm_merge_pull_request))
             .on_action(cx.listener(Self::select_previous))
             .on_action(cx.listener(Self::select_stack_down))
             .on_action(cx.listener(Self::select_stack_up))
@@ -221,6 +223,9 @@ impl Render for AppView {
             .child(content)
             .when(!show_auth_gate, |element| {
                 element.child(self.render_status_bar(cx))
+            })
+            .when(!show_auth_gate && self.inbox_ui.search_open, |element| {
+                element.child(self.render_pull_request_search_palette(cx))
             })
     }
 }

@@ -11,13 +11,19 @@ pub(crate) mod opacity {
 }
 
 pub(crate) mod layout {
-    pub(crate) const PULL_REQUEST_INBOX_WIDTH: f32 = 320.0;
-    pub(crate) const PULL_REQUEST_INBOX_MIN_WIDTH: f32 = 240.0;
+    use gpui::{Rems, rems};
+
+    /// Converts a size drawn at the 16px design base into rems, so it follows the interface text
+    /// size set on the theme.
+    pub(crate) fn scaled(pixels: f32) -> Rems {
+        rems(pixels / 16.0)
+    }
+
     pub(crate) const PULL_REQUEST_DETAILS_WIDTH: f32 = 380.0;
     pub(crate) const PULL_REQUEST_DETAILS_MIN_WIDTH: f32 = 240.0;
     pub(crate) const PULL_REQUEST_DIFF_MIN_WIDTH: f32 = 320.0;
-    pub(crate) const PULL_REQUEST_ROW_HEIGHT: f32 = 56.0;
-    pub(crate) const PULL_REQUEST_TITLE_FONT_SIZE: f32 = 15.0;
+    pub(crate) const PULL_REQUEST_ROW_HEIGHT: f32 = 40.0;
+    pub(crate) const PULL_REQUEST_TITLE_FONT_SIZE: f32 = 20.0;
     pub(crate) const CHANGED_FILE_TREE_ROW_HEIGHT: f32 = 36.0;
     pub(crate) const CHANGED_FILE_TREE_BASE_INDENT: f32 = 12.0;
     pub(crate) const CHANGED_FILE_TREE_DEPTH_INDENT: f32 = 18.0;
@@ -28,99 +34,99 @@ pub(crate) mod color {
     use gpui::{Rgba, rgb};
 
     pub(crate) fn app_background() -> Rgba {
-        rgb(0x0f1115)
+        rgb(0x0e0f11)
     }
 
     pub(crate) fn panel_background() -> Rgba {
-        rgb(0x14181d)
+        rgb(0x0e0f11)
     }
 
     pub(crate) fn content_background() -> Rgba {
-        rgb(0x0b0e12)
+        rgb(0x0b0c0e)
     }
 
     pub(crate) fn elevated_background() -> Rgba {
-        rgb(0x171b20)
+        rgb(0x151619)
     }
 
     pub(crate) fn input_background() -> Rgba {
-        rgb(0x0b1118)
+        rgb(0x131417)
     }
 
     pub(crate) fn border() -> Rgba {
-        rgb(0x20262d)
+        rgb(0x1f2125)
     }
 
     pub(crate) fn border_subtle() -> Rgba {
-        rgb(0x1a2027)
+        rgb(0x1a1c20)
     }
 
     pub(crate) fn border_strong() -> Rgba {
-        rgb(0x303946)
+        rgb(0x2a2c31)
     }
 
     pub(crate) fn row_hover() -> Rgba {
-        rgb(0x1b222b)
+        rgb(0x17181c)
     }
 
     pub(crate) fn row_selected() -> Rgba {
-        rgb(0x1d2733)
+        rgb(0x1c1d21)
     }
 
     pub(crate) fn row_selected_active() -> Rgba {
-        rgb(0x202b38)
+        rgb(0x202126)
     }
 
     pub(crate) fn row_selected_subtle() -> Rgba {
-        rgb(0x19222c)
+        rgb(0x17181c)
     }
 
     pub(crate) fn text_primary() -> Rgba {
-        rgb(0xe6edf3)
+        rgb(0xe4e5e7)
     }
 
     pub(crate) fn text_secondary() -> Rgba {
-        rgb(0xb6c0cc)
+        rgb(0xb4b7bd)
     }
 
     pub(crate) fn text_muted() -> Rgba {
-        rgb(0x96a0ad)
+        rgb(0x8b8f97)
     }
 
     pub(crate) fn text_disabled() -> Rgba {
-        rgb(0x586474)
+        rgb(0x5c6068)
     }
 
     pub(crate) fn accent() -> Rgba {
-        rgb(0x8ab4f8)
+        rgb(0x8f95f9)
     }
 
     pub(crate) fn accent_hover() -> Rgba {
-        rgb(0xb4d3ff)
+        rgb(0xb4b8fc)
     }
 
     pub(crate) fn success() -> Rgba {
-        rgb(0x34d399)
+        rgb(0x4cb782)
     }
 
     pub(crate) fn warning() -> Rgba {
-        rgb(0xfbbf24)
+        rgb(0xf2c94c)
     }
 
     pub(crate) fn danger() -> Rgba {
-        rgb(0xf87171)
+        rgb(0xeb5757)
     }
 
     pub(crate) fn success_background() -> Rgba {
-        rgb(0x0f2118)
+        rgb(0x13251d)
     }
 
     pub(crate) fn warning_background() -> Rgba {
-        rgb(0x211a0e)
+        rgb(0x2a2413)
     }
 
     pub(crate) fn danger_background() -> Rgba {
-        rgb(0x241316)
+        rgb(0x2a1617)
     }
 }
 
@@ -149,22 +155,22 @@ pub(crate) fn tone_colors(tone: Tone) -> ToneColors {
         },
         Tone::Info => ToneColors {
             text: color::accent(),
-            border: rgb(0x2b4a70),
-            background: rgb(0x101b2a),
+            border: rgb(0x34386e),
+            background: rgb(0x16182e),
         },
         Tone::Success => ToneColors {
             text: color::success(),
-            border: rgb(0x23543a),
+            border: rgb(0x245a40),
             background: color::success_background(),
         },
         Tone::Warning => ToneColors {
             text: color::warning(),
-            border: rgb(0x6f4a13),
+            border: rgb(0x5e4c18),
             background: color::warning_background(),
         },
         Tone::Danger => ToneColors {
             text: color::danger(),
-            border: rgb(0x693238),
+            border: rgb(0x5e2a2c),
             background: color::danger_background(),
         },
     }

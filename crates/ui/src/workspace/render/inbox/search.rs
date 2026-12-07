@@ -1,181 +1,136 @@
 use crate::gpui_component::{
-    Disableable, Sizable,
+    Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::Input,
-    popover::Popover,
 };
 use gpui::{
-    Anchor, App, Context, Entity, IntoElement, KeyDownEvent, div, prelude::*, px, uniform_list,
+    App, Context, Entity, IntoElement, KeyDownEvent, Window, deferred, div, prelude::*, px, rgba,
+    uniform_list,
 };
 
 use crate::{
     actions::OpenPullRequestSearch,
-    dropdown::{dropdown_menu_section, dropdown_menu_surface},
     icons::Octicon,
-    panels::ImmediateTooltip,
-    visual::color,
+    panels::render_key_hint,
+    visual::{color, layout},
     workspace::{AppView, normalized_search_query},
 };
 
 use super::search_rows::{
-    pull_request_inbox_search_list_height, render_pull_request_inbox_search_empty_row,
-    render_pull_request_inbox_search_row,
+    pull_request_search_list_height, render_pull_request_search_message,
+    render_pull_request_search_row,
 };
+
+const SEARCH_PALETTE_WIDTH: f32 = 600.0;
 
 impl AppView {
     pub(super) fn render_pull_request_inbox_search(
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        Button::new("search-pull-request-inbox")
+            .accessibility_label("Search pull requests")
+            .ghost()
+            .small()
+            .w_full()
+            .h(layout::scaled(30.))
+            .disabled(self.current_repository().is_none())
+            .child(
+                div()
+                    .flex_1()
+                    .text_sm()
+                    .text_color(color::text_secondary())
+                    .child("Search pull requests"),
+            )
+            .child(render_key_hint("⌘P"))
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+            }))
+    }
+
+    /// A centered palette over the whole window, like the command menu, so search works from
+    /// the list and from an open pull request.
+    pub(crate) fn render_pull_request_search_palette(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let view = cx.entity().clone();
-        let pull_request_query =
-            normalized_search_query(&self.inbox_ui.search_input.read(cx).value());
+        let has_query =
+            !normalized_search_query(&self.inbox_ui.search_input.read(cx).value()).is_empty();
         let pull_requests = self.pull_request_switcher_results(cx);
-        let selected_pull_request = self
-            .selected_pull_request()
-            .map(|pull_request| (pull_request.repo.clone(), pull_request.number));
-        let pull_request_selection = self
+        let selection = self
             .inbox_ui
             .switcher_selection
             .min(pull_requests.len().saturating_sub(1));
-        let pull_request_search_input = self.inbox_ui.search_input.clone();
-        let has_pull_request_query = !pull_request_query.is_empty();
         let current_repository = self.current_repository().cloned();
-        let has_current_repository = current_repository.is_some();
-        let search_loading = self.inbox_ui.search.is_loading();
-        let search_error = self.inbox_ui.search.error().map(str::to_string);
-        let search_loading_more = self.inbox_ui.search.is_loading_more();
-        let search_load_more_error = self.inbox_ui.search.load_more_error().map(str::to_string);
-        let search_has_more = self.inbox_ui.search.next_cursor().is_some();
-        let search_total_count = self.inbox_ui.search.total_count();
+        let search = &self.inbox_ui.search;
+        let search_has_more = has_query && search.next_cursor().is_some();
 
-        Popover::new("pull-request-inbox-search-popover")
-            .appearance(false)
-            .anchor(Anchor::TopRight)
-            .open(self.inbox_ui.search_open)
-            .on_open_change({
-                let view = view.clone();
-                move |open, window, cx| {
-                    view.update(cx, |view, cx| {
-                        view.inbox_ui.search_open = *open;
-                        if *open {
-                            view.repository_state.repository_switcher_open = false;
-                            view.inbox_ui.filter_popover_open = false;
-                            view.file_filter_popover_open = false;
-                            view.status = "Pull request search opened".to_string();
-                            view.inbox_ui.search_input.update(cx, |input, cx| {
-                                input.set_value("", window, cx);
-                                input.focus(window, cx);
-                            });
-                            view.reset_pull_request_switcher_selection(cx);
-                        } else {
-                            view.clear_pull_request_search();
-                        }
-                        cx.notify();
-                    });
-                }
-            })
-            .trigger(
-                ImmediateTooltip::new(
-                    "search-pull-request-inbox-tooltip",
-                    "Search pull requests",
-                    Button::new("search-pull-request-inbox")
-                        .accessibility_label("Search pull requests")
+        let section_label = if has_query {
+            "Results from GitHub".to_string()
+        } else {
+            format!(
+                "{} · {}",
+                current_repository
+                    .as_ref()
+                    .map(|repository| repository.name.clone())
+                    .unwrap_or_default(),
+                self.pull_request_inbox.mode().label()
+            )
+        };
+
+        let body = if has_query && search.is_loading() {
+            render_pull_request_search_message("Searching GitHub…").into_any_element()
+        } else if let Some(error) = search.error().filter(|_| has_query) {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .pr_2()
+                .child(render_pull_request_search_message(format!(
+                    "Search failed: {error}"
+                )))
+                .child(
+                    Button::new("retry-pull-request-search")
                         .ghost()
                         .small()
                         .compact()
-                        .icon(Octicon::Search)
-                        .disabled(!has_current_repository),
+                        .label("Retry")
+                        .on_click(cx.listener(|view, _, _, cx| view.retry_pull_request_search(cx))),
                 )
-                .action(Box::new(OpenPullRequestSearch)),
-            )
-            .content(move |_, _window, popover_cx| {
-                let view = view.clone();
-                let popover = popover_cx.entity().clone();
-                let mut results = div()
-                    .id("pull-request-inbox-search-results")
-                    .flex()
-                    .flex_col()
-                    .p_2();
-
-                if !has_current_repository {
-                    results = results.child(render_pull_request_inbox_search_empty_row(
-                        "select a repository before searching pull requests",
-                    ));
-                } else if !has_pull_request_query {
-                    results = results.child(render_pull_request_inbox_search_empty_row(
-                        "type to search pull requests on GitHub, or paste a pull request link",
-                    ));
-                } else if search_loading {
-                    results = results.child(render_pull_request_inbox_search_empty_row(
-                        "searching GitHub…",
-                    ));
-                } else if let Some(error) = search_error.as_ref() {
-                    let view = view.clone();
-                    results = results.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .px_2()
-                            .py_2()
-                            .text_sm()
-                            .text_color(color::text_muted())
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .child(format!("search failed: {error}")),
-                            )
-                            .child(
-                                Button::new("retry-pull-request-search")
-                                    .ghost()
-                                    .small()
-                                    .compact()
-                                    .label("Retry")
-                                    .on_click(move |_, _, cx| {
-                                        view.update(cx, |view, cx| {
-                                            view.retry_pull_request_search(cx);
-                                        });
-                                    }),
-                            ),
-                    );
-                } else if pull_requests.is_empty() {
-                    results = results.child(render_pull_request_inbox_search_empty_row(
-                        "no pull requests match search",
-                    ));
-                } else {
-                    let row_count = pull_requests.len();
-                    let list_height = pull_request_inbox_search_list_height(row_count);
-                    let pull_requests = pull_requests.clone();
-                    let result_list_view = view.clone();
-                    let popover = popover.clone();
-                    let selected_pull_request = selected_pull_request.clone();
-                    let current_repository = current_repository.clone();
-
-                    results = results.child(dropdown_menu_section("results")).child(
-                        uniform_list(
-                            "pull-request-inbox-search-list",
-                            row_count,
-                            move |range, _window, _cx| {
-                                let mut rows = Vec::with_capacity(range.len());
-
-                                for row_index in range {
-                                    let Some(result) = pull_requests.get(row_index).cloned() else {
-                                        continue;
-                                    };
+                .into_any_element()
+        } else if pull_requests.is_empty() {
+            render_pull_request_search_message(if has_query {
+                "No pull requests match search"
+            } else {
+                "No pull requests in this view"
+            })
+            .into_any_element()
+        } else {
+            let row_count = pull_requests.len();
+            let list_view = view.clone();
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .px_3()
+                        .pt_1()
+                        .pb_1p5()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child(section_label),
+                )
+                .child(
+                    uniform_list(
+                        "pull-request-search-list",
+                        row_count,
+                        move |range, _window, _cx| {
+                            range
+                                .filter_map(|row_index| {
+                                    let result = pull_requests.get(row_index)?.clone();
                                     let pull_request = &result.pull_request;
-                                    let current = selected_pull_request.as_ref().is_some_and(
-                                        |(repository, number)| {
-                                            repository == &pull_request.repo
-                                                && *number == pull_request.number
-                                        },
-                                    );
-                                    let highlighted = row_index == pull_request_selection;
-                                    let number = pull_request.number;
-                                    let title = pull_request.title.clone();
                                     let author = if current_repository.as_ref()
                                         == Some(&pull_request.repo)
                                     {
@@ -187,139 +142,188 @@ impl AppView {
                                             pull_request.author
                                         )
                                     };
-                                    let view = result_list_view.clone();
-                                    let popover = popover.clone();
-                                    let result = result.clone();
-
-                                    rows.push(
-                                        render_pull_request_inbox_search_row(
-                                            number,
-                                            title,
+                                    let view = list_view.clone();
+                                    Some(
+                                        render_pull_request_search_row(
+                                            pull_request.number,
+                                            pull_request.title.clone(),
                                             author,
-                                            current,
-                                            highlighted,
+                                            row_index == selection,
                                         )
                                         .on_click(
-                                            move |_, window, cx| {
+                                            move |_, _, cx| {
                                                 let result = result.clone();
-                                                view.update(cx, move |view, cx| {
+                                                view.update(cx, |view, cx| {
                                                     view.select_pull_request_switcher_result(
                                                         result, cx,
                                                     );
                                                 });
-                                                popover.update(cx, |popover, cx| {
-                                                    popover.dismiss(window, cx);
-                                                });
                                             },
                                         ),
-                                    );
-                                }
-
-                                rows
-                            },
-                        )
-                        .h(px(list_height))
-                        .w_full()
-                        .min_h_0(),
-                    );
-
-                    let result_summary = if let Some(error) = search_load_more_error.as_ref() {
-                        format!("could not load more: {error}")
-                    } else if let Some(total_count) = search_total_count {
-                        if search_has_more {
-                            format!("{row_count} of {total_count} results")
-                        } else {
-                            format!("{total_count} results")
-                        }
-                    } else {
-                        format!("{row_count} results")
+                                    )
+                                })
+                                .collect()
+                        },
+                    )
+                    .track_scroll(&self.inbox_ui.search_scroll)
+                    .h(px(pull_request_search_list_height(row_count)))
+                    .w_full(),
+                )
+                .when(search_has_more, |element| {
+                    let summary = match (search.load_more_error(), search.total_count()) {
+                        (Some(error), _) => format!("Could not load more: {error}"),
+                        (None, Some(total)) => format!("{row_count} of {total}"),
+                        (None, None) => format!("{row_count} results"),
                     };
-                    let view = view.clone();
-                    results = results.child(
+                    element.child(
                         div()
-                            .px_2()
-                            .py_1()
-                            .border_t_1()
-                            .border_color(color::border())
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap_2()
+                            .px_3()
+                            .pt_1()
                             .text_xs()
                             .text_color(color::text_muted())
-                            .child(result_summary)
-                            .when(search_has_more, |element| {
-                                element.child(
-                                    Button::new("load-more-pull-request-search-results")
-                                        .ghost()
-                                        .small()
-                                        .compact()
-                                        .label("More")
-                                        .loading(search_loading_more)
-                                        .disabled(search_loading_more)
-                                        .on_click({
-                                            let view = view.clone();
-                                            move |_, _, cx| {
-                                                view.update(cx, |view, cx| {
-                                                    view.load_more_pull_request_search_results(cx);
-                                                });
-                                            }
-                                        }),
-                                )
-                            }),
-                    );
-                }
-
-                dropdown_menu_surface(popover_cx, 360.0)
-                    .id("pull-request-inbox-search-menu")
-                    .on_key_down({
-                        let view = view.clone();
-                        move |event, _, cx| {
-                            handle_pull_request_inbox_search_key(event, &view, cx);
-                        }
-                    })
-                    .max_h(px(480.))
-                    .flex()
-                    .flex_col()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .p_2()
-                            .border_b_1()
-                            .border_color(color::border())
+                            .child(summary)
                             .child(
-                                Input::new(&pull_request_search_input)
+                                Button::new("load-more-pull-request-search-results")
+                                    .ghost()
                                     .small()
-                                    .cleanable(true),
+                                    .compact()
+                                    .label("More")
+                                    .loading(search.is_loading_more())
+                                    .disabled(search.is_loading_more())
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        view.load_more_pull_request_search_results(cx);
+                                    })),
                             ),
                     )
-                    .child(results)
-            })
+                })
+                .into_any_element()
+        };
+
+        deferred(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_start()
+                .justify_center()
+                .pt(px(96.))
+                .bg(rgba(0x00000066))
+                // Without this, the click that closes the palette also lands on the list below.
+                .occlude()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|view, _, window, cx| view.close_pull_request_search(window, cx)),
+                )
+                .child(
+                    div()
+                        .id("pull-request-search-palette")
+                        .debug_selector(|| "pull-request-search-palette".to_string())
+                        .occlude()
+                        .w(px(SEARCH_PALETTE_WIDTH))
+                        .max_h(px(520.))
+                        .flex()
+                        .flex_col()
+                        .overflow_hidden()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(color::border_strong())
+                        .bg(color::elevated_background())
+                        .shadow_lg()
+                        .capture_key_down({
+                            let view = view.clone();
+                            move |event, window, cx| {
+                                handle_pull_request_search_key(event, &view, window, cx);
+                            }
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .h(px(48.))
+                                .border_b_1()
+                                .border_color(color::border())
+                                .child(
+                                    Icon::new(Octicon::Search)
+                                        .small()
+                                        .text_color(color::text_muted()),
+                                )
+                                .child(
+                                    div().flex_1().child(
+                                        Input::new(&self.inbox_ui.search_input)
+                                            .appearance(false)
+                                            .cleanable(true),
+                                    ),
+                                ),
+                        )
+                        .child(div().p_1p5().child(body))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_3()
+                                .px_3()
+                                .h(px(32.))
+                                .border_t_1()
+                                .border_color(color::border())
+                                .text_xs()
+                                .text_color(color::text_muted())
+                                .child(search_hint("↑↓", "Move"))
+                                .child(search_hint("↵", "Open"))
+                                .child(search_hint("Esc", "Close")),
+                        ),
+                ),
+        )
+        .with_priority(1)
+    }
+
+    pub(crate) fn close_pull_request_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.inbox_ui.search_open = false;
+        self.clear_pull_request_search();
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
     }
 }
 
-fn handle_pull_request_inbox_search_key(
+fn search_hint(key: &'static str, label: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(render_key_hint(key))
+        .child(label)
+}
+
+fn handle_pull_request_search_key(
     event: &KeyDownEvent,
     view: &Entity<AppView>,
+    window: &mut Window,
     cx: &mut App,
 ) {
     if event.keystroke.modifiers.modified() {
         return;
     }
 
-    match event.keystroke.key.as_str() {
-        "up" => {
+    let delta = match event.keystroke.key.as_str() {
+        "up" => -1,
+        "down" => 1,
+        "escape" => {
             cx.stop_propagation();
-            view.update(cx, |view, cx| {
-                view.move_pull_request_switcher_selection(-1, cx);
-            });
+            view.update(cx, |view, cx| view.close_pull_request_search(window, cx));
+            return;
         }
-        "down" => {
-            cx.stop_propagation();
-            view.update(cx, |view, cx| {
-                view.move_pull_request_switcher_selection(1, cx);
-            });
-        }
-        _ => {}
-    }
+        _ => return,
+    };
+    cx.stop_propagation();
+    view.update(cx, |view, cx| {
+        view.move_pull_request_switcher_selection(delta, cx);
+    });
 }

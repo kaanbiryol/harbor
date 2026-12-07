@@ -1,4 +1,4 @@
-use crate::gpui_component::{Icon, Sizable, StyledExt};
+use crate::gpui_component::{Icon, Sizable};
 use crate::{
     actions::PullRequestMetadataField,
     icons::Octicon,
@@ -6,7 +6,7 @@ use crate::{
         ImmediateTooltip,
         people::{render_avatar, render_initial_avatar},
     },
-    visual::{Tone, color, tone_colors},
+    visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
 use gpui::{AnyElement, Context, Div, IntoElement, Rgba, div, prelude::*, px, rgb};
@@ -16,7 +16,7 @@ use harbor_domain::{
 };
 
 impl AppView {
-    pub(super) fn render_people_card(
+    pub(super) fn render_pull_request_properties(
         &self,
         pr: &PullRequest,
         cx: &mut Context<Self>,
@@ -29,13 +29,16 @@ impl AppView {
             &pr.requested_reviewers,
             self.review_state.pull_request_reviews(),
         );
-        let reviewer_add_control =
-            self.render_metadata_add_control(PullRequestMetadataField::Reviewer, cx);
-        let assignee_add_control =
-            self.render_metadata_add_control(PullRequestMetadataField::Assignee, cx);
+        let has_reviewers = !reviewers.is_empty() || !pr.requested_teams.is_empty();
 
-        render_overview_card("People")
+        div()
             .debug_selector(|| "pull-request-people-card".to_string())
+            .mt_3()
+            .pt_3()
+            .border_t_1()
+            .border_color(color::border())
+            .flex()
+            .flex_col()
             .child(render_overview_section(
                 "Author",
                 div()
@@ -43,120 +46,104 @@ impl AppView {
                     .child(render_people_row(std::slice::from_ref(&author)))
                     .into_any_element(),
             ))
-            .child(render_overview_section_with_action(
+            .child(self.render_metadata_property(
                 "Reviewers",
-                reviewer_add_control,
-                div()
-                    .min_h(px(24.0))
-                    .child(if !reviewers.is_empty() || !pr.requested_teams.is_empty() {
-                        render_reviewers_row(&reviewers, &pr.requested_teams)
-                    } else {
-                        render_empty_value("No reviewers")
-                    })
-                    .into_any_element(),
+                PullRequestMetadataField::Reviewer,
+                "Add reviewer…",
+                has_reviewers.then(|| render_reviewers_row(&reviewers, &pr.requested_teams)),
+                cx,
             ))
-            .child(render_overview_section_with_action(
+            .child(self.render_metadata_property(
                 "Assignees",
-                assignee_add_control,
-                div()
-                    .min_h(px(24.0))
-                    .child(if pr.assignees.is_empty() {
-                        render_empty_value("No assignees")
-                    } else {
-                        render_people_row(&pr.assignees)
-                    })
-                    .into_any_element(),
+                PullRequestMetadataField::Assignee,
+                "Assign…",
+                (!pr.assignees.is_empty()).then(|| render_people_row(&pr.assignees)),
+                cx,
+            ))
+            .child(self.render_metadata_property(
+                "Labels",
+                PullRequestMetadataField::Label,
+                "Add label…",
+                (!pr.labels.is_empty()).then(|| render_labels_row(&pr.labels)),
+                cx,
             ))
             .into_any_element()
     }
 
-    pub(super) fn render_labels_card(
+    /// An empty value shows the add control as inline text; filled values keep a plus button.
+    fn render_metadata_property(
         &self,
-        pr: &PullRequest,
+        title: &'static str,
+        field: PullRequestMetadataField,
+        empty_label: &'static str,
+        values: Option<AnyElement>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        render_overview_card("Labels")
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .min_h(px(28.0))
-                    .child(if pr.labels.is_empty() {
-                        render_empty_value("No labels")
-                    } else {
-                        render_labels_row(&pr.labels)
-                    })
-                    .child(self.render_metadata_add_control(PullRequestMetadataField::Label, cx)),
-            )
-            .into_any_element()
+    ) -> impl IntoElement {
+        match values {
+            Some(values) => render_property_row(
+                title,
+                values,
+                Some(self.render_metadata_add_control(field, None, cx)),
+            ),
+            None => render_property_row(
+                title,
+                self.render_metadata_add_control(field, Some(empty_label), cx),
+                None,
+            ),
+        }
     }
 }
 
-pub(super) fn render_overview_card(title: &'static str) -> Div {
-    div().flex().flex_col().gap_3().child(
-        div()
-            .text_base()
-            .font_semibold()
-            .text_color(color::text_primary())
-            .child(title),
-    )
-}
-
-fn render_empty_value(label: &'static str) -> AnyElement {
-    div()
-        .text_xs()
-        .text_color(color::text_muted())
-        .child(label)
-        .into_any_element()
-}
+const PROPERTY_LABEL_WIDTH: f32 = 88.0;
+const PROPERTY_LINE_HEIGHT: f32 = 26.0;
 
 fn render_overview_section(title: &'static str, body: AnyElement) -> impl IntoElement {
-    div()
-        .w_full()
-        .min_w_0()
-        .pt_3()
-        .border_t_1()
-        .border_color(color::border_subtle())
-        .child(
-            div()
-                .pb_1()
-                .text_xs()
-                .font_medium()
-                .text_color(color::text_muted())
-                .child(title),
-        )
-        .child(body)
+    render_property_row(title, body, None)
 }
 
-fn render_overview_section_with_action(
+fn render_property_row(
     title: &'static str,
-    action: AnyElement,
     body: AnyElement,
+    action: Option<AnyElement>,
 ) -> impl IntoElement {
     div()
         .w_full()
         .min_w_0()
-        .pt_3()
-        .border_t_1()
-        .border_color(color::border_subtle())
+        .min_h(px(32.0))
+        .py_1()
+        .flex()
+        .items_start()
+        .gap_3()
+        // Label, value and action share one first-line height so their text lines up.
         .child(
             div()
-                .pb_1()
+                .w(px(PROPERTY_LABEL_WIDTH))
+                .h(layout::scaled(PROPERTY_LINE_HEIGHT))
+                .flex_none()
                 .flex()
                 .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_medium()
-                        .text_color(color::text_muted())
-                        .child(title),
-                )
-                .child(action),
+                .text_sm()
+                .text_color(color::text_muted())
+                .child(title),
         )
-        .child(body)
+        // A flex body keeps inline controls at their own width instead of stretching.
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h(layout::scaled(PROPERTY_LINE_HEIGHT))
+                .flex()
+                .items_center()
+                .child(body),
+        )
+        .children(action.map(|action| {
+            div()
+                .flex_none()
+                .h(layout::scaled(PROPERTY_LINE_HEIGHT))
+                .flex()
+                .items_center()
+                .child(action)
+        }))
 }
 
 fn render_people_row(people: &[PullRequestPerson]) -> AnyElement {
@@ -201,12 +188,12 @@ fn render_wrapping_row(children: Vec<AnyElement>) -> AnyElement {
 fn render_person_chip(person: &PullRequestPerson) -> AnyElement {
     let login = person.login.clone();
     let selector = format!("pull-request-person-{login}");
-    render_chip()
+    render_person()
         .debug_selector(move || selector.clone())
         .child(render_avatar(
             &person.login,
             person.avatar_url.as_deref(),
-            16.0,
+            18.0,
         ))
         .child(render_chip_label(login))
         .into_any_element()
@@ -219,12 +206,12 @@ fn render_reviewer_chip(reviewer: &PullRequestReviewer) -> AnyElement {
     let (status_label, status_icon, status_tone) = reviewer_status_presentation(reviewer.status);
     let status_colors = tone_colors(status_tone);
 
-    render_chip()
+    render_person()
         .debug_selector(move || selector.clone())
         .child(render_avatar(
             &reviewer.person.login,
             reviewer.person.avatar_url.as_deref(),
-            16.0,
+            18.0,
         ))
         .child(render_chip_label(login.clone()))
         .child(ImmediateTooltip::new(
@@ -249,8 +236,8 @@ fn render_team_chip(team: &PullRequestTeam) -> AnyElement {
         team.name.clone()
     };
 
-    render_chip()
-        .child(render_initial_avatar(&label, 16.0))
+    render_person()
+        .child(render_initial_avatar(&label, 18.0))
         .child(render_chip_label(label))
         .into_any_element()
 }
@@ -280,15 +267,26 @@ fn render_chip() -> Div {
         .max_w(px(220.0))
         .flex()
         .items_center()
-        .gap_1()
-        .rounded_md()
+        .gap_1p5()
+        .rounded_full()
         .border_1()
         .border_color(color::border())
-        .bg(color::panel_background())
-        .px_1()
+        .pl_2()
+        .pr_2p5()
         .py_0p5()
         .text_xs()
         .text_color(color::text_secondary())
+}
+
+fn render_person() -> Div {
+    div()
+        .flex_none()
+        .max_w(px(220.0))
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_sm()
+        .text_color(color::text_primary())
 }
 
 pub(super) fn parse_label_color(color: &str) -> Option<Rgba> {

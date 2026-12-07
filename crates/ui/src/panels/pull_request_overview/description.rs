@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use crate::gpui_component::{ActiveTheme, input::Textarea};
+use crate::gpui_component::input::Textarea;
 
 use super::*;
 use crate::icons::Octicon;
-use crate::panels::render_inline_error;
 use crate::panels::{overview_markdown_blocks, render_review_markdown_state};
+use crate::panels::{render_inline_error, render_key_hint};
 use crate::workspace::{
     OverviewMarkdownState, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt,
 };
@@ -167,18 +167,9 @@ impl AppView {
             .debug_selector(|| "pull-request-overview-description".to_string())
             .w_full()
             .min_w_0()
-            .pb_2()
             .flex()
             .items_center()
-            .justify_between()
-            .gap_3()
-            .child(
-                div()
-                    .text_base()
-                    .font_semibold()
-                    .text_color(color::text_primary())
-                    .child("Description"),
-            )
+            .justify_end()
             .when(!editing, |element| {
                 element.child(
                     Button::new("edit-pull-request-description")
@@ -253,43 +244,62 @@ impl AppView {
         let content = div()
             .w_full()
             .min_w_0()
+            // Styled like the comment box: one bordered field with its actions inside it.
             .child(
                 div()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .child(Textarea::new(&description_input)),
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(color::border())
+                    .bg(color::input_background())
+                    .px_1()
+                    .child(
+                        Textarea::new(&description_input)
+                            .w_full()
+                            .appearance(false)
+                            .bordered(false),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .gap_1()
+                            .pb_1p5()
+                            .pr_1()
+                            .child(
+                                Button::new("cancel-pull-request-description")
+                                    .label("Cancel")
+                                    .xsmall()
+                                    .ghost()
+                                    .disabled(saving)
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.cancel_pull_request_description_edit(window, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("save-pull-request-description")
+                                    .xsmall()
+                                    .ghost()
+                                    .loading(saving)
+                                    .disabled(saving)
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .child("Save")
+                                            .child(render_key_hint("⌘"))
+                                            .child(render_key_hint("↵")),
+                                    )
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.save_pull_request_description(window, cx);
+                                    })),
+                            ),
+                    ),
             )
             .when_some(error, |element, error| {
                 element.child(render_inline_error(error).pt_2())
             })
-            .child(
-                div()
-                    .pt_3()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("cancel-pull-request-description")
-                            .label("Cancel")
-                            .small()
-                            .ghost()
-                            .disabled(saving)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.cancel_pull_request_description_edit(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("save-pull-request-description")
-                            .label("Save")
-                            .small()
-                            .primary()
-                            .loading(saving)
-                            .disabled(saving)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.save_pull_request_description(window, cx);
-                            })),
-                    ),
-            )
             .into_any_element();
 
         render_description_body(

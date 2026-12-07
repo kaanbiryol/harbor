@@ -31,13 +31,18 @@ fn main() {
         let theme = Theme::global_mut(cx);
         theme.font_family = "IBM Plex Sans".into();
         theme.mono_font_family = "Lilex".into();
+        // One step above the 16px default; `ui::visual::layout::scaled` sizes follow it.
+        theme.font_size = px(17.);
         theme.radius = px(6.);
         theme.radius_lg = px(8.);
         // The default dark overlay is too faint to separate dialogs from the app behind them.
         theme.overlay = gpui::hsla(0., 0., 0., 0.55);
         // A 1px accent border on focus instead of the default double ring, which reads as heavy.
         theme.focus_ring = false;
-        theme.ring = gpui::rgb(0x8ab4f8).into();
+        theme.ring = gpui::rgb(0x8f95f9).into();
+        // Match the stock window and divider colors to the app palette in `ui::visual`.
+        theme.background = gpui::rgb(0x0e0f11).into();
+        theme.border = gpui::rgb(0x1f2125).into();
         bind_keys(cx);
         set_app_menus(cx);
 

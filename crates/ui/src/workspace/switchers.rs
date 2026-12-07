@@ -1,5 +1,5 @@
 use crate::gpui_component::input::{InputEvent, InputState};
-use gpui::{App, Context, Entity, Window};
+use gpui::{App, Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{
     PullRequest, RepoId,
     repository_switcher::{
@@ -66,10 +66,21 @@ impl AppView {
 
     pub(crate) fn pull_request_switcher_results(&self, cx: &App) -> Vec<PullRequestSwitcherResult> {
         let search_query = self.current_pull_request_search_query(cx);
-        if search_query.is_empty()
-            || self.inbox_ui.search.query() != search_query
-            || !self.inbox_ui.search.is_loaded()
-        {
+        // An empty search lists the open view, so the palette is useful before typing.
+        if search_query.is_empty() {
+            return self
+                .visible_pull_request_indices()
+                .into_iter()
+                .filter_map(|index| {
+                    let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
+                    Some(PullRequestSwitcherResult {
+                        inbox_index: Some(index),
+                        pull_request: pull_request.clone(),
+                    })
+                })
+                .collect();
+        }
+        if self.inbox_ui.search.query() != search_query || !self.inbox_ui.search.is_loaded() {
             return Vec::new();
         }
 
@@ -139,6 +150,9 @@ impl AppView {
         let len = self.pull_request_switcher_results(cx).len();
         self.inbox_ui.switcher_selection =
             next_switcher_index(self.inbox_ui.switcher_selection, len, delta);
+        self.inbox_ui
+            .search_scroll
+            .scroll_to_item(self.inbox_ui.switcher_selection, ScrollStrategy::Nearest);
         cx.notify();
     }
 
@@ -220,7 +234,7 @@ impl AppView {
                 .push(result.pull_request);
             self.pull_request_inbox.pull_requests.len() - 1
         });
-        self.select_pull_request(index, cx);
+        self.open_pull_request(index, cx);
         cx.notify();
     }
 

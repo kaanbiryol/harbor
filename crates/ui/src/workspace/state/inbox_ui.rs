@@ -10,6 +10,7 @@ pub(crate) struct InboxUiState {
     pub(crate) search_open: bool,
     pub(crate) search: PullRequestSearchState,
     pub(crate) search_input: Entity<InputState>,
+    pub(crate) search_scroll: UniformListScrollHandle,
     pub(crate) switcher_selection: usize,
     pub(crate) filter_popover_open: bool,
     pub(crate) filters: PullRequestFilters,

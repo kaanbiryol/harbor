@@ -4,9 +4,9 @@ use crate::{
     ConditionalFetch, GhCliTransport, GitHubAuthApi, GitHubClient, GitHubError,
     GitHubPullRequestApi, GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi,
     GitHubReviewApi, GitHubReviewMutationApi, GitHubTransportSource, GitHubWorkflowApi,
-    GitHubWorkflowMutationApi, HttpCacheValidator, OctocrabTransport, PullRequestCiSource,
-    PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter, PullRequestPage,
-    PullRequestPageCursor, RepositoryList, Result,
+    GitHubWorkflowMutationApi, HttpCacheValidator, OctocrabTransport, OpenPullRequestSections,
+    PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter,
+    PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
 };
 use async_trait::async_trait;
 use harbor_domain::{
@@ -105,6 +105,16 @@ impl PullRequestInboxSource for GitHubSession {
     ) -> Result<usize> {
         self.client()?
             .count_repository_pull_requests(repository, filter)
+            .await
+    }
+
+    async fn list_open_pull_request_sections(
+        &self,
+        repository: &RepoId,
+        page_size: usize,
+    ) -> Result<OpenPullRequestSections> {
+        self.client()?
+            .list_open_pull_request_sections(repository, page_size)
             .await
     }
 

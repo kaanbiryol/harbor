@@ -19,7 +19,7 @@ use crate::{
             ReviewThreadReplyComposerState, render_review_thread_reply_composer,
         },
     },
-    visual::{color, font, opacity},
+    visual::{color, font, layout, opacity},
     workspace::{AppView, ReviewCommentSubmission, ReviewComposer, ReviewThreadUiError},
 };
 
@@ -258,7 +258,7 @@ pub(super) fn render_review_thread_inline(
             .border_color(card_border_color)
             .bg(card_bg_color)
             .rounded_xs()
-            .text_size(px(INLINE_REVIEW_FONT_SIZE))
+            .text_size(layout::scaled(INLINE_REVIEW_FONT_SIZE))
             .overflow_hidden()
             .when(use_resolved_low_emphasis, |element| {
                 element

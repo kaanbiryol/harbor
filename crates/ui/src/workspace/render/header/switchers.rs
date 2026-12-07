@@ -21,11 +21,7 @@ use super::repository_switcher_rows::{
 };
 
 impl AppView {
-    pub(super) fn render_repository_switcher(
-        &self,
-        is_fullscreen: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    pub(crate) fn render_repository_switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().clone();
         let repository_label = self.header_repository_label();
         let repository_search_value = self
@@ -58,9 +54,7 @@ impl AppView {
             .compact()
             .dropdown_caret(!repository_switcher_disabled)
             .disabled(repository_switcher_disabled)
-            .max_w(px(260.))
-            .when(is_fullscreen, |button| button.text())
-            .when(!is_fullscreen, |button| button.ghost())
+            .ghost()
             .child(
                 div()
                     .debug_selector(|| "repository-switcher-label".to_string())

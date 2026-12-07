@@ -1,14 +1,6 @@
 use crate::{MergeQueueState, MergeState, PullRequest, PullRequestState, ReviewDecision};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PullRequestRowRailTone {
-    Neutral,
-    Danger,
-    Warning,
-    Success,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PullRequestRowSignal {
     MergeConflict,
     ChangesRequested,
@@ -438,22 +430,71 @@ pub fn is_ready_to_merge(pr: &PullRequest) -> bool {
         )
 }
 
-pub fn pull_request_row_rail_tone(pr: &PullRequest) -> PullRequestRowRailTone {
-    if pr.state != PullRequestState::Open || pr.is_draft {
-        return PullRequestRowRailTone::Neutral;
+/// Sections of the grouped pull request list, in display order.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum PullRequestInboxGroup {
+    NeedsYourReview,
+    /// All open lists the viewer's own pull requests, then everything else, after their review
+    /// requests.
+    YourPullRequests,
+    EverythingElse,
+    NeedsAttention,
+    FailingChecks,
+    ReadyToMerge,
+    InReview,
+    Drafts,
+    Merged,
+    Closed,
+}
+
+impl PullRequestInboxGroup {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NeedsYourReview => "Needs your review",
+            Self::YourPullRequests => "Your pull requests",
+            Self::EverythingElse => "Everything else",
+            Self::NeedsAttention => "Needs attention",
+            Self::FailingChecks => "Failing checks",
+            Self::ReadyToMerge => "Ready to merge",
+            Self::InReview => "In review",
+            Self::Drafts => "Drafts",
+            Self::Merged => "Merged",
+            Self::Closed => "Closed",
+        }
+    }
+}
+
+pub fn pull_request_inbox_group(
+    pr: &PullRequest,
+    viewer_login: Option<&str>,
+) -> PullRequestInboxGroup {
+    match pr.state {
+        PullRequestState::Merged => return PullRequestInboxGroup::Merged,
+        PullRequestState::Closed => return PullRequestInboxGroup::Closed,
+        PullRequestState::Open => {}
+    }
+    if pr.is_draft {
+        return PullRequestInboxGroup::Drafts;
     }
 
-    if pr.merge_state == Some(MergeState::Dirty)
-        || pr.checks_summary.failed > 0
-        || pr.review_decision == Some(ReviewDecision::ChangesRequested)
-    {
-        PullRequestRowRailTone::Danger
-    } else if pr.review_decision == Some(ReviewDecision::ReviewRequired) {
-        PullRequestRowRailTone::Warning
+    let review_requested_from_viewer = viewer_login.is_some_and(|login| {
+        pr.requested_reviewers
+            .iter()
+            .any(|reviewer| reviewer.login.eq_ignore_ascii_case(login))
+    });
+    if review_requested_from_viewer {
+        PullRequestInboxGroup::NeedsYourReview
+    } else if matches!(
+        pull_request_row_signal(pr),
+        Some(PullRequestRowSignal::MergeConflict | PullRequestRowSignal::ChangesRequested)
+    ) {
+        PullRequestInboxGroup::NeedsAttention
+    } else if pr.checks_summary.failed > 0 {
+        PullRequestInboxGroup::FailingChecks
     } else if is_ready_to_merge(pr) {
-        PullRequestRowRailTone::Success
+        PullRequestInboxGroup::ReadyToMerge
     } else {
-        PullRequestRowRailTone::Neutral
+        PullRequestInboxGroup::InReview
     }
 }
 

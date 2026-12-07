@@ -6,7 +6,8 @@ mod transport;
 
 use client::GitHubClient;
 pub use client::{
-    PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, WorkflowRunPage,
+    OpenPullRequestSections, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
+    RepositoryList, WorkflowRunPage,
 };
 pub use session::GitHubSession;
 pub use transport::{GhCliTransport, GitHubDeviceFlow, start_oauth_device_flow};

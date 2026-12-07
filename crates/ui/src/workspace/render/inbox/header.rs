@@ -1,19 +1,20 @@
 use crate::gpui_component::{
-    Disableable, Icon, Sizable, StyledExt,
+    Disableable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
-    popover::Popover,
 };
-use gpui::{Anchor, Context, IntoElement, div, prelude::*};
+use gpui::{Context, IntoElement, div, prelude::*};
 
 use crate::{
-    dropdown::{dropdown_menu_item, dropdown_menu_surface},
     icons::Octicon,
     visual::color,
     workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode},
 };
 
 impl AppView {
-    fn pull_request_inbox_mode_count(&self, mode: PullRequestInboxMode) -> Option<usize> {
+    pub(super) fn pull_request_inbox_mode_count(
+        &self,
+        mode: PullRequestInboxMode,
+    ) -> Option<usize> {
         let repository = self.repository_state.configured_repo()?;
         let key = PullRequestInboxCacheKey::new(repository.clone(), mode);
 
@@ -41,8 +42,12 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         div()
-            .px_3()
-            .py_2()
+            .h_11()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .pl_5()
+            .pr_3()
             .border_b_1()
             .border_color(color::border())
             .child(
@@ -51,7 +56,26 @@ impl AppView {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(self.render_pull_request_inbox_mode_dropdown(current_mode, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .child(
+                                div()
+                                    .font_medium()
+                                    .text_color(color::text_primary())
+                                    .child(current_mode.label()),
+                            )
+                            .children(self.pull_request_inbox_mode_count(current_mode).map(
+                                |count| {
+                                    div()
+                                        .text_color(color::text_muted())
+                                        .child(count.to_string())
+                                },
+                            )),
+                    )
                     .child(
                         div()
                             .flex_none()
@@ -59,7 +83,6 @@ impl AppView {
                             .items_center()
                             .gap_1()
                             .child(self.render_pull_request_filters(cx))
-                            .child(self.render_pull_request_inbox_search(cx))
                             .child(
                                 Button::new("refresh-pull-request-inbox")
                                     .accessibility_label("Refresh pull requests")
@@ -78,75 +101,6 @@ impl AppView {
             )
             .when(self.has_active_pull_request_filters(), |element| {
                 element.child(self.render_pull_request_filter_chips(cx))
-            })
-    }
-
-    fn render_pull_request_inbox_mode_dropdown(
-        &self,
-        current_mode: PullRequestInboxMode,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let modes =
-            PullRequestInboxMode::ALL.map(|mode| (mode, self.pull_request_inbox_mode_count(mode)));
-        let current_count = self.pull_request_inbox_mode_count(current_mode);
-        let view = cx.entity().clone();
-
-        Popover::new("pull-request-inbox-mode-popover")
-            .appearance(false)
-            .anchor(Anchor::TopLeft)
-            .trigger(
-                Button::new("pull-request-inbox-mode")
-                    .accessibility_label("Pull request list")
-                    .ghost()
-                    .small()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .text_color(color::text_primary())
-                            .font_medium()
-                            .child(current_mode.label())
-                            .when_some(current_count, |element, count| {
-                                element.child(
-                                    div()
-                                        .font_normal()
-                                        .text_color(color::text_muted())
-                                        .child(count.to_string()),
-                                )
-                            })
-                            .child(
-                                Icon::new(Octicon::ChevronDown)
-                                    .xsmall()
-                                    .text_color(color::text_muted()),
-                            ),
-                    ),
-            )
-            .content(move |_, _, popover_cx| {
-                let popover = popover_cx.entity().clone();
-                dropdown_menu_surface(popover_cx, 200.0).p_1().children(
-                    modes.iter().enumerate().map(|(index, (mode, count))| {
-                        let mode = *mode;
-                        let view = view.clone();
-                        let popover = popover.clone();
-                        dropdown_menu_item(
-                            ("pull-request-inbox-mode-option", index),
-                            mode.label(),
-                            *count,
-                            mode == current_mode,
-                            false,
-                            false,
-                        )
-                        .on_click(move |_, window, cx| {
-                            view.update(cx, |view, cx| {
-                                view.select_pull_request_inbox_mode(mode, cx);
-                            });
-                            popover.update(cx, |popover, cx| {
-                                popover.dismiss(window, cx);
-                            });
-                        })
-                    }),
-                )
             })
     }
 }

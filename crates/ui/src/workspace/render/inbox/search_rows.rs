@@ -1,86 +1,68 @@
-use crate::gpui_component::StyledExt;
 use gpui::{Div, IntoElement, Stateful, div, prelude::*, px};
 
 use crate::visual::color;
 
-const PULL_REQUEST_INBOX_SEARCH_ROW_HEIGHT: f32 = 58.0;
-const PULL_REQUEST_INBOX_SEARCH_MAX_VISIBLE_ROWS: usize = 5;
+const PULL_REQUEST_SEARCH_ROW_HEIGHT: f32 = 40.0;
+const PULL_REQUEST_SEARCH_MAX_VISIBLE_ROWS: usize = 9;
 
-pub(super) fn pull_request_inbox_search_list_height(row_count: usize) -> f32 {
-    PULL_REQUEST_INBOX_SEARCH_ROW_HEIGHT
-        * row_count.min(PULL_REQUEST_INBOX_SEARCH_MAX_VISIBLE_ROWS) as f32
+pub(super) fn pull_request_search_list_height(row_count: usize) -> f32 {
+    PULL_REQUEST_SEARCH_ROW_HEIGHT * row_count.min(PULL_REQUEST_SEARCH_MAX_VISIBLE_ROWS) as f32
 }
 
-pub(super) fn render_pull_request_inbox_search_empty_row(label: &'static str) -> impl IntoElement {
+pub(super) fn render_pull_request_search_message(label: impl Into<String>) -> impl IntoElement {
     div()
         .w_full()
         .min_w_0()
-        .px_2()
-        .py_2()
+        .px_3()
+        .py_3()
         .text_sm()
         .text_color(color::text_muted())
-        .child(label)
+        .child(label.into())
 }
 
-pub(super) fn render_pull_request_inbox_search_row(
+pub(super) fn render_pull_request_search_row(
     number: u64,
     title: String,
     author: String,
-    current: bool,
     highlighted: bool,
 ) -> Stateful<Div> {
     div()
-        .id(("pull-request-inbox-search-row", number))
-        .h(px(PULL_REQUEST_INBOX_SEARCH_ROW_HEIGHT))
+        .id(("pull-request-search-row", number))
+        .h(px(PULL_REQUEST_SEARCH_ROW_HEIGHT))
         .w_full()
         .min_w_0()
         .flex()
-        .flex_col()
-        .gap_1()
-        .overflow_hidden()
-        .px_2()
-        .py_2()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .rounded_md()
         .text_sm()
         .cursor_pointer()
         .when(highlighted, |element| element.bg(color::row_selected()))
-        .when(current && !highlighted, |element| {
-            element.bg(color::row_selected_subtle())
-        })
         .hover(|element| element.bg(color::row_hover()))
         .child(
             div()
-                .flex()
-                .w_full()
-                .min_w_0()
-                .items_center()
-                .gap_2()
-                .child(
-                    div()
-                        .flex_none()
-                        .font_medium()
-                        .text_color(color::text_primary())
-                        .child(format!("#{number}")),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .truncate()
-                        .text_color(color::text_secondary())
-                        .child(title),
-                ),
+                .flex_none()
+                .w(px(44.))
+                .text_color(color::text_muted())
+                .child(format!("#{number}")),
         )
         .child(
             div()
-                .flex()
-                .w_full()
                 .min_w_0()
-                .items_center()
-                .gap_2()
+                .flex_1()
+                .truncate()
+                .text_color(color::text_primary())
+                .child(title),
+        )
+        .child(
+            div()
+                .flex_none()
+                .max_w(px(200.))
+                .truncate()
                 .text_xs()
                 .text_color(color::text_muted())
-                .child(div().flex_none().child("by"))
-                .child(div().min_w_0().flex_1().truncate().child(author)),
+                .child(author),
         )
 }
 
@@ -89,9 +71,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn caps_search_list_at_five_visible_rows() {
-        assert_eq!(pull_request_inbox_search_list_height(0), 0.0);
-        assert_eq!(pull_request_inbox_search_list_height(5), 290.0);
-        assert_eq!(pull_request_inbox_search_list_height(25), 290.0);
+    fn caps_search_list_at_nine_visible_rows() {
+        assert_eq!(pull_request_search_list_height(0), 0.0);
+        assert_eq!(pull_request_search_list_height(9), 360.0);
+        assert_eq!(pull_request_search_list_height(25), 360.0);
     }
 }

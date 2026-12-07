@@ -20,15 +20,6 @@ pub(crate) struct DiffDisplayState {
 
 impl AppView {
     pub(super) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
-        if self.preferences.value.wrap_diff_lines {
-            self.diff_display.width_task = None;
-            self.diff_display.source = None;
-            self.diff_display.columns = 0;
-            self.diff_display
-                .horizontal_scroll
-                .set_offset(Default::default());
-            return;
-        }
         let diffs = self.selected.detail.shared_diffs();
         if self
             .diff_display
@@ -240,12 +231,12 @@ mod tests {
         let started = std::time::Instant::now();
         let width_task = view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Diff;
             view.selected.detail.replace_diff_files(
                 vec![diff_file("src/lib.rs", FileStatus::Added)],
                 vec![Some(parsed)],
             );
-            view.preferences.value.wrap_diff_lines = false;
             view.sync_diff_list_items(cx);
             cx.notify();
             view.diff_display
@@ -288,16 +279,6 @@ mod tests {
         cx.refresh().expect("resize code font");
         view.read_with(cx, |view, _| {
             assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500)
-        });
-        view.update(cx, |view, cx| {
-            view.update_preferences(|preferences| preferences.wrap_diff_lines = true, cx)
-        });
-        cx.refresh().expect("render wrapped diff");
-        view.read_with(cx, |view, _| {
-            assert_eq!(
-                view.diff_display.horizontal_scroll.max_offset().x,
-                gpui::px(0.0)
-            )
         });
     }
 

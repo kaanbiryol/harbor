@@ -67,21 +67,22 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
         "header should reach across the active panel"
     );
     assert!(
-        header.size.height < px(130.),
+        // At this narrow width the actions beside the title squeeze the chips, which wrap.
+        header.size.height < px(220.),
         "pull request header should stay compact, got {:?}",
         header.size.height
     );
     assert!(
         cx.debug_bounds("pull-request-header-metadata").is_some(),
-        "metadata and statuses should share the compact secondary row"
+        "the repository line should render above the title"
     );
     assert!(
         tabs.origin.y + tabs.size.height <= panel.origin.y,
         "tabs should render in the header above the active panel"
     );
     assert!(
-        tabs.origin.y <= metadata.origin.y + metadata.size.height + px(2.0),
-        "tabs should stay close to the pull request metadata"
+        tabs.origin.y > metadata.origin.y + metadata.size.height,
+        "tabs should sit under the repository line and title"
     );
 }
 
@@ -92,6 +93,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
@@ -131,43 +133,20 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-async fn pull_request_columns_resize_horizontally(cx: &mut TestAppContext) {
+async fn changed_files_column_resizes_horizontally(cx: &mut TestAppContext) {
     let (_view, cx) = open_workspace_window(cx, |window, cx| {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
             view.active_tab = PanelTab::Diff;
+            view.pull_request_inbox.set_visible(false);
             cx.notify();
         });
         view
     });
 
     cx.refresh().expect("test window should refresh");
-
-    let inbox_before = cx
-        .debug_bounds("pull-request-inbox")
-        .expect("pull request inbox should render");
-    let inbox_splitter = point(inbox_before.right(), inbox_before.center().y);
-    let wider_inbox_splitter = point(inbox_splitter.x + px(80.0), inbox_splitter.y);
-    cx.simulate_mouse_down(inbox_splitter, MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_move(
-        point(inbox_splitter.x + px(10.0), inbox_splitter.y),
-        MouseButton::Left,
-        Modifiers::none(),
-    );
-    cx.simulate_mouse_move(wider_inbox_splitter, MouseButton::Left, Modifiers::none());
-    cx.simulate_mouse_up(wider_inbox_splitter, MouseButton::Left, Modifiers::none());
-    cx.refresh()
-        .expect("test window should refresh after resizing the inbox");
-
-    let inbox_after = cx
-        .debug_bounds("pull-request-inbox")
-        .expect("pull request inbox should remain rendered");
-    assert!(
-        inbox_after.size.width > inbox_before.size.width + px(60.0),
-        "dragging the inbox splitter should increase its width"
-    );
 
     let changed_files_before = cx
         .debug_bounds("changed-files-sidebar")
@@ -218,6 +197,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Checks;
             cx.notify();
         });
@@ -290,6 +270,7 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
                 })
                 .collect::<Vec<_>>();
             view.pull_request_inbox.pull_requests = vec![members.last().unwrap().clone()];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.stack = Some(Arc::new(PullRequestStack {
                 number: 101,
                 base_ref: "main".into(),

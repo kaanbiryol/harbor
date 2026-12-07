@@ -11,12 +11,12 @@ use harbor_domain::{PullRequest, ReviewThreadState};
 
 use crate::{
     icons::Octicon,
-    panels::render_empty_state,
-    visual::{Tone, color, tone_colors},
+    panels::{count_label, render_empty_state},
+    visual::{Tone, color, layout, tone_colors},
     workspace::{AppView, PullRequestDetailCacheKey},
 };
 
-const OVERVIEW_SIDEBAR_WIDTH: f32 = 280.0;
+const OVERVIEW_SIDEBAR_WIDTH: f32 = 320.0;
 const OVERVIEW_REVEAL_DELAY: Duration = Duration::from_secs(1);
 
 mod activity;
@@ -243,13 +243,25 @@ impl AppView {
                         }
                         OverviewPanelItem::DescriptionEmpty => view.render_empty_description(),
                         OverviewPanelItem::DescriptionEditor => view.render_description_editor(cx),
-                        OverviewPanelItem::ActivityHeader => render_overview_activity_header(
-                            activity_loading,
-                            unresolved_thread_count,
-                            view.overview_state.unresolved_threads_only(),
-                            cx,
-                        )
-                        .into_any_element(),
+                        // A list row measures its root without margins, so the header's
+                        // top margin needs a wrapper.
+                        OverviewPanelItem::ActivityHeader => div()
+                            .child(render_overview_activity_header(
+                                activity_loading,
+                                format!(
+                                    "{} · {}",
+                                    count_label(data.commits.len(), "commit", "commits"),
+                                    count_label(
+                                        data.comments.len() + data.threads.len(),
+                                        "comment",
+                                        "comments"
+                                    ),
+                                ),
+                                unresolved_thread_count,
+                                view.overview_state.unresolved_threads_only(),
+                                cx,
+                            ))
+                            .into_any_element(),
                         OverviewPanelItem::Commit { sha } => data
                             .commits
                             .iter()
@@ -305,7 +317,16 @@ impl AppView {
                         OverviewPanelItem::Composer => view
                             .selected_pull_request()
                             .cloned()
-                            .map(|pr| view.render_overview_comment_composer(&pr, cx))
+                            .map(|pr| {
+                                div()
+                                    .child(view.render_overview_comment_composer(&pr, cx))
+                                    .children(render_overview_checks_event(&pr))
+                                    .into_any_element()
+                            })
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Opened => view
+                            .selected_pull_request()
+                            .and_then(render_overview_opened_event)
                             .unwrap_or_else(|| div().into_any_element()),
                     }
                 }),
@@ -329,29 +350,6 @@ impl AppView {
                 .child(render_overview_activity_loading())
                 .into_any_element()
         };
-        let sidebar = if overview_ready {
-            div()
-                .id("pull-request-overview-sidebar-scroll")
-                .debug_selector(|| "pull-request-overview-sidebar".to_string())
-                .w(px(OVERVIEW_SIDEBAR_WIDTH))
-                .h_full()
-                .min_h_0()
-                .flex_none()
-                .pl_4()
-                .border_l_1()
-                .border_color(color::border_subtle())
-                .flex()
-                .flex_col()
-                .gap_6()
-                .overflow_y_scroll()
-                .child(self.render_merge_readiness_card(pr, cx))
-                .child(self.render_people_card(pr, cx))
-                .child(self.render_labels_card(pr, cx))
-                .into_any_element()
-        } else {
-            render_overview_sidebar_loading()
-        };
-
         div()
             .debug_selector(|| "pull-request-overview-panel".to_string())
             .image_cache(gpui::retain_all("pull-request-overview-avatar-cache"))
@@ -365,7 +363,6 @@ impl AppView {
                     .min_h_0()
                     .flex()
                     .items_stretch()
-                    .gap_3()
                     .w_full()
                     .min_w_0()
                     .child(
@@ -374,6 +371,9 @@ impl AppView {
                             .flex_1()
                             .min_h_0()
                             .min_w_0()
+                            .pl_5()
+                            .pr_8()
+                            .pt_4()
                             .child(
                                 div()
                                     .debug_selector(|| "pull-request-overview-activity".to_string())
@@ -381,19 +381,49 @@ impl AppView {
                                     .child(activity_body),
                             ),
                     )
-                    .child(sidebar),
+                    .child(self.render_overview_sidebar(pr, cx)),
             )
             .into_any_element()
+    }
+
+    fn render_overview_sidebar(&self, pr: &PullRequest, cx: &mut Context<Self>) -> AnyElement {
+        // Metadata is enough for the sidebar, so it need not wait for the activity.
+        if self.overview_state.is_ready() || self.selected.detail.details_ready() {
+            div()
+                .id("pull-request-overview-sidebar-scroll")
+                .debug_selector(|| "pull-request-overview-sidebar".to_string())
+                .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
+                .h_full()
+                .min_h_0()
+                .flex_none()
+                .px_5()
+                .py_5()
+                .bg(color::content_background())
+                .border_l_1()
+                .border_color(color::border())
+                .flex()
+                .flex_col()
+                .overflow_y_scroll()
+                .child(self.render_merge_readiness_card(pr, cx))
+                .child(self.render_pull_request_properties(pr, cx))
+                .into_any_element()
+        } else {
+            render_overview_sidebar_loading()
+        }
     }
 }
 
 fn render_overview_sidebar_loading() -> AnyElement {
     div()
         .debug_selector(|| "pull-request-overview-sidebar-loading".to_string())
-        .w(px(OVERVIEW_SIDEBAR_WIDTH))
+        .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
         .h_full()
         .min_h_0()
         .flex_none()
+        .p_5()
+        .bg(color::content_background())
+        .border_l_1()
+        .border_color(color::border())
         .flex()
         .flex_col()
         .gap_3()
@@ -487,6 +517,7 @@ fn render_overview_activity_skeleton_row(selector: &'static str, compact: bool) 
 
 fn render_overview_activity_header(
     loading: bool,
+    summary: String,
     unresolved_thread_count: usize,
     unresolved_threads_only: bool,
     cx: &mut Context<AppView>,
@@ -496,8 +527,11 @@ fn render_overview_activity_header(
     div()
         .debug_selector(|| "pull-request-overview-activity-header".to_string())
         .w_full()
-        .h(px(28.0))
-        .pb_2()
+        .mt_6()
+        .pt_5()
+        .pb_3()
+        .border_t_1()
+        .border_color(color::border())
         .flex()
         .items_center()
         .justify_between()
@@ -508,8 +542,8 @@ fn render_overview_activity_header(
                 .gap_2()
                 .child(
                     div()
-                        .text_base()
-                        .font_semibold()
+                        .text_sm()
+                        .font_medium()
                         .text_color(color::text_primary())
                         .child("Activity"),
                 )
@@ -551,11 +585,13 @@ fn render_overview_activity_header(
         )
         .child(
             div()
-                .size(px(16.0))
                 .flex()
                 .items_center()
-                .justify_center()
-                .when(loading, |element| element.child(Spinner::new().small())),
+                .gap_2()
+                .text_sm()
+                .text_color(color::text_muted())
+                .when(loading, |element| element.child(Spinner::new().small()))
+                .child(summary),
         )
 }
 

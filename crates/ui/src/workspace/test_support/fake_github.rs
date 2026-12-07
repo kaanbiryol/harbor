@@ -13,9 +13,9 @@ use harbor_domain::{
 use harbor_github::{
     ConditionalFetch, GitHubAuthApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
     GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
-    GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator, PullRequestCiSource,
-    PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter, PullRequestPage,
-    PullRequestPageCursor, RepositoryList, Result, WorkflowRunPage,
+    GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator, OpenPullRequestSections,
+    PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter,
+    PullRequestPage, PullRequestPageCursor, RepositoryList, Result, WorkflowRunPage,
 };
 
 use super::queues::{FakeQueue, pop_result, push_pending_result, push_result};
@@ -32,6 +32,8 @@ type FakePullRequestSearchRequest = (
     usize,
 );
 type FakePullRequestSearchRequests = Arc<Mutex<Vec<FakePullRequestSearchRequest>>>;
+type FakePullRequestPageRequests =
+    Arc<Mutex<Vec<(PullRequestListFilter, Option<PullRequestPageCursor>)>>>;
 
 #[derive(Clone, Default)]
 pub(crate) struct FakeGitHubApi {
@@ -39,6 +41,7 @@ pub(crate) struct FakeGitHubApi {
     calls: Arc<Mutex<Vec<String>>>,
     light_pull_request_requests: FakeLightPullRequestRequests,
     pull_request_search_requests: FakePullRequestSearchRequests,
+    pull_request_page_requests: FakePullRequestPageRequests,
     repositories: FakeQueue<RepositoryList>,
     repository_lookups: FakeQueue<RepoId>,
     metadata_options: FakeQueue<PullRequestMetadataOptions>,
@@ -46,6 +49,7 @@ pub(crate) struct FakeGitHubApi {
     pull_request_search_pages: FakeQueue<PullRequestPage>,
     pull_request_counts: FakeQueue<usize>,
     light_pull_request_pages: FakeQueue<ConditionalFetch<PullRequestPage>>,
+    open_pull_request_sections: FakeQueue<OpenPullRequestSections>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
     review_request_counts: FakeQueue<usize>,
@@ -158,6 +162,32 @@ impl FakeGitHubApi {
         result: Result<ConditionalFetch<PullRequestPage>>,
     ) {
         push_result(&self.light_pull_request_pages, result);
+    }
+
+    pub(crate) fn push_pull_request_page(&self, result: Result<PullRequestPage>) {
+        push_result(&self.pull_request_pages, result);
+    }
+
+    pub(crate) fn pull_request_page_requests(
+        &self,
+    ) -> Vec<(PullRequestListFilter, Option<PullRequestPageCursor>)> {
+        self.pull_request_page_requests
+            .lock()
+            .expect("fake GitHub API request mutex should not be poisoned")
+            .clone()
+    }
+
+    pub(crate) fn push_open_pull_request_sections(&self, result: Result<OpenPullRequestSections>) {
+        push_result(&self.open_pull_request_sections, result);
+    }
+
+    /// All open rows where none request the viewer's review or are theirs.
+    pub(crate) fn push_open_pull_requests(&self, result: Result<Vec<PullRequest>>) {
+        self.push_open_pull_request_sections(result.map(|pull_requests| OpenPullRequestSections {
+            review_requested: page_from_pull_requests(Vec::new()),
+            authored: page_from_pull_requests(Vec::new()),
+            others: page_from_pull_requests(pull_requests),
+        }));
     }
 
     pub(crate) fn push_pull_request_count(&self, result: Result<usize>) {
@@ -357,11 +387,15 @@ impl PullRequestInboxSource for FakeGitHubApi {
     async fn list_repository_pull_request_page(
         &self,
         _repository: &RepoId,
-        _filter: PullRequestListFilter,
-        _cursor: Option<PullRequestPageCursor>,
+        filter: PullRequestListFilter,
+        cursor: Option<PullRequestPageCursor>,
         _page_size: usize,
     ) -> Result<PullRequestPage> {
         self.record_call("list_repository_pull_requests");
+        self.pull_request_page_requests
+            .lock()
+            .expect("fake GitHub API request mutex should not be poisoned")
+            .push((filter, cursor));
         pop_result(&self.pull_request_pages, "list_repository_pull_requests").await
     }
 
@@ -392,6 +426,19 @@ impl PullRequestInboxSource for FakeGitHubApi {
     ) -> Result<usize> {
         self.record_call("count_repository_pull_requests");
         pop_result(&self.pull_request_counts, "count_repository_pull_requests").await
+    }
+
+    async fn list_open_pull_request_sections(
+        &self,
+        _repository: &RepoId,
+        _page_size: usize,
+    ) -> Result<OpenPullRequestSections> {
+        self.record_call("list_open_pull_request_sections");
+        pop_result(
+            &self.open_pull_request_sections,
+            "list_open_pull_request_sections",
+        )
+        .await
     }
 
     async fn list_repository_pull_requests_light_page(

@@ -1,20 +1,18 @@
 use crate::gpui_component::{
-    Icon, Sizable,
+    ActiveTheme, Icon, Sizable, StyledExt,
     menu::{ContextMenuExt, PopupMenuItem},
     tooltip::Tooltip,
 };
 use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{
     ChecksSummary, PullRequest, PullRequestState, ReviewDecision,
-    pull_request_signals::{
-        PullRequestRowRailTone, PullRequestRowSignal, pull_request_row_rail_tone,
-        pull_request_row_signal,
-    },
+    pull_request_signals::{PullRequestInboxGroup, PullRequestRowSignal, pull_request_row_signal},
 };
 
 use crate::{
     date_time::month_day_label,
     icons::Octicon,
+    panels::people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
 };
@@ -54,16 +52,6 @@ fn render_status_indicator(
         .child(Icon::new(icon).xsmall().text_color(text_color))
 }
 
-fn row_rail_color(tone: PullRequestRowRailTone) -> Option<gpui::Rgba> {
-    match tone {
-        PullRequestRowRailTone::Danger => Some(color::danger()),
-        // Only failures get a rail so color stays a signal instead of decoration.
-        PullRequestRowRailTone::Neutral
-        | PullRequestRowRailTone::Warning
-        | PullRequestRowRailTone::Success => None,
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::workspace::render) enum PullRequestCheckIndicator {
     Failed,
@@ -97,21 +85,6 @@ pub(in crate::workspace::render) fn render_check_indicator(
     render_status_indicator("pr-ci-status", icon, tone, tooltip)
 }
 
-fn pull_request_metadata_label(pr: &PullRequest) -> String {
-    pr.created_at
-        .as_ref()
-        .or(pr.updated_at.as_ref())
-        .map(|time| {
-            format!(
-                "#{} · {} · {}",
-                pr.number,
-                pr.author,
-                month_day_label(*time)
-            )
-        })
-        .unwrap_or_else(|| format!("#{} · {}", pr.number, pr.author))
-}
-
 fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
     match pr.state {
         PullRequestState::Open if pr.is_draft => Some(("Draft", Tone::Neutral)),
@@ -143,6 +116,67 @@ fn render_unresolved_threads(count: usize) -> impl IntoElement {
         .child(count.to_string())
 }
 
+fn pull_request_state_color(pr: &PullRequest) -> gpui::Rgba {
+    match pr.state {
+        PullRequestState::Open if pr.is_draft => color::text_muted(),
+        PullRequestState::Open => color::success(),
+        PullRequestState::Merged => color::accent(),
+        PullRequestState::Closed => color::danger(),
+    }
+}
+
+fn pull_request_group_color(group: PullRequestInboxGroup) -> gpui::Rgba {
+    match group {
+        PullRequestInboxGroup::NeedsYourReview => color::warning(),
+        PullRequestInboxGroup::NeedsAttention | PullRequestInboxGroup::FailingChecks => {
+            color::danger()
+        }
+        PullRequestInboxGroup::ReadyToMerge => color::success(),
+        PullRequestInboxGroup::YourPullRequests
+        | PullRequestInboxGroup::InReview
+        | PullRequestInboxGroup::Merged => color::accent(),
+        PullRequestInboxGroup::EverythingElse
+        | PullRequestInboxGroup::Drafts
+        | PullRequestInboxGroup::Closed => color::text_muted(),
+    }
+}
+
+pub(super) fn render_pull_request_group_row(
+    group: PullRequestInboxGroup,
+    count: usize,
+) -> AnyElement {
+    div()
+        .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
+        .w_full()
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_5()
+        .bg(color::elevated_background())
+        .border_b_1()
+        .border_color(color::border_subtle())
+        .child(
+            div()
+                .size(px(8.))
+                .rounded_full()
+                .bg(pull_request_group_color(group)),
+        )
+        .child(
+            div()
+                .text_sm()
+                .font_medium()
+                .text_color(color::text_primary())
+                .child(group.label()),
+        )
+        .child(
+            div()
+                .text_sm()
+                .text_color(color::text_muted())
+                .child(count.to_string()),
+        )
+        .into_any_element()
+}
+
 pub(super) fn render_pull_request_row(
     index: usize,
     pr: &PullRequest,
@@ -152,19 +186,28 @@ pub(super) fn render_pull_request_row(
     let signal = pull_request_row_signal(pr);
     let is_draft = pr.is_draft;
     let check_indicator = pull_request_check_indicator(pr.checks_summary);
-    let metadata_label = pull_request_metadata_label(pr);
     let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
         .then_some(pr.unresolved_threads);
-    let rail_color = row_rail_color(pull_request_row_rail_tone(pr));
+    let date_label = pr
+        .created_at
+        .as_ref()
+        .or(pr.updated_at.as_ref())
+        .map(|time| month_day_label(*time));
     let view = cx.weak_entity();
 
     div()
         .id(("pr-row", index))
-        .h(px(layout::PULL_REQUEST_ROW_HEIGHT))
+        .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
         .w_full()
         .min_w_0()
         .flex()
+        .items_center()
+        .gap_3()
+        .px_5()
         .overflow_hidden()
+        .text_sm()
+        .border_b_1()
+        .border_color(color::border_subtle())
         .when(selected, |element| element.bg(color::row_selected_active()))
         .hover(move |style| {
             if selected {
@@ -174,99 +217,90 @@ pub(super) fn render_pull_request_row(
             }
         })
         .on_click(cx.listener(move |view, _, _, cx| {
-            view.select_pull_request(index, cx);
+            view.open_pull_request(index, cx);
         }))
         .child(
             div()
-                .h_full()
-                .w(px(2.0))
                 .flex_none()
-                .when_some(rail_color, |element, color| element.bg(color)),
+                .w(px(44.))
+                .text_xs()
+                .text_color(color::text_muted())
+                .font_family(cx.theme().mono_font_family.clone())
+                .child(format!("#{}", pr.number)),
+        )
+        .child(
+            Icon::new(Octicon::GitPullRequest)
+                .xsmall()
+                .flex_none()
+                .text_color(pull_request_state_color(pr)),
         )
         .child(
             div()
-                .flex_1()
                 .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_color(color::text_primary())
+                .when(is_draft, |element| {
+                    element.opacity(opacity::DEEMPHASIZED_ITEM)
+                })
+                .child(pr.title.clone()),
+        )
+        .when_some(pull_request_status_pill(pr), |element, (label, tone)| {
+            element.child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(tone_colors(tone).text)
+                    .child(label),
+            )
+        })
+        .when_some(signal, |element, signal| {
+            element.child(render_row_signal(signal))
+        })
+        .child(
+            div()
+                .flex_none()
+                .max_w(px(220.))
+                .truncate()
+                .px_2()
+                .rounded_full()
+                .border_1()
+                .border_color(color::border())
+                .text_xs()
+                .text_color(color::text_muted())
+                .font_family(cx.theme().mono_font_family.clone())
+                .child(pr.head_ref.clone()),
+        )
+        .child(
+            div()
+                .flex_none()
+                .w(px(36.))
+                .when_some(unresolved_threads, |element, count| {
+                    element.child(render_unresolved_threads(count))
+                }),
+        )
+        .child(
+            div()
+                .flex_none()
+                .w(px(16.))
+                .when_some(check_indicator, |element, indicator| {
+                    element.child(render_check_indicator(indicator))
+                }),
+        )
+        .child(render_avatar(
+            &pr.author,
+            pr.author_avatar_url.as_deref(),
+            20.,
+        ))
+        .child(
+            div()
+                .flex_none()
+                .w(px(48.))
                 .flex()
-                .flex_col()
-                .justify_center()
-                .overflow_hidden()
-                .px_3()
-                .py_2()
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_sm()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .truncate()
-                                .when(is_draft, |element| {
-                                    element.opacity(opacity::DEEMPHASIZED_ITEM)
-                                })
-                                .child(pr.title.clone()),
-                        )
-                        .when(check_indicator.is_some() || signal.is_some(), |element| {
-                            element.child(
-                                div()
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .when_some(check_indicator, |element, indicator| {
-                                        element.child(render_check_indicator(indicator))
-                                    })
-                                    .when_some(signal, |element, signal| {
-                                        element.child(render_row_signal(signal))
-                                    }),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .pt_1()
-                        .flex()
-                        .w_full()
-                        .min_w_0()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .text_xs()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .text_color(color::text_secondary())
-                                .when(is_draft, |element| {
-                                    element.opacity(opacity::DEEMPHASIZED_ITEM)
-                                })
-                                .when_some(
-                                    pull_request_status_pill(pr),
-                                    |element, (label, tone)| {
-                                        element
-                                            .child(
-                                                div()
-                                                    .flex_none()
-                                                    .text_color(tone_colors(tone).text)
-                                                    .child(label),
-                                            )
-                                            .child(div().flex_none().child("·"))
-                                    },
-                                )
-                                .child(div().min_w_0().flex_1().truncate().child(metadata_label)),
-                        )
-                        .when_some(unresolved_threads, |element, count| {
-                            element.child(render_unresolved_threads(count))
-                        }),
-                ),
+                .justify_end()
+                .text_xs()
+                .text_color(color::text_muted())
+                .children(date_label),
         )
         .context_menu(move |menu, _, _| {
             let context = "failed to run pull request context menu item";

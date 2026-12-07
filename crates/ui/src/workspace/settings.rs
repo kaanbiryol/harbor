@@ -200,9 +200,7 @@ impl AppView {
     fn apply_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
         self.prepare_diff_display(cx);
         let preferences = &self.preferences.value;
-        if previous.code_font_size != preferences.code_font_size
-            || previous.wrap_diff_lines != preferences.wrap_diff_lines
-        {
+        if previous.code_font_size != preferences.code_font_size {
             let scroll = self.diff_list_state.logical_scroll_top();
             self.diff_list_state
                 .splice(0..self.diff_list_items.len(), self.diff_list_items.len());

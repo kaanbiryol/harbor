@@ -34,7 +34,7 @@ pub(crate) fn render_changed_folder_row(
 
     div()
         .id(format!("folder-row-{}", folder.path))
-        .h(px(layout::CHANGED_FILE_TREE_ROW_HEIGHT))
+        .h(layout::scaled(layout::CHANGED_FILE_TREE_ROW_HEIGHT))
         .w_full()
         .min_w_0()
         .flex()
@@ -80,7 +80,7 @@ pub(crate) fn render_changed_file_row(
 
     div()
         .id(("file-row", index))
-        .h(px(layout::CHANGED_FILE_TREE_ROW_HEIGHT))
+        .h(layout::scaled(layout::CHANGED_FILE_TREE_ROW_HEIGHT))
         .w_full()
         .min_w_0()
         .flex()
@@ -89,6 +89,7 @@ pub(crate) fn render_changed_file_row(
         .pl(file_tree_padding(row.depth))
         .pr_2()
         .gap_2()
+        .group(CHANGED_FILE_ROW_GROUP)
         .when(selected, |element| element.bg(color::row_selected_active()))
         .hover(move |style| {
             if selected {
@@ -100,7 +101,13 @@ pub(crate) fn render_changed_file_row(
         .on_click(cx.listener(move |view, _, _, cx| {
             view.select_file(index, cx);
         }))
-        .child(render_file_icon(file.status))
+        // Viewed files fade back so the ones left to review stand out.
+        .child(
+            div()
+                .flex_none()
+                .when(reviewed, |icon| icon.opacity(0.5))
+                .child(render_file_icon(file.status)),
+        )
         .child(
             div()
                 .min_w_0()
@@ -122,10 +129,23 @@ pub(crate) fn render_changed_file_row(
                         .child(row.name.clone()),
                 ),
         )
-        .child(render_diff_stats(file.additions, file.deletions))
-        .child(review_button.on_click(cx.listener(move |view, _, _, cx| {
-            view.toggle_changed_file_reviewed(index, cx);
-        })))
+        .child(
+            render_diff_stats(file.additions, file.deletions)
+                .when(reviewed, |stats| stats.opacity(0.5)),
+        )
+        // An unchecked box only shows on hover, so unviewed rows stay quiet.
+        .child(
+            div()
+                .flex_none()
+                .when(!reviewed, |checkbox| {
+                    checkbox
+                        .opacity(0.)
+                        .group_hover(CHANGED_FILE_ROW_GROUP, |style| style.opacity(1.))
+                })
+                .child(review_button.on_click(cx.listener(move |view, _, _, cx| {
+                    view.toggle_changed_file_reviewed(index, cx);
+                }))),
+        )
         .context_menu(move |menu, _, _| {
             let context = "failed to run changed file context menu item";
             let copy_view = view.clone();
@@ -155,6 +175,8 @@ pub(crate) fn render_changed_file_row(
         })
         .into_any_element()
 }
+
+const CHANGED_FILE_ROW_GROUP: &str = "changed-file-row";
 
 fn file_tree_padding(depth: usize) -> gpui::Pixels {
     px(layout::CHANGED_FILE_TREE_BASE_INDENT

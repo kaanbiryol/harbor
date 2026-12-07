@@ -3,12 +3,12 @@ use std::sync::Arc;
 use super::*;
 use crate::gpui_component::{Root, WindowExt};
 use crate::{
-    actions::ToggleRepositorySwitcher,
+    actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::{pull_request, review_thread},
     workspace::test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
 };
 use gpui::{AppContext, ScrollDelta, ScrollEvent, TestAppContext, point, px};
-use harbor_domain::ReviewThreadState;
+use harbor_domain::{ReviewThreadState, pull_request_signals::PullRequestInboxGroup};
 
 #[gpui::test]
 fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut TestAppContext) {
@@ -218,9 +218,9 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
 #[test]
 fn defaults_pull_request_inbox_to_open_mode() {
     assert_eq!(PullRequestInboxMode::default(), PullRequestInboxMode::Open);
-    assert_eq!(PullRequestInboxMode::Open.label(), "Open");
+    assert_eq!(PullRequestInboxMode::Open.label(), "All open");
     assert_eq!(PullRequestInboxMode::Closed.label(), "Closed");
-    assert_eq!(PullRequestInboxMode::NeedsReview.label(), "Needs review");
+    assert_eq!(PullRequestInboxMode::NeedsReview.label(), "Review requests");
     assert_eq!(
         PullRequestInboxMode::Closed.empty_message(),
         "No closed pull requests"
@@ -247,6 +247,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
             view.repository_actions_state.workflows_load.start();
             view.repository_actions_state.runs_load.start();
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.selected.detail.files_load.start();
             view.selected.detail.checks_load.start();
             view.selected.detail.commits_load.start();
@@ -342,8 +343,7 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
     cx.refresh()
         .expect("workspace should render before storage is ready");
     assert!(cx.debug_bounds("pull-request-inbox-loading").is_some());
-    assert!(cx.debug_bounds("pull-request-workspace-loading").is_some());
-    assert!(cx.debug_bounds("pull-request-empty-state").is_none());
+    assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
 }
 
 #[gpui::test]
@@ -384,6 +384,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 source: GitHubAuthSource::GhCli,
             };
             view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
             view.selected
                 .detail
                 .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
@@ -568,5 +569,45 @@ async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mu
             window.is_action_available(&crate::actions::OpenSettings, cx),
             "menu and keyboard actions should still reach the workspace"
         );
+    });
+}
+
+#[gpui::test]
+fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext) {
+    cx.update(crate::gpui_component::init);
+    let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
+
+    view.update(cx, |view, _| {
+        let in_review = pull_request();
+        let mut failing = pull_request();
+        failing.number = 2;
+        failing.checks_summary.failed = 1;
+        view.pull_request_inbox.pull_requests = vec![in_review, failing];
+        view.pull_request_inbox.set_visible(true);
+
+        assert_eq!(
+            view.pull_request_inbox_list_rows(),
+            [
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::FailingChecks, 1),
+                PullRequestInboxListRow::PullRequest(1),
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::ReadyToMerge, 1),
+                PullRequestInboxListRow::PullRequest(0),
+            ]
+        );
+        assert_eq!(view.visible_pull_request_indices(), [1, 0]);
+    });
+
+    view.update(cx, |view, cx| view.open_pull_request(1, cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.selected_pull_request_index(), 1);
+        assert!(!view.pull_request_inbox.is_visible());
+    });
+
+    view.update_in(cx, |view, window, cx| {
+        view.close_panel(&ClosePanel, window, cx)
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.pull_request_inbox.is_visible());
+        assert_eq!(view.selected_pull_request_index(), 1);
     });
 }

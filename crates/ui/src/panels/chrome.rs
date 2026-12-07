@@ -8,15 +8,14 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    Action, AnyElement, Div, ElementId, IntoElement, ListState, RenderOnce, SharedString, div,
-    prelude::*, px,
+    AnyElement, Div, ElementId, IntoElement, ListState, RenderOnce, SharedString, div, prelude::*,
+    px,
 };
 
 use harbor_domain::{CheckConclusion, CheckStatus};
 
-use crate::actions::KEY_CONTEXT;
 use crate::icons::Octicon;
-use crate::visual::{Tone, color, tone_colors};
+use crate::visual::{Tone, color, layout, tone_colors};
 
 #[derive(IntoElement)]
 pub(crate) struct ImmediateTooltip<T>
@@ -25,7 +24,6 @@ where
 {
     id: ElementId,
     label: SharedString,
-    action: Option<Box<dyn Action>>,
     trigger: T,
 }
 
@@ -41,14 +39,8 @@ where
         Self {
             id: id.into(),
             label: label.into(),
-            action: None,
             trigger,
         }
-    }
-
-    pub(crate) fn action(mut self, action: Box<dyn Action>) -> Self {
-        self.action = Some(action);
-        self
     }
 }
 
@@ -72,19 +64,11 @@ where
 {
     fn render(self, _: &mut gpui::Window, _: &mut gpui::App) -> impl IntoElement {
         let label = self.label;
-        let action = self.action;
 
         div()
             .id(self.id)
             .child(self.trigger)
-            .tooltip(move |window, cx| {
-                let tooltip = Tooltip::new(label.clone());
-                match &action {
-                    Some(action) => tooltip.action(action.as_ref(), Some(KEY_CONTEXT)),
-                    None => tooltip,
-                }
-                .build(window, cx)
-            })
+            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
     }
 }
 
@@ -286,11 +270,7 @@ pub(crate) fn render_file_review_button(id: impl Into<ElementId>, reviewed: bool
         } else {
             "Mark as reviewed"
         })
-        .icon(if reviewed {
-            Icon::new(Octicon::Check).text_color(color::text_muted())
-        } else {
-            Icon::new(Octicon::Eye).text_color(color::text_secondary())
-        })
+        .child(render_review_checkbox(reviewed))
         .small()
         .compact()
         .ghost()
@@ -299,6 +279,26 @@ pub(crate) fn render_file_review_button(id: impl Into<ElementId>, reviewed: bool
         } else {
             "Mark as reviewed"
         })
+}
+
+/// The one "viewed" signal shared by the file tree and the diff file headers.
+fn render_review_checkbox(reviewed: bool) -> Div {
+    let checkbox = div()
+        .size(px(14.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.));
+    if reviewed {
+        checkbox.bg(color::accent()).child(
+            Icon::new(Octicon::Check)
+                .size(px(10.))
+                .text_color(color::content_background()),
+        )
+    } else {
+        checkbox.border_1().border_color(color::border_strong())
+    }
 }
 
 pub(crate) fn render_diff_stats(additions: u32, deletions: u32) -> Div {
@@ -329,36 +329,31 @@ fn diff_stat_color(count: u32, active_color: gpui::Rgba) -> gpui::Rgba {
     }
 }
 
-pub(crate) fn navigation_tab(label: &'static str) -> Tab {
-    Tab::new()
-        .aria_label(label)
-        .px_2()
-        .child(div().text_size(px(13.0)).font_medium().child(label))
+/// Muted labels on the other tabs make the selected one stand out from the segmented bar.
+pub(crate) fn navigation_tab(label: &'static str, selected: bool) -> Tab {
+    Tab::new().aria_label(label).px_2().child(
+        div()
+            .text_size(layout::scaled(13.0))
+            .font_medium()
+            .text_color(if selected {
+                color::text_primary()
+            } else {
+                color::text_muted()
+            })
+            .child(label),
+    )
 }
 
 pub(crate) fn render_tab_count(count: usize, tone: Tone) -> impl IntoElement {
-    let colors = tone_colors(tone);
-    let text = match tone {
-        Tone::Neutral if count > 0 => color::text_secondary(),
-        _ => colors.text,
-    };
-
-    Tag::custom(
-        colors.background.into(),
-        text.into(),
-        colors.background.into(),
-    )
-    .rounded_full()
-    .flex_none()
-    .justify_center()
-    .ml(px(2.0))
-    .min_w(px(20.0))
-    .h(px(18.0))
-    .px(px(5.0))
-    .py_0()
-    .text_size(px(11.0))
-    .font_medium()
-    .child(count.to_string())
+    div()
+        .flex_none()
+        .ml_1()
+        .text_size(layout::scaled(12.0))
+        .text_color(match tone {
+            Tone::Neutral => color::text_muted(),
+            _ => tone_colors(tone).text,
+        })
+        .child(count.to_string())
 }
 
 pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> Tag {
@@ -494,6 +489,23 @@ fn trailing_chars(text: &str, max_chars: usize) -> String {
     text.chars()
         .skip(char_count.saturating_sub(max_chars))
         .collect()
+}
+
+pub(crate) fn render_key_hint(key: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .px_1()
+        .min_w(layout::scaled(16.))
+        .flex()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(color::border_strong())
+        .bg(color::elevated_background())
+        .text_size(layout::scaled(11.))
+        .line_height(layout::scaled(16.))
+        .text_color(color::text_muted())
+        .child(key.into())
 }
 
 #[cfg(test)]

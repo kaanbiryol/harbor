@@ -98,13 +98,13 @@ impl AppView {
         });
         let overview_comment_input = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .rows(4)
-                .placeholder("Add your comment here…")
+                .auto_grow(1, 12)
+                .placeholder("Leave a comment…")
                 .clean_on_escape()
         });
         let pull_request_description_input = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(8, 24)
+                .auto_grow(3, 24)
                 .placeholder("Pull request description")
                 .clean_on_escape()
         });
@@ -130,7 +130,7 @@ impl AppView {
         });
         let pull_request_search_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search pull requests on GitHub...")
+                .placeholder("Search pull requests or paste a link…")
                 .clean_on_escape()
         });
         let mut subscriptions = vec![
@@ -165,11 +165,15 @@ impl AppView {
                 window,
                 Self::on_review_input_event,
             ),
-            cx.subscribe_in(&overview_comment_input, window, Self::on_review_input_event),
+            cx.subscribe_in(
+                &overview_comment_input,
+                window,
+                Self::on_overview_comment_input_event,
+            ),
             cx.subscribe_in(
                 &pull_request_description_input,
                 window,
-                Self::on_review_input_event,
+                Self::on_description_input_event,
             ),
             cx.subscribe_in(
                 &pull_request_reviewer_input,
@@ -285,6 +289,7 @@ impl AppView {
                 search_open: false,
                 search: PullRequestSearchState::default(),
                 search_input: pull_request_search_input,
+                search_scroll: UniformListScrollHandle::new(),
                 switcher_selection: 0,
                 filter_popover_open: false,
                 filters: PullRequestFilters::default(),
