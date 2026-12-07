@@ -18,6 +18,9 @@ impl AppView {
         let key = PullRequestInboxCacheKey::new(repository.clone(), mode);
 
         if mode == self.pull_request_inbox.mode() {
+            if self.has_active_pull_request_filters() {
+                return self.pull_request_inbox.total_count();
+            }
             return self
                 .account
                 .inbox_cache

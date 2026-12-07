@@ -5,7 +5,7 @@ use harbor_sync::{
 };
 
 use super::pull_request_inbox_loaded_more_status;
-use crate::workspace::{AppView, PullRequestInboxCacheKey, async_updates::AppViewAsyncUpdateExt};
+use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
 
 impl AppView {
     pub(in crate::workspace) fn load_more_pull_requests(&mut self, cx: &mut Context<Self>) {
@@ -34,7 +34,10 @@ impl AppView {
         };
 
         let mode = self.pull_request_inbox.mode();
-        let key = PullRequestInboxCacheKey::new(repo.clone(), mode);
+        let Some(key) = self.current_pull_request_inbox_key() else {
+            return;
+        };
+        let filter_query = key.filter_query.clone();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
@@ -58,6 +61,7 @@ impl AppView {
                                     store: store.as_ref(),
                                     repository: &repo,
                                     mode,
+                                    filter_query: &filter_query,
                                     page_cursor: Some(page_cursor),
                                     previous_pull_requests: &previous_pull_requests,
                                     force_enrichment: false,

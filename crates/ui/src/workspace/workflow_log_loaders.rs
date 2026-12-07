@@ -60,6 +60,11 @@ impl AppView {
         Some(logs)
     }
 
+    pub(crate) fn open_check_logs(&mut self, run_id: u64, job: String, cx: &mut Context<Self>) {
+        self.workflow_log_panel.pending_check = Some((run_id, job));
+        self.select_panel_tab(PanelTab::Logs, cx);
+    }
+
     pub(crate) fn load_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         self.active_tab = PanelTab::Logs;
         if let Some(logs) = self.ensure_workflow_log_view(cx) {
@@ -69,7 +74,27 @@ impl AppView {
 
     pub(crate) fn load_workflow_log_navigation(&mut self, cx: &mut Context<Self>) {
         if let Some(logs) = self.ensure_workflow_log_view(cx) {
-            logs.update(cx, |logs, cx| logs.load_if_needed(cx));
+            if self.workflow_log_panel.pending_check.is_some()
+                && self.selected.detail.workflows_load.is_loading()
+            {
+                return;
+            }
+            let pending = self.workflow_log_panel.pending_check.take();
+            logs.update(cx, |logs, cx| {
+                if let Some((run_id, job)) = pending {
+                    if logs.runs.iter().any(|run| run.id == run_id) {
+                        logs.select_workflow_log_section(run_id, Some((job, None)), cx);
+                        logs.load_workflow_log_navigation(cx);
+                    } else {
+                        logs.state.clear_content();
+                        logs.state
+                            .apply_log_failure("The workflow run for this check is unavailable.");
+                        cx.notify();
+                    }
+                } else {
+                    logs.load_if_needed(cx);
+                }
+            });
         }
     }
 }

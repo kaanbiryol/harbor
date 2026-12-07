@@ -31,13 +31,18 @@ mod tests;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PullRequestInboxCacheKey {
+    pub(crate) filter_query: String,
     repository: RepoId,
     mode: PullRequestInboxMode,
 }
 
 impl PullRequestInboxCacheKey {
     pub(crate) fn new(repository: RepoId, mode: PullRequestInboxMode) -> Self {
-        Self { repository, mode }
+        Self {
+            repository,
+            mode,
+            filter_query: String::new(),
+        }
     }
 
     pub(crate) fn repository(&self) -> &RepoId {
@@ -183,7 +188,7 @@ impl PullRequestDetailCache {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestInboxSnapshot {
-    pull_requests: Vec<PullRequest>,
+    pub(crate) pull_requests: Vec<PullRequest>,
     page_info: PullRequestInboxPageInfo,
     detail: Option<Arc<PullRequestDetailSnapshot>>,
     selected_pr: usize,
@@ -278,8 +283,10 @@ impl AppView {
     pub(crate) fn current_pull_request_inbox_key(&self) -> Option<PullRequestInboxCacheKey> {
         self.repository_state
             .configured_repo_cloned()
-            .map(|repository| {
-                PullRequestInboxCacheKey::new(repository, self.pull_request_inbox.mode())
+            .map(|repository| PullRequestInboxCacheKey {
+                repository,
+                mode: self.pull_request_inbox.mode(),
+                filter_query: self.inbox_ui.filters.github_search_query(),
             })
     }
 

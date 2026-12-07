@@ -15,6 +15,55 @@ use crate::{
 use super::{enqueue_successful_detail_load, github_error, init_workspace_service_test};
 
 #[gpui::test]
+async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
+    use harbor_domain::pull_request_filters::PullRequestFilterFacet;
+    use harbor_github::PullRequestListFilter;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = pull_request();
+    let mut second = first.clone();
+    second.number += 1;
+    let cursor = PullRequestPageCursor::GraphQl("next".into());
+    for (row, next_cursor) in [(first.clone(), Some(cursor.clone())), (second, None)] {
+        api.push_pull_request_search_page(Ok(PullRequestPage {
+            pull_requests: vec![row],
+            total_count: Some(2),
+            next_cursor,
+        }));
+    }
+    enqueue_successful_detail_load(&api, &first);
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    view.update(cx, |view, cx| {
+        view.repository_state.select_repository(first.repo.clone());
+        view.toggle_pull_request_filter(PullRequestFilterFacet::Author, first.author.clone(), cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| view.load_more_pull_requests(cx));
+    cx.run_until_parked();
+    let qualifier = format!("author:\"{}\"", first.author);
+    assert_eq!(
+        api.pull_request_search_requests(),
+        vec![
+            (PullRequestListFilter::Open, qualifier.clone(), None, 25),
+            (PullRequestListFilter::Open, qualifier, Some(cursor), 25),
+        ]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
+        assert!(!view.pull_request_inbox.has_next_page());
+    });
+    api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
+        value: Vec::new(),
+        validator: None,
+    }));
+    view.update(cx, |view, cx| view.clear_pull_request_filters(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.pull_request_inbox.pull_requests.is_empty())
+    });
+}
+
+#[gpui::test]
 async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();

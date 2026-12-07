@@ -56,8 +56,10 @@ impl AppView {
             body_state,
             PullRequestInboxBodyState::ErrorRows | PullRequestInboxBodyState::Rows
         );
-        let show_filtered_empty =
-            rows_available && has_active_filters && visible_pull_request_indices.is_empty();
+        let show_filtered_empty = (rows_available
+            || body_state == PullRequestInboxBodyState::Empty)
+            && has_active_filters
+            && visible_pull_request_indices.is_empty();
         let has_repository = self.repository_state.has_configured_repo();
         let show_page_footer = rows_available
             && (self.pull_request_inbox.has_next_page()
@@ -97,6 +99,7 @@ impl AppView {
                         .into_any_element(),
                 );
             }
+            PullRequestInboxBodyState::Empty if show_filtered_empty => {}
             PullRequestInboxBodyState::Empty => {
                 body.push(render_pull_request_inbox_empty_state(
                     current_mode,

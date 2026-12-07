@@ -597,13 +597,10 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
         "Android\tBuild\tandroid output\niOS\tBuild\tios output".into()
     ));
     view.update(cx, |view, cx| {
-        view.workflow_log_panel
-            .view
-            .as_ref()
-            .unwrap()
-            .update(cx, |logs, cx| {
-                logs.select_workflow_log_section(84, Some(("Android".into(), None)), cx)
-            })
+        view.active_tab = PanelTab::Checks;
+        view.selected.detail.workflows_load.succeed();
+        view.open_check_logs(84, "Android".into(), cx);
+        assert_eq!(view.active_tab, PanelTab::Logs);
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {

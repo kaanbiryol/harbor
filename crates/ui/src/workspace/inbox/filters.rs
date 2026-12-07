@@ -19,9 +19,18 @@ impl AppView {
     }
 
     pub(crate) fn pull_request_filter_sections(&self) -> PullRequestFilterSections {
-        self.inbox_ui
-            .filters
-            .sections(&self.pull_request_inbox.pull_requests)
+        let base_snapshot = self.current_pull_request_inbox_key().and_then(|mut key| {
+            if key.filter_query.is_empty() {
+                return None;
+            }
+            key.filter_query.clear();
+            self.account.inbox_cache.snapshot(&key)
+        });
+        self.inbox_ui.filters.sections(
+            base_snapshot.map_or(&self.pull_request_inbox.pull_requests, |snapshot| {
+                &snapshot.pull_requests
+            }),
+        )
     }
 
     pub(crate) fn visible_pull_request_indices(&self) -> Vec<usize> {
@@ -57,6 +66,7 @@ impl AppView {
         value: String,
         cx: &mut Context<Self>,
     ) {
+        self.cache_current_pull_request_inbox_snapshot();
         self.inbox_ui.filters.toggle(facet, value);
         self.after_pull_request_filter_change(cx);
     }
@@ -67,11 +77,13 @@ impl AppView {
         value: &str,
         cx: &mut Context<Self>,
     ) {
+        self.cache_current_pull_request_inbox_snapshot();
         self.inbox_ui.filters.remove(facet, value);
         self.after_pull_request_filter_change(cx);
     }
 
     pub(crate) fn clear_pull_request_filters(&mut self, cx: &mut Context<Self>) {
+        self.cache_current_pull_request_inbox_snapshot();
         self.inbox_ui.filters.clear();
         self.after_pull_request_filter_change(cx);
     }
@@ -82,29 +94,22 @@ impl AppView {
     }
 
     fn after_pull_request_filter_change(&mut self, cx: &mut Context<Self>) {
-        let visible_indices = self.visible_pull_request_indices();
-        let has_active_filter = self.inbox_ui.filters.has_active_filter();
-
-        if let Some(first_visible_index) = visible_indices.first().copied()
-            && !visible_indices.contains(&self.selected_pull_request_index())
-        {
-            self.select_pull_request(first_visible_index, cx);
+        if let Some(key) = self.current_pull_request_inbox_key() {
+            self.tasks.cancel_selected_pull_request_tasks();
+            self.pull_request_inbox.clear_rows();
+            self.clear_selected_pull_request_detail_state();
+            self.selection_state.reset_pull_request_index();
+            self.inbox_ui
+                .list_scroll
+                .scroll_to_item(0, ScrollStrategy::Top);
+            self.spawn_pull_request_inbox_refresh(
+                key.repository().clone(),
+                key.mode(),
+                key,
+                false,
+                cx,
+            );
         }
-
-        let visible_count = visible_indices.len();
-        self.inbox_ui.list_scroll.scroll_to_item(
-            if visible_count == 0 {
-                0
-            } else {
-                self.selected_pull_request_list_position()
-            },
-            ScrollStrategy::Top,
-        );
-        self.status = if has_active_filter {
-            format!("Filtered pull requests to {visible_count} visible")
-        } else {
-            "Cleared pull request filters".to_string()
-        };
         if !self.current_pull_request_search_query(cx).is_empty() {
             self.schedule_pull_request_search(cx);
         }

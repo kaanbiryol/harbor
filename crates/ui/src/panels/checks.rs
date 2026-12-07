@@ -170,7 +170,8 @@ pub(crate) fn render_checks_panel(
                                             return div().into_any_element();
                                         };
 
-                                        render_check_run(*check_index, check_run).into_any_element()
+                                        render_check_run(*check_index, check_run, cx)
+                                            .into_any_element()
                                     }
                                 }
                             }),
@@ -332,12 +333,21 @@ fn check_group_summary(summary: ChecksSummary) -> (String, Tone, Octicon) {
     )
 }
 
-fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElement {
+fn render_check_run(
+    check_index: usize,
+    check_run: &CheckRun,
+    cx: &mut Context<AppView>,
+) -> impl IntoElement {
     let check_url = check_run
         .html_url
         .clone()
         .or_else(|| check_run.details_url.clone());
-    let click_url = check_url.clone();
+    let log_run = check_run
+        .details_url
+        .iter()
+        .chain(check_run.html_url.iter())
+        .find_map(|url| actions_run_id(url));
+    let job_name = check_run.name.clone();
     let display_name = check_run_display_name(check_run);
     let tone = ci_status_tone(check_run.conclusion, check_run.status);
     let status_icon = ci_status_icon(check_run.conclusion, check_run.status);
@@ -361,11 +371,21 @@ fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElemen
                 .cursor_pointer()
                 .hover(|style| style.bg(color::row_hover()))
         })
-        .when_some(click_url, |element, url| {
-            element.on_click(move |_, _, cx| {
-                cx.open_url(&url);
-            })
+        .when_some(log_run, |element, run_id| {
+            element.on_click(
+                cx.listener(move |view, _, _, cx| {
+                    view.open_check_logs(run_id, job_name.clone(), cx)
+                }),
+            )
         })
+        .when_some(
+            check_url.clone().filter(|_| log_run.is_none()),
+            |element, url| {
+                element.on_click(move |_, _, cx| {
+                    cx.open_url(&url);
+                })
+            },
+        )
         .child(
             div()
                 .min_w_0()
@@ -411,7 +431,7 @@ fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElemen
                     check_run.conclusion,
                     check_run.status,
                 ))
-                .when(check_url.is_some(), |element| {
+                .when(check_url.is_some() && log_run.is_none(), |element| {
                     element.child(
                         Icon::new(Octicon::LinkExternal)
                             .xsmall()
@@ -419,6 +439,18 @@ fn render_check_run(check_index: usize, check_run: &CheckRun) -> impl IntoElemen
                     )
                 }),
         )
+}
+
+fn actions_run_id(url: &str) -> Option<u64> {
+    let path = url
+        .strip_prefix("https://github.com/")?
+        .split(['?', '#'])
+        .next()?;
+    let mut segments = path.split('/').skip(2);
+    if segments.next()? != "actions" || segments.next()? != "runs" {
+        return None;
+    }
+    segments.next()?.parse().ok()
 }
 
 fn check_run_metadata_label(check_run: &CheckRun) -> String {
@@ -513,6 +545,19 @@ mod tests {
 
     use super::*;
     use crate::test_fixtures::check_run;
+
+    #[test]
+    fn resolves_actions_job_links_to_their_workflow_run() {
+        assert_eq!(
+            actions_run_id("https://github.com/acme/app/actions/runs/42/job/15?pr=9"),
+            Some(42)
+        );
+        assert_eq!(
+            actions_run_id("https://ci.example.com/acme/app/actions/runs/42"),
+            None
+        );
+        assert_eq!(actions_run_id("https://github.com/acme/app/runs/15"), None);
+    }
 
     #[test]
     fn formats_check_group_counts_without_false_plurals() {

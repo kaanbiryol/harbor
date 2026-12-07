@@ -87,6 +87,7 @@ pub struct PullRequestInboxRefreshRequest<'a> {
     pub store: Option<&'a SqliteStore>,
     pub repository: &'a RepoId,
     pub mode: PullRequestInboxMode,
+    pub filter_query: &'a str,
     pub page_cursor: Option<PullRequestPageCursor>,
     pub previous_pull_requests: &'a [PullRequest],
     pub force_enrichment: bool,
@@ -127,21 +128,27 @@ pub async fn refresh_pull_request_inbox<S>(
 where
     S: PullRequestInboxSource + ?Sized,
 {
-    if !request.mode.uses_rest_light_refresh() {
-        tracing::info!(
-            repository = %request.repository.full_name(),
-            mode = request.mode.key(),
-            forced = request.force_enrichment,
-            "github graphql source: needs review inbox search"
-        );
-        let page = source
-            .list_repository_pull_request_page(
-                request.repository,
-                request.mode.list_filter(),
-                request.page_cursor,
-                PULL_REQUEST_INBOX_PAGE_SIZE,
-            )
-            .await?;
+    if !request.filter_query.is_empty() || !request.mode.uses_rest_light_refresh() {
+        let page = if request.filter_query.is_empty() {
+            source
+                .list_repository_pull_request_page(
+                    request.repository,
+                    request.mode.list_filter(),
+                    request.page_cursor,
+                    PULL_REQUEST_INBOX_PAGE_SIZE,
+                )
+                .await?
+        } else {
+            source
+                .search_repository_pull_request_page(
+                    request.repository,
+                    request.mode.list_filter(),
+                    request.filter_query,
+                    request.page_cursor,
+                    PULL_REQUEST_INBOX_PAGE_SIZE,
+                )
+                .await?
+        };
 
         return Ok(PullRequestInboxRefresh::Modified {
             page_info: PullRequestInboxPageInfo::from_page(&page),

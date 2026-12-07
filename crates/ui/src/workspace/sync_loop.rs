@@ -3,10 +3,7 @@ use std::time::Duration;
 use gpui::Context;
 use harbor_sync::{SyncDecision, SyncReason, SyncTarget};
 
-use crate::{
-    actions::PanelTab,
-    workspace::{AppView, PullRequestInboxCacheKey},
-};
+use crate::{actions::PanelTab, workspace::AppView};
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
@@ -69,8 +66,9 @@ impl AppView {
 
         let decision = self.active_inbox_sync_decision(SyncReason::Scheduled);
         if matches!(decision, SyncDecision::RunNow) {
-            let key =
-                PullRequestInboxCacheKey::new(repository.clone(), self.pull_request_inbox.mode());
+            let Some(key) = self.current_pull_request_inbox_key() else {
+                return;
+            };
             if self.pull_request_inbox.mode().active_sync_target() == SyncTarget::ActiveInbox {
                 tracing::info!(
                     repository = %repository.full_name(),

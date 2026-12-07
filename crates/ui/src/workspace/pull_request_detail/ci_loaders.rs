@@ -120,9 +120,12 @@ impl AppView {
                         view.status = format!("Loaded {count} workflow runs for PR #{number}");
 
                         if view.active_tab == PanelTab::Logs
-                            && !view.selected.detail.workflow_runs().is_empty()
+                            && (!view.selected.detail.workflow_runs().is_empty()
+                                || view.workflow_log_panel.pending_check.is_some())
                         {
-                            view.load_selected_workflow_logs(cx);
+                            if view.workflow_log_panel.pending_check.is_none() {
+                                view.load_selected_workflow_logs(cx);
+                            }
                             view.load_workflow_log_navigation(cx);
                         }
                     }
@@ -130,6 +133,16 @@ impl AppView {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows);
                         view.selected.detail.clear_workflow_runs();
                         view.selected.detail.workflows_load.fail(error.to_string());
+                        if view.active_tab == PanelTab::Logs
+                            && view.workflow_log_panel.pending_check.take().is_some()
+                            && let Some(logs) = view.ensure_workflow_log_view(cx)
+                        {
+                            logs.update(cx, |logs, cx| {
+                                logs.state.clear_content();
+                                logs.state.apply_log_failure(error.to_string());
+                                cx.notify();
+                            });
+                        }
                         view.status = format!("Failed to load workflow runs for PR #{number}");
                     }
                 }

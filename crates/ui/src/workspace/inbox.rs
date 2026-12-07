@@ -96,7 +96,10 @@ impl AppView {
             return;
         }
 
-        let key = PullRequestInboxCacheKey::new(repo.clone(), mode);
+        let mut key = PullRequestInboxCacheKey::new(repo.clone(), mode);
+        if self.current_repository() == Some(&repo) && self.pull_request_inbox.mode() == mode {
+            key.filter_query = self.inbox_ui.filters.github_search_query();
+        }
         let same_inbox = self
             .current_pull_request_inbox_key()
             .as_ref()
@@ -197,6 +200,7 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
+        let filter_query = key.filter_query.clone();
 
         self.tasks
             .set_pull_request_list_task(cx.spawn(async move |this, cx| {
@@ -211,6 +215,7 @@ impl AppView {
                                     store: store.as_ref(),
                                     repository: &repo,
                                     mode,
+                                    filter_query: &filter_query,
                                     page_cursor: None,
                                     previous_pull_requests: &previous_pull_requests,
                                     force_enrichment,
@@ -326,7 +331,8 @@ impl AppView {
             .as_ref()
             .map(|pull_request| (pull_request.number, pull_request.head_sha.clone()));
         let previous_key = self.current_pull_request_inbox_key();
-        let key = PullRequestInboxCacheKey::new(repo.clone(), mode);
+        let mut key = PullRequestInboxCacheKey::new(repo.clone(), mode);
+        key.filter_query = self.inbox_ui.filters.github_search_query();
         let same_inbox = previous_key
             .as_ref()
             .is_some_and(|previous_key| previous_key == &key);
@@ -352,7 +358,8 @@ impl AppView {
                 // A pull request opened from search, a link or a notification is not one of
                 // the inbox rows, so a refresh would otherwise swap it for the first row while
                 // it is being read.
-                let selected = previous_pull_request.filter(|_| same_inbox)?;
+                let selected = previous_pull_request
+                    .filter(|_| same_inbox && !self.has_active_pull_request_filters())?;
                 self.pull_request_inbox.pull_requests.push(selected);
                 Some(self.pull_request_inbox.pull_requests.len() - 1)
             })
