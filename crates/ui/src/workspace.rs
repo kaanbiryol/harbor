@@ -117,6 +117,7 @@ pub struct AppView {
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
     pub(crate) action_runtime: ActionRuntimeState,
+    header_copy: render::HeaderCopyFeedback,
     status: String,
     pending_error_toasts: Vec<SharedString>,
     _subscriptions: Vec<Subscription>,

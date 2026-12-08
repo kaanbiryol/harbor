@@ -320,6 +320,7 @@ impl AppView {
                 metadata_options: Default::default(),
             },
             action_runtime: ActionRuntimeState::default(),
+            header_copy: Default::default(),
             status,
             pending_error_toasts: Vec::new(),
             _subscriptions: subscriptions,

@@ -31,6 +31,7 @@ mod status_bar;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use pull_request_details_header::HeaderCopyFeedback;
 pub(crate) use region::WorkspaceRegions;
 
 struct ErrorToast;

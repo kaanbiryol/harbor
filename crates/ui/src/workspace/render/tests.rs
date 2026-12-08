@@ -466,3 +466,40 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
         );
     }
 }
+
+#[gpui::test]
+async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
+    let (entity, cx) = open_workspace_window(cx, |window, cx| {
+        let view = cx
+            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
+        view.update(cx, |view, cx| {
+            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.pull_request_inbox.set_visible(false);
+            cx.notify();
+        });
+        view
+    });
+    cx.refresh().expect("pull request header should render");
+
+    let head_sha = entity.read_with(cx, |view, _| {
+        view.selected_pull_request()
+            .map(|pull_request| pull_request.head_sha.clone())
+            .expect("selected pull request")
+    });
+    let chip = cx
+        .debug_bounds("pull-request-commit-chip")
+        .expect("commit chip should render");
+    cx.simulate_click(chip.center(), Modifiers::none());
+
+    let copied = cx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .expect("clipboard text");
+    assert_eq!(copied, head_sha);
+    entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.header_copy.copied,
+            Some(super::pull_request_details_header::HeaderCopyTarget::Commit)
+        )
+    });
+}

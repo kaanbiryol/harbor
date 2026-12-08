@@ -5,7 +5,11 @@ use crate::gpui_component::{
     menu::DropdownMenu,
     tooltip::Tooltip,
 };
-use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
+use std::time::Duration;
+
+use gpui::{
+    Anchor, ClipboardItem, Context, Div, IntoElement, SharedString, Stateful, Task, div, prelude::*,
+};
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestState,
@@ -23,7 +27,7 @@ use crate::{
         merge_blocker_summary, people::render_avatar, render_key_hint, review_action_blocker,
     },
     visual::{color, layout},
-    workspace::{AppView, log_entity_update_error},
+    workspace::{AppView, async_updates::AppViewAsyncUpdateExt, log_entity_update_error},
 };
 
 impl AppView {
@@ -149,37 +153,43 @@ impl AppView {
                 metadata.child(self.render_stack_badge(pr, cx))
             })
             .child(
-                header_chip(div())
-                    .debug_selector(|| "pull-request-branch-chip".to_string())
-                    .min_w_0()
-                    .max_w_full()
-                    .flex_shrink(1.)
-                    .font_family(mono_font.clone())
-                    .child(
-                        Icon::new(Octicon::GitBranch)
-                            .xsmall()
-                            .flex_none()
-                            .text_color(color::accent()),
-                    )
-                    .child(render_branch_ref("pull-request-head-ref", &pr.head_ref, 18))
-                    .child(div().flex_none().text_color(color::text_muted()).child("→"))
-                    .child(
-                        render_branch_ref("pull-request-base-ref", &pr.base_ref, 15)
-                            .text_color(color::text_muted()),
-                    ),
+                self.render_copyable_chip(
+                    HeaderCopyTarget::Branch,
+                    pr.head_ref.clone(),
+                    format!("Copied branch {}", pr.head_ref),
+                    cx,
+                )
+                .debug_selector(|| "pull-request-branch-chip".to_string())
+                .min_w_0()
+                .max_w_full()
+                .flex_shrink(1.)
+                .font_family(mono_font.clone())
+                .child(
+                    Icon::new(Octicon::GitBranch)
+                        .xsmall()
+                        .flex_none()
+                        .text_color(color::accent()),
+                )
+                .child(render_branch_ref("pull-request-head-ref", &pr.head_ref, 18))
+                .child(div().flex_none().text_color(color::text_muted()).child("→"))
+                .child(
+                    render_branch_ref("pull-request-base-ref", &pr.base_ref, 15)
+                        .text_color(color::text_muted()),
+                )
+                .child(self.render_copy_indicator(HeaderCopyTarget::Branch)),
             )
             .child(
-                header_chip(div())
-                    .font_family(mono_font)
-                    .child(short_head_sha.clone()),
-            )
-            .child(render_copy_button(
-                format!("copy-pr-sha-{}", pr.number),
-                "Copy commit SHA",
-                head_sha,
-                format!("Copied commit {short_head_sha}"),
-                cx,
-            ));
+                self.render_copyable_chip(
+                    HeaderCopyTarget::Commit,
+                    head_sha,
+                    format!("Copied commit {short_head_sha}"),
+                    cx,
+                )
+                .debug_selector(|| "pull-request-commit-chip".to_string())
+                .font_family(mono_font)
+                .child(short_head_sha)
+                .child(self.render_copy_indicator(HeaderCopyTarget::Commit)),
+            );
         div().child(metadata).when_some(
             self.selected
                 .detail
@@ -412,6 +422,104 @@ fn render_merge_status(
         .child(Icon::new(icon).xsmall().text_color(color::text_muted()))
         .child(label)
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+}
+
+/// Header chips that copy their value when clicked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HeaderCopyTarget {
+    Branch,
+    Commit,
+}
+
+impl HeaderCopyTarget {
+    fn group(self) -> &'static str {
+        match self {
+            Self::Branch => "pull-request-branch-chip",
+            Self::Commit => "pull-request-commit-chip",
+        }
+    }
+
+    fn tooltip(self) -> &'static str {
+        match self {
+            Self::Branch => "Copy branch name",
+            Self::Commit => "Copy commit SHA",
+        }
+    }
+}
+
+/// Which chip was just copied, so it can show a check until the reset timer clears it.
+#[derive(Default)]
+pub(crate) struct HeaderCopyFeedback {
+    pub(crate) copied: Option<HeaderCopyTarget>,
+    reset: Option<Task<()>>,
+}
+
+const COPY_FEEDBACK_DURATION: Duration = Duration::from_millis(1500);
+
+impl AppView {
+    fn render_copyable_chip(
+        &self,
+        target: HeaderCopyTarget,
+        value: String,
+        status: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let tooltip = target.tooltip();
+        header_chip(div())
+            .id(target.group())
+            .group(target.group())
+            .cursor_pointer()
+            .hover(|chip| {
+                chip.bg(color::row_hover())
+                    .border_color(color::border_strong())
+            })
+            .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.copy_header_value(target, value.clone(), status.clone(), cx);
+            }))
+    }
+
+    /// Kept in the layout while hidden so hovering does not resize the chip.
+    fn render_copy_indicator(&self, target: HeaderCopyTarget) -> impl IntoElement {
+        let copied = self.header_copy.copied == Some(target);
+        div().flex_none().map(|indicator| {
+            if copied {
+                indicator.child(
+                    Icon::new(Octicon::Check)
+                        .xsmall()
+                        .text_color(color::success()),
+                )
+            } else {
+                indicator
+                    .opacity(0.)
+                    .group_hover(target.group(), |style| style.opacity(1.))
+                    .child(
+                        Icon::new(Octicon::Copy)
+                            .xsmall()
+                            .text_color(color::text_muted()),
+                    )
+            }
+        })
+    }
+
+    fn copy_header_value(
+        &mut self,
+        target: HeaderCopyTarget,
+        value: String,
+        status: String,
+        cx: &mut Context<Self>,
+    ) {
+        cx.write_to_clipboard(ClipboardItem::new_string(value));
+        self.header_copy.copied = Some(target);
+        self.header_copy.reset = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPY_FEEDBACK_DURATION).await;
+            this.update_or_log(cx, "failed to clear copy feedback", |view, cx| {
+                view.header_copy.copied = None;
+                cx.notify();
+            });
+        }));
+        self.set_status(status, cx);
+    }
 }
 
 const HEADER_HOVER_GROUP: &str = "pull-request-details-header";
