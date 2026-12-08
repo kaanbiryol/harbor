@@ -189,7 +189,7 @@ impl PullRequestDetailCache {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestInboxSnapshot {
     pub(crate) pull_requests: Vec<PullRequest>,
-    pagination: PullRequestInboxPagination,
+    pub(crate) pagination: PullRequestInboxPagination,
     detail: Option<Arc<PullRequestDetailSnapshot>>,
     selected_pr: usize,
 }
@@ -284,10 +284,11 @@ impl AppView {
     pub(crate) fn current_pull_request_inbox_key(&self) -> Option<PullRequestInboxCacheKey> {
         self.repository_state
             .configured_repo_cloned()
-            .map(|repository| PullRequestInboxCacheKey {
-                repository,
-                mode: self.pull_request_inbox.mode(),
-                filter_query: self.inbox_ui.filters.github_search_query(),
+            .map(|repository| {
+                let mut key =
+                    PullRequestInboxCacheKey::new(repository, self.pull_request_inbox.mode());
+                key.filter_query = self.inbox_ui.filters.github_search_query();
+                key
             })
     }
 
@@ -523,9 +524,12 @@ impl AppView {
         self.pull_request_inbox.pagination = pagination;
         self.tasks.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
+        self.pull_request_inbox.pending_open_refresh = None;
         self.prepare_detail_snapshot_restore();
 
         self.pull_request_inbox.pull_requests = pull_requests;
+        let visibility = self.pull_request_inbox_layout().sections;
+        self.pull_request_inbox.show_open_sections(visibility);
         self.selection_state
             .restore_pull_request_index(selected_pr, self.pull_request_inbox.pull_requests.len());
         if let Some(detail) = detail {

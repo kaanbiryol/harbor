@@ -42,13 +42,24 @@ impl PullRequestListFilter {
     }
 }
 
+impl From<harbor_domain::preferences::InboxSection> for PullRequestListFilter {
+    fn from(section: harbor_domain::preferences::InboxSection) -> Self {
+        use harbor_domain::preferences::InboxSection;
+        match section {
+            InboxSection::ReviewRequests => Self::NeedsReview,
+            InboxSection::Authored => Self::Authored,
+            InboxSection::Others => Self::OpenOthers,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PullRequestPageCursor {
     GraphQl(String),
     RestPage(usize),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PullRequestPage {
     pub pull_requests: Vec<PullRequest>,
     pub total_count: Option<usize>,
@@ -56,7 +67,7 @@ pub struct PullRequestPage {
 }
 
 /// The All open list: the viewer's review requests and pull requests, then everything else.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct OpenPullRequestSections {
     pub review_requested: PullRequestPage,
     pub authored: PullRequestPage,

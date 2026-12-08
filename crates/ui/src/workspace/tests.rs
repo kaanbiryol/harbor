@@ -242,7 +242,7 @@ fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
             source: GitHubAuthSource::GhCli,
         };
         view.repository_state.select_repository(repository);
-        view.pull_request_inbox.pull_requests = (1..=59)
+        let mut reviews: Vec<_> = (1..=59)
             .map(|number| {
                 let mut pull_request = pull_request();
                 pull_request.number = number;
@@ -256,14 +256,21 @@ fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
                 pull_request
             })
             .collect();
-        view.pull_request_inbox.set_page_info(harbor_sync::PullRequestInboxPageInfo {
-            total_count: Some(94),
-            next_cursor: Some(harbor_github::PullRequestPageCursor::GraphQl("next".into())),
-            sections: Some(harbor_sync::PullRequestInboxSections {
-                review_requested: 10,
-                authored: 24,
-            }),
-        });
+        let mut authored = reviews.split_off(10);
+        let others = authored.split_off(24);
+        view.pull_request_inbox.install_open_sections(
+            harbor_github::OpenPullRequestSections {
+                review_requested: harbor_github::PullRequestPage { pull_requests: reviews, total_count: Some(10), next_cursor: None },
+                authored: harbor_github::PullRequestPage { pull_requests: authored, total_count: Some(24), next_cursor: None },
+                others: harbor_github::PullRequestPage {
+                    pull_requests: others, total_count: Some(60),
+                    next_cursor: Some(harbor_github::PullRequestPageCursor::GraphQl("next".into())),
+                },
+            },
+            Default::default(),
+            None,
+        );
+        view.pull_request_inbox.show_open_sections(Default::default());
         let key = view.current_pull_request_inbox_key().unwrap();
         view.account
             .inbox_cache

@@ -1,4 +1,7 @@
-use harbor_domain::{PullRequest, RepoId};
+use harbor_domain::{
+    PullRequest, RepoId,
+    preferences::{InboxSection, InboxSections},
+};
 use harbor_github::{
     GitHubError, OpenPullRequestSections, PullRequestInboxSource, PullRequestListFilter,
     PullRequestPage, PullRequestPageCursor,
@@ -120,6 +123,7 @@ pub struct PullRequestInboxRefreshRequest<'a> {
     pub store: Option<&'a SqliteStore>,
     pub repository: &'a RepoId,
     pub mode: PullRequestInboxMode,
+    pub sections: InboxSections,
     pub filter_query: &'a str,
     pub page_cursor: Option<PullRequestPageCursor>,
     pub previous_pull_requests: &'a [PullRequest],
@@ -130,15 +134,6 @@ pub struct PullRequestInboxRefreshRequest<'a> {
 pub struct PullRequestInboxPageInfo {
     pub total_count: Option<usize>,
     pub next_cursor: Option<PullRequestPageCursor>,
-    /// Set for All open, whose rows lead with the viewer's own sections.
-    pub sections: Option<PullRequestInboxSections>,
-}
-
-/// Row counts of the sections at the top of All open; every later row is in neither.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct PullRequestInboxSections {
-    pub review_requested: usize,
-    pub authored: usize,
 }
 
 impl PullRequestInboxPageInfo {
@@ -146,20 +141,7 @@ impl PullRequestInboxPageInfo {
         Self {
             total_count: page.total_count,
             next_cursor: page.next_cursor.clone(),
-            sections: None,
         }
-    }
-
-    /// A later page of All open lists only the rows outside the viewer's sections, so it keeps
-    /// the sections and the total of the first page.
-    pub fn continuing(mut self, first_page: &Self) -> Self {
-        if let Some(sections) = first_page.sections {
-            self.total_count = self
-                .total_count
-                .map(|count| count + sections.review_requested + sections.authored);
-            self.sections = Some(sections);
-        }
-        self
     }
 
     pub fn has_next_page(&self) -> bool {
@@ -168,6 +150,7 @@ impl PullRequestInboxPageInfo {
 }
 
 pub enum PullRequestInboxRefresh {
+    Open(OpenPullRequestSections),
     Modified {
         pull_requests: Vec<PullRequest>,
         page_info: PullRequestInboxPageInfo,
@@ -183,32 +166,48 @@ pub async fn refresh_pull_request_inbox<S>(
 where
     S: PullRequestInboxSource + ?Sized,
 {
-    if request.filter_query.is_empty() && request.mode == PullRequestInboxMode::Open {
-        return refresh_open_pull_request_sections(source, request.repository, request.page_cursor)
-            .await;
-    }
-
+    let use_sections = request.mode == PullRequestInboxMode::Open;
+    let single_section = request.sections.single();
+    let first_page = request.page_cursor.is_none();
+    let list_filter = if use_sections {
+        match single_section {
+            Some(section) => section.into(),
+            None if !first_page => PullRequestListFilter::OpenOthers,
+            None => {
+                return source
+                    .list_open_pull_request_sections(
+                        request.repository,
+                        request.sections,
+                        request.filter_query,
+                        PULL_REQUEST_INBOX_PAGE_SIZE,
+                    )
+                    .await
+                    .map(PullRequestInboxRefresh::Open);
+            }
+        }
+    } else {
+        request.mode.list_filter()
+    };
     if !request.filter_query.is_empty() || !request.mode.uses_rest_light_refresh() {
-        let page = if request.filter_query.is_empty() {
-            source
-                .list_repository_pull_request_page(
-                    request.repository,
-                    request.mode.list_filter(),
-                    request.page_cursor,
-                    PULL_REQUEST_INBOX_PAGE_SIZE,
-                )
-                .await?
-        } else {
-            source
-                .search_repository_pull_request_page(
-                    request.repository,
-                    request.mode.list_filter(),
-                    request.filter_query,
-                    request.page_cursor,
-                    PULL_REQUEST_INBOX_PAGE_SIZE,
-                )
-                .await?
-        };
+        let page = fetch_pull_request_inbox_page(
+            source,
+            request.repository,
+            list_filter,
+            request.filter_query,
+            request.page_cursor,
+        )
+        .await?;
+
+        if use_sections && first_page {
+            let mut sections = OpenPullRequestSections::default();
+            match single_section {
+                Some(InboxSection::ReviewRequests) => sections.review_requested = page,
+                Some(InboxSection::Authored) => sections.authored = page,
+                Some(InboxSection::Others) => sections.others = page,
+                None => return Err(GitHubError::Mapping("missing open inbox section".into())),
+            }
+            return Ok(PullRequestInboxRefresh::Open(sections));
+        }
 
         return Ok(PullRequestInboxRefresh::Modified {
             page_info: PullRequestInboxPageInfo::from_page(&page),
@@ -229,64 +228,31 @@ where
     .await
 }
 
-async fn refresh_open_pull_request_sections<S>(
+pub async fn fetch_pull_request_inbox_page<S: PullRequestInboxSource + ?Sized>(
     source: &S,
     repository: &RepoId,
-    page_cursor: Option<PullRequestPageCursor>,
-) -> std::result::Result<PullRequestInboxRefresh, GitHubError>
-where
-    S: PullRequestInboxSource + ?Sized,
-{
-    if page_cursor.is_some() {
-        let page = source
+    filter: PullRequestListFilter,
+    filter_query: &str,
+    cursor: Option<PullRequestPageCursor>,
+) -> Result<PullRequestPage, GitHubError> {
+    if filter_query.is_empty() {
+        source
             .list_repository_pull_request_page(
                 repository,
-                PullRequestListFilter::OpenOthers,
-                page_cursor,
+                filter,
+                cursor,
                 PULL_REQUEST_INBOX_PAGE_SIZE,
             )
-            .await?;
-        return Ok(PullRequestInboxRefresh::Modified {
-            page_info: PullRequestInboxPageInfo::from_page(&page),
-            pull_requests: page.pull_requests,
-            enrichment_error: None,
-        });
+            .await
+    } else {
+        source
+            .search_repository_pull_request_page(
+                repository,
+                filter,
+                filter_query,
+                cursor,
+                PULL_REQUEST_INBOX_PAGE_SIZE,
+            )
+            .await
     }
-
-    let OpenPullRequestSections {
-        review_requested,
-        authored,
-        others,
-    } = source
-        .list_open_pull_request_sections(repository, PULL_REQUEST_INBOX_PAGE_SIZE)
-        .await?;
-    let review_requested = review_requested.pull_requests;
-    // A review can be requested from a team the author is in, so a row can match both searches.
-    let authored: Vec<_> = authored
-        .pull_requests
-        .into_iter()
-        .filter(|pull_request| {
-            !review_requested
-                .iter()
-                .any(|requested| requested.node_id == pull_request.node_id)
-        })
-        .collect();
-    let sections = PullRequestInboxSections {
-        review_requested: review_requested.len(),
-        authored: authored.len(),
-    };
-    let page_info =
-        PullRequestInboxPageInfo::from_page(&others).continuing(&PullRequestInboxPageInfo {
-            sections: Some(sections),
-            ..PullRequestInboxPageInfo::default()
-        });
-    let mut pull_requests = review_requested;
-    pull_requests.extend(authored);
-    pull_requests.extend(others.pull_requests);
-
-    Ok(PullRequestInboxRefresh::Modified {
-        pull_requests,
-        page_info,
-        enrichment_error: None,
-    })
 }

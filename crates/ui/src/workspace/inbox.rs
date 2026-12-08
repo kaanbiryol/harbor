@@ -1,5 +1,11 @@
+use std::time::Duration;
+
 use gpui::{AppContext, Context, ScrollStrategy};
-use harbor_domain::{PullRequest, RepoId};
+use harbor_domain::{
+    PullRequest, RepoId,
+    preferences::{InboxLayout, InboxSections},
+};
+use harbor_github::OpenPullRequestSections;
 use harbor_sync::{
     PullRequestInboxPageInfo, PullRequestInboxRefresh, PullRequestInboxRefreshIntent,
     PullRequestInboxRefreshRequest, cache_pull_request_inbox_refresh, detect_pull_request_changes,
@@ -18,6 +24,86 @@ mod prefetch_visible_rows;
 mod search;
 
 impl AppView {
+    pub(crate) fn pull_request_inbox_layout(&self) -> InboxLayout {
+        self.repository_state
+            .configured_repo()
+            .map_or_else(InboxLayout::default, |repo| {
+                self.preferences.value.inbox_layout(repo)
+            })
+    }
+
+    pub(crate) fn pull_request_inbox_has_hidden_sections(&self) -> bool {
+        self.pull_request_inbox_layout().sections != InboxSections::default()
+    }
+
+    pub(crate) fn update_pull_request_inbox_layout(
+        &mut self,
+        update: impl FnOnce(&mut InboxLayout),
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repository) = self.repository_state.configured_repo_cloned() else {
+            return;
+        };
+        let previous = self.preferences.value.inbox_layout(&repository);
+        let mut layout = previous;
+        update(&mut layout);
+        if layout == previous {
+            return;
+        }
+        self.update_preferences(
+            |preferences| preferences.set_inbox_layout(&repository, layout),
+            cx,
+        );
+        if self.pull_request_inbox.mode() == PullRequestInboxMode::Open
+            && layout.sections != previous.sections
+        {
+            self.pull_request_inbox.show_open_sections(layout.sections);
+            let newly_shown = layout.sections.without(previous.sections);
+            if newly_shown != InboxSections::NONE {
+                let pending = self
+                    .pull_request_inbox
+                    .pending_open_refresh
+                    .get_or_insert(InboxSections::NONE);
+                for section in harbor_domain::preferences::InboxSection::ALL {
+                    if newly_shown.shows(section) {
+                        pending.set(section, true);
+                    }
+                }
+                self.refresh_newly_visible_open_sections(cx);
+            }
+        }
+        self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
+    }
+
+    pub(in crate::workspace::inbox) fn refresh_newly_visible_open_sections(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pull_request_inbox.load.is_loading()
+            || self.pull_request_inbox.page_load.is_loading()
+        {
+            return;
+        }
+        let Some(pending) = self.pull_request_inbox.pending_open_refresh.take() else {
+            return;
+        };
+        let visibility = self.pull_request_inbox_layout().sections;
+        let freshness = self
+            .preferences
+            .value
+            .focused_refresh
+            .duration()
+            .unwrap_or(Duration::from_secs(300));
+        let sections = self
+            .pull_request_inbox
+            .open_sections_to_refresh(pending.intersect(visibility), freshness);
+        if sections != InboxSections::NONE
+            && let Some(key) = self.current_pull_request_inbox_key()
+        {
+            self.spawn_inbox_refresh(key, sections, false, cx);
+        }
+    }
+
     pub(super) fn load_pull_requests(&mut self, repo: RepoId, cx: &mut Context<Self>) {
         self.load_repository_pull_requests(
             repo,
@@ -145,7 +231,13 @@ impl AppView {
             if refresh_intent.refreshes_restored_snapshot()
                 && self.pull_request_inbox.pagination.current_page() == 1
             {
-                self.spawn_pull_request_inbox_refresh(repo, mode, key, false, cx);
+                self.spawn_pull_request_inbox_refresh(key, false, cx);
+            } else if mode == PullRequestInboxMode::Open
+                && self.pull_request_inbox.pagination.has_open_sections()
+            {
+                self.pull_request_inbox.pending_open_refresh =
+                    Some(self.pull_request_inbox_layout().sections);
+                self.refresh_newly_visible_open_sections(cx);
             }
             return;
         }
@@ -180,28 +272,37 @@ impl AppView {
 
         self.status = pull_request_inbox_loading_status(&repo, mode);
 
-        self.spawn_pull_request_inbox_refresh(
-            repo,
-            mode,
-            key,
-            refresh_intent.force_enrichment(),
-            cx,
-        );
+        self.spawn_pull_request_inbox_refresh(key, refresh_intent.force_enrichment(), cx);
     }
 
     pub(crate) fn spawn_pull_request_inbox_refresh(
         &mut self,
-        repo: RepoId,
-        mode: PullRequestInboxMode,
         key: PullRequestInboxCacheKey,
         force_enrichment: bool,
         cx: &mut Context<Self>,
     ) {
+        let sections = self.pull_request_inbox_layout().sections;
+        self.spawn_inbox_refresh(key, sections, force_enrichment, cx);
+    }
+
+    fn spawn_inbox_refresh(
+        &mut self,
+        key: PullRequestInboxCacheKey,
+        sections: InboxSections,
+        force_enrichment: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let repo = key.repository().clone();
+        let mode = key.mode();
+        let tracks_sync = mode != PullRequestInboxMode::Open
+            || sections == self.pull_request_inbox_layout().sections;
         let auth_generation = self.auth_generation;
         self.pull_request_inbox.start_loading();
-        self.mark_sync_attempt(mode.active_sync_target());
+        if tracks_sync {
+            self.mark_sync_attempt(mode.active_sync_target());
+        }
         let github_api = self.github_api_for_request();
-        let store = self.cache_store();
+        let store = tracks_sync.then(|| self.cache_store()).flatten();
         let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
         let filter_query = key.filter_query.clone();
 
@@ -218,6 +319,7 @@ impl AppView {
                                     store: store.as_ref(),
                                     repository: &repo,
                                     mode,
+                                    sections,
                                     filter_query: &filter_query,
                                     page_cursor: None,
                                     previous_pull_requests: &previous_pull_requests,
@@ -250,10 +352,24 @@ impl AppView {
                         if let Err(error) = cache_result {
                             view.repository_state.set_error(error.to_string());
                         }
+                        if tracks_sync {
+                            if refresh.is_ok() {
+                                view.mark_sync_success(mode.active_sync_target());
+                            } else {
+                                view.mark_sync_failure(mode.active_sync_target());
+                            }
+                        }
 
                         match refresh {
+                            Ok(PullRequestInboxRefresh::Open(pages)) => {
+                                view.apply_open_inbox_refresh(&key, sections, pages, cx);
+                                let events = detect_pull_request_changes(
+                                    &previous_pull_requests,
+                                    &view.pull_request_inbox.pull_requests,
+                                );
+                                view.handle_pull_request_change_events(events, cx);
+                            }
                             Ok(PullRequestInboxRefresh::NotModified) => {
-                                view.mark_sync_success(mode.active_sync_target());
                                 view.account.inbox_cache.clear_row_enrichment_attempts();
                                 view.status = format!(
                                     "{} from {} unchanged",
@@ -266,7 +382,6 @@ impl AppView {
                                 page_info,
                                 enrichment_error,
                             }) => {
-                                view.mark_sync_success(mode.active_sync_target());
                                 let count = pull_requests.len();
                                 let status = pull_request_inbox_loaded_status(
                                     &repo, mode, count, &page_info,
@@ -295,9 +410,12 @@ impl AppView {
                                 view.handle_pull_request_change_events(change_events, cx);
                             }
                             Err(error) => {
-                                view.mark_sync_failure(mode.active_sync_target());
                                 let mut status = pull_request_inbox_failed_status(&repo, mode);
-                                view.clear_detail_loaded_state();
+                                if mode != PullRequestInboxMode::Open
+                                    || view.selected_pull_request().is_none()
+                                {
+                                    view.clear_detail_loaded_state();
+                                }
 
                                 view.pull_request_inbox.load.fail(error.to_string());
                                 if !view.pull_request_inbox.pull_requests.is_empty() {
@@ -313,10 +431,65 @@ impl AppView {
                             }
                         }
 
+                        if mode == PullRequestInboxMode::Open {
+                            view.refresh_newly_visible_open_sections(cx);
+                        }
                         cx.notify();
                     },
                 );
             }));
+    }
+
+    fn apply_open_inbox_refresh(
+        &mut self,
+        key: &PullRequestInboxCacheKey,
+        sections: InboxSections,
+        pages: OpenPullRequestSections,
+        cx: &mut Context<Self>,
+    ) {
+        let previous = self.selected_pull_request().map(|pull_request| {
+            (
+                self.selected_pull_request_index(),
+                pull_request.head_sha.clone(),
+            )
+        });
+        let selected = self.pull_request_inbox.install_open_sections(
+            pages,
+            sections,
+            previous.as_ref().map(|(index, _)| *index),
+        );
+        self.pull_request_inbox
+            .show_open_sections(self.pull_request_inbox_layout().sections);
+        let pending = self.take_pending_pull_request(key.repository());
+        let index = pending
+            .or(selected)
+            .or_else(|| self.visible_pull_request_indices().first().copied())
+            .unwrap_or_default();
+        self.selection_state
+            .restore_pull_request_index(index, self.pull_request_inbox.pull_requests.len());
+        self.account
+            .inbox_cache
+            .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
+        let same_head = pending.is_none()
+            && selected.is_some()
+            && previous.as_ref().is_some_and(|(_, head)| {
+                self.selected_pull_request()
+                    .is_some_and(|pull_request| &pull_request.head_sha == head)
+            });
+        if !same_head && self.selected_pull_request().is_some() {
+            self.clear_selected_pull_request_detail_state();
+            self.load_selected_pull_request(cx);
+        } else {
+            self.cache_current_pull_request_inbox_snapshot();
+        }
+        let info = self.pull_request_inbox.page_info();
+        self.status = pull_request_inbox_loaded_status(
+            key.repository(),
+            key.mode(),
+            self.pull_request_inbox.page_row_indices().count(),
+            info,
+        );
+        self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
     }
 
     fn apply_loaded_pull_request_inbox(
@@ -470,12 +643,10 @@ mod tests {
         let partial_page = PullRequestInboxPageInfo {
             total_count: Some(12),
             next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-            sections: None,
         };
         let paged_without_total = PullRequestInboxPageInfo {
             total_count: None,
             next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-            sections: None,
         };
         let complete_page = PullRequestInboxPageInfo::default();
 

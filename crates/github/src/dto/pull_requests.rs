@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use harbor_domain::{
     ChecksSummary, DiffFile, FileStatus, FileViewedState, Label, MergeQueueState, MergeState,
     PullRequest, PullRequestCommit, PullRequestEnrichment, PullRequestMergeCapabilities,
-    PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
+    PullRequestState, PullRequestTeam, RepoId, ReviewDecision, preferences::InboxSections,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -110,9 +110,9 @@ struct GraphQlOpenPullRequestSectionsResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GraphQlOpenPullRequestSectionsData {
-    review_requested: GraphQlPullRequestSearchConnection,
-    authored: GraphQlPullRequestSearchConnection,
-    others: GraphQlPullRequestSearchConnection,
+    review_requested: Option<GraphQlPullRequestSearchConnection>,
+    authored: Option<GraphQlPullRequestSearchConnection>,
+    others: Option<GraphQlPullRequestSearchConnection>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -369,6 +369,7 @@ pub(crate) struct OpenPullRequestSearchSections {
 
 pub(crate) fn open_pull_request_sections_from_graphql_value(
     value: Value,
+    sections: InboxSections,
 ) -> Result<OpenPullRequestSearchSections> {
     let response: GraphQlOpenPullRequestSectionsResponse =
         serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
@@ -377,10 +378,32 @@ pub(crate) fn open_pull_request_sections_from_graphql_value(
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
 
     Ok(OpenPullRequestSearchSections {
-        review_requested: search_page_from_connection(data.review_requested)?,
-        authored: search_page_from_connection(data.authored)?,
-        others: search_page_from_connection(data.others)?,
+        review_requested: search_section(
+            data.review_requested,
+            sections.review_requests,
+            "review requests",
+        )?,
+        authored: search_section(data.authored, sections.authored, "authored pull requests")?,
+        others: search_section(data.others, sections.others, "other pull requests")?,
     })
+}
+
+fn search_section(
+    connection: Option<GraphQlPullRequestSearchConnection>,
+    enabled: bool,
+    name: &str,
+) -> Result<PullRequestSearchPage> {
+    if !enabled {
+        return Ok(PullRequestSearchPage {
+            pull_requests: Vec::new(),
+            total_count: Some(0),
+            has_next_page: false,
+            end_cursor: None,
+        });
+    }
+    let connection =
+        connection.ok_or_else(|| GitHubError::Mapping(format!("missing {name} search result")))?;
+    search_page_from_connection(connection)
 }
 
 fn search_page_from_connection(

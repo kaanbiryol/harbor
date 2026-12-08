@@ -141,9 +141,17 @@ impl AppView {
         } else if let Some(error) = self.pull_request_inbox.load.error() {
             (Octicon::Alert, "Could not load pull requests", error)
         } else if self.pull_request_inbox.pull_requests.is_empty() {
+            let mode = self.pull_request_inbox.mode();
+            let title = if mode == crate::workspace::PullRequestInboxMode::Open
+                && self.pull_request_inbox_has_hidden_sections()
+            {
+                "No pull requests in your inbox"
+            } else {
+                mode.empty_message()
+            };
             (
                 Octicon::GitPullRequest,
-                self.pull_request_inbox.mode().empty_message(),
+                title,
                 "Refresh to check again, or choose another repository from the title bar.",
             )
         } else {

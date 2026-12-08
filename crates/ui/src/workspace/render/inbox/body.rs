@@ -53,7 +53,7 @@ impl AppView {
         let body_state = pull_request_inbox_body_state(
             self.pull_request_workspace_loading(),
             load_error.is_some(),
-            !self.pull_request_inbox.pull_requests.is_empty(),
+            self.pull_request_inbox.page_row_indices().next().is_some(),
         );
         let rows_available = matches!(
             body_state,
@@ -111,6 +111,7 @@ impl AppView {
                 body.push(render_pull_request_inbox_empty_state(
                     current_mode,
                     has_repository,
+                    self.pull_request_inbox_has_hidden_sections(),
                 ));
             }
             PullRequestInboxBodyState::Rows => {}
@@ -195,6 +196,7 @@ impl AppView {
 fn render_pull_request_inbox_empty_state(
     mode: PullRequestInboxMode,
     has_repository: bool,
+    has_hidden_sections: bool,
 ) -> AnyElement {
     let (icon, title, description) = if !has_repository {
         (
@@ -204,6 +206,11 @@ fn render_pull_request_inbox_empty_state(
         )
     } else {
         match mode {
+            PullRequestInboxMode::Open if has_hidden_sections => (
+                Octicon::GitPullRequest,
+                "No pull requests in your inbox",
+                "Use Display to show more sections.",
+            ),
             PullRequestInboxMode::Open => (
                 Octicon::GitPullRequest,
                 "No open pull requests",
@@ -364,7 +371,6 @@ mod tests {
                     .set_page_info(PullRequestInboxPageInfo {
                         total_count: Some(90),
                         next_cursor: Some(PullRequestPageCursor::GraphQl("next".into())),
-                        ..PullRequestInboxPageInfo::default()
                     });
                 view
             })

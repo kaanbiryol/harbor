@@ -8,6 +8,7 @@ use harbor_domain::MergeMethod;
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
+pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
 actions!(
     harbor,
@@ -20,6 +21,10 @@ actions!(
         ConfirmMergePullRequest,
         /// Selects the previous pull request in the current list.
         SelectPreviousPullRequest,
+        /// Moves the focused inbox section up.
+        MoveInboxSectionUp,
+        /// Moves the focused inbox section down.
+        MoveInboxSectionDown,
         /// Selects the pull request below the current one in its stack.
         SelectStackDown,
         /// Selects the pull request above the current one in its stack.
@@ -171,6 +176,16 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("a", OpenApproveCommentDialog, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("m", ConfirmMergePullRequest, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("up", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new(
+            "up",
+            MoveInboxSectionUp,
+            Some(INBOX_SECTION_REORDER_CONTEXT),
+        ),
+        KeyBinding::new(
+            "down",
+            MoveInboxSectionDown,
+            Some(INBOX_SECTION_REORDER_CONTEXT),
+        ),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),

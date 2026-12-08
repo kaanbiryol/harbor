@@ -77,13 +77,7 @@ impl AppView {
                     "github graphql source: scheduled active inbox refresh"
                 );
             }
-            self.spawn_pull_request_inbox_refresh(
-                repository,
-                self.pull_request_inbox.mode(),
-                key,
-                false,
-                cx,
-            );
+            self.spawn_pull_request_inbox_refresh(key, false, cx);
         }
     }
 

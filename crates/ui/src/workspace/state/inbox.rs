@@ -1,7 +1,13 @@
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    time::{Duration, Instant},
+};
 
-use harbor_domain::PullRequest;
-use harbor_github::PullRequestPageCursor;
+use harbor_domain::{
+    PullRequest,
+    preferences::{InboxSection, InboxSections},
+};
+use harbor_github::{OpenPullRequestSections, PullRequestPage, PullRequestPageCursor};
 use harbor_sync::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxPageInfo, append_pull_request_page,
 };
@@ -16,6 +22,7 @@ pub(crate) struct PullRequestInboxState {
     pub(crate) pagination: PullRequestInboxPagination,
     pub(crate) load: LoadStatus,
     pub(crate) page_load: LoadStatus,
+    pub(crate) pending_open_refresh: Option<InboxSections>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -24,9 +31,97 @@ pub(crate) struct PullRequestInboxPagination {
     // Pages index into the shared inbox rows. REST pages can be loaded out of order.
     pages: BTreeMap<usize, Vec<usize>>,
     page_index: usize,
+    open: Option<OpenInboxPages>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct OpenInboxPages {
+    sections: [Option<SectionPages>; 3],
+    groups: HashMap<usize, InboxSection>,
+    total_pages: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct SectionPages {
+    pages: Vec<Vec<usize>>,
+    info: PullRequestInboxPageInfo,
+    refreshed_at: Instant,
+}
+
+impl SectionPages {
+    fn total_pages(&self) -> usize {
+        if !self.info.has_next_page() {
+            return self.pages.len();
+        }
+        let loaded = self.pages.iter().map(Vec::len).sum::<usize>();
+        let remaining = self
+            .info
+            .total_count
+            .unwrap_or_default()
+            .min(1_000)
+            .saturating_sub(loaded);
+        self.pages.len() + remaining.div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE).max(1)
+    }
 }
 
 impl PullRequestInboxPagination {
+    pub(crate) fn has_open_sections(&self) -> bool {
+        self.open.is_some()
+    }
+
+    pub(crate) fn open_group(&self, index: usize) -> Option<InboxSection> {
+        self.open.as_ref()?.groups.get(&index).copied()
+    }
+
+    pub(crate) fn open_section_indices(&self, visibility: InboxSections) -> Option<HashSet<usize>> {
+        let open = self.open.as_ref()?;
+        Some(
+            InboxSection::ALL
+                .into_iter()
+                .filter(|section| visibility.shows(*section))
+                .filter_map(|section| open.sections[section as usize].as_ref())
+                .flat_map(|section| section.pages.iter().flatten().copied())
+                .collect(),
+        )
+    }
+
+    pub(crate) fn open_page_requests(
+        &self,
+        page: usize,
+        visibility: InboxSections,
+    ) -> Vec<(InboxSection, PullRequestPageCursor)> {
+        let Some(open) = &self.open else {
+            return Vec::new();
+        };
+        InboxSection::ALL
+            .into_iter()
+            .filter(|section| visibility.shows(*section))
+            .filter_map(|section| {
+                let rows = open.sections[section as usize].as_ref()?;
+                if rows.pages.len() >= page {
+                    return None;
+                }
+                rows.info
+                    .next_cursor
+                    .clone()
+                    .map(|cursor| (section, cursor))
+            })
+            .collect()
+    }
+
+    pub(crate) fn rows_before_current_page(&self) -> usize {
+        if self.open.is_some() {
+            self.pages
+                .range(..self.current_page())
+                .map(|(_, rows)| rows.len())
+                .sum()
+        } else if self.current_page() > 1 {
+            self.page_index * PULL_REQUEST_INBOX_PAGE_SIZE
+        } else {
+            0
+        }
+    }
+
     pub(crate) fn page_info(&self) -> &PullRequestInboxPageInfo {
         &self.info
     }
@@ -61,20 +156,16 @@ impl PullRequestInboxPagination {
             .find_map(|(page, rows)| rows.contains(&index).then_some(*page))
     }
 
-    pub(crate) fn pinned_count(&self) -> usize {
-        self.info
-            .sections
-            .map_or(0, |sections| sections.review_requested + sections.authored)
-    }
-
     pub(crate) fn total_pages(&self, known_count: Option<usize>) -> usize {
+        if let Some(open) = &self.open {
+            return open.total_pages.max(1);
+        }
         let last_loaded = self.last_loaded_page();
         if !self.info.has_next_page() {
             return last_loaded;
         }
         let total_pages = known_count
             .unwrap_or_default()
-            .saturating_sub(self.pinned_count())
             .div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE)
             .max(last_loaded + 1);
         if matches!(
@@ -114,6 +205,170 @@ impl PullRequestRowEnrichmentKey {
 }
 
 impl PullRequestInboxState {
+    pub(crate) fn open_sections_to_refresh(
+        &self,
+        enabled: InboxSections,
+        freshness: Duration,
+    ) -> InboxSections {
+        let mut refresh = InboxSections::NONE;
+        for section in InboxSection::ALL {
+            let cached = self
+                .pagination
+                .open
+                .as_ref()
+                .and_then(|open| open.sections[section as usize].as_ref());
+            if enabled.shows(section)
+                && cached.is_none_or(|rows| rows.refreshed_at.elapsed() >= freshness)
+            {
+                refresh.set(section, true);
+            }
+        }
+        refresh
+    }
+
+    pub(crate) fn install_open_sections(
+        &mut self,
+        pages: OpenPullRequestSections,
+        refreshed: InboxSections,
+        selected: Option<usize>,
+    ) -> Option<usize> {
+        let open = self
+            .pagination
+            .open
+            .get_or_insert_with(OpenInboxPages::default);
+        for (section, page) in [
+            (InboxSection::ReviewRequests, pages.review_requested),
+            (InboxSection::Authored, pages.authored),
+            (InboxSection::Others, pages.others),
+        ] {
+            if refreshed.shows(section) {
+                let info = PullRequestInboxPageInfo::from_page(&page);
+                open.sections[section as usize] = Some(SectionPages {
+                    pages: vec![append_pull_request_page(
+                        &mut self.pull_requests,
+                        page.pull_requests,
+                    )],
+                    info,
+                    refreshed_at: Instant::now(),
+                });
+            }
+        }
+
+        // Keep rows from hidden sections available without retaining replaced pages indefinitely.
+        let mut index_map = vec![None; self.pull_requests.len()];
+        let mut retained = vec![false; self.pull_requests.len()];
+        for index in open
+            .sections
+            .iter()
+            .flatten()
+            .flat_map(|section| section.pages.iter().flatten())
+            .copied()
+            .chain(selected)
+        {
+            retained[index] = true;
+        }
+        let mut old = 0;
+        let mut new = 0;
+        self.pull_requests.retain(|_| {
+            let keep = retained[old];
+            if keep {
+                index_map[old] = Some(new);
+                new += 1;
+            }
+            old += 1;
+            keep
+        });
+        for rows in open
+            .sections
+            .iter_mut()
+            .flatten()
+            .flat_map(|section| &mut section.pages)
+        {
+            rows.retain_mut(|index| {
+                if let Some(new) = index_map[*index] {
+                    *index = new;
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        selected.and_then(|index| index_map[index])
+    }
+
+    pub(crate) fn append_open_section_page(
+        &mut self,
+        section: InboxSection,
+        page: PullRequestPage,
+    ) {
+        let Some(rows) = self
+            .pagination
+            .open
+            .as_mut()
+            .and_then(|open| open.sections[section as usize].as_mut())
+        else {
+            return;
+        };
+        rows.info = PullRequestInboxPageInfo::from_page(&page);
+        rows.pages.push(append_pull_request_page(
+            &mut self.pull_requests,
+            page.pull_requests,
+        ));
+    }
+
+    pub(crate) fn show_open_sections(&mut self, visibility: InboxSections) {
+        let Some(open) = &mut self.pagination.open else {
+            return;
+        };
+        let mut pages: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut groups = HashMap::new();
+        let mut total_count = 0;
+        let mut total_pages = 1;
+        let mut next_cursor = None;
+        for section in InboxSection::ALL
+            .into_iter()
+            .filter(|section| visibility.shows(*section))
+        {
+            let Some(rows) = &open.sections[section as usize] else {
+                continue;
+            };
+            total_count += rows
+                .info
+                .total_count
+                .unwrap_or_else(|| rows.pages.iter().map(Vec::len).sum());
+            total_pages = total_pages.max(rows.total_pages());
+            next_cursor = next_cursor.or_else(|| rows.info.next_cursor.clone());
+            let mut section_duplicates = HashSet::new();
+            for (page, indices) in rows.pages.iter().enumerate() {
+                for &index in indices {
+                    if let std::collections::hash_map::Entry::Vacant(entry) = groups.entry(index) {
+                        entry.insert(section);
+                        pages.entry(page + 1).or_default().push(index);
+                    } else if groups.get(&index) != Some(&section)
+                        && section_duplicates.insert(index)
+                    {
+                        total_count = total_count.saturating_sub(1);
+                    }
+                }
+            }
+        }
+        open.groups = groups;
+        open.total_pages = total_pages;
+        self.pagination.info = PullRequestInboxPageInfo {
+            total_count: Some(total_count),
+            next_cursor,
+        };
+        self.pagination.pages = pages;
+        if self.pagination.current_page() > 1
+            && !self
+                .pagination
+                .pages
+                .contains_key(&self.pagination.current_page())
+        {
+            self.pagination.page_index = 0;
+        }
+    }
+
     pub(crate) fn visible_by_default() -> Self {
         Self {
             visible: true,
@@ -167,6 +422,7 @@ impl PullRequestInboxState {
             info: page_info,
             pages: BTreeMap::from([(1, (0..self.pull_requests.len()).collect())]),
             page_index: 0,
+            open: None,
         };
     }
 
@@ -184,16 +440,17 @@ impl PullRequestInboxState {
         if page > last_loaded
             && (page == last_loaded + 1 || self.pagination.pages.contains_key(&page))
         {
-            self.pagination.info = page_info.continuing(self.page_info());
+            self.pagination.info = page_info;
         }
     }
 
     pub(crate) fn page_row_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        let fallback_count = if self.pagination.pages.is_empty() {
-            self.pull_requests.len()
-        } else {
-            0
-        };
+        let fallback_count =
+            if self.pagination.pages.is_empty() && !self.pagination.has_open_sections() {
+                self.pull_requests.len()
+            } else {
+                0
+            };
         self.pagination
             .pages
             .get(&self.pagination.current_page())
@@ -206,6 +463,7 @@ impl PullRequestInboxState {
     pub(crate) fn clear_rows(&mut self) {
         self.pagination = PullRequestInboxPagination::default();
         self.pull_requests.clear();
+        self.pending_open_refresh = None;
     }
 
     pub(crate) fn total_count(&self) -> Option<usize> {

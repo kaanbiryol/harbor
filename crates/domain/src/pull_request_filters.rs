@@ -120,19 +120,22 @@ impl PullRequestFilters {
             && self.matches_assignees(pull_request)
     }
 
-    pub fn sections(&self, pull_requests: &[PullRequest]) -> PullRequestFilterSections {
+    pub fn sections<'a>(
+        &self,
+        pull_requests: impl Iterator<Item = &'a PullRequest> + Clone,
+    ) -> PullRequestFilterSections {
         PullRequestFilterSections {
             authors: filter_options(
                 PullRequestFilterFacet::Author,
                 pull_requests
-                    .iter()
+                    .clone()
                     .map(|pull_request| pull_request.author.as_str()),
                 self,
             ),
             labels: filter_options(
                 PullRequestFilterFacet::Label,
                 pull_requests
-                    .iter()
+                    .clone()
                     .flat_map(|pull_request| pull_request.labels.iter())
                     .map(|label| label.name.as_str()),
                 self,
@@ -140,7 +143,6 @@ impl PullRequestFilters {
             assignees: filter_options(
                 PullRequestFilterFacet::Assignee,
                 pull_requests
-                    .iter()
                     .flat_map(|pull_request| pull_request.assignees.iter())
                     .map(|assignee| assignee.login.as_str()),
                 self,

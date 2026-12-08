@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use futures::future::try_join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    RepoId,
+    RepoId, preferences::InboxSections,
 };
 use serde_json::json;
 
@@ -71,6 +71,8 @@ where
     pub async fn list_open_pull_request_sections(
         &self,
         repository: &RepoId,
+        visibility: InboxSections,
+        filter_query: &str,
         page_size: usize,
     ) -> Result<OpenPullRequestSections> {
         let response = self
@@ -78,25 +80,31 @@ where
             .graphql(
                 OPEN_PULL_REQUEST_SECTIONS_QUERY,
                 json!({
-                    "reviewRequestedQuery": repository_pull_requests_query(
+                    "reviewRequestedQuery": repository_pull_request_search_query(
                         repository,
                         PullRequestListFilter::NeedsReview,
+                        filter_query,
                     ),
-                    "authoredQuery": repository_pull_requests_query(
+                    "authoredQuery": repository_pull_request_search_query(
                         repository,
                         PullRequestListFilter::Authored,
+                        filter_query,
                     ),
-                    "othersQuery": repository_pull_requests_query(
+                    "othersQuery": repository_pull_request_search_query(
                         repository,
                         PullRequestListFilter::OpenOthers,
+                        filter_query,
                     ),
                     "pinnedFirst": PINNED_PULL_REQUEST_SECTION_SIZE,
                     "othersFirst": page_size.clamp(1, 100),
-                    "includeLabels": false,
+                    "includeReviewRequested": visibility.review_requests,
+                    "includeAuthored": visibility.authored,
+                    "includeOthers": visibility.others,
+                    "includeLabels": !filter_query.is_empty(),
                 }),
             )
             .await?;
-        let sections = dto::open_pull_request_sections_from_graphql_value(response)?;
+        let sections = dto::open_pull_request_sections_from_graphql_value(response, visibility)?;
 
         Ok(OpenPullRequestSections {
             review_requested: pull_request_page(sections.review_requested)?,

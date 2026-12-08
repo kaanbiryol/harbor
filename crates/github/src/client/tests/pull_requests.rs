@@ -2,7 +2,9 @@ use serde_json::json;
 
 use super::super::{GitHubClient, PullRequestListFilter, test_support::RecordingTransport};
 use crate::{ConditionalFetch, PullRequestPageCursor};
-use harbor_domain::{FileViewedState, MergeMethod, MergeQueueState, RepoId};
+use harbor_domain::{
+    FileViewedState, MergeMethod, MergeQueueState, RepoId, preferences::InboxSections,
+};
 
 #[test]
 fn updates_pull_request_body() {
@@ -211,9 +213,13 @@ fn lists_open_pull_request_sections_in_one_request() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    let sections =
-        smol::block_on(client.list_open_pull_request_sections(&RepoId::new("acme", "app"), 25))
-            .unwrap();
+    let sections = smol::block_on(client.list_open_pull_request_sections(
+        &RepoId::new("acme", "app"),
+        InboxSections::default(),
+        "",
+        25,
+    ))
+    .unwrap();
 
     assert_eq!(sections.review_requested.total_count, Some(1));
     assert_eq!(sections.authored.total_count, Some(2));
@@ -239,8 +245,58 @@ fn lists_open_pull_request_sections_in_one_request() {
             "othersQuery": "repo:acme/app is:pr is:open archived:false -author:@me -review-requested:@me sort:created-desc",
             "pinnedFirst": 100,
             "othersFirst": 25,
+            "includeReviewRequested": true,
+            "includeAuthored": true,
+            "includeOthers": true,
             "includeLabels": false,
         })
+    );
+}
+
+#[test]
+fn skips_disabled_inbox_searches_and_applies_filters_to_enabled_sections() {
+    let transport = RecordingTransport::default();
+    let page = json!({
+        "issueCount": 3,
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": []
+    });
+    *transport.graphql_response.lock().unwrap() = Some(json!({
+        "data": { "reviewRequested": page.clone(), "others": page }
+    }));
+    let client = GitHubClient::new(transport.clone());
+    let sections = smol::block_on(client.list_open_pull_request_sections(
+        &RepoId::new("acme", "app"),
+        InboxSections {
+            authored: false,
+            ..InboxSections::default()
+        },
+        "label:bug",
+        25,
+    ))
+    .unwrap();
+
+    assert_eq!(sections.review_requested.total_count, Some(3));
+    assert_eq!(sections.authored.total_count, Some(0));
+    assert_eq!(sections.others.total_count, Some(3));
+    let calls = transport.graphql_calls.lock().unwrap();
+    let (query, variables) = &calls[0];
+    assert!(query.contains("@include(if: $includeAuthored)"));
+    assert_eq!(variables["includeAuthored"], false);
+    assert_eq!(variables["includeReviewRequested"], true);
+    assert_eq!(variables["includeOthers"], true);
+    assert_eq!(variables["includeLabels"], true);
+    assert!(
+        variables["reviewRequestedQuery"]
+            .as_str()
+            .unwrap()
+            .contains("review-requested:@me (label:bug)")
+    );
+    assert!(
+        variables["othersQuery"]
+            .as_str()
+            .unwrap()
+            .contains("-review-requested:@me (label:bug)")
     );
 }
 

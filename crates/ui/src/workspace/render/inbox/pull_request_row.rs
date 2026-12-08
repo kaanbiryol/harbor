@@ -87,8 +87,9 @@ pub(in crate::workspace::render) fn render_check_indicator(
 
 fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
     match pr.state {
-        PullRequestState::Open if pr.is_draft => Some(("Draft", Tone::Neutral)),
-        PullRequestState::Open if pr.review_decision == Some(ReviewDecision::Approved) => {
+        PullRequestState::Open
+            if !pr.is_draft && pr.review_decision == Some(ReviewDecision::Approved) =>
+        {
             Some(("Approved", Tone::Success))
         }
         PullRequestState::Open => None,
@@ -185,6 +186,12 @@ pub(super) fn render_pull_request_row(
 ) -> AnyElement {
     let signal = pull_request_row_signal(pr);
     let is_draft = pr.is_draft;
+    let is_open_draft = pr.state == PullRequestState::Open && is_draft;
+    let state_icon = if is_open_draft {
+        Octicon::GitPullRequestDraft
+    } else {
+        Octicon::GitPullRequest
+    };
     let check_indicator = pull_request_check_indicator(pr.checks_summary);
     let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
         .then_some(pr.unresolved_threads);
@@ -229,10 +236,18 @@ pub(super) fn render_pull_request_row(
                 .child(format!("#{}", pr.number)),
         )
         .child(
-            Icon::new(Octicon::GitPullRequest)
-                .xsmall()
+            div()
+                .id("pr-state")
                 .flex_none()
-                .text_color(pull_request_state_color(pr)),
+                .flex()
+                .when(is_open_draft, |element| {
+                    element.tooltip(|window, cx| Tooltip::new("Draft").build(window, cx))
+                })
+                .child(
+                    Icon::new(state_icon)
+                        .xsmall()
+                        .text_color(pull_request_state_color(pr)),
+                ),
         )
         .child(
             div()
@@ -394,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn open_pull_request_rows_show_draft_before_approval() {
+    fn open_pull_request_rows_show_approval_only_when_ready_for_review() {
         let mut pull_request = pull_request_with(PullRequestState::Open);
         pull_request.review_decision = Some(ReviewDecision::Approved);
         assert_eq!(
@@ -403,10 +418,7 @@ mod tests {
         );
 
         pull_request.is_draft = true;
-        assert_eq!(
-            pull_request_status_pill(&pull_request),
-            Some(("Draft", Tone::Neutral))
-        );
+        assert_eq!(pull_request_status_pill(&pull_request), None);
     }
 
     #[test]

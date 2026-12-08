@@ -81,7 +81,13 @@ impl AppView {
                             .border_1()
                             .border_color(mode_color(mode)),
                     )
-                    .child(div().flex_1().min_w_0().truncate().child(mode.label()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.pull_request_inbox_label(mode)),
+                    )
                     .children(self.pull_request_inbox_mode_count(mode).map(|count| {
                         div()
                             .text_xs()

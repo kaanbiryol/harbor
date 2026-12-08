@@ -1,5 +1,5 @@
 use gpui::{AppContext, Context};
-use harbor_domain::RepoId;
+use harbor_domain::{RepoId, preferences::InboxSections};
 
 use crate::workspace::{
     AppView, PullRequestInboxCacheKey, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt,
@@ -17,11 +17,21 @@ impl AppView {
         }
 
         let github_api = self.github_api_for_request();
+        let sections = self.preferences.value.inbox_layout(&repo).sections;
         let task = cx.background_spawn(async move {
             let mut counts = Vec::with_capacity(PullRequestInboxMode::ALL.len());
             let mut errors = Vec::new();
 
             for mode in PullRequestInboxMode::ALL {
+                let fetch = match mode {
+                    PullRequestInboxMode::Open => sections == InboxSections::default(),
+                    PullRequestInboxMode::NeedsReview => sections.review_requests,
+                    PullRequestInboxMode::Authored => sections.authored,
+                    _ => true,
+                };
+                if !fetch {
+                    continue;
+                }
                 match github_api
                     .count_repository_pull_requests(&repo, mode.list_filter())
                     .await

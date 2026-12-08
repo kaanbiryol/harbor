@@ -8,7 +8,7 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    WorkflowRun, preferences::InboxSections,
 };
 use harbor_github::{
     ConditionalFetch, GitHubAuthApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
@@ -50,6 +50,7 @@ pub(crate) struct FakeGitHubApi {
     pull_request_counts: FakeQueue<usize>,
     light_pull_request_pages: FakeQueue<ConditionalFetch<PullRequestPage>>,
     open_pull_request_sections: FakeQueue<OpenPullRequestSections>,
+    open_inbox_requests: Arc<Mutex<Vec<(InboxSections, String)>>>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
     review_request_counts: FakeQueue<usize>,
@@ -168,6 +169,12 @@ impl FakeGitHubApi {
         push_result(&self.pull_request_pages, result);
     }
 
+    pub(crate) fn push_pending_pull_request_page(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<PullRequestPage>> {
+        push_pending_result(&self.pull_request_pages)
+    }
+
     pub(crate) fn pull_request_page_requests(
         &self,
     ) -> Vec<(PullRequestListFilter, Option<PullRequestPageCursor>)> {
@@ -179,6 +186,13 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_open_pull_request_sections(&self, result: Result<OpenPullRequestSections>) {
         push_result(&self.open_pull_request_sections, result);
+    }
+
+    pub(crate) fn open_inbox_requests(&self) -> Vec<(InboxSections, String)> {
+        self.open_inbox_requests
+            .lock()
+            .expect("fake inbox requests mutex")
+            .clone()
     }
 
     /// All open rows where none request the viewer's review or are theirs.
@@ -431,14 +445,30 @@ impl PullRequestInboxSource for FakeGitHubApi {
     async fn list_open_pull_request_sections(
         &self,
         _repository: &RepoId,
+        visibility: InboxSections,
+        filter_query: &str,
         _page_size: usize,
     ) -> Result<OpenPullRequestSections> {
         self.record_call("list_open_pull_request_sections");
-        pop_result(
+        self.open_inbox_requests
+            .lock()
+            .expect("fake inbox requests mutex")
+            .push((visibility, filter_query.to_string()));
+        let mut sections = pop_result(
             &self.open_pull_request_sections,
             "list_open_pull_request_sections",
         )
-        .await
+        .await?;
+        if !visibility.review_requests {
+            sections.review_requested = page_from_pull_requests(Vec::new());
+        }
+        if !visibility.authored {
+            sections.authored = page_from_pull_requests(Vec::new());
+        }
+        if !visibility.others {
+            sections.others = page_from_pull_requests(Vec::new());
+        }
+        Ok(sections)
     }
 
     async fn list_repository_pull_requests_light_page(

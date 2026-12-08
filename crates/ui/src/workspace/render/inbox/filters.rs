@@ -24,7 +24,6 @@ impl AppView {
         let has_pull_requests = !self.pull_request_inbox.pull_requests.is_empty();
         let has_active_filter = self.has_active_pull_request_filters();
         let active_count = self.pull_request_filter_count();
-        let sections = self.pull_request_filter_sections();
         let tooltip = if active_count == 0 {
             "Filter pull requests".to_string()
         } else if active_count == 1 {
@@ -70,6 +69,7 @@ impl AppView {
                 ImmediateTooltip::new("filter-pull-request-inbox-tooltip", tooltip, button)
             })
             .content(move |_, window, popover_cx| {
+                let sections = view.read(popover_cx).pull_request_filter_sections();
                 let menu_max_height = (window.viewport_size().height - px(16.))
                     .max(px(160.))
                     .min(px(520.));
@@ -102,10 +102,8 @@ impl AppView {
                         "No filters available for loaded pull requests",
                     ));
                 } else {
-                    menu = menu.children(render_pull_request_filter_sections(
-                        sections.clone(),
-                        view.clone(),
-                    ));
+                    menu =
+                        menu.children(render_pull_request_filter_sections(sections, view.clone()));
                 }
 
                 menu

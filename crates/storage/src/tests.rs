@@ -297,7 +297,8 @@ fn saves_and_deletes_app_settings() {
 #[test]
 fn preferences_round_trip_and_accept_missing_fields() {
     use harbor_domain::preferences::{
-        AppPreferences, PreferredEditor, PreferredTerminal, RefreshInterval,
+        AppPreferences, InboxLayout, InboxSection, PreferredEditor, PreferredTerminal,
+        RefreshInterval,
     };
     smol::block_on(async {
         let database_path = test_database_path("preferences");
@@ -321,6 +322,10 @@ fn preferences_round_trip_and_accept_missing_fields() {
             ..AppPreferences::default()
         };
         preferences.notifications.approvals = false;
+        let mut layout = InboxLayout::default();
+        layout.order.rotate_right(1);
+        layout.sections.set(InboxSection::Authored, false);
+        preferences.set_inbox_layout(&RepoId::new("Acme", "app"), layout);
         store
             .save_preferences(&preferences)
             .await
@@ -328,6 +333,14 @@ fn preferences_round_trip_and_accept_missing_fields() {
         assert_eq!(
             store.load_preferences().await.expect("reload preferences"),
             preferences
+        );
+        assert_eq!(
+            preferences.inbox_layout(&RepoId::new("acme", "APP")),
+            layout
+        );
+        assert_eq!(
+            preferences.inbox_layout(&RepoId::new("acme", "other")),
+            InboxLayout::default()
         );
         store
             .save_app_setting(

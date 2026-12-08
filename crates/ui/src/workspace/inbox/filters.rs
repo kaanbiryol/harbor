@@ -5,7 +5,6 @@ use harbor_domain::{
     },
     pull_request_signals::{PullRequestInboxGroup, pull_request_inbox_group},
 };
-use harbor_sync::PullRequestInboxSections;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PullRequestInboxListRow {
@@ -14,16 +13,6 @@ pub(crate) enum PullRequestInboxListRow {
 }
 
 use crate::workspace::AppView;
-
-fn section_group(sections: PullRequestInboxSections, index: usize) -> PullRequestInboxGroup {
-    if index < sections.review_requested {
-        PullRequestInboxGroup::NeedsYourReview
-    } else if index < sections.review_requested + sections.authored {
-        PullRequestInboxGroup::YourPullRequests
-    } else {
-        PullRequestInboxGroup::EverythingElse
-    }
-}
 
 impl AppView {
     pub(crate) fn has_active_pull_request_filters(&self) -> bool {
@@ -46,11 +35,27 @@ impl AppView {
             key.filter_query.clear();
             self.account.inbox_cache.snapshot(&key)
         });
-        self.inbox_ui.filters.sections(
-            base_snapshot.map_or(&self.pull_request_inbox.pull_requests, |snapshot| {
-                &snapshot.pull_requests
-            }),
-        )
+        let (pull_requests, pagination) = base_snapshot.map_or(
+            (
+                &self.pull_request_inbox.pull_requests,
+                &self.pull_request_inbox.pagination,
+            ),
+            |snapshot| (&snapshot.pull_requests, &snapshot.pagination),
+        );
+        let visible = pagination.open_section_indices(self.pull_request_inbox_layout().sections);
+        self.inbox_ui
+            .filters
+            .sections(
+                pull_requests
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, pull_request)| {
+                        visible
+                            .as_ref()
+                            .is_none_or(|visible| visible.contains(&index))
+                            .then_some(pull_request)
+                    }),
+            )
     }
 
     /// Indices of the pull requests the list shows, in display order: grouped, and in
@@ -64,7 +69,7 @@ impl AppView {
 
     fn grouped_visible_pull_requests(&self) -> Vec<(PullRequestInboxGroup, usize)> {
         let viewer_login = self.account.login.as_deref();
-        let sections = self.pull_request_inbox.page_info().sections;
+        let open_sections = self.pull_request_inbox.pagination.has_open_sections();
         let mut rows: Vec<_> = self
             .pull_request_inbox
             .page_row_indices()
@@ -76,14 +81,26 @@ impl AppView {
             })
             .filter(|(_, pull_request)| self.inbox_ui.filters.matches(pull_request))
             .map(|(index, pull_request)| {
-                let group = match sections {
-                    Some(sections) => section_group(sections, index),
-                    None => pull_request_inbox_group(pull_request, viewer_login),
-                };
+                let group = self
+                    .pull_request_inbox
+                    .pagination
+                    .open_group(index)
+                    .map_or_else(
+                        || pull_request_inbox_group(pull_request, viewer_login),
+                        |section| section.group(),
+                    );
                 (group, index)
             })
             .collect();
-        rows.sort_by_key(|(group, _)| *group);
+        if open_sections {
+            let order = self
+                .pull_request_inbox_layout()
+                .order
+                .map(|section| section.group());
+            rows.sort_by_key(|(group, _)| order.iter().position(|section| section == group));
+        } else {
+            rows.sort_by_key(|(group, _)| *group);
+        }
         rows
     }
 
@@ -155,6 +172,14 @@ impl AppView {
     }
 
     fn after_pull_request_filter_change(&mut self, cx: &mut Context<Self>) {
+        self.refresh_changed_pull_request_inbox(cx);
+        if !self.current_pull_request_search_query(cx).is_empty() {
+            self.schedule_pull_request_search(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn refresh_changed_pull_request_inbox(&mut self, cx: &mut Context<Self>) {
         if let Some(key) = self.current_pull_request_inbox_key() {
             self.tasks.cancel_selected_pull_request_tasks();
             self.pull_request_inbox.clear_rows();
@@ -163,17 +188,7 @@ impl AppView {
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);
-            self.spawn_pull_request_inbox_refresh(
-                key.repository().clone(),
-                key.mode(),
-                key,
-                false,
-                cx,
-            );
+            self.spawn_pull_request_inbox_refresh(key, false, cx);
         }
-        if !self.current_pull_request_search_query(cx).is_empty() {
-            self.schedule_pull_request_search(cx);
-        }
-        cx.notify();
     }
 }

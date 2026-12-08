@@ -198,7 +198,9 @@ impl AppView {
     }
 
     fn apply_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
-        self.prepare_diff_display(cx);
+        if previous.wrap_diff_lines != self.preferences.value.wrap_diff_lines {
+            self.prepare_diff_display(cx);
+        }
         let preferences = &self.preferences.value;
         if previous.code_font_size != preferences.code_font_size
             || previous.wrap_diff_lines != preferences.wrap_diff_lines

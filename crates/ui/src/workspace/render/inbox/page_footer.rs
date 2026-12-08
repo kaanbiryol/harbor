@@ -1,6 +1,5 @@
 use crate::gpui_component::{Disableable, Sizable, pagination::Pagination};
 use gpui::{AnyElement, Context, div, prelude::*};
-use harbor_sync::PULL_REQUEST_INBOX_PAGE_SIZE;
 
 use crate::{visual::color, workspace::AppView};
 
@@ -12,11 +11,7 @@ impl AppView {
         let pagination = &self.pull_request_inbox.pagination;
         let page = pagination.current_page();
         let count = self.pull_request_inbox.page_row_indices().count();
-        let first = if page == 1 {
-            1
-        } else {
-            (page - 1) * PULL_REQUEST_INBOX_PAGE_SIZE + pagination.pinned_count() + 1
-        };
+        let first = pagination.rows_before_current_page() + 1;
         let last = first + count.saturating_sub(1);
         let loading = self.pull_request_inbox.page_load.is_loading();
         let count_label = if loading {

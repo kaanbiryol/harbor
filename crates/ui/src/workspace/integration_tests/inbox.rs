@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{SystemNotificationResponse, TestAppContext};
+use gpui::{SystemNotificationResponse, TestAppContext, test::TestWindowExt};
 use harbor_domain::{
     ChecksSummary, MergeState, PullRequest, PullRequestEnrichment, PullRequestState,
 };
@@ -16,21 +16,28 @@ use super::{enqueue_successful_detail_load, github_error, init_workspace_service
 
 #[gpui::test]
 async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
+    use harbor_domain::preferences::InboxSections;
     use harbor_domain::pull_request_filters::PullRequestFilterFacet;
-    use harbor_github::PullRequestListFilter;
+    use harbor_github::{OpenPullRequestSections, PullRequestListFilter};
 
     let api = Arc::new(FakeGitHubApi::default());
     let first = pull_request();
     let mut second = first.clone();
     second.number += 1;
     let cursor = PullRequestPageCursor::GraphQl("next".into());
-    for (row, next_cursor) in [(first.clone(), Some(cursor.clone())), (second, None)] {
-        api.push_pull_request_search_page(Ok(PullRequestPage {
-            pull_requests: vec![row],
+    api.push_open_pull_request_sections(Ok(OpenPullRequestSections {
+        others: PullRequestPage {
+            pull_requests: vec![first.clone()],
             total_count: Some(2),
-            next_cursor,
-        }));
-    }
+            next_cursor: Some(cursor.clone()),
+        },
+        ..Default::default()
+    }));
+    api.push_pull_request_search_page(Ok(PullRequestPage {
+        pull_requests: vec![second],
+        total_count: Some(2),
+        next_cursor: None,
+    }));
     enqueue_successful_detail_load(&api, &first);
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
@@ -42,11 +49,17 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let qualifier = format!("author:\"{}\"", first.author);
     assert_eq!(
+        api.open_inbox_requests(),
+        vec![(InboxSections::default(), qualifier.clone())]
+    );
+    assert_eq!(
         api.pull_request_search_requests(),
-        vec![
-            (PullRequestListFilter::Open, qualifier.clone(), None, 25),
-            (PullRequestListFilter::Open, qualifier, Some(cursor), 25),
-        ]
+        vec![(
+            PullRequestListFilter::OpenOthers,
+            qualifier,
+            Some(cursor),
+            25
+        )]
     );
     view.read_with(cx, |view, _| {
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
@@ -59,6 +72,226 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(view.pull_request_inbox.pull_requests.is_empty())
+    });
+}
+
+#[gpui::test]
+async fn inbox_customization_reorders_locally_and_fetches_only_visible_sections(
+    cx: &mut TestAppContext,
+) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::AppContext as _;
+    use harbor_domain::preferences::{InboxSection, InboxSections};
+    use harbor_github::{OpenPullRequestSections, PullRequestListFilter};
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let review = pull_request();
+    let mut authored = review.clone();
+    authored.number += 1;
+    authored.node_id = "authored".to_string();
+    let mut other = review.clone();
+    other.number += 2;
+    other.node_id = "other".to_string();
+    let page = |pull_request: &PullRequest| PullRequestPage {
+        pull_requests: vec![pull_request.clone()],
+        total_count: Some(1),
+        next_cursor: None,
+    };
+    let cursor = PullRequestPageCursor::GraphQl("review page two".to_string());
+    let response = OpenPullRequestSections {
+        review_requested: PullRequestPage {
+            total_count: Some(2),
+            next_cursor: Some(cursor.clone()),
+            ..page(&review)
+        },
+        authored: page(&authored),
+        others: page(&other),
+    };
+    api.push_open_pull_request_sections(Ok(response));
+    enqueue_successful_detail_load(&api, &review);
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx))
+    });
+    view.update(cx, |view, cx| {
+        view.load_pull_requests(review.repo.clone(), cx)
+    });
+    cx.run_until_parked();
+
+    cx.refresh().expect("render inbox");
+    let button = cx.update(|window, _| window.find("inbox-display-options"));
+    cx.simulate_click(button.bounds().center(), gpui::Modifiers::none());
+    cx.refresh().expect("render inbox customization");
+    assert!(cx.debug_bounds("inbox-customization-popover").is_some());
+
+    let before = api.calls();
+    let grip = cx
+        .debug_bounds("inbox-section-grip-2")
+        .expect("section grip")
+        .center();
+    cx.simulate_click(grip, gpui::Modifiers::none());
+    cx.update(|window, cx| window.press("up", cx));
+    cx.refresh().expect("render keyboard reorder");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![0, 2, 1]);
+    });
+
+    let grip = cx
+        .debug_bounds("inbox-section-grip-2")
+        .expect("moved section grip")
+        .center();
+    let target = cx
+        .debug_bounds("inbox-section-0")
+        .expect("review section")
+        .center();
+    cx.update(|window, cx| window.drag(grip, target, cx));
+    cx.run_until_parked();
+    assert_eq!(api.calls(), before);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![2, 0, 1]);
+        assert_eq!(view.selected_pull_request_number(), Some(review.number));
+    });
+
+    cx.refresh().expect("render reordered inbox menu");
+    let authored_row = cx
+        .debug_bounds("inbox-section-1")
+        .expect("authored section");
+    cx.simulate_click(authored_row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(api.calls(), before);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![2, 0]);
+        assert_eq!(view.pull_request_inbox.total_count(), Some(3));
+    });
+
+    let mut another_review = review.clone();
+    another_review.number += 3;
+    another_review.node_id = "review-page-two".to_string();
+    api.push_pull_request_page(Ok(PullRequestPage {
+        total_count: Some(2),
+        ..page(&another_review)
+    }));
+    cx.update(|window, cx| {
+        window.click(("show-inbox-section", InboxSection::Others as usize), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(api.calls(), before);
+    cx.refresh().expect("render single visible section");
+    assert_eq!(
+        cx.update(|window, _| window
+            .find(("show-inbox-section", InboxSection::ReviewRequests as usize))
+            .disabled()),
+        Some(true)
+    );
+    view.update(cx, |view, cx| view.load_pull_request_inbox_page(2, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        api.pull_request_page_requests(),
+        vec![(PullRequestListFilter::NeedsReview, Some(cursor))]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![3]);
+        assert_eq!(view.pull_request_inbox.pagination.current_page(), 2);
+    });
+
+    let before_reset = api.calls();
+    cx.update(|window, cx| window.click("reset-inbox-layout", cx));
+    cx.run_until_parked();
+    assert_eq!(api.calls(), before_reset);
+    assert_eq!(
+        api.open_inbox_requests(),
+        vec![(InboxSections::default(), String::new())]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox_layout(), Default::default());
+        assert_eq!(view.pull_request_inbox.total_count(), Some(4));
+        assert_eq!(view.visible_pull_request_indices(), vec![3]);
+    });
+}
+
+#[gpui::test]
+async fn showing_an_uncached_section_fetches_only_it_and_keeps_the_open_pr(
+    cx: &mut TestAppContext,
+) {
+    use harbor_domain::preferences::{InboxLayout, InboxSection, InboxSections};
+    use harbor_github::{OpenPullRequestSections, PullRequestListFilter};
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let review = pull_request();
+    let mut authored = review.clone();
+    authored.number += 1;
+    authored.node_id = "authored".into();
+    let page = |pull_request: &PullRequest| PullRequestPage {
+        pull_requests: vec![pull_request.clone()],
+        total_count: Some(1),
+        next_cursor: None,
+    };
+    api.push_open_pull_request_sections(Ok(OpenPullRequestSections {
+        review_requested: page(&review),
+        ..Default::default()
+    }));
+    enqueue_successful_detail_load(&api, &review);
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    view.update(cx, |view, cx| {
+        view.preferences.value.set_inbox_layout(
+            &review.repo,
+            InboxLayout {
+                sections: InboxSections {
+                    authored: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        view.load_pull_requests(review.repo.clone(), cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| view.open_pull_request(0, cx));
+    cx.run_until_parked();
+
+    let authored_request = api.push_pending_pull_request_page();
+    let before = api.calls();
+    view.update(cx, |view, cx| {
+        view.update_pull_request_inbox_layout(
+            |layout| layout.sections.set(InboxSection::Authored, true),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![0]);
+        assert!(view.is_pull_request_open());
+        assert!(view.selected.detail.details_load.is_loaded());
+    });
+    view.update(cx, |view, cx| {
+        view.update_pull_request_inbox_layout(
+            |layout| layout.sections.set(InboxSection::ReviewRequests, false),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.visible_pull_request_indices().is_empty());
+        assert_eq!(view.selected_pull_request_number(), Some(review.number));
+        assert!(view.is_pull_request_open());
+    });
+    authored_request
+        .send(Ok(page(&authored)))
+        .expect("authored section still loading");
+    cx.run_until_parked();
+    assert_eq!(
+        api.pull_request_page_requests(),
+        vec![(PullRequestListFilter::Authored, None)]
+    );
+    assert_eq!(
+        &api.calls()[before.len()..],
+        ["list_repository_pull_requests"]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![1]);
+        assert_eq!(view.pull_request_inbox.total_count(), Some(1));
+        assert_eq!(view.selected_pull_request_number(), Some(review.number));
+        assert!(view.selected.detail.details_load.is_loaded());
     });
 }
 
@@ -374,7 +607,6 @@ async fn jumping_to_a_graphql_page_resumes_from_the_last_successful_cursor(
             .set_page_info(PullRequestInboxPageInfo {
                 total_count: Some(51),
                 next_cursor: Some(second_cursor.clone()),
-                sections: None,
             });
         view.load_pull_request_inbox_page(3, cx);
     });

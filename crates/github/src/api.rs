@@ -3,7 +3,7 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    WorkflowRun, preferences::InboxSections,
 };
 use std::sync::Arc;
 
@@ -43,6 +43,8 @@ pub trait PullRequestInboxSource: Send + Sync {
     async fn list_open_pull_request_sections(
         &self,
         repository: &RepoId,
+        sections: InboxSections,
+        filter_query: &str,
         page_size: usize,
     ) -> Result<OpenPullRequestSections>;
 

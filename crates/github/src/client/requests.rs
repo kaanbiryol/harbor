@@ -96,8 +96,7 @@ query HarborRepositoryPullRequests(
     pull_request_search_results_fragment!()
 );
 
-/// The All open list in one request: the viewer's review requests and pull requests in full,
-/// plus the first page of everything else.
+/// The enabled inbox sections in one request, with the viewer's sections pinned to page one.
 pub(super) const OPEN_PULL_REQUEST_SECTIONS_QUERY: &str = concat!(
     r#"
 query HarborOpenPullRequestSections(
@@ -106,15 +105,18 @@ query HarborOpenPullRequestSections(
   $othersQuery: String!,
   $pinnedFirst: Int!,
   $othersFirst: Int!,
+  $includeReviewRequested: Boolean!,
+  $includeAuthored: Boolean!,
+  $includeOthers: Boolean!,
   $includeLabels: Boolean!
 ) {
-  reviewRequested: search(query: $reviewRequestedQuery, type: ISSUE, first: $pinnedFirst) {
+  reviewRequested: search(query: $reviewRequestedQuery, type: ISSUE, first: $pinnedFirst) @include(if: $includeReviewRequested) {
     ...HarborPullRequestSearchResults
   }
-  authored: search(query: $authoredQuery, type: ISSUE, first: $pinnedFirst) {
+  authored: search(query: $authoredQuery, type: ISSUE, first: $pinnedFirst) @include(if: $includeAuthored) {
     ...HarborPullRequestSearchResults
   }
-  others: search(query: $othersQuery, type: ISSUE, first: $othersFirst) {
+  others: search(query: $othersQuery, type: ISSUE, first: $othersFirst) @include(if: $includeOthers) {
     ...HarborPullRequestSearchResults
   }
   rateLimit {

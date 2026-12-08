@@ -13,7 +13,7 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    WorkflowRun, preferences::InboxSections,
 };
 
 // One search page keeps the background check to a single request per interval.
@@ -111,10 +111,12 @@ impl PullRequestInboxSource for GitHubSession {
     async fn list_open_pull_request_sections(
         &self,
         repository: &RepoId,
+        sections: InboxSections,
+        filter_query: &str,
         page_size: usize,
     ) -> Result<OpenPullRequestSections> {
         self.client()?
-            .list_open_pull_request_sections(repository, page_size)
+            .list_open_pull_request_sections(repository, sections, filter_query, page_size)
             .await
     }
 
