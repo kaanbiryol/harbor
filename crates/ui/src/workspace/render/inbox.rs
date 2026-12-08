@@ -40,6 +40,7 @@ fn render_inbox_key_hints() -> impl IntoElement {
     };
 
     div()
+        .debug_selector(|| "inbox-key-hints".to_string())
         .flex_none()
         .h_9()
         .flex()

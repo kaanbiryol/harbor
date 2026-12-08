@@ -66,7 +66,7 @@ impl AppView {
                 || self.pull_request_inbox.more_load.is_loading()
                 || self.pull_request_inbox.more_load.error().is_some());
         let list_rows = self.pull_request_inbox_list_rows();
-        let pull_request_list_item_count = list_rows.len() + usize::from(show_page_footer);
+        let pull_request_list_item_count = list_rows.len();
         let show_list = rows_available && pull_request_list_item_count > 0;
         let mut body = Vec::new();
 
@@ -125,6 +125,7 @@ impl AppView {
             body.push(
                 div()
                     .id("pull-request-inbox-list")
+                    .debug_selector(|| "pull-request-inbox-list".to_string())
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -136,7 +137,6 @@ impl AppView {
                             pull_request_list_item_count,
                             cx.processor(
                                 move |view, range: std::ops::Range<usize>, _window, cx| {
-                                    let row_count = list_rows.len();
                                     let prefetch_indices = list_rows
                                         .get(range.clone())
                                         .into_iter()
@@ -154,13 +154,6 @@ impl AppView {
                                     let mut rows = Vec::with_capacity(range.len());
 
                                     for row_index in range {
-                                        if row_index == row_count {
-                                            rows.push(
-                                                view.render_pull_request_inbox_page_footer(cx),
-                                            );
-                                            continue;
-                                        }
-
                                         let index = match list_rows.get(row_index) {
                                             Some(PullRequestInboxListRow::PullRequest(index)) => {
                                                 *index
@@ -197,6 +190,10 @@ impl AppView {
                     )
                     .into_any_element(),
             );
+        }
+
+        if show_page_footer {
+            body.push(self.render_pull_request_inbox_page_footer(cx));
         }
 
         body
@@ -329,6 +326,8 @@ mod tests {
 
     use gpui::{AppContext, TestAppContext};
     use harbor_domain::RepoId;
+    use harbor_github::PullRequestPageCursor;
+    use harbor_sync::PullRequestInboxPageInfo;
 
     use super::*;
     use crate::{
@@ -354,6 +353,43 @@ mod tests {
             pull_request_inbox_body_state(false, true, false),
             PullRequestInboxBodyState::ErrorEmpty
         );
+    }
+
+    #[gpui::test]
+    async fn pagination_footer_fits_between_the_list_and_key_hints(cx: &mut TestAppContext) {
+        let (_, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                let mut view =
+                    AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
+                view.pull_request_inbox.pull_requests = (1..=57)
+                    .map(|number| {
+                        let mut pull_request = pull_request();
+                        pull_request.number = number;
+                        pull_request
+                    })
+                    .collect();
+                view.pull_request_inbox
+                    .set_page_info(PullRequestInboxPageInfo {
+                        total_count: Some(90),
+                        next_cursor: Some(PullRequestPageCursor::GraphQl("next".into())),
+                        ..PullRequestInboxPageInfo::default()
+                    });
+                view
+            })
+        });
+
+        cx.refresh().expect("test window should refresh");
+        let list = cx
+            .debug_bounds("pull-request-inbox-list")
+            .expect("inbox list");
+        let footer = cx
+            .debug_bounds("pull-request-inbox-page-footer")
+            .expect("pagination footer should be visible before scrolling");
+        let hints = cx.debug_bounds("inbox-key-hints").expect("keyboard hints");
+
+        assert_eq!(list.bottom(), footer.top());
+        assert!(footer.size.height > px(0.));
+        assert_eq!(footer.bottom(), hints.top());
     }
 
     #[gpui::test]

@@ -2,7 +2,7 @@ use crate::gpui_component::{
     Disableable, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui::{AnyElement, Context, div, prelude::*, px};
+use gpui::{AnyElement, Context, div, prelude::*};
 
 use crate::{icons::Octicon, visual::color, workspace::AppView};
 
@@ -32,7 +32,8 @@ impl AppView {
 
         div()
             .id("pull-request-inbox-page-footer")
-            .h(px(76.))
+            .debug_selector(|| "pull-request-inbox-page-footer".to_string())
+            .flex_none()
             .w_full()
             .border_t_1()
             .border_color(color::border())
