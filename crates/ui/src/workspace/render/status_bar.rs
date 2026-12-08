@@ -11,6 +11,7 @@ use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 use crate::{
     actions::{KEY_CONTEXT, RefreshView, TogglePullRequestInbox},
     icons::Octicon,
+    panels::render_key_hint,
     visual::color,
     workspace::{AppView, status::LoadStatus},
 };
@@ -63,6 +64,9 @@ impl AppView {
                     })),
             )
             .child(self.render_status_message(cx))
+            .when(!self.is_pull_request_open(), |element| {
+                element.right(render_inbox_key_hints())
+            })
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })
@@ -122,6 +126,34 @@ impl AppView {
                 )
             })
     }
+}
+
+fn render_inbox_key_hints() -> impl IntoElement {
+    let hint = |keys: &[&'static str], label: &'static str| {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(keys.iter().map(|key| render_key_hint(*key)))
+            .child(div().pl_0p5().child(label))
+    };
+
+    div()
+        .debug_selector(|| "inbox-key-hints".to_string())
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_4()
+        .pr_2()
+        .text_xs()
+        .text_color(color::text_muted())
+        .child(hint(&["J", "K"], "Move"))
+        .child(hint(&["↵"], "Open"))
+        .child(hint(&["A"], "Approve"))
+        .child(hint(&["M"], "Merge"))
+        .child(hint(&["C"], "Check out"))
+        .child(hint(&["⌘P"], "Search"))
+        .child(hint(&["⌘K"], "Commands"))
 }
 
 fn render_rate_limit_indicator(indicator: GitHubRateLimitIndicator) -> impl IntoElement {

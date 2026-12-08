@@ -11,6 +11,7 @@ use harbor_domain::preferences::{InboxLayout, InboxSection};
 use crate::{
     actions::{INBOX_SECTION_REORDER_CONTEXT, MoveInboxSectionDown, MoveInboxSectionUp},
     dropdown::dropdown_menu_surface,
+    icons::Octicon,
     visual::color,
     workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode},
 };
@@ -117,10 +118,11 @@ impl AppView {
             .trigger(
                 Button::new("inbox-display-options")
                     .accessibility_label("Inbox display options")
-                    .label("Display")
-                    .dropdown_caret(true)
+                    .icon(Octicon::Rows)
+                    .tooltip("Display options")
                     .ghost()
                     .small()
+                    .compact()
                     .disabled(
                         self.preferences.loading || !self.repository_state.has_configured_repo(),
                     ),

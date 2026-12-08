@@ -1,5 +1,5 @@
 use crate::gpui_component::{tab::TabBar, tooltip::Tooltip};
-use gpui::{Context, IntoElement, div, prelude::*, px};
+use gpui::{Context, IntoElement, div, prelude::*};
 use harbor_domain::PullRequest;
 
 use crate::{
@@ -40,8 +40,9 @@ impl AppView {
             .iter()
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
-        // While the overview loads, known counts take their space invisibly, so the tabs do not
-        // shift when they appear.
+        // Trailing counts and icons take only their own width, so every tab keeps equal padding
+        // on both sides. While the overview loads they take that space invisibly, so the tabs
+        // do not shift when they appear.
         let count_slot = |selector: &'static str, count: Option<usize>, tone: Tone| {
             count.map(|count| {
                 div()
@@ -67,16 +68,13 @@ impl AppView {
                     Tone::Neutral,
                 ),
                 PanelTab::Commits => count_slot("commits-tab-count", commit_count, Tone::Neutral),
-                PanelTab::Checks => Some(
+                PanelTab::Checks => check_indicator.map(|indicator| {
                     div()
                         .flex_none()
-                        .w(px(16.))
-                        .when_some(
-                            check_indicator.filter(|_| show_counts),
-                            |slot, indicator| slot.child(render_check_indicator(indicator)),
-                        )
-                        .into_any_element(),
-                ),
+                        .when(!show_counts, |slot| slot.opacity(0.))
+                        .child(render_check_indicator(indicator))
+                        .into_any_element()
+                }),
                 PanelTab::Actions | PanelTab::Logs => None,
             };
             navigation_tab(tab.label(), tab == self.active_tab, trailing)

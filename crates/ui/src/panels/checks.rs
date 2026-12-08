@@ -14,8 +14,7 @@ use crate::{
 
 use super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton, render_panel_card, render_panel_header,
-    sync_virtual_list_item_count,
+    render_loading_panel_skeleton, render_panel_card, sync_virtual_list_item_count,
 };
 use crate::panels::count_label;
 
@@ -60,10 +59,6 @@ pub(crate) fn render_checks_panel(
         .flex_1()
         .min_h_0()
         .gap_2()
-        .child(render_panel_header(
-            "Checks",
-            Some(check_panel_header_detail(summary)),
-        ))
         .child(
             div()
                 .flex()
@@ -104,7 +99,16 @@ pub(crate) fn render_checks_panel(
                     Tone::Neutral,
                     active_filter,
                     cx,
-                )),
+                ))
+                .when(summary.pending > 0, |element| {
+                    element.child(
+                        div()
+                            .ml_auto()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child(check_progress_label(summary)),
+                    )
+                }),
         )
         .when(is_loading && check_runs.is_empty(), |element| {
             element.child(render_loading_panel_skeleton(
@@ -243,13 +247,9 @@ fn check_filter_label(filter: CheckRunFilter) -> &'static str {
     }
 }
 
-fn check_panel_header_detail(summary: ChecksSummary) -> String {
-    if summary.pending > 0 {
-        let completed = summary.total.saturating_sub(summary.pending);
-        format!("{completed} of {} complete", summary.total)
-    } else {
-        check_count_label(summary.total)
-    }
+fn check_progress_label(summary: ChecksSummary) -> String {
+    let completed = summary.total.saturating_sub(summary.pending);
+    format!("{completed} of {} complete", summary.total)
 }
 
 fn render_check_group_header(group: CheckRunGroup, cx: &mut Context<AppView>) -> impl IntoElement {

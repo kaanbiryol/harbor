@@ -43,6 +43,9 @@ fn main() {
         // Match the stock window and divider colors to the app palette in `ui::visual`.
         theme.background = gpui::rgb(0x0e0f11).into();
         theme.border = gpui::rgb(0x1f2125).into();
+        // The stock selected-row color is a saturated blue; keep selection the neutral gray
+        // `ui::visual::color::row_selected` uses everywhere else.
+        theme.list_active = gpui::rgb(0x1c1d21).into();
         bind_keys(cx);
         set_app_menus(cx);
 

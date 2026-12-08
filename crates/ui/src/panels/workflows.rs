@@ -11,14 +11,13 @@ use crate::visual::color;
 use crate::workspace::AppView;
 
 use super::{
-    render_empty_state, render_error_panel_card, render_loading_skeleton_rows, render_panel_header,
+    render_empty_state, render_error_panel_card, render_loading_skeleton_rows,
     sync_virtual_list_item_count,
 };
 
 mod runs;
 mod sidebar;
 
-use crate::panels::count_label;
 use runs::{RepositoryWorkflowRunsRenderInput, render_repository_workflow_runs};
 use sidebar::render_workflow_sidebar;
 
@@ -75,16 +74,6 @@ pub(crate) fn render_actions_panel(
     sync_virtual_list_item_count(&workflow_list_state, repository_workflows.len() + 1);
     sync_virtual_list_item_count(&run_list_state, repository_workflow_runs.len());
 
-    let metadata = Some(if repository.is_some() {
-        format!(
-            "{}, {}",
-            count_label(repository_workflows.len(), "workflow", "workflows"),
-            count_label(repository_workflow_runs.len(), "run", "runs")
-        )
-    } else {
-        "No repository selected".to_string()
-    });
-
     div()
         .id("actions-panel")
         .flex()
@@ -92,7 +81,6 @@ pub(crate) fn render_actions_panel(
         .flex_1()
         .min_h_0()
         .gap_2()
-        .child(render_panel_header("Actions", metadata))
         .when(repository.is_none(), |element| {
             element.child(
                 render_empty_state(

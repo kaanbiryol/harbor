@@ -164,19 +164,13 @@ impl AppView {
                 .max_w_full()
                 .flex_shrink(1.)
                 .font_family(mono_font.clone())
-                .child(
-                    Icon::new(Octicon::GitBranch)
-                        .xsmall()
-                        .flex_none()
-                        .text_color(color::accent()),
-                )
+                .child(self.render_copy_chip_icon(HeaderCopyTarget::Branch))
                 .child(render_branch_ref("pull-request-head-ref", &pr.head_ref, 18))
                 .child(div().flex_none().text_color(color::text_muted()).child("→"))
                 .child(
                     render_branch_ref("pull-request-base-ref", &pr.base_ref, 15)
                         .text_color(color::text_muted()),
-                )
-                .child(self.render_copy_indicator(HeaderCopyTarget::Branch)),
+                ),
             )
             .child(
                 self.render_copyable_chip(
@@ -187,8 +181,8 @@ impl AppView {
                 )
                 .debug_selector(|| "pull-request-commit-chip".to_string())
                 .font_family(mono_font)
-                .child(short_head_sha)
-                .child(self.render_copy_indicator(HeaderCopyTarget::Commit)),
+                .child(self.render_copy_chip_icon(HeaderCopyTarget::Commit))
+                .child(short_head_sha),
             );
         div().child(metadata).when_some(
             self.selected
@@ -439,6 +433,13 @@ impl HeaderCopyTarget {
         }
     }
 
+    fn icon(self) -> Octicon {
+        match self {
+            Self::Branch => Octicon::GitBranch,
+            Self::Commit => Octicon::GitCommit,
+        }
+    }
+
     fn tooltip(self) -> &'static str {
         match self {
             Self::Branch => "Copy branch name",
@@ -479,27 +480,14 @@ impl AppView {
             }))
     }
 
-    /// Kept in the layout while hidden so hovering does not resize the chip.
-    fn render_copy_indicator(&self, target: HeaderCopyTarget) -> impl IntoElement {
-        let copied = self.header_copy.copied == Some(target);
-        div().flex_none().map(|indicator| {
-            if copied {
-                indicator.child(
-                    Icon::new(Octicon::Check)
-                        .xsmall()
-                        .text_color(color::success()),
-                )
-            } else {
-                indicator
-                    .opacity(0.)
-                    .group_hover(target.group(), |style| style.opacity(1.))
-                    .child(
-                        Icon::new(Octicon::Copy)
-                            .xsmall()
-                            .text_color(color::text_muted()),
-                    )
-            }
-        })
+    /// The chip's leading icon turns into a check once copied, so the chip never changes size.
+    fn render_copy_chip_icon(&self, target: HeaderCopyTarget) -> impl IntoElement {
+        let (icon, color) = if self.header_copy.copied == Some(target) {
+            (Octicon::Check, color::success())
+        } else {
+            (target.icon(), color::accent())
+        };
+        Icon::new(icon).xsmall().flex_none().text_color(color)
     }
 
     fn copy_header_value(

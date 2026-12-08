@@ -616,13 +616,14 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 
     cx.simulate_keystrokes("cmd-shift-p");
     cx.run_until_parked();
-    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(view.read_with(cx, |view, _| view.command_palette_open));
+    assert!(cx.debug_bounds("command-palette").is_some());
 
     cx.simulate_input("go to checks");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 
-    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(!view.read_with(cx, |view, _| view.command_palette_open));
     view.read_with(cx, |view, _| assert_eq!(view.active_tab, PanelTab::Checks));
 }
 

@@ -114,6 +114,7 @@ pub struct AppView {
     pub(crate) file_filter_popover_open: bool,
     review_action_comment: ReviewActionCommentDialogState,
     command_palette: Entity<CommandState>,
+    command_palette_open: bool,
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
     pub(crate) action_runtime: ActionRuntimeState,

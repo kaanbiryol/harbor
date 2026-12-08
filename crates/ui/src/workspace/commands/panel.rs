@@ -156,6 +156,7 @@ impl AppView {
         }
 
         self.inbox_ui.search_open = true;
+        self.command_palette_open = false;
         self.repository_state.repository_switcher_open = false;
         self.file_filter_popover_open = false;
         self.review_action_comment.target = None;

@@ -124,7 +124,7 @@ impl AppView {
         });
         let repository_search_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search repositories...")
+                .placeholder("Switch repository…")
                 .clean_on_escape()
         });
         let pull_request_filter_query_input = cx.new(|cx| {
@@ -311,6 +311,7 @@ impl AppView {
                 input: review_action_comment_input,
             },
             command_palette,
+            command_palette_open: false,
             overview_comment_input,
             pull_request_editor: PullRequestEditorState {
                 description_input: pull_request_description_input,

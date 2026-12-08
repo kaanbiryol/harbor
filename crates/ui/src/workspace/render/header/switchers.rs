@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::gpui_component::{
-    Disableable, Sizable, StyledExt,
+    Disableable, Icon, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     input::Input,
     popover::Popover,
@@ -9,7 +9,8 @@ use crate::gpui_component::{
 use gpui::{Anchor, Context, div, prelude::*, px, uniform_list};
 
 use crate::{
-    dropdown::{dropdown_menu_section, dropdown_menu_surface},
+    dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
+    icons::Octicon,
     visual::color,
     workspace::{AppView, RepositorySwitcherChoice, normalized_search_query},
 };
@@ -102,7 +103,7 @@ impl AppView {
             .content(move |_, _window, popover_cx| {
                 let view = view.clone();
                 let popover = popover_cx.entity().clone();
-                let mut menu = dropdown_menu_surface(popover_cx, 460.0)
+                let mut menu = dropdown_menu_surface(popover_cx, 340.0)
                     .id("repository-switcher-menu")
                     .on_key_down({
                         let view = view.clone();
@@ -112,14 +113,21 @@ impl AppView {
                     })
                     .max_h(px(520.))
                     .overflow_hidden()
-                    .p_2()
-                    .child(dropdown_menu_section("search repositories"))
+                    .flex()
+                    .flex_col()
+                    .p_1()
                     .child(
-                        div()
-                            .px_1()
-                            .pb_2()
-                            .child(Input::new(&repository_search_input).small().cleanable(true)),
-                    );
+                        Input::new(&repository_search_input)
+                            .small()
+                            .appearance(false)
+                            .cleanable(true)
+                            .prefix(
+                                Icon::new(Octicon::Search)
+                                    .xsmall()
+                                    .text_color(color::text_muted()),
+                            ),
+                    )
+                    .child(dropdown_menu_separator());
 
                 if let Some(error) = repository_error.clone() {
                     menu = menu.child(render_switcher_error_row(error));
@@ -207,20 +215,23 @@ impl AppView {
 
                                 rows
                             })
-                            .h(px(list_height))
+                            .h(list_height)
                             .w_full()
                             .min_h_0()
                         };
 
                     if !pinned_choices.is_empty() {
                         menu = menu
-                            .child(dropdown_menu_section("pinned"))
+                            .child(dropdown_menu_section("Pinned").pt_1())
                             .child(render_choices("pinned-repository-list", pinned_choices));
                     }
                     if !repository_choices.is_empty() {
-                        menu = menu.child(dropdown_menu_section("repositories")).child(
-                            render_choices("repository-switcher-list", repository_choices),
-                        );
+                        menu = menu
+                            .child(dropdown_menu_section("Repositories").pt_1())
+                            .child(render_choices(
+                                "repository-switcher-list",
+                                repository_choices,
+                            ));
                     }
                 }
 

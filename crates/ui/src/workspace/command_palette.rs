@@ -1,15 +1,14 @@
-use std::{cell::Cell, rc::Rc};
-
 use crate::gpui_component::{
-    Root, WindowExt,
+    WindowExt,
     command::{Command, CommandGroup, CommandItem},
 };
 use gpui::{
-    Action, Context, Focusable, InteractiveElement, ParentElement, SharedString, Styled, Window,
-    div, px,
+    Action, Context, Focusable, IntoElement, ParentElement, SharedString, Styled, Window, px,
 };
 
 use crate::actions::*;
+use crate::panels::{palette_panel, render_palette_hints, render_palette_overlay};
+use crate::visual::color;
 use crate::workspace::AppView;
 
 struct PaletteGroup {
@@ -117,69 +116,87 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if window.root::<Root>().flatten().is_none() || window.has_active_dialog(cx) {
+        if window.has_active_dialog(cx) {
             return;
         }
 
-        self.command_palette
-            .update(cx, |palette, cx| palette.set_query("", window, cx));
-
-        let palette = self.command_palette.clone();
-        let workspace_focus = self.focus_handle.clone();
-        let groups = Rc::new(palette_groups(self.is_pull_request_open()));
-        let focus_on_mount = Rc::new(Cell::new(true));
-        window.open_dialog(cx, move |dialog, _, _| {
-            let palette = palette.clone();
-            let workspace_focus = workspace_focus.clone();
-            let groups = groups.clone();
-            let focus_on_mount = focus_on_mount.clone();
-            dialog
-                .close_button(false)
-                .w(px(560.))
-                .p_0()
-                .content(move |content, window, cx| {
-                    if focus_on_mount.replace(false) {
-                        let palette = palette.clone();
-                        window.defer(cx, move |window, cx| {
-                            palette.read(cx).focus_handle(cx).focus(window, cx);
-                        });
-                    }
-
-                    let confirm_groups = groups.clone();
-                    let workspace_focus = workspace_focus.clone();
-                    let command = groups.iter().fold(
-                        Command::new(&palette)
-                            .bordered(false)
-                            .placeholder("Type a command…")
-                            .max_h(px(400.))
-                            .highlight_matches(true)
-                            .on_confirm(move |index, window, cx| {
-                                window.close_dialog(cx);
-                                window.focus(&workspace_focus, cx);
-                                // The palette's own dispatch runs from the dialog layer, which
-                                // sits outside the workspace's action handlers, so re-dispatch
-                                // from the workspace once it holds focus again.
-                                if let Some((_, action)) = confirm_groups
-                                    .get(index.section)
-                                    .and_then(|group| group.commands.get(index.row))
-                                {
-                                    window.dispatch_action(action.boxed_clone(), cx);
-                                }
-                            }),
-                        |command, group| {
-                            command.group(CommandGroup::new().label(group.label).items(
-                                group.commands.iter().map(|(label, action)| {
-                                    CommandItem::new()
-                                        .label(label.clone())
-                                        .action(action.boxed_clone())
-                                }),
-                            ))
-                        },
-                    );
-                    // The dialog layer sits outside the workspace, so without the
-                    // workspace key context the palette finds no keybinding hints.
-                    content.child(div().key_context(KEY_CONTEXT).child(command))
-                })
+        self.inbox_ui.search_open = false;
+        self.clear_pull_request_search();
+        self.repository_state.repository_switcher_open = false;
+        self.file_filter_popover_open = false;
+        self.command_palette_open = true;
+        self.command_palette.update(cx, |palette, cx| {
+            palette.set_query("", window, cx);
+            palette.focus_handle(cx).focus(window, cx);
         });
+        cx.notify();
+    }
+
+    fn close_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.command_palette_open = false;
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    /// Runs after the confirmed command, which may already have closed the menu and moved focus
+    /// elsewhere, such as into pull request search, so focus returns only if the menu still holds it.
+    fn finish_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let palette_focused = self
+            .command_palette
+            .read(cx)
+            .focus_handle(cx)
+            .contains_focused(window, cx);
+        self.command_palette_open = false;
+        if palette_focused {
+            window.focus(&self.focus_handle, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn render_command_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let command =
+            palette_groups(self.is_pull_request_open())
+                .into_iter()
+                .fold(
+                    Command::new(&self.command_palette)
+                        .bordered(false)
+                        .bg(color::elevated_background())
+                        .placeholder("Type a command…")
+                        .max_h(px(400.))
+                        .highlight_matches(true)
+                        .on_confirm({
+                            let view = view.clone();
+                            move |_, window, cx| {
+                                view.update(cx, |view, cx| view.finish_command_palette(window, cx));
+                            }
+                        })
+                        .on_cancel({
+                            let view = view.clone();
+                            move |window, cx| {
+                                view.update(cx, |view, cx| view.close_command_palette(window, cx));
+                            }
+                        }),
+                    |command, group| {
+                        command.group(CommandGroup::new().label(group.label).items(
+                            group.commands.into_iter().map(|(label, action)| {
+                                CommandItem::new().label(label).action(action)
+                            }),
+                        ))
+                    },
+                );
+
+        render_palette_overlay(
+            move |window, cx| {
+                view.update(cx, |view, cx| view.close_command_palette(window, cx));
+            },
+            palette_panel("command-palette")
+                .child(command)
+                .child(render_palette_hints(&[
+                    ("↑↓", "Move"),
+                    ("↵", "Run"),
+                    ("Esc", "Close"),
+                ])),
+        )
     }
 }

@@ -8,8 +8,8 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    AnyElement, Div, ElementId, IntoElement, ListState, RenderOnce, SharedString, div, prelude::*,
-    px,
+    AnyElement, App, Div, ElementId, IntoElement, ListState, MouseButton, RenderOnce, SharedString,
+    Stateful, Window, deferred, div, prelude::*, px, rgba,
 };
 
 use harbor_domain::{CheckConclusion, CheckStatus};
@@ -72,44 +72,13 @@ where
     }
 }
 
-pub(crate) fn render_panel_header(
-    title: impl Into<String>,
-    metadata: Option<String>,
-) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap_3()
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .truncate()
-                .font_medium()
-                .text_color(color::text_primary())
-                .child(title.into()),
-        )
-        .when_some(metadata, |element, metadata| {
-            element.child(
-                div()
-                    .flex_none()
-                    .max_w(px(280.0))
-                    .truncate()
-                    .text_xs()
-                    .text_color(color::text_muted())
-                    .child(metadata),
-            )
-        })
-}
-
+/// A list without a surrounding box: a top hairline, with each row drawing its own divider.
 pub(crate) fn render_panel_card() -> Div {
     div()
         .w_full()
         .min_w_0()
-        .border_1()
+        .border_t_1()
         .border_color(color::border())
-        .bg(color::content_background())
 }
 
 pub(crate) fn render_empty_state(
@@ -514,6 +483,68 @@ pub(crate) fn render_key_hint(key: impl Into<SharedString>) -> Div {
         .line_height(layout::scaled(16.))
         .text_color(color::text_muted())
         .child(key.into())
+}
+
+/// A centered panel over the whole window, shared by pull request search and the command menu.
+pub(crate) fn render_palette_overlay(
+    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
+    panel: impl IntoElement,
+) -> impl IntoElement {
+    deferred(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_start()
+            .justify_center()
+            .pt(px(96.))
+            .bg(rgba(0x00000066))
+            // Without this, the click that closes the palette also lands on the list below.
+            .occlude()
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                on_dismiss(window, cx)
+            })
+            .child(panel),
+    )
+    .with_priority(1)
+}
+
+pub(crate) fn palette_panel(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.to_string())
+        .occlude()
+        .w(px(600.))
+        .max_h(px(520.))
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .rounded_lg()
+        .border_1()
+        .border_color(color::border_strong())
+        .bg(color::elevated_background())
+        .shadow_lg()
+}
+
+pub(crate) fn render_palette_hints(hints: &[(&'static str, &'static str)]) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .h(px(32.))
+        .border_t_1()
+        .border_color(color::border())
+        .text_xs()
+        .text_color(color::text_muted())
+        .children(hints.iter().map(|(key, label)| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(render_key_hint(*key))
+                .child(*label)
+        }))
 }
 
 #[cfg(test)]

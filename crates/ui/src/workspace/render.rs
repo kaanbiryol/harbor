@@ -227,5 +227,8 @@ impl Render for AppView {
             .when(!show_auth_gate && self.inbox_ui.search_open, |element| {
                 element.child(self.render_pull_request_search_palette(cx))
             })
+            .when(self.command_palette_open, |element| {
+                element.child(self.render_command_palette(cx))
+            })
     }
 }

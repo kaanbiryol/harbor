@@ -18,8 +18,7 @@ use crate::{
     workflow_logs::WorkflowLogView,
 };
 
-use super::{render_error_panel_card, render_panel_header};
-use crate::panels::count_label;
+use super::render_error_panel_card;
 
 pub(crate) fn render_logs_panel(
     view: &WorkflowLogView,
@@ -81,49 +80,6 @@ fn render_log_header(
         .min_h_0()
         .min_w_0()
         .gap_2()
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_2()
-                .child(render_panel_header(
-                    "Logs",
-                    (!view.runs_loading)
-                        .then(|| count_label(view.runs.as_slice().len(), "workflow", "workflows")),
-                ))
-                .child(div().flex_1())
-                .when(!all_skipped, |element| {
-                    element.child(
-                        Button::new("load-workflow-logs")
-                            .icon(Octicon::Sync)
-                            .label(if chunk.is_some() {
-                                "Refresh"
-                            } else {
-                                "Load logs"
-                            })
-                            .small()
-                            .ghost()
-                            .loading(state.is_loading())
-                            .disabled(run.is_none() || state.is_loading() || all_skipped)
-                            .on_click(
-                                cx.listener(|view, _, _, cx| view.load_selected_workflow_logs(cx)),
-                            ),
-                    )
-                })
-                .when_some(run, |element, run| {
-                    let url = run.html_url.clone();
-                    element.child(
-                        Button::new("open-log-run")
-                            .accessibility_label("Open run in GitHub")
-                            .icon(Octicon::LinkExternal)
-                            .tooltip("Open run in GitHub")
-                            .small()
-                            .ghost()
-                            .on_click(move |_, _, cx| cx.open_url(&url)),
-                    )
-                }),
-        )
         .child(
             div()
                 .flex()
@@ -194,7 +150,37 @@ fn render_log_header(
                             })
                             .unwrap_or_else(|| "No workflow run".into()),
                         ),
-                ),
+                )
+                .when(!all_skipped, |element| {
+                    element.child(
+                        Button::new("load-workflow-logs")
+                            .icon(Octicon::Sync)
+                            .label(if chunk.is_some() {
+                                "Refresh"
+                            } else {
+                                "Load logs"
+                            })
+                            .small()
+                            .ghost()
+                            .loading(state.is_loading())
+                            .disabled(run.is_none() || state.is_loading() || all_skipped)
+                            .on_click(
+                                cx.listener(|view, _, _, cx| view.load_selected_workflow_logs(cx)),
+                            ),
+                    )
+                })
+                .when_some(run, |element, run| {
+                    let url = run.html_url.clone();
+                    element.child(
+                        Button::new("open-log-run")
+                            .accessibility_label("Open run in GitHub")
+                            .icon(Octicon::LinkExternal)
+                            .tooltip("Open run in GitHub")
+                            .small()
+                            .ghost()
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                    )
+                }),
         )
 }
 

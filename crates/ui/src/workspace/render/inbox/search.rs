@@ -4,15 +4,13 @@ use crate::gpui_component::{
     input::Input,
 };
 use gpui::{
-    App, Context, Entity, IntoElement, KeyDownEvent, Window, deferred, div, prelude::*, px, rgba,
-    uniform_list,
+    App, Context, Entity, IntoElement, KeyDownEvent, Window, div, prelude::*, px, uniform_list,
 };
 
 use crate::{
-    actions::OpenPullRequestSearch,
     icons::Octicon,
-    panels::render_key_hint,
-    visual::{color, layout},
+    panels::{palette_panel, render_palette_hints, render_palette_overlay},
+    visual::color,
     workspace::{AppView, normalized_search_query},
 };
 
@@ -21,33 +19,7 @@ use super::search_rows::{
     render_pull_request_search_row,
 };
 
-const SEARCH_PALETTE_WIDTH: f32 = 600.0;
-
 impl AppView {
-    pub(super) fn render_pull_request_inbox_search(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        Button::new("search-pull-request-inbox")
-            .accessibility_label("Search pull requests")
-            .ghost()
-            .small()
-            .w_full()
-            .h(layout::scaled(30.))
-            .disabled(self.current_repository().is_none())
-            .child(
-                div()
-                    .flex_1()
-                    .text_sm()
-                    .text_color(color::text_secondary())
-                    .child("Search pull requests"),
-            )
-            .child(render_key_hint("⌘P"))
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
-            }))
-    }
-
     /// A centered palette over the whole window, like the command menu, so search works from
     /// the list and from an open pull request.
     pub(crate) fn render_pull_request_search_palette(
@@ -202,83 +174,49 @@ impl AppView {
                 .into_any_element()
         };
 
-        deferred(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_start()
-                .justify_center()
-                .pt(px(96.))
-                .bg(rgba(0x00000066))
-                // Without this, the click that closes the palette also lands on the list below.
-                .occlude()
-                .on_mouse_down(
-                    gpui::MouseButton::Left,
-                    cx.listener(|view, _, window, cx| view.close_pull_request_search(window, cx)),
-                )
+        render_palette_overlay(
+            {
+                let view = view.clone();
+                move |window, cx| {
+                    view.update(cx, |view, cx| view.close_pull_request_search(window, cx));
+                }
+            },
+            palette_panel("pull-request-search-palette")
+                .capture_key_down({
+                    let view = view.clone();
+                    move |event, window, cx| {
+                        handle_pull_request_search_key(event, &view, window, cx);
+                    }
+                })
                 .child(
                     div()
-                        .id("pull-request-search-palette")
-                        .debug_selector(|| "pull-request-search-palette".to_string())
-                        .occlude()
-                        .w(px(SEARCH_PALETTE_WIDTH))
-                        .max_h(px(520.))
                         .flex()
-                        .flex_col()
-                        .overflow_hidden()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(color::border_strong())
-                        .bg(color::elevated_background())
-                        .shadow_lg()
-                        .capture_key_down({
-                            let view = view.clone();
-                            move |event, window, cx| {
-                                handle_pull_request_search_key(event, &view, window, cx);
-                            }
-                        })
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .h(px(48.))
+                        .border_b_1()
+                        .border_color(color::border())
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .px_3()
-                                .h(px(48.))
-                                .border_b_1()
-                                .border_color(color::border())
-                                .child(
-                                    Icon::new(Octicon::Search)
-                                        .small()
-                                        .text_color(color::text_muted()),
-                                )
-                                .child(
-                                    div().flex_1().child(
-                                        Input::new(&self.inbox_ui.search_input)
-                                            .appearance(false)
-                                            .cleanable(true),
-                                    ),
-                                ),
+                            Icon::new(Octicon::Search)
+                                .small()
+                                .text_color(color::text_muted()),
                         )
-                        .child(div().p_1p5().child(body))
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_3()
-                                .px_3()
-                                .h(px(32.))
-                                .border_t_1()
-                                .border_color(color::border())
-                                .text_xs()
-                                .text_color(color::text_muted())
-                                .child(search_hint("↑↓", "Move"))
-                                .child(search_hint("↵", "Open"))
-                                .child(search_hint("Esc", "Close")),
+                            div().flex_1().child(
+                                Input::new(&self.inbox_ui.search_input)
+                                    .appearance(false)
+                                    .cleanable(true),
+                            ),
                         ),
-                ),
+                )
+                .child(div().p_1p5().child(body))
+                .child(render_palette_hints(&[
+                    ("↑↓", "Move"),
+                    ("↵", "Open"),
+                    ("Esc", "Close"),
+                ])),
         )
-        .with_priority(1)
     }
 
     pub(crate) fn close_pull_request_search(
@@ -291,15 +229,6 @@ impl AppView {
         window.focus(&self.focus_handle, cx);
         cx.notify();
     }
-}
-
-fn search_hint(key: &'static str, label: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(render_key_hint(key))
-        .child(label)
 }
 
 fn handle_pull_request_search_key(

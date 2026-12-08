@@ -14,8 +14,7 @@ use crate::{
 
 use super::{
     people::render_avatar, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton, render_panel_card, render_panel_header,
-    sync_virtual_list_item_count,
+    render_loading_panel_skeleton, render_panel_card, sync_virtual_list_item_count,
 };
 
 pub(crate) struct CommitsPanelRenderInput<'a> {
@@ -45,10 +44,6 @@ pub(crate) fn render_commits_panel(
         .flex_1()
         .min_h_0()
         .gap_2()
-        .child(render_panel_header(
-            "Commits",
-            Some(format!("{} commits", commits.len())),
-        ))
         .when(is_loading && commits.is_empty(), |element| {
             element.child(render_loading_panel_skeleton(
                 "commits-loading-skeleton",

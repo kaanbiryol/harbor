@@ -1,8 +1,6 @@
 use gpui::{Context, IntoElement, div, prelude::*, px};
 
 use crate::{
-    actions::OpenCommandPalette,
-    panels::render_key_hint,
     visual::{color, layout},
     workspace::{AppView, PullRequestInboxMode},
 };
@@ -33,19 +31,10 @@ impl AppView {
             .border_r_1()
             .border_color(color::border())
             .child(div().pb_2().child(self.render_repository_switcher(cx)))
-            .child(self.render_pull_request_inbox_search(cx))
-            .child(render_sidebar_command(
-                "views-sidebar-commands",
-                "Commands",
-                "⌘K",
-                cx.listener(|view, _, window, cx| {
-                    view.open_command_palette(&OpenCommandPalette, window, cx);
-                }),
-            ))
             .child(
                 div()
                     .px_2()
-                    .pt_4()
+                    .pt_2()
                     .pb_1()
                     .text_xs()
                     .text_color(color::text_muted())
@@ -96,27 +85,4 @@ impl AppView {
                     }))
             }))
     }
-}
-
-fn render_sidebar_command(
-    id: &'static str,
-    label: &'static str,
-    key: &'static str,
-    on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id)
-        .h(layout::scaled(30.))
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_2()
-        .rounded(px(6.))
-        .text_sm()
-        .text_color(color::text_secondary())
-        .cursor_pointer()
-        .hover(|style| style.bg(color::row_hover()))
-        .on_click(on_click)
-        .child(div().flex_1().child(label))
-        .child(render_key_hint(key))
 }

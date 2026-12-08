@@ -333,7 +333,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn pagination_footer_fits_between_the_list_and_key_hints(cx: &mut TestAppContext) {
+    async fn pagination_footer_sits_at_the_bottom_of_the_inbox(cx: &mut TestAppContext) {
         let (_, cx) = open_workspace_window(cx, |window, cx| {
             cx.new(|cx| {
                 let mut view =
@@ -361,11 +361,12 @@ mod tests {
         let footer = cx
             .debug_bounds("pull-request-inbox-page-footer")
             .expect("pagination footer should be visible before scrolling");
-        let hints = cx.debug_bounds("inbox-key-hints").expect("keyboard hints");
+        let inbox = cx.debug_bounds("pull-request-inbox").expect("inbox");
 
         assert_eq!(list.bottom(), footer.top());
         assert!(footer.size.height > px(0.));
-        assert_eq!(footer.bottom(), hints.top());
+        assert_eq!(footer.bottom(), inbox.bottom());
+        assert!(cx.debug_bounds("inbox-key-hints").is_some());
     }
 
     #[gpui::test]
