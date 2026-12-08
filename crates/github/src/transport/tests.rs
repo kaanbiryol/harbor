@@ -3,6 +3,7 @@ use std::io::{Cursor, Write};
 use serde_json::json;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
+use super::errors::map_gh_auth_status_failure;
 use super::*;
 
 #[test]
@@ -163,6 +164,24 @@ fn maps_secondary_rate_limit_failures() {
         }
         other => panic!("expected secondary rate limit error, got {other:?}"),
     }
+}
+
+#[test]
+fn gh_auth_status_distinguishes_connection_failures_from_missing_auth() {
+    let timeout = b"github.com\n  X Timeout trying to log in to github.com account octocat (keyring)\n  - Active account: true";
+    let dns_failure =
+        b"Get \"https://api.github.com/\": dial tcp: lookup api.github.com: no such host";
+    for diagnostic in [timeout.as_slice(), dns_failure.as_slice()] {
+        assert!(matches!(
+            map_gh_auth_status_failure(b"", diagnostic),
+            GitHubError::ConnectionUnavailable
+        ));
+    }
+
+    assert!(matches!(
+        map_gh_auth_status_failure(b"", b"You are not logged in. To log in, run: gh auth login"),
+        GitHubError::UnauthenticatedCli
+    ));
 }
 
 #[test]

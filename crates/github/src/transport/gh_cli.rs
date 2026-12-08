@@ -11,7 +11,7 @@ use crate::{
 
 use super::{
     coordinator::{GitHubRequestKind, RequestCoordinator},
-    errors::{map_failed_status, map_spawn_error},
+    errors::{map_gh_auth_status_failure, map_spawn_error},
     gh_command::gh_command,
     graphql_field_arg, graphql_operation_name, graphql_read_key, graphql_variables_need_input,
     is_graphql_mutation, rest_get_read_key, rest_operation_name,
@@ -38,8 +38,19 @@ impl Default for GhCliTransport {
 
 impl GhCliTransport {
     pub async fn preflight(&self) -> Result<()> {
-        run_status(vec!["--version".to_string()]).await?;
-        run_status(vec!["auth".to_string(), "status".to_string()]).await
+        smol::unblock(|| {
+            let output = gh_command()
+                .args(["auth", "status"])
+                .output()
+                .map_err(map_spawn_error)?;
+
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(map_gh_auth_status_failure(&output.stdout, &output.stderr))
+            }
+        })
+        .await
     }
 
     async fn rest_write(&self, method: Method, path: &str, body: Value) -> Result<Value> {
@@ -235,17 +246,4 @@ fn rest_get_args(
     }
 
     args
-}
-
-async fn run_status(args: Vec<String>) -> Result<()> {
-    smol::unblock(move || {
-        let output = gh_command().args(args).output().map_err(map_spawn_error)?;
-
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(map_failed_status(&output.stdout, &output.stderr))
-        }
-    })
-    .await
 }

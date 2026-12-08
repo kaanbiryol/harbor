@@ -8,23 +8,21 @@ use crate::{
     actions::{SignInToGitHub, UseGitHubCli},
     icons::Octicon,
     visual::color,
-    workspace::{AppView, GitHubCliAvailability},
+    workspace::AppView,
 };
 
 use super::auth_preview::{render_auth_option_reason, render_signed_out_workspace_preview};
 
 impl AppView {
     pub(super) fn render_signed_out_github_gate(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let oauth_reason = self.github_oauth_unavailable_reason().map(str::to_string);
-        let cli_reason = self
-            .github_cli_availability()
-            .unavailable_reason()
-            .map(str::to_string);
-        let oauth_disabled = oauth_reason.is_some();
-        let cli_disabled = !matches!(
-            self.github_cli_availability(),
-            GitHubCliAvailability::Available
-        );
+        let oauth_reason = self.github_oauth_unavailable_reason();
+        let cli_availability = self.github_cli_availability();
+        let cli_retry = cli_availability.can_retry();
+        let cli_label = if cli_retry {
+            "Retry GitHub CLI"
+        } else {
+            "Use GitHub CLI"
+        };
 
         div()
             .size_full()
@@ -87,7 +85,7 @@ impl AppView {
                                     .icon(Octicon::MarkGithub)
                                     .child("Continue with GitHub")
                                     .w_full()
-                                    .disabled(oauth_disabled)
+                                    .disabled(oauth_reason.is_some())
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.sign_in_to_github(&SignInToGitHub, window, cx);
                                     })),
@@ -97,18 +95,41 @@ impl AppView {
                             })
                             .child(
                                 Button::new("github-auth-empty-state-gh-cli")
-                                    .accessibility_label("Use GitHub CLI")
+                                    .accessibility_label(cli_label)
                                     .large()
-                                    .icon(Octicon::Terminal)
-                                    .child("Use GitHub CLI")
+                                    .icon(if cli_retry {
+                                        Octicon::Sync
+                                    } else {
+                                        Octicon::Terminal
+                                    })
+                                    .child(cli_label)
                                     .w_full()
-                                    .disabled(cli_disabled)
+                                    .disabled(!cli_availability.can_use())
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.use_github_cli(&UseGitHubCli, window, cx);
                                     })),
                             )
-                            .when_some(cli_reason, |element, reason| {
-                                element.child(render_auth_option_reason(reason))
+                            .when_some(cli_availability.unavailable_reason(), |element, reason| {
+                                if cli_retry {
+                                    element.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .rounded_sm()
+                                            .bg(color::warning_background())
+                                            .p_2()
+                                            .child(
+                                                Icon::new(Octicon::Alert)
+                                                    .small()
+                                                    .flex_none()
+                                                    .text_color(color::warning()),
+                                            )
+                                            .child(render_auth_option_reason(reason)),
+                                    )
+                                } else {
+                                    element.child(render_auth_option_reason(reason))
+                                }
                             }),
                     ),
             )

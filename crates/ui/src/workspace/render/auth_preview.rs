@@ -10,7 +10,7 @@ use elements::{
     render_auth_preview_pill, render_auth_preview_skeleton_row, render_auth_preview_tab,
 };
 
-pub(super) fn render_auth_option_reason(reason: String) -> impl IntoElement {
+pub(super) fn render_auth_option_reason(reason: &'static str) -> impl IntoElement {
     div()
         .text_xs()
         .text_color(color::text_muted())

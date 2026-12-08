@@ -48,16 +48,33 @@ impl Default for AuthUiState {
 pub(crate) enum GitHubCliAvailability {
     Checking,
     Available,
-    Unavailable(String),
+    Unavailable {
+        reason: &'static str,
+        retryable: bool,
+    },
 }
 
 impl GitHubCliAvailability {
-    pub(crate) fn unavailable_reason(&self) -> Option<&str> {
+    pub(crate) fn unavailable_reason(&self) -> Option<&'static str> {
         match self {
             Self::Checking => Some("Checking GitHub CLI…"),
             Self::Available => None,
-            Self::Unavailable(reason) => Some(reason.as_str()),
+            Self::Unavailable { reason, .. } => Some(reason),
         }
+    }
+
+    pub(crate) fn can_use(&self) -> bool {
+        matches!(self, Self::Available) || self.can_retry()
+    }
+
+    pub(crate) fn can_retry(&self) -> bool {
+        matches!(
+            self,
+            Self::Unavailable {
+                retryable: true,
+                ..
+            }
+        )
     }
 }
 

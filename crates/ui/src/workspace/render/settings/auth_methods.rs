@@ -23,17 +23,13 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
     let oauth_reason = if current_source == Some(GitHubAuthSource::OAuth) {
         None
     } else {
-        view_state
-            .github_oauth_unavailable_reason()
-            .map(str::to_string)
+        view_state.github_oauth_unavailable_reason()
     };
+    let cli_availability = view_state.github_cli_availability();
     let cli_reason = if current_source == Some(GitHubAuthSource::GhCli) {
         None
     } else {
-        view_state
-            .github_cli_availability()
-            .unavailable_reason()
-            .map(str::to_string)
+        cli_availability.unavailable_reason()
     };
 
     let oauth_row = render_auth_method_row(
@@ -41,7 +37,7 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
         "GitHub OAuth",
         "Device login. Harbor stores the OAuth token in app credentials.",
         current_source == Some(GitHubAuthSource::OAuth),
-        oauth_reason.as_deref(),
+        oauth_reason,
         render_auth_method_action(
             "settings-switch-github-oauth",
             "Switch to GitHub sign-in",
@@ -63,12 +59,12 @@ fn render_auth_method_rows(view_state: &AppView, view: Entity<AppView>) -> impl 
         "GitHub CLI",
         "Reuse your authenticated gh session. Harbor does not copy its token.",
         current_source == Some(GitHubAuthSource::GhCli),
-        cli_reason.as_deref(),
+        cli_reason,
         render_auth_method_action(
             "settings-switch-github-cli",
             "Switch to GitHub CLI",
             current_source == Some(GitHubAuthSource::GhCli),
-            cli_reason.is_some(),
+            !cli_availability.can_use(),
             move |_, window, cx| {
                 view.update(cx, |view, cx| {
                     view.switch_github_auth_to_gh_cli(&SwitchGitHubAuthToGhCli, window, cx);
@@ -124,7 +120,7 @@ fn render_auth_method_row(
     title: &'static str,
     description: &'static str,
     selected: bool,
-    disabled_reason: Option<&str>,
+    unavailable_reason: Option<&'static str>,
     action: impl IntoElement,
 ) -> impl IntoElement {
     div()
@@ -174,7 +170,7 @@ fn render_auth_method_row(
                                 .text_color(color::text_muted())
                                 .child(description),
                         )
-                        .when_some(disabled_reason.map(str::to_string), |element, reason| {
+                        .when_some(unavailable_reason, |element, reason| {
                             element
                                 .child(div().text_xs().text_color(color::warning()).child(reason))
                         }),

@@ -126,6 +126,28 @@ fn failure_message_from_body(body: &[u8]) -> String {
         .unwrap_or_default()
 }
 
+pub(super) fn map_gh_auth_status_failure(stdout: &[u8], stderr: &[u8]) -> GitHubError {
+    let message = String::from_utf8_lossy(stderr).to_ascii_lowercase();
+    if [
+        "timeout trying to log in",
+        "context deadline exceeded",
+        "i/o timeout",
+        "tls handshake timeout",
+        "error connecting to",
+        "no such host",
+        "network is unreachable",
+        "connection refused",
+        "connection reset",
+    ]
+    .iter()
+    .any(|pattern| message.contains(pattern))
+    {
+        GitHubError::ConnectionUnavailable
+    } else {
+        map_failed_status(stdout, stderr)
+    }
+}
+
 pub(super) fn map_failed_status(stdout: &[u8], stderr: &[u8]) -> GitHubError {
     let metadata = parse_rate_limit_metadata(stdout);
     let mut message = failure_message(stdout, stderr);

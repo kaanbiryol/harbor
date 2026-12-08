@@ -92,6 +92,8 @@ pub enum GitHubError {
     MissingCli,
     #[error("github cli is not authenticated")]
     UnauthenticatedCli,
+    #[error("could not reach GitHub")]
+    ConnectionUnavailable,
     #[error("github rate limit exceeded: {}", .0.message)]
     RateLimited(Box<GitHubRateLimit>),
     #[error("github secondary rate limit exceeded: {}", .0.message)]

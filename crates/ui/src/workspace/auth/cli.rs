@@ -1,5 +1,5 @@
 use gpui::{AppContext, Context, Window};
-use harbor_github::GhCliTransport;
+use harbor_github::{GhCliTransport, GitHubError};
 
 use crate::{
     actions::{SwitchGitHubAuthToGhCli, UseGitHubCli},
@@ -66,12 +66,10 @@ impl AppView {
                             }
                         }
                         Err(error) => {
-                            let reason = github_cli_unavailable_reason(error);
-                            view.auth.cli_availability =
-                                GitHubCliAvailability::Unavailable(reason.clone());
+                            let reason = view.record_github_cli_failure(error);
                             view.settings.auth_switch_status =
-                                Some(AuthSwitchStatus::Failed(reason.clone()));
-                            view.status = format!("GitHub CLI is unavailable: {reason}");
+                                Some(AuthSwitchStatus::Failed(reason.to_string()));
+                            view.status = reason.to_string();
                         }
                     }
 
@@ -121,12 +119,10 @@ impl AppView {
                             }
                         }
                         Err(error) => {
-                            let reason = github_cli_unavailable_reason(error);
-                            view.auth.cli_availability =
-                                GitHubCliAvailability::Unavailable(reason.clone());
+                            let reason = view.record_github_cli_failure(error);
                             view.auth.status = GitHubAuthStatus::SignedOut;
                             view.show_github_sign_in_required();
-                            view.status = format!("GitHub CLI is unavailable: {reason}");
+                            view.status = reason.to_string();
                         }
                     }
 
@@ -191,17 +187,39 @@ impl AppView {
                 cx,
                 "failed to update github cli availability",
                 move |view, cx| {
-                    view.auth.cli_availability = match result {
-                        Ok(()) => GitHubCliAvailability::Available,
+                    match result {
+                        Ok(()) => view.auth.cli_availability = GitHubCliAvailability::Available,
                         Err(error) => {
-                            GitHubCliAvailability::Unavailable(github_cli_unavailable_reason(error))
+                            view.record_github_cli_failure(error);
                         }
-                    };
+                    }
                     cx.notify();
                 },
             );
         })
         .detach();
+    }
+
+    fn record_github_cli_failure(&mut self, error: GitHubError) -> &'static str {
+        let (reason, retryable) = match error {
+            GitHubError::ConnectionUnavailable => (
+                "Can’t reach GitHub. Check your internet connection and try again.",
+                true,
+            ),
+            GitHubError::MissingCli => (
+                "GitHub CLI is not installed or not available on PATH.",
+                false,
+            ),
+            GitHubError::Unauthenticated | GitHubError::UnauthenticatedCli => {
+                ("Run gh auth login in your terminal to sign in.", false)
+            }
+            _ => (
+                "Could not check GitHub CLI. Run gh auth status in your terminal for details.",
+                true,
+            ),
+        };
+        self.auth.cli_availability = GitHubCliAvailability::Unavailable { reason, retryable };
+        reason
     }
 }
 
@@ -209,15 +227,32 @@ async fn preflight_github_cli() -> harbor_github::Result<()> {
     GhCliTransport::default().preflight().await
 }
 
-fn github_cli_unavailable_reason(error: harbor_github::GitHubError) -> String {
-    match error {
-        harbor_github::GitHubError::MissingCli => {
-            "GitHub CLI is not installed or not available on PATH.".to_string()
-        }
-        harbor_github::GitHubError::Unauthenticated
-        | harbor_github::GitHubError::UnauthenticatedCli => {
-            "Run `gh auth login` to authenticate GitHub CLI.".to_string()
-        }
-        error => error.to_string(),
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui::TestAppContext;
+
+    use super::*;
+    use crate::workspace::test_support::{FakeGitHubApi, init_workspace_service_test};
+
+    #[gpui::test]
+    async fn github_cli_connection_failure_can_be_retried(cx: &mut TestAppContext) {
+        let (view_entity, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+
+        view_entity.update(cx, |view, _| {
+            let reason = view.record_github_cli_failure(GitHubError::ConnectionUnavailable);
+            assert_eq!(
+                reason,
+                "Can’t reach GitHub. Check your internet connection and try again."
+            );
+            let availability = view.github_cli_availability();
+            assert_eq!(availability.unavailable_reason(), Some(reason));
+            assert!(availability.can_use());
+            assert!(availability.can_retry());
+
+            view.record_github_cli_failure(GitHubError::UnauthenticatedCli);
+            assert!(!view.github_cli_availability().can_use());
+        });
     }
 }
