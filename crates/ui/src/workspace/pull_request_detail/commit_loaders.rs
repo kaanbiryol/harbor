@@ -2,7 +2,7 @@ use crate::gpui_component::ActiveTheme;
 use gpui::{AppContext, Context};
 use harbor_domain::short_commit_sha;
 
-use crate::{actions::PanelTab, diff::parse_files};
+use crate::{actions::PanelTab, diff::parse_files, panels::count_label};
 
 use crate::workspace::{
     AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
@@ -133,7 +133,10 @@ impl AppView {
                     let count = commits.len();
                     view.selected.detail.replace_commits(commits);
                     view.selected.detail.commits_load.succeed();
-                    view.status = format!("Loaded {count} commits for PR #{number}");
+                    view.status = format!(
+                        "Loaded {} for PR #{number}",
+                        count_label(count, "commit", "commits")
+                    );
                 }
                 Err(error) => {
                     view.selected.detail.clear_commits();

@@ -1,4 +1,6 @@
-use gpui::{Context, ScrollStrategy};
+use std::collections::HashMap;
+
+use gpui::{Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{
     pull_request_filters::{
         PullRequestFilterChip, PullRequestFilterFacet, PullRequestFilterSections,
@@ -12,6 +14,7 @@ pub(crate) enum PullRequestInboxListRow {
     PullRequest(usize),
 }
 
+use crate::gpui_component::input::{InputEvent, InputState};
 use crate::workspace::AppView;
 
 impl AppView {
@@ -136,6 +139,28 @@ impl AppView {
         self.inbox_ui
             .list_scroll
             .scroll_to_item(self.selected_pull_request_list_position(), strategy);
+    }
+
+    /// Label colors from the loaded pull requests, for the filter menu's label dots.
+    pub(crate) fn pull_request_label_colors(&self) -> HashMap<String, Option<String>> {
+        self.pull_request_inbox
+            .pull_requests
+            .iter()
+            .flat_map(|pull_request| &pull_request.labels)
+            .map(|label| (label.name.clone(), label.color.clone()))
+            .collect()
+    }
+
+    pub(crate) fn on_pull_request_filter_query_event(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(event, InputEvent::Change) {
+            cx.notify();
+        }
     }
 
     pub(crate) fn toggle_pull_request_filter(

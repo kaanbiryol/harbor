@@ -58,7 +58,7 @@ pub(super) fn render_overview_commit_event(
                     .min_w_0()
                     .flex_shrink(1.)
                     .truncate()
-                    .text_color(color::text_primary())
+                    .text_color(color::text_secondary())
                     .child(subject),
             )
             .child(
@@ -74,12 +74,15 @@ pub(super) fn render_overview_commit_event(
                     .child(short_sha),
             )
             .when_some(commit.authored_at, |element, authored_at| {
-                element.child("·").child(render_time_metadata(
-                    format!("overview-commit-time-{}", commit.sha),
-                    authored_at,
-                    None,
-                    color::text_muted(),
-                ))
+                element.child("·").child(
+                    render_time_metadata(
+                        format!("overview-commit-time-{}", commit.sha),
+                        authored_at,
+                        None,
+                        color::text_muted(),
+                    )
+                    .text_sm(),
+                )
             })
             .into_any_element(),
         true,
@@ -105,12 +108,15 @@ pub(super) fn render_overview_opened_event(pr: &PullRequest) -> Option<AnyElemen
             )
             .child("opened this pull request")
             .child("·")
-            .child(render_time_metadata(
-                format!("overview-opened-time-{}", pr.number),
-                created_at,
-                None,
-                color::text_muted(),
-            ))
+            .child(
+                render_time_metadata(
+                    format!("overview-opened-time-{}", pr.number),
+                    created_at,
+                    None,
+                    color::text_muted(),
+                )
+                .text_sm(),
+            )
             .into_any_element(),
         false,
     ))
@@ -153,9 +159,18 @@ pub(super) fn render_overview_checks_event(pr: &PullRequest) -> Option<AnyElemen
             .h(px(20.0))
             .flex()
             .items_center()
+            .gap_1p5()
             .text_sm()
             .text_color(color::text_muted())
             .child(label)
+            // Check results carry no time, so the commit they ran on dates the row instead.
+            .child("on")
+            .child(
+                div()
+                    .text_xs()
+                    .font_family(font::MONO)
+                    .child(short_commit_sha(&pr.head_sha).to_string()),
+            )
             .into_any_element(),
         true,
     ))

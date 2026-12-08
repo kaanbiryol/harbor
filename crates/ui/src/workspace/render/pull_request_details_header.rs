@@ -19,7 +19,9 @@ use crate::{
         RebasePullRequest, ToggleMergeRequirementsBypass,
     },
     icons::Octicon,
-    panels::{people::render_avatar, render_key_hint, review_action_blocker},
+    panels::{
+        merge_blocker_summary, people::render_avatar, render_key_hint, review_action_blocker,
+    },
     visual::{color, layout},
     workspace::{AppView, log_entity_update_error},
 };
@@ -325,21 +327,26 @@ impl AppView {
         }
 
         let action_running = self.action_runtime.pull_request_action_running();
-        if plan.disabled && !action_running {
-            let (label, icon) = match pr.state {
-                PullRequestState::Merged => ("Merged", Octicon::Check),
-                PullRequestState::Closed => ("Closed", Octicon::X),
-                PullRequestState::Open if pr.is_draft => ("Draft", Octicon::GitPullRequestDraft),
+        let blocked = plan.disabled && !action_running;
+        if blocked {
+            let status = match pr.state {
+                PullRequestState::Merged => Some(("Merged", Octicon::Check)),
+                PullRequestState::Closed => Some(("Closed", Octicon::X)),
+                PullRequestState::Open if pr.is_draft => {
+                    Some(("Draft", Octicon::GitPullRequestDraft))
+                }
                 PullRequestState::Open
                     if pr.merge_capabilities.queue_state == MergeQueueState::Unknown
                         && !plan.bypass_enabled =>
                 {
-                    ("Checking merge status", Octicon::Clock)
+                    Some(("Checking merge status", Octicon::Clock))
                 }
-                PullRequestState::Open => ("Merge blocked", Octicon::Alert),
+                PullRequestState::Open => None,
             };
-            return render_merge_status(label, icon, plan.tooltip.clone().into())
-                .into_any_element();
+            if let Some((label, icon)) = status {
+                return render_merge_status(label, icon, plan.tooltip.clone().into())
+                    .into_any_element();
+            }
         }
 
         let merge_action_running =
@@ -369,8 +376,13 @@ impl AppView {
             .label(label)
             .small()
             .primary()
+            // A blocked merge keeps its button so it stays findable; the tooltip names what
+            // still blocks it, matching the sidebar checklist.
+            .when(blocked, |button| button.icon(Octicon::Alert))
             .tooltip(if overview_loading {
                 "Loading overview…".to_string()
+            } else if blocked {
+                merge_blocker_summary(pr).unwrap_or_else(|| plan.tooltip.clone())
             } else {
                 plan.tooltip.clone()
             })

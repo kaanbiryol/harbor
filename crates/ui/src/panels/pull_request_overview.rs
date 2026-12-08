@@ -11,7 +11,7 @@ use harbor_domain::{PullRequest, ReviewThreadState};
 
 use crate::{
     icons::Octicon,
-    panels::{count_label, render_empty_state},
+    panels::render_empty_state,
     visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
@@ -30,8 +30,10 @@ mod timeline;
 use events::*;
 pub(crate) use model::OverviewPanelItemsCache;
 use model::*;
+pub(crate) use readiness::merge_blocker_summary;
 #[cfg(test)]
-use readiness::{merge_readiness, pull_request_readiness};
+use readiness::merge_readiness;
+pub(crate) use sidebar::parse_label_color;
 use timeline::*;
 
 impl AppView {
@@ -223,15 +225,6 @@ impl AppView {
                         OverviewPanelItem::ActivityHeader => div()
                             .child(render_overview_activity_header(
                                 activity_loading,
-                                format!(
-                                    "{} · {}",
-                                    count_label(data.commits.len(), "commit", "commits"),
-                                    count_label(
-                                        data.comments.len() + data.threads.len(),
-                                        "comment",
-                                        "comments"
-                                    ),
-                                ),
                                 unresolved_thread_count,
                                 view.overview_state.unresolved_threads_only(),
                                 cx,
@@ -490,7 +483,6 @@ fn render_overview_activity_skeleton_row(selector: &'static str, compact: bool) 
 
 fn render_overview_activity_header(
     loading: bool,
-    summary: String,
     unresolved_thread_count: usize,
     unresolved_threads_only: bool,
     cx: &mut Context<AppView>,
@@ -500,7 +492,7 @@ fn render_overview_activity_header(
     div()
         .debug_selector(|| "pull-request-overview-activity-header".to_string())
         .w_full()
-        .mt_6()
+        .mt_4()
         .pt_5()
         .pb_3()
         .border_t_1()
@@ -556,16 +548,7 @@ fn render_overview_activity_header(
                     )
                 }),
         )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_sm()
-                .text_color(color::text_muted())
-                .when(loading, |element| element.child(Spinner::new().small()))
-                .child(summary),
-        )
+        .when(loading, |element| element.child(Spinner::new().small()))
 }
 
 #[cfg(test)]

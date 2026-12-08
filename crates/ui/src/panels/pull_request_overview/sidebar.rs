@@ -299,7 +299,7 @@ fn render_person() -> Div {
         .text_color(color::text_primary())
 }
 
-pub(super) fn parse_label_color(color: &str) -> Option<Rgba> {
+pub(crate) fn parse_label_color(color: &str) -> Option<Rgba> {
     let color = color.trim().trim_start_matches('#');
     if color.len() != 6 || !color.chars().all(|character| character.is_ascii_hexdigit()) {
         return None;

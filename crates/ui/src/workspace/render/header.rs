@@ -1,6 +1,3 @@
-mod open_with;
-
-pub(crate) use open_with::open_with_action;
 mod repository_switcher_rows;
 mod switchers;
 
@@ -140,16 +137,12 @@ impl AppView {
                     .gap_3()
                     .pr_2()
                     .child(left_controls)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when(show_auth_control, |element| {
-                                element.child(self.render_github_auth_control(Anchor::TopRight, cx))
-                            })
-                            .child(self.render_open_with_dropdown(cx)),
-                    ),
+                    .child(div().flex().items_center().gap_2().when(
+                        show_auth_control,
+                        |element| {
+                            element.child(self.render_github_auth_control(Anchor::TopRight, cx))
+                        },
+                    )),
             )
     }
 }

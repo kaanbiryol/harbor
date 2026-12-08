@@ -12,8 +12,6 @@ pub struct AppPreferences {
     pub background_refresh: RefreshInterval,
     pub code_font_size: f32,
     pub wrap_diff_lines: bool,
-    pub editor: PreferredEditor,
-    pub terminal: PreferredTerminal,
     pub worktree_directory: Option<PathBuf>,
     pub inbox_layouts: BTreeMap<String, InboxLayout>,
 }
@@ -26,8 +24,6 @@ impl Default for AppPreferences {
             background_refresh: RefreshInterval::FiveMinutes,
             code_font_size: 14.0,
             wrap_diff_lines: true,
-            editor: PreferredEditor::VsCode,
-            terminal: PreferredTerminal::Terminal,
             worktree_directory: None,
             inbox_layouts: BTreeMap::new(),
         }
@@ -257,23 +253,6 @@ impl RefreshInterval {
         };
         Some(Duration::from_secs(minutes * 60))
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PreferredEditor {
-    VsCode,
-    Cursor,
-    Zed,
-    Xcode,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PreferredTerminal {
-    Terminal,
-    Ghostty,
-    Warp,
 }
 
 #[cfg(test)]

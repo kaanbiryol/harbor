@@ -43,7 +43,6 @@ pub(crate) enum Octicon {
     Terminal,
     Trash,
     Undo,
-    VsCode,
     X,
     XCircle,
 }
@@ -91,7 +90,6 @@ impl IconNamed for Octicon {
             Self::Terminal => "icons/terminal-16.svg",
             Self::Trash => "icons/trash-16.svg",
             Self::Undo => "icons/undo-16.svg",
-            Self::VsCode => "icons/vscode-16.svg",
             Self::X => "icons/x-16.svg",
             Self::XCircle => "icons/x-circle-16.svg",
         }

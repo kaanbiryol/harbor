@@ -7,10 +7,8 @@ use std::{
 use thiserror::Error;
 
 mod codeowners;
-mod external_apps;
 
 pub use codeowners::codeowners_owned_paths;
-pub use external_apps::{ExternalApp, ExternalAppKind, OpenTarget, open_external_app};
 
 pub type Result<T> = std::result::Result<T, GitError>;
 
@@ -24,8 +22,6 @@ pub enum GitError {
     DirtyWorktree(PathBuf),
     #[error("managed worktree path has no parent directory: {0}")]
     MissingWorktreeParent(PathBuf),
-    #[error("external app launching is only supported on macOS")]
-    UnsupportedPlatform,
     #[error("git command failed: {0}")]
     Command(String),
     #[error("failed to read {}: {source}", path.display())]

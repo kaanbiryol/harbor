@@ -317,15 +317,10 @@ fn render_description_body(selector: String, content: AnyElement, is_last: bool)
         .debug_selector(move || selector.clone())
         .w_full()
         .min_w_0()
-        .when(is_last, |element| element.pb_6())
         .when(!is_last, |element| element.pb_2())
         .child(content);
 
-    div()
-        .w_full()
-        .when(is_last, |element| element.pb_3())
-        .child(body)
-        .into_any_element()
+    div().w_full().child(body).into_any_element()
 }
 
 fn pull_request_description_body(pr: &PullRequest) -> Option<&str> {

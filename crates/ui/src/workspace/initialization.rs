@@ -15,7 +15,6 @@ use super::{
     ActionRuntimeState, AppView, AuthUiState, DIFF_LIST_OVERDRAW, OVERVIEW_LIST_OVERDRAW,
     PANEL_LIST_OVERDRAW, PullRequestFilters, ReviewActionCommentDialogState, ReviewComposerState,
     ReviewRuntimeState, SettingsUiState,
-    external_apps::ExternalAppAvailability,
     state::{
         AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
         PullRequestInboxState, PullRequestSearchState, PullRequestSelectionState,
@@ -128,6 +127,11 @@ impl AppView {
                 .placeholder("Search repositories...")
                 .clean_on_escape()
         });
+        let pull_request_filter_query_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Filter…")
+                .clean_on_escape()
+        });
         let pull_request_search_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Search pull requests or paste a link…")
@@ -143,6 +147,11 @@ impl AppView {
                 &pull_request_search_input,
                 window,
                 Self::on_switcher_search_event,
+            ),
+            cx.subscribe_in(
+                &pull_request_filter_query_input,
+                window,
+                Self::on_pull_request_filter_query_event,
             ),
             cx.subscribe_in(&review_comment_input, window, Self::on_review_input_event),
             cx.subscribe_in(
@@ -292,6 +301,7 @@ impl AppView {
                 search_scroll: UniformListScrollHandle::new(),
                 switcher_selection: 0,
                 filter_popover_open: false,
+                filter_query_input: pull_request_filter_query_input,
                 filters: PullRequestFilters::default(),
                 prefetch_counts: start_startup_tasks,
             },
@@ -309,7 +319,6 @@ impl AppView {
                 label_input: pull_request_label_input,
                 metadata_options: Default::default(),
             },
-            external_app_availability: ExternalAppAvailability::default(),
             action_runtime: ActionRuntimeState::default(),
             status,
             pending_error_toasts: Vec::new(),
@@ -317,7 +326,6 @@ impl AppView {
         };
 
         if start_startup_tasks {
-            view.refresh_external_app_availability(cx);
             view.ensure_sync_loop(cx);
         }
 

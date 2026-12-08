@@ -28,7 +28,6 @@ pub(crate) struct WorkspaceTasks {
     repository_actions_tasks: HashMap<RepositoryActionsTaskKind, Task<()>>,
     repository_task: Option<Task<()>>,
     local_task: Option<Task<()>>,
-    external_app_availability_task: Option<Task<()>>,
     sync_task: Option<Task<()>>,
     auth_task: Option<Task<()>>,
 }
@@ -94,14 +93,6 @@ impl WorkspaceTasks {
         self.local_task = None;
     }
 
-    pub(crate) fn set_external_app_availability_task(&mut self, task: Task<()>) {
-        self.external_app_availability_task = Some(task);
-    }
-
-    pub(crate) fn clear_external_app_availability_task(&mut self) {
-        self.external_app_availability_task = None;
-    }
-
     pub(crate) fn set_sync_task(&mut self, task: Task<()>) {
         self.sync_task = Some(task);
     }
@@ -121,9 +112,5 @@ impl WorkspaceTasks {
 
     pub(crate) fn sync_task_running(&self) -> bool {
         self.sync_task.is_some()
-    }
-
-    pub(crate) fn local_task_running(&self) -> bool {
-        self.local_task.is_some()
     }
 }

@@ -1,7 +1,6 @@
 use crate::gpui_component::{Root, WindowExt};
 use gpui::{AppContext, Context, PathPromptOptions, Task, Window};
-use harbor_domain::preferences::{AppPreferences, PreferredEditor, PreferredTerminal};
-use harbor_git::ExternalApp;
+use harbor_domain::preferences::AppPreferences;
 use harbor_sync::SyncPolicy;
 
 use crate::{
@@ -69,23 +68,6 @@ pub(crate) struct PreferencesState {
     pub(crate) loading: bool,
     revision: u64,
     save_task: Option<Task<()>>,
-}
-
-pub(crate) fn preferred_editor_app(editor: PreferredEditor) -> ExternalApp {
-    match editor {
-        PreferredEditor::VsCode => ExternalApp::VsCode,
-        PreferredEditor::Cursor => ExternalApp::Cursor,
-        PreferredEditor::Zed => ExternalApp::Zed,
-        PreferredEditor::Xcode => ExternalApp::Xcode,
-    }
-}
-
-pub(crate) fn preferred_terminal_app(terminal: PreferredTerminal) -> ExternalApp {
-    match terminal {
-        PreferredTerminal::Terminal => ExternalApp::Terminal,
-        PreferredTerminal::Ghostty => ExternalApp::Ghostty,
-        PreferredTerminal::Warp => ExternalApp::Warp,
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -420,7 +402,7 @@ mod tests {
                     cx,
                 );
             }
-            view.update_preferences(|preferences| preferences.editor = PreferredEditor::Zed, cx);
+            view.update_preferences(|preferences| preferences.wrap_diff_lines = false, cx);
             view.preferences.save_task.take().expect("save task")
         });
         save.await;
@@ -429,7 +411,7 @@ mod tests {
             .spawn(async move { store.load_preferences().await.expect("saved preferences") })
             .await;
         assert_eq!(loaded.code_font_size, 24.0);
-        assert_eq!(loaded.editor, PreferredEditor::Zed);
+        assert!(!loaded.wrap_diff_lines);
         view.read_with(cx, |view, _| assert!(view.preferences.error.is_none()));
         cx.background_executor
             .spawn(async move {

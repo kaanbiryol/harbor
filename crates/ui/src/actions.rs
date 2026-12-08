@@ -91,22 +91,6 @@ actions!(
         OpenActiveFileOnGitHub,
         /// Chooses a local checkout for the current repository.
         ChooseLocalCheckout,
-        /// Opens the current target in VS Code.
-        OpenWithVsCode,
-        /// Opens the current target in Cursor.
-        OpenWithCursor,
-        /// Opens the current target in Zed.
-        OpenWithZed,
-        /// Opens or reveals the current target in Finder.
-        OpenWithFinder,
-        /// Opens the current target in Terminal.
-        OpenWithTerminal,
-        /// Opens the current target in Ghostty.
-        OpenWithGhostty,
-        /// Opens the current target in Warp.
-        OpenWithWarp,
-        /// Opens the current target in Xcode.
-        OpenWithXcode,
         /// Starts GitHub sign in.
         SignInToGitHub,
         /// Uses the authenticated GitHub CLI session.

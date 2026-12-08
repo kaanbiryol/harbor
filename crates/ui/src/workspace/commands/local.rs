@@ -8,8 +8,6 @@ use crate::{
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
 };
 
-mod open_with;
-
 impl AppView {
     pub(in crate::workspace) fn choose_local_checkout(
         &mut self,

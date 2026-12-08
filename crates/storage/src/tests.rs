@@ -296,10 +296,7 @@ fn saves_and_deletes_app_settings() {
 
 #[test]
 fn preferences_round_trip_and_accept_missing_fields() {
-    use harbor_domain::preferences::{
-        AppPreferences, InboxLayout, InboxSection, PreferredEditor, PreferredTerminal,
-        RefreshInterval,
-    };
+    use harbor_domain::preferences::{AppPreferences, InboxLayout, InboxSection, RefreshInterval};
     smol::block_on(async {
         let database_path = test_database_path("preferences");
         let store = SqliteStore::connect(StorageConfig {
@@ -314,8 +311,6 @@ fn preferences_round_trip_and_accept_missing_fields() {
         let mut preferences = AppPreferences {
             code_font_size: 18.0,
             wrap_diff_lines: false,
-            editor: PreferredEditor::Zed,
-            terminal: PreferredTerminal::Ghostty,
             focused_refresh: RefreshInterval::Manual,
             background_refresh: RefreshInterval::OneHour,
             worktree_directory: Some(std::env::temp_dir().join("custom-worktrees")),

@@ -9,7 +9,7 @@ use crate::{
         DiffPanelRenderInput, DiffRowFrameState, navigation_tab, render_actions_panel,
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
-    visual::{Tone, color, layout},
+    visual::{Tone, color},
     workspace::AppView,
 };
 
@@ -40,41 +40,52 @@ impl AppView {
             .iter()
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
+        // While the overview loads, known counts take their space invisibly, so the tabs do not
+        // shift when they appear.
+        let count_slot = |selector: &'static str, count: Option<usize>, tone: Tone| {
+            count.map(|count| {
+                div()
+                    .flex_none()
+                    .when(show_counts, |slot| {
+                        slot.debug_selector(move || selector.to_string())
+                    })
+                    .when(!show_counts, |slot| slot.opacity(0.))
+                    .child(render_tab_count(count, tone))
+                    .into_any_element()
+            })
+        };
         let tabs = PanelTab::ALL.into_iter().map(|tab| {
-            let button = navigation_tab(tab.label(), tab == self.active_tab)
+            let trailing = match tab {
+                PanelTab::Overview => count_slot(
+                    "overview-tab-unresolved-count",
+                    (unresolved_threads > 0).then_some(unresolved_threads),
+                    Tone::Warning,
+                ),
+                PanelTab::Diff => count_slot(
+                    "diff-tab-file-count",
+                    (file_count > 0).then_some(file_count),
+                    Tone::Neutral,
+                ),
+                PanelTab::Commits => count_slot("commits-tab-count", commit_count, Tone::Neutral),
+                PanelTab::Checks => Some(
+                    div()
+                        .flex_none()
+                        .w(px(16.))
+                        .when_some(
+                            check_indicator.filter(|_| show_counts),
+                            |slot, indicator| slot.child(render_check_indicator(indicator)),
+                        )
+                        .into_any_element(),
+                ),
+                PanelTab::Actions | PanelTab::Logs => None,
+            };
+            navigation_tab(tab.label(), tab == self.active_tab, trailing)
                 .debug_selector(move || format!("pull-request-panel-tab-{}", tab.label()))
                 .tooltip(move |window, cx| {
                     Tooltip::new(tab.label())
                         .action(tab.select_action().as_ref(), Some(KEY_CONTEXT))
                         .build(window, cx)
-                });
-            let (selector, count, tone) = match tab {
-                PanelTab::Overview => (
-                    "overview-tab-unresolved-count",
-                    (unresolved_threads > 0).then_some(unresolved_threads),
-                    Tone::Warning,
-                ),
-                PanelTab::Diff => (
-                    "diff-tab-file-count",
-                    (file_count > 0).then_some(file_count),
-                    Tone::Neutral,
-                ),
-                PanelTab::Commits => ("commits-tab-count", commit_count, Tone::Neutral),
-                PanelTab::Checks => {
-                    return button.suffix(div().flex_none().w(px(16.)).when_some(
-                        check_indicator.filter(|_| show_counts),
-                        |slot, indicator| slot.child(render_check_indicator(indicator)),
-                    ));
-                }
-                PanelTab::Actions | PanelTab::Logs => return button,
-            };
-            button.suffix(div().flex_none().min_w(layout::scaled(26.)).when_some(
-                count.filter(|_| show_counts),
-                |slot, count| {
-                    slot.debug_selector(move || selector.to_string())
-                        .child(render_tab_count(count, tone))
-                },
-            ))
+                })
         });
 
         div()

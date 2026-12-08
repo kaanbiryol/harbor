@@ -6,7 +6,6 @@ mod changed_file_interactions;
 mod command_palette;
 mod commands;
 pub(crate) mod diff_display;
-mod external_apps;
 mod inbox;
 mod initialization;
 #[cfg(test)]
@@ -50,9 +49,8 @@ pub(crate) use changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
     ChangedFileTypeFilter, changed_file_type_filters,
 };
-use external_apps::ExternalAppAvailability;
 pub(crate) use harbor_domain::pull_request_filters::{
-    PullRequestFilterFacet, PullRequestFilterOption, PullRequestFilterSections, PullRequestFilters,
+    PullRequestFilterFacet, PullRequestFilterOption, PullRequestFilters,
 };
 pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
@@ -118,7 +116,6 @@ pub struct AppView {
     command_palette: Entity<CommandState>,
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
-    external_app_availability: ExternalAppAvailability,
     pub(crate) action_runtime: ActionRuntimeState,
     status: String,
     pending_error_toasts: Vec<SharedString>,

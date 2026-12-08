@@ -8,11 +8,9 @@ use gpui::{
     Action, Context, Focusable, InteractiveElement, ParentElement, SharedString, Styled, Window,
     div, px,
 };
-use harbor_git::ExternalApp;
 
 use crate::actions::*;
 use crate::workspace::AppView;
-use crate::workspace::render::header::open_with_action;
 
 struct PaletteGroup {
     label: &'static str,
@@ -73,14 +71,8 @@ fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
     ])
     .collect();
 
-    let open_with = command_list([("Choose Local Checkout…", Box::new(ChooseLocalCheckout))])
-        .chain(ExternalApp::ALL.into_iter().map(|app| {
-            (
-                format!("Open in {}", app.label()).into(),
-                open_with_action(app),
-            )
-        }))
-        .collect();
+    let local_checkout =
+        command_list([("Choose Local Checkout…", Box::new(ChooseLocalCheckout))]).collect();
 
     let application = command_list([
         ("Open Settings", Box::new(OpenSettings)),
@@ -100,8 +92,8 @@ fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
             commands: pull_request,
         },
         PaletteGroup {
-            label: "Open With",
-            commands: open_with,
+            label: "Local Checkout",
+            commands: local_checkout,
         },
         PaletteGroup {
             label: "Application",

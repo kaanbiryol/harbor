@@ -344,8 +344,9 @@ impl AppView {
             .map(str::to_string);
         let commenter = self.account.login.as_deref().unwrap_or(pr.author.as_str());
 
-        render_timeline_row(
-            render_avatar(commenter, None, 20.0),
+        // The avatar lines up with the one-line box and stays there as the box grows.
+        render_timeline_row_with_node_offset(
+            render_avatar(commenter, None, COMPOSER_AVATAR_SIZE),
             div()
                 .debug_selector(|| "pull-request-overview-comment-composer".to_string())
                 .w_full()
@@ -356,7 +357,7 @@ impl AppView {
                 .child(
                     div()
                         .debug_selector(|| "pull-request-overview-comment-input".to_string())
-                        .min_h(px(44.0))
+                        .min_h(px(COMPOSER_MIN_HEIGHT))
                         .flex()
                         .items_center()
                         .rounded_lg()
@@ -401,6 +402,10 @@ impl AppView {
                 })
                 .into_any_element(),
             true,
+            (COMPOSER_MIN_HEIGHT - COMPOSER_AVATAR_SIZE) / 2.0,
         )
     }
 }
+
+const COMPOSER_MIN_HEIGHT: f32 = 44.0;
+const COMPOSER_AVATAR_SIZE: f32 = 20.0;

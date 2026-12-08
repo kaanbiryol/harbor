@@ -5,17 +5,11 @@ use crate::gpui_component::{
     switch::Switch,
 };
 use gpui::{AnyElement, App, Div, Entity, IntoElement, div, prelude::*};
-use harbor_domain::preferences::{
-    AppPreferences, PreferredEditor, PreferredTerminal, RefreshInterval,
-};
-use harbor_git::ExternalApp;
+use harbor_domain::preferences::{AppPreferences, RefreshInterval};
 
 use crate::{
     visual::{color, opacity},
-    workspace::{
-        AppView, SettingsSection,
-        settings::{preferred_editor_app, preferred_terminal_app},
-    },
+    workspace::{AppView, SettingsSection},
 };
 
 pub(super) fn render_preferences(
@@ -222,12 +216,6 @@ fn render_local_development_preferences(
 ) -> Div {
     let preferences = &state.preferences.value;
     let disabled = state.preferences.loading;
-    let editor = preferred_editor_app(preferences.editor);
-    let terminal = preferred_terminal_app(preferences.terminal);
-    let editor_missing =
-        !state.is_loading_external_app_availability() && !state.external_app_is_available(editor);
-    let terminal_missing =
-        !state.is_loading_external_app_availability() && !state.external_app_is_available(terminal);
     let reset_view = view.clone();
     let choose_view = view.clone();
     let mono_font_family = cx.theme().mono_font_family.clone();
@@ -238,112 +226,53 @@ fn render_local_development_preferences(
     let worktree_location = custom_worktree_directory
         .clone()
         .unwrap_or_else(|| ".harbor-worktrees next to each repository".to_string());
-    content
-        .child(group(
-            Some("Apps"),
-            [
-                row(
-                    "Editor",
-                    app_description("Opens the selected PR file.", editor, editor_missing),
-                    choice(
-                        "settings-editor",
-                        preferences.editor,
-                        [
-                            PreferredEditor::VsCode,
-                            PreferredEditor::Cursor,
-                            PreferredEditor::Zed,
-                            PreferredEditor::Xcode,
-                        ]
-                        .map(|editor| (editor, preferred_editor_app(editor).label().to_string()))
-                        .to_vec(),
-                        disabled,
-                        view.clone(),
-                        |preferences, value| preferences.editor = value,
-                    ),
-                ),
-                row(
-                    "Terminal",
-                    app_description("Opens in the PR worktree.", terminal, terminal_missing),
-                    choice(
-                        "settings-terminal",
-                        preferences.terminal,
-                        [
-                            PreferredTerminal::Terminal,
-                            PreferredTerminal::Ghostty,
-                            PreferredTerminal::Warp,
-                        ]
-                        .map(|terminal| {
-                            (
-                                terminal,
-                                preferred_terminal_app(terminal).label().to_string(),
-                            )
-                        })
-                        .to_vec(),
-                        disabled,
-                        view,
-                        |preferences, value| preferences.terminal = value,
-                    ),
-                ),
-            ],
-        ))
-        .child(group(
-            Some("Worktrees"),
-            [row(
-                "Worktree folder",
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_family(mono_font_family)
-                            .text_color(color::text_secondary())
-                            .child(worktree_location),
-                    )
-                    .child("Applies to new checkouts. Existing worktrees stay put."),
-                div()
-                    .flex()
-                    .gap_2()
-                    .when(custom_worktree_directory.is_some(), |element| {
-                        element.child(
-                            Button::new("settings-worktree-reset")
-                                .small()
-                                .ghost()
-                                .label("Reset")
-                                .disabled(disabled)
-                                .on_click(move |_, _, cx| {
-                                    reset_view.update(cx, |view, cx| {
-                                        view.update_preferences(
-                                            |preferences| preferences.worktree_directory = None,
-                                            cx,
-                                        )
-                                    });
-                                }),
-                        )
-                    })
-                    .child(
-                        Button::new("settings-worktree-choose")
+    content.child(group(
+        Some("Worktrees"),
+        [row(
+            "Worktree folder",
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .truncate()
+                        .font_family(mono_font_family)
+                        .text_color(color::text_secondary())
+                        .child(worktree_location),
+                )
+                .child("Applies to new checkouts. Existing worktrees stay put."),
+            div()
+                .flex()
+                .gap_2()
+                .when(custom_worktree_directory.is_some(), |element| {
+                    element.child(
+                        Button::new("settings-worktree-reset")
                             .small()
-                            .label("Choose…")
+                            .ghost()
+                            .label("Reset")
                             .disabled(disabled)
                             .on_click(move |_, _, cx| {
-                                choose_view
-                                    .update(cx, |view, cx| view.choose_worktree_directory(cx));
+                                reset_view.update(cx, |view, cx| {
+                                    view.update_preferences(
+                                        |preferences| preferences.worktree_directory = None,
+                                        cx,
+                                    )
+                                });
                             }),
-                    ),
-            )],
-        ))
-}
-
-fn app_description(description: &'static str, app: ExternalApp, missing: bool) -> impl IntoElement {
-    div().child(description).when(missing, |element| {
-        element.child(
-            div()
-                .text_color(color::warning())
-                .child(format!("{} is not installed.", app.label())),
-        )
-    })
+                    )
+                })
+                .child(
+                    Button::new("settings-worktree-choose")
+                        .small()
+                        .label("Choose…")
+                        .disabled(disabled)
+                        .on_click(move |_, _, cx| {
+                            choose_view.update(cx, |view, cx| view.choose_worktree_directory(cx));
+                        }),
+                ),
+        )],
+    ))
 }
 
 /// Settings rows grouped in a rounded card, optionally under a small heading.

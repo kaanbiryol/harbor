@@ -270,7 +270,7 @@ pub(crate) fn render_file_review_button(id: impl Into<ElementId>, reviewed: bool
         } else {
             "Mark as reviewed"
         })
-        .child(render_review_checkbox(reviewed))
+        .child(render_checkbox(reviewed))
         .small()
         .compact()
         .ghost()
@@ -281,8 +281,8 @@ pub(crate) fn render_file_review_button(id: impl Into<ElementId>, reviewed: bool
         })
 }
 
-/// The one "viewed" signal shared by the file tree and the diff file headers.
-fn render_review_checkbox(reviewed: bool) -> Div {
+/// The square checkbox for viewed files and filter choices.
+pub(crate) fn render_checkbox(checked: bool) -> Div {
     let checkbox = div()
         .size(px(14.))
         .flex_none()
@@ -290,7 +290,7 @@ fn render_review_checkbox(reviewed: bool) -> Div {
         .items_center()
         .justify_center()
         .rounded(px(4.));
-    if reviewed {
+    if checked {
         checkbox.bg(color::accent()).child(
             Icon::new(Octicon::Check)
                 .size(px(10.))
@@ -330,9 +330,17 @@ fn diff_stat_color(count: u32, active_color: gpui::Rgba) -> gpui::Rgba {
 }
 
 /// Muted labels on the other tabs make the selected one stand out from the segmented bar.
-pub(crate) fn navigation_tab(label: &'static str, selected: bool) -> Tab {
-    Tab::new().aria_label(label).px_2().child(
+/// `trailing` sits inside the label so a count reads as part of it, not after the tab's padding.
+pub(crate) fn navigation_tab(
+    label: &'static str,
+    selected: bool,
+    trailing: Option<AnyElement>,
+) -> Tab {
+    Tab::new().aria_label(label).child(
         div()
+            .flex()
+            .items_center()
+            .gap_1p5()
             .text_size(layout::scaled(13.0))
             .font_medium()
             .text_color(if selected {
@@ -340,14 +348,14 @@ pub(crate) fn navigation_tab(label: &'static str, selected: bool) -> Tab {
             } else {
                 color::text_muted()
             })
-            .child(label),
+            .child(label)
+            .children(trailing),
     )
 }
 
 pub(crate) fn render_tab_count(count: usize, tone: Tone) -> impl IntoElement {
     div()
         .flex_none()
-        .ml_1()
         .text_size(layout::scaled(12.0))
         .text_color(match tone {
             Tone::Neutral => color::text_muted(),

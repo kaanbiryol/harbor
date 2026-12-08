@@ -576,7 +576,7 @@ pub(super) fn render_timeline_row(
     render_timeline_row_with_node_offset(node, content, show_tail, 0.0)
 }
 
-fn render_timeline_row_with_node_offset(
+pub(super) fn render_timeline_row_with_node_offset(
     node: AnyElement,
     content: AnyElement,
     show_tail: bool,
@@ -602,7 +602,7 @@ fn render_timeline_row_with_node_offset(
                             .bottom(px(-12.0))
                             .left(px(17.5))
                             .w(px(1.0))
-                            .bg(color::border()),
+                            .bg(color::border_strong()),
                     )
                 })
                 .child(div().pt(px(node_top)).child(node)),

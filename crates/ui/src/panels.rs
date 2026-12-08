@@ -24,7 +24,9 @@ pub(crate) use harbor_domain::pull_request_signals::{
     review_readiness,
 };
 pub(crate) use logs::*;
-pub(crate) use pull_request_overview::OverviewPanelItemsCache;
+pub(crate) use pull_request_overview::{
+    OverviewPanelItemsCache, merge_blocker_summary, parse_label_color,
+};
 pub(crate) use review::*;
 pub(crate) use review_markdown::{
     ReviewSuggestionContext, overview_markdown_blocks, render_review_markdown_body_with_context,

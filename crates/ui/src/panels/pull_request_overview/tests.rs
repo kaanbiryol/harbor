@@ -12,13 +12,12 @@ use harbor_domain::{
 };
 
 use super::{
-    OverviewDescriptionItems, OverviewPanelItem, merge_readiness, overview_panel_items,
-    overview_thread_expanded, overview_thread_item_index, pull_request_readiness,
+    OverviewDescriptionItems, OverviewPanelItem, merge_blocker_summary, merge_readiness,
+    overview_panel_items, overview_thread_expanded, overview_thread_item_index,
     sync_overview_list_items,
 };
 use crate::actions::PanelTab;
 use crate::test_fixtures::{pull_request, review_thread, test_time};
-use crate::visual::Tone;
 use crate::workspace::{
     AppView,
     test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
@@ -32,21 +31,21 @@ fn clean_merge_state_still_requires_approval_and_resolved_conversations() {
     pull_request.unresolved_threads = 5;
 
     assert_eq!(merge_readiness(&pull_request).0, "Blocked");
-    assert_eq!(pull_request_readiness(&pull_request).0, "Review required");
+    assert_eq!(
+        merge_blocker_summary(&pull_request).as_deref(),
+        Some("Approval: Pending · Conversations: 5 open")
+    );
 
     pull_request.review_decision = Some(ReviewDecision::Approved);
     assert_eq!(merge_readiness(&pull_request).0, "Blocked");
     assert_eq!(
-        pull_request_readiness(&pull_request),
-        (
-            "Conversations open",
-            "Resolve threads to merge.",
-            Tone::Warning,
-        )
+        merge_blocker_summary(&pull_request).as_deref(),
+        Some("Conversations: 5 open")
     );
 
     pull_request.unresolved_threads = 0;
     assert_eq!(merge_readiness(&pull_request).0, "Ready");
+    assert_eq!(merge_blocker_summary(&pull_request), None);
 }
 
 #[test]
@@ -783,7 +782,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
     assert!(comment_input.size.height < px(160.));
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_some());
     assert!(
-        cx.debug_bounds("pull-request-unresolved-conversations")
+        cx.debug_bounds("pull-request-unresolved-conversations-row")
             .is_some()
     );
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());

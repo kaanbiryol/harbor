@@ -4,6 +4,7 @@ use harbor_domain::{MergeState, PullRequest, ReviewDecision};
 
 use crate::panels::{PullRequestMergeQueueStatus, pull_request_merge_queue_status};
 use crate::{
+    actions::PanelTab,
     icons::Octicon,
     visual::{Tone, color, tone_colors},
     workspace::AppView,
@@ -16,15 +17,85 @@ use crate::panels::{
     review_readiness as classify_review_readiness,
 };
 
+struct MergeChecklistItem {
+    id: &'static str,
+    label: &'static str,
+    value: String,
+    tone: Tone,
+    target: Option<ChecklistTarget>,
+}
+
+/// The requirements the sidebar lists, shared with the header so both name the same blockers.
+fn merge_checklist(pr: &PullRequest) -> [MergeChecklistItem; 4] {
+    let (review_label, review_tone) = review_readiness(pr.review_decision);
+    let checks = pr.checks_summary;
+    let (checks_label, checks_tone) = if checks.failed > 0 {
+        (format!("{} failed", checks.failed), Tone::Danger)
+    } else if checks.pending > 0 {
+        (format!("{} pending", checks.pending), Tone::Warning)
+    } else {
+        (format!("{} passed", checks.passed), Tone::Success)
+    };
+    let (conflicts_label, conflicts_tone) = if pr.merge_state == Some(MergeState::Dirty) {
+        ("Resolve to merge", Tone::Danger)
+    } else {
+        ("None", Tone::Success)
+    };
+    let (conversations_label, conversations_tone) = match pr.unresolved_threads {
+        0 => ("All resolved".to_string(), Tone::Success),
+        count => (format!("{count} open"), Tone::Warning),
+    };
+
+    [
+        MergeChecklistItem {
+            id: "pull-request-review-readiness-row",
+            label: "Approval",
+            value: review_label.to_string(),
+            tone: review_tone,
+            target: None,
+        },
+        MergeChecklistItem {
+            id: "pull-request-checks-summary-row",
+            label: "Checks",
+            value: checks_label,
+            tone: checks_tone,
+            target: Some(ChecklistTarget::Checks),
+        },
+        MergeChecklistItem {
+            id: "pull-request-conflicts-summary-row",
+            label: "Conflicts",
+            value: conflicts_label.to_string(),
+            tone: conflicts_tone,
+            target: None,
+        },
+        MergeChecklistItem {
+            id: "pull-request-unresolved-conversations-row",
+            label: "Conversations",
+            value: conversations_label,
+            tone: conversations_tone,
+            target: Some(ChecklistTarget::Conversations),
+        },
+    ]
+}
+
+/// The unmet checklist items, for the disabled merge button's tooltip.
+pub(crate) fn merge_blocker_summary(pr: &PullRequest) -> Option<String> {
+    let blockers = merge_checklist(pr)
+        .into_iter()
+        .filter(|item| item.tone != Tone::Success)
+        .map(|item| format!("{}: {}", item.label, item.value))
+        .collect::<Vec<_>>();
+    (!blockers.is_empty()).then(|| blockers.join(" · "))
+}
+
 impl AppView {
     pub(super) fn render_merge_readiness_card(
         &self,
         pr: &PullRequest,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (_, review_tone) = review_readiness(pr.review_decision);
         let (_, merge_description, merge_tone) = merge_readiness(pr);
-        // Most merge states repeat the status headline; only surface the ones it cannot express.
+        // Most merge states repeat a checklist row; only surface the ones it cannot express.
         let show_merge_row = match classify_merge_readiness(pr) {
             MergeReadiness::Behind => true,
             MergeReadiness::Blocked => {
@@ -32,88 +103,42 @@ impl AppView {
             }
             _ => false,
         };
-        let (status_label, status_description, status_tone) = pull_request_readiness(pr);
         let merge_queue_status = pull_request_merge_queue_status(pr);
-        let unresolved_tone = if pr.unresolved_threads == 0 {
-            Tone::Success
-        } else {
-            Tone::Warning
-        };
-        let checks_tone = if pr.checks_summary.failed > 0 {
-            Tone::Danger
-        } else if pr.checks_summary.pending > 0 {
-            Tone::Warning
-        } else {
-            Tone::Success
-        };
-        let checks_label = if pr.checks_summary.failed > 0 {
-            format!("{} failed", pr.checks_summary.failed)
-        } else if pr.checks_summary.pending > 0 {
-            format!("{} pending", pr.checks_summary.pending)
-        } else {
-            format!("{} passed", pr.checks_summary.passed)
-        };
-        let (conflicts_label, conflicts_tone) = if pr.merge_state == Some(MergeState::Dirty) {
-            ("Resolve to merge", Tone::Danger)
-        } else {
-            ("None", Tone::Success)
-        };
-
-        let (review_label, _) = review_readiness(pr.review_decision);
-        let conversations_label = match pr.unresolved_threads {
-            0 => "All resolved".to_string(),
-            count => format!("{count} open"),
-        };
+        let rows = merge_checklist(pr).map(|item| {
+            let row = render_summary_row(item.id, item.label, item.value, item.tone);
+            match item.target {
+                Some(target) => row
+                    .cursor_pointer()
+                    .rounded_md()
+                    .hover(|style| style.bg(color::row_hover()))
+                    .on_click(cx.listener(move |view, _, _, cx| match target {
+                        ChecklistTarget::Checks => view.select_panel_tab(PanelTab::Checks, cx),
+                        ChecklistTarget::Conversations => {
+                            view.set_overview_unresolved_threads_only(true, cx)
+                        }
+                    }))
+                    .into_any_element(),
+                None => row.into_any_element(),
+            }
+        });
 
         div()
             .debug_selector(|| "pull-request-merge-readiness".to_string())
             .flex()
             .flex_col()
-            .child(render_readiness_status(
-                status_label,
-                status_description,
-                status_tone,
-            ))
-            .child(render_summary_row(
-                "pull-request-review-readiness-row",
-                "Approval",
-                review_label,
-                review_tone,
-            ))
-            .child(render_summary_row(
-                "pull-request-checks-summary-row",
-                "Checks",
-                checks_label,
-                checks_tone,
-            ))
-            .child(render_summary_row(
-                "pull-request-conflicts-summary-row",
-                "Conflicts",
-                conflicts_label,
-                conflicts_tone,
-            ))
             .child(
                 div()
-                    .debug_selector(|| "pull-request-unresolved-conversations".to_string())
-                    .child(
-                        render_summary_row(
-                            "pull-request-unresolved-conversations-row",
-                            "Conversations",
-                            conversations_label,
-                            unresolved_tone,
-                        )
-                        .cursor_pointer()
-                        .rounded_md()
-                        .hover(|style| style.bg(color::row_hover()))
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.set_overview_unresolved_threads_only(true, cx);
-                        })),
-                    ),
+                    .pb_1()
+                    .text_xs()
+                    .font_medium()
+                    .text_color(color::text_muted())
+                    .child("Merge"),
             )
+            .children(rows)
             .when(show_merge_row, |card| {
                 card.child(render_summary_row(
                     "pull-request-merge-readiness-row",
-                    "Merge",
+                    "Requirements",
                     merge_description,
                     merge_tone,
                 ))
@@ -134,39 +159,10 @@ impl AppView {
     }
 }
 
-pub(super) fn render_readiness_status(
-    label: &'static str,
-    description: &'static str,
-    tone: Tone,
-) -> Div {
-    let colors = tone_colors(tone);
-
-    div()
-        .pb_3()
-        .flex()
-        .flex_col()
-        .gap_0p5()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(div().size(px(8.0)).rounded_full().bg(colors.text))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_medium()
-                        .text_color(color::text_primary())
-                        .child(label),
-                ),
-        )
-        .child(
-            div()
-                .pl_4()
-                .text_sm()
-                .text_color(color::text_muted())
-                .child(description),
-        )
+#[derive(Clone, Copy)]
+enum ChecklistTarget {
+    Checks,
+    Conversations,
 }
 
 pub(super) fn render_summary_row(
@@ -175,25 +171,35 @@ pub(super) fn render_summary_row(
     value: impl Into<String>,
     tone: Tone,
 ) -> Stateful<Div> {
+    let met = tone == Tone::Success;
     div()
         .id(id)
+        .debug_selector(move || id.to_string())
         .h(px(30.0))
         .flex()
         .items_center()
         .gap_2p5()
         .child(render_check_mark(tone))
+        // Met requirements fade back so the ones blocking the merge stand out.
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .text_sm()
-                .text_color(color::text_secondary())
+                .text_color(if met {
+                    color::text_muted()
+                } else {
+                    color::text_primary()
+                })
                 .child(label),
         )
         .child(
             div()
                 .text_sm()
-                .text_color(color::text_muted())
+                .text_color(match tone {
+                    Tone::Warning | Tone::Danger => tone_colors(tone).text,
+                    _ => color::text_muted(),
+                })
                 .child(value.into()),
         )
 }
@@ -221,22 +227,6 @@ fn render_check_mark(tone: Tone) -> impl IntoElement {
         ),
         _ => mark.border_2().border_color(colors.text),
     }
-}
-
-pub(super) fn pull_request_readiness(pr: &PullRequest) -> (&'static str, &'static str, Tone) {
-    let readiness = classify_pull_request_readiness(pr);
-    let tone = match readiness {
-        PullRequestReadiness::Conflicts
-        | PullRequestReadiness::ChecksFailed
-        | PullRequestReadiness::ChangesRequested => Tone::Danger,
-        PullRequestReadiness::ChecksPending
-        | PullRequestReadiness::ReviewRequired
-        | PullRequestReadiness::ConversationsOpen => Tone::Warning,
-        PullRequestReadiness::Draft => Tone::Neutral,
-        PullRequestReadiness::Ready => Tone::Success,
-    };
-
-    (readiness.label(), readiness.description(), tone)
 }
 
 pub(super) fn review_readiness(decision: Option<ReviewDecision>) -> (&'static str, Tone) {
