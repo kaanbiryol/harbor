@@ -21,7 +21,7 @@ impl Default for AppPreferences {
             notifications: NotificationPreferences::default(),
             focused_refresh: RefreshInterval::FiveMinutes,
             background_refresh: RefreshInterval::FiveMinutes,
-            code_font_size: 12.5,
+            code_font_size: 14.0,
             wrap_diff_lines: true,
             editor: PreferredEditor::VsCode,
             terminal: PreferredTerminal::Terminal,
@@ -147,7 +147,7 @@ mod tests {
             ..AppPreferences::default()
         };
         preferences.normalize();
-        assert_eq!(preferences.code_font_size, 12.5);
+        assert_eq!(preferences.code_font_size, 14.0);
         assert_eq!(preferences.worktree_directory, None);
         preferences.code_font_size = 200.0;
         preferences.normalize();

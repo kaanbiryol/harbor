@@ -276,7 +276,7 @@ fn render_review_comment_body(
 ) -> impl IntoElement {
     div()
         .pt_2()
-        .text_xs()
+        .text_sm()
         .text_color(color)
         .child(render_review_markdown_body_with_context(
             format!("review-comment-body-{comment_id}"),

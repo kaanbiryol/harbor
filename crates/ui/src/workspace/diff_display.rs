@@ -223,11 +223,12 @@ mod tests {
     #[gpui::test]
     async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::TestAppContext) {
         use crate::{
-            actions::PanelTab,
+            actions::{CloseSettings, OpenSettings, PanelTab},
             panels::diff_line_height,
             test_fixtures::{diff_file, pull_request},
             workspace::test_support::{FakeGitHubApi, open_workspace_window},
         };
+        use gpui::test::TestWindowExt;
         use harbor_domain::FileStatus;
         let (view, cx) = open_workspace_window(cx, |window, cx| {
             cx.new(|cx| {
@@ -315,10 +316,19 @@ mod tests {
             assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500)
         });
 
-        let wrap_button = cx
-            .debug_bounds("diff-wrap-lines")
-            .expect("Wrap lines button");
-        cx.simulate_click(wrap_button.center(), gpui::Modifiers::none());
+        cx.update(|window, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |view, cx| view.open_settings(&OpenSettings, window, cx));
+        });
+        cx.refresh().expect("render settings");
+        let wrap_switch = cx.update(|window, _| window.find("settings-wrap-diff-lines"));
+        assert_eq!(wrap_switch.checked(), Some(false));
+        cx.simulate_click(wrap_switch.bounds().center(), gpui::Modifiers::none());
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.close_settings(&CloseSettings, window, cx)
+            });
+        });
         cx.refresh().expect("render wrapped diff");
         view.read_with(cx, |view, _| {
             assert!(view.preferences.value.wrap_diff_lines);

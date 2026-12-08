@@ -12,7 +12,7 @@ pub(crate) use row_state::DiffRowFrameState;
 use std::{collections::HashSet, sync::Arc};
 
 use crate::gpui_component::{
-    ActiveTheme, Icon, Selectable, Sizable, StyledExt,
+    ActiveTheme, Icon, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     scroll::Scrollbar,
 };
@@ -21,7 +21,7 @@ use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
 
 use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
-use crate::visual::{color, font, layout as visual_layout};
+use crate::visual::{color, font};
 use crate::workspace::{AppView, ReviewComposer};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
@@ -175,40 +175,6 @@ pub(crate) fn render_diff_panel(
         .flex_1()
         .min_h_0()
         .min_w_0()
-        .child(
-            div()
-                .flex_none()
-                .h(visual_layout::scaled(
-                    visual_layout::CHANGED_FILE_TOOLBAR_HEIGHT,
-                ))
-                .px_3()
-                .flex()
-                .items_center()
-                .justify_end()
-                .border_b_1()
-                .border_color(color::border())
-                .child(
-                    div()
-                        .debug_selector(|| "diff-wrap-lines".to_string())
-                        .child(
-                            Button::new("diff-wrap-lines")
-                                .xsmall()
-                                .compact()
-                                .ghost()
-                                .label("Wrap lines")
-                                .selected(wrap_lines)
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.update_preferences(
-                                        |preferences| {
-                                            preferences.wrap_diff_lines =
-                                                !preferences.wrap_diff_lines
-                                        },
-                                        cx,
-                                    )
-                                })),
-                        ),
-                ),
-        )
         .when_some(commit_scope, |element, scope| element.child(scope))
         .child(
             div()
