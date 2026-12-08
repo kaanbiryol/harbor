@@ -9,7 +9,7 @@ use crate::gpui_component::{
 use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 
 use crate::{
-    actions::{KEY_CONTEXT, RefreshView, TogglePullRequestInbox},
+    actions::{KEY_CONTEXT, RefreshView, ToggleSidebar},
     icons::Octicon,
     panels::render_key_hint,
     visual::color,
@@ -24,15 +24,11 @@ const SHOW_STATUS_BAR_RATE_LIMITS: bool = true;
 
 impl AppView {
     pub(super) fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let inbox_toggle_icon = if self.pull_request_inbox.is_visible() {
-            Octicon::SidebarCollapse
+        let sidebar_visible = self.inbox_ui.sidebar_visible;
+        let sidebar_toggle_tooltip = if sidebar_visible {
+            "Hide sidebar"
         } else {
-            Octicon::SidebarExpand
-        };
-        let inbox_toggle_tooltip = if self.pull_request_inbox.is_visible() {
-            "Hide pull request inbox"
-        } else {
-            "Show pull request inbox"
+            "Show sidebar"
         };
         let rate_limit_indicator = if SHOW_STATUS_BAR_RATE_LIMITS {
             let rate_limits = self.github_api.latest_rate_limits();
@@ -47,22 +43,28 @@ impl AppView {
             .text_color(color::text_muted())
             .border_t_1()
             .border_color(color::border())
-            .child(
-                Button::new("toggle-pull-request-inbox")
-                    .accessibility_label(inbox_toggle_tooltip)
-                    .ghost()
-                    .small()
-                    .compact()
-                    .icon(inbox_toggle_icon)
-                    .tooltip_with_action(
-                        inbox_toggle_tooltip,
-                        &TogglePullRequestInbox,
-                        Some(KEY_CONTEXT),
-                    )
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.toggle_pull_request_inbox(&TogglePullRequestInbox, window, cx);
-                    })),
-            )
+            .when(!self.is_pull_request_open(), |element| {
+                element.child(
+                    Button::new("toggle-sidebar")
+                        .accessibility_label(sidebar_toggle_tooltip)
+                        .ghost()
+                        .small()
+                        .compact()
+                        .icon(if sidebar_visible {
+                            Octicon::SidebarCollapse
+                        } else {
+                            Octicon::SidebarExpand
+                        })
+                        .tooltip_with_action(
+                            sidebar_toggle_tooltip,
+                            &ToggleSidebar,
+                            Some(KEY_CONTEXT),
+                        )
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.toggle_sidebar(&ToggleSidebar, window, cx);
+                        })),
+                )
+            })
             .child(self.render_status_message(cx))
             .when(!self.is_pull_request_open(), |element| {
                 element.right(render_inbox_key_hints())

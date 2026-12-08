@@ -370,6 +370,30 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn sidebar_toggle_hides_and_shows_the_views_sidebar(cx: &mut TestAppContext) {
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
+            })
+        });
+        cx.refresh().expect("test window should refresh");
+        assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
+
+        view.update_in(cx, |view, window, cx| {
+            view.toggle_sidebar(&crate::actions::ToggleSidebar, window, cx);
+        });
+        cx.refresh().expect("test window should refresh");
+        assert!(cx.debug_bounds("pull-request-views-sidebar").is_none());
+        assert!(cx.debug_bounds("pull-request-inbox").is_some());
+
+        view.update_in(cx, |view, window, cx| {
+            view.toggle_sidebar(&crate::actions::ToggleSidebar, window, cx);
+        });
+        cx.refresh().expect("test window should refresh");
+        assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
+    }
+
+    #[gpui::test]
     async fn pull_request_inbox_uses_skeleton_rows_while_initial_list_loads(
         cx: &mut TestAppContext,
     ) {

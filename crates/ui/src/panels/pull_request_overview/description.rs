@@ -169,9 +169,17 @@ impl AppView {
             .debug_selector(|| "pull-request-overview-description".to_string())
             .w_full()
             .min_w_0()
+            .pb_2()
             .flex()
             .items_center()
-            .justify_end()
+            .justify_between()
+            .child(
+                div()
+                    .text_sm()
+                    .font_medium()
+                    .text_color(color::text_primary())
+                    .child("Description"),
+            )
             .when(!editing, |element| {
                 element.child(
                     Button::new("edit-pull-request-description")

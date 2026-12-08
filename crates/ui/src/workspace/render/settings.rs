@@ -6,6 +6,8 @@ use crate::gpui_component::{
 use gpui::{App, Context, Entity, IntoElement, Window, div, prelude::*, px};
 
 use crate::{
+    icons::Octicon,
+    panels::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
     workspace::{AppView, SettingsSection},
 };
@@ -24,9 +26,7 @@ impl AppView {
         let view = cx.entity().clone();
         let on_close_view = view.clone();
         window.open_dialog(cx, move |dialog, _, _| {
-            dialog
-                .title("Settings")
-                .w(px(760.))
+            palette_dialog(dialog, 760.)
                 // The default slides in from the top of the window, which feels heavy for a
                 // settings panel; a short fade and settle reads as opening in place.
                 .entrance(DialogEntrance::FadeSlide)
@@ -42,7 +42,17 @@ impl AppView {
                 .content({
                     let view = view.clone();
                     move |content, _, cx| {
-                        content.child(render_settings_dialog_content(view.clone(), cx))
+                        content
+                            .child(render_palette_title(
+                                Icon::new(Octicon::Gear).text_color(color::text_muted()),
+                                "Settings",
+                            ))
+                            .child(
+                                div()
+                                    .p_4()
+                                    .child(render_settings_dialog_content(view.clone(), cx)),
+                            )
+                            .child(render_palette_hints(&[("Esc", "Close")]))
                     }
                 })
         });

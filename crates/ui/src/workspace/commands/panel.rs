@@ -91,6 +91,16 @@ impl AppView {
         );
     }
 
+    pub(in crate::workspace) fn toggle_sidebar(
+        &mut self,
+        _: &ToggleSidebar,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.inbox_ui.sidebar_visible = !self.inbox_ui.sidebar_visible;
+        cx.notify();
+    }
+
     pub(crate) fn select_panel_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
         if self.active_tab == tab {
             return;

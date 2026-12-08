@@ -90,14 +90,16 @@ impl Render for AppView {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .child(
-                    inbox_sidebar.cached(
-                        StyleRefinement::default()
-                            .w(layout::scaled(220.))
-                            .flex_none()
-                            .h_full(),
-                    ),
-                )
+                .when(self.inbox_ui.sidebar_visible, |element| {
+                    element.child(
+                        inbox_sidebar.cached(
+                            StyleRefinement::default()
+                                .w(layout::scaled(220.))
+                                .flex_none()
+                                .h_full(),
+                        ),
+                    )
+                })
                 .child(
                     div()
                         .flex()
@@ -181,6 +183,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::select_actions_panel))
             .on_action(cx.listener(Self::select_logs_panel))
             .on_action(cx.listener(Self::toggle_pull_request_inbox))
+            .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_repository_switcher))
             .on_action(cx.listener(Self::open_pull_request_search))
             .on_action(cx.listener(Self::open_command_palette))

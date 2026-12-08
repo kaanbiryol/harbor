@@ -323,6 +323,22 @@ impl AppView {
         }
     }
 
+    pub(crate) fn on_review_action_comment_input_event(
+        &mut self,
+        _: &Entity<TextareaState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => cx.notify(),
+            InputEvent::PressEnter {
+                secondary: true, ..
+            } => self.submit_review_action_comment_dialog(window, cx),
+            _ => {}
+        }
+    }
+
     pub(crate) fn on_overview_comment_input_event(
         &mut self,
         input: &Entity<TextareaState>,

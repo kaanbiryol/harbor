@@ -47,8 +47,6 @@ impl AppView {
                     .gap_2()
                     .text_sm()
                     .text_color(color::text_muted())
-                    .child(self.header_repository_label())
-                    .child(render_breadcrumb_separator())
                     .child(
                         div()
                             .id("pull-request-back-to-list")

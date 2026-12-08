@@ -228,10 +228,11 @@ fn open_markdown_link(url: &SharedString, _: &ClickEvent, window: &mut Window, c
 fn review_markdown_style() -> TextViewStyle {
     TextViewStyle::default()
         .paragraph_gap(rems(0.5))
+        // Body text is `text_sm` of the 17px app font (about 15px); headings stay at or above it.
         .heading_font_size(|level, _| match level {
-            1 => px(14.0),
-            2 => px(13.5),
-            _ => px(13.0),
+            1 => px(18.0),
+            2 => px(16.5),
+            _ => px(15.0),
         })
 }
 

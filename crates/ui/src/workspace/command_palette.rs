@@ -32,6 +32,7 @@ fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
                 "Toggle Pull Request Inbox",
                 Box::new(TogglePullRequestInbox),
             ),
+            ("Toggle Sidebar", Box::new(ToggleSidebar)),
             ("Next File", Box::new(SelectNextFile)),
             ("Previous File", Box::new(SelectPreviousFile)),
             ("Next Hunk", Box::new(SelectNextHunk)),

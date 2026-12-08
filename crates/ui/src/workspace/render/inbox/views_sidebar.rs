@@ -30,7 +30,7 @@ impl AppView {
             .bg(color::content_background())
             .border_r_1()
             .border_color(color::border())
-            .child(div().pb_2().child(self.render_repository_switcher(cx)))
+            .child(self.render_repository_switcher(cx))
             .child(
                 div()
                     .px_2()

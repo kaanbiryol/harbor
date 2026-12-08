@@ -8,6 +8,7 @@ use crate::workspace::{PullRequestFilters, state::PullRequestSearchState};
 pub(crate) struct InboxUiState {
     pub(crate) list_scroll: UniformListScrollHandle,
     pub(crate) search_open: bool,
+    pub(crate) sidebar_visible: bool,
     pub(crate) search: PullRequestSearchState,
     pub(crate) search_input: Entity<InputState>,
     pub(crate) search_scroll: UniformListScrollHandle,

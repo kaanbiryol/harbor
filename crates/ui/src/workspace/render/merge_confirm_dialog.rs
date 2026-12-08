@@ -1,12 +1,13 @@
 use crate::gpui_component::{
-    Root, Sizable, WindowExt,
+    Icon, Root, Sizable, WindowExt,
     button::{Button, ButtonVariants},
-    dialog::DialogFooter,
 };
 use gpui::{Context, Window, div, prelude::*, px};
 
 use crate::{
     actions::{ConfirmMergePullRequest, MergePullRequest, OpenSelectedPullRequest},
+    icons::Octicon,
+    panels::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
     workspace::AppView,
 };
@@ -40,38 +41,59 @@ impl AppView {
         let view = cx.entity().clone();
 
         window.open_dialog(cx, move |dialog, _, _| {
-            dialog
-                .title(title.clone())
-                .w(px(440.))
+            palette_dialog(dialog, 520.)
+                .on_ok({
+                    let view = view.clone();
+                    move |_, window, cx| {
+                        view.update(cx, |view, cx| {
+                            view.merge_pr(&MergePullRequest, window, cx);
+                        });
+                        true
+                    }
+                })
+                .child(render_palette_title(
+                    Icon::new(Octicon::GitPullRequest).text_color(color::success()),
+                    title.clone(),
+                ))
                 .child(
                     div()
+                        .px_3()
+                        .py_3()
                         .text_sm()
                         .text_color(color::text_secondary())
                         .child(pull_request_title.clone()),
                 )
-                .footer(
-                    DialogFooter::new()
+                .child(
+                    render_palette_hints(&[("↵", "Merge"), ("Esc", "Cancel")])
+                        .h(px(44.))
                         .child(
-                            Button::new("cancel-merge-confirmation")
-                                .label("Cancel")
-                                .small()
-                                .outline()
-                                .on_click(|_, window, cx| window.close_dialog(cx)),
-                        )
-                        .child(
-                            Button::new("confirm-merge")
-                                .label("Squash and merge")
-                                .small()
-                                .primary()
-                                .on_click({
-                                    let view = view.clone();
-                                    move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        view.update(cx, |view, cx| {
-                                            view.merge_pr(&MergePullRequest, window, cx);
-                                        });
-                                    }
-                                }),
+                            div()
+                                .ml_auto()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    Button::new("cancel-merge-confirmation")
+                                        .label("Cancel")
+                                        .small()
+                                        .ghost()
+                                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                                )
+                                .child(
+                                    Button::new("confirm-merge")
+                                        .label("Squash and merge")
+                                        .small()
+                                        .primary()
+                                        .on_click({
+                                            let view = view.clone();
+                                            move |_, window, cx| {
+                                                window.close_dialog(cx);
+                                                view.update(cx, |view, cx| {
+                                                    view.merge_pr(&MergePullRequest, window, cx);
+                                                });
+                                            }
+                                        }),
+                                ),
                         ),
                 )
         });

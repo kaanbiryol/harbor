@@ -172,7 +172,7 @@ impl AppView {
             cx.subscribe_in(
                 &review_action_comment_input,
                 window,
-                Self::on_review_input_event,
+                Self::on_review_action_comment_input_event,
             ),
             cx.subscribe_in(
                 &overview_comment_input,
@@ -296,6 +296,7 @@ impl AppView {
             inbox_ui: InboxUiState {
                 list_scroll: UniformListScrollHandle::new(),
                 search_open: false,
+                sidebar_visible: true,
                 search: PullRequestSearchState::default(),
                 search_input: pull_request_search_input,
                 search_scroll: UniformListScrollHandle::new(),

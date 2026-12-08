@@ -45,6 +45,8 @@ actions!(
         SelectLogsPanel,
         /// Toggles the pull request inbox panel.
         TogglePullRequestInbox,
+        /// Shows or hides the sidebar beside the pull request inbox.
+        ToggleSidebar,
         /// Toggles the repository switcher.
         ToggleRepositorySwitcher,
         /// Opens pull request search.
@@ -140,6 +142,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", ClosePanel, Some(POPOVER_INPUT_CONTEXT)),
         KeyBinding::new("cmd-r", RefreshView, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-[", TogglePullRequestInbox, Some(KEY_CONTEXT)),
+        KeyBinding::new("cmd-\\", ToggleSidebar, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-p", OpenPullRequestSearch, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-p", OpenCommandPalette, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-1", SelectOverviewPanel, Some(KEY_CONTEXT)),
@@ -216,6 +219,7 @@ pub fn set_app_menus(cx: &mut App) {
             MenuItem::action("Command Palette…", OpenCommandPalette),
             MenuItem::action("Search Pull Requests…", OpenPullRequestSearch),
             MenuItem::action("Toggle Pull Request Inbox", TogglePullRequestInbox),
+            MenuItem::action("Toggle Sidebar", ToggleSidebar),
             MenuItem::separator(),
             MenuItem::action("Refresh", RefreshView),
         ]),
