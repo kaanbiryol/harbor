@@ -91,6 +91,7 @@ impl Render for DiffLineHarness {
                     view_entity: self.view_entity.clone(),
                     mono_font_family: &mono_font_family,
                     code_font_size: self.code_font_size,
+                    wrap_lines: false,
                 })),
             div()
                 .id("diff-line-number-wrap-harness")
@@ -134,6 +135,7 @@ impl Render for DiffLineHarness {
                     view_entity: self.view_entity.clone(),
                     mono_font_family: &mono_font_family,
                     code_font_size: self.code_font_size,
+                    wrap_lines: true,
                 })),
         ])
     }

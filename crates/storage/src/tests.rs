@@ -312,6 +312,7 @@ fn preferences_round_trip_and_accept_missing_fields() {
         );
         let mut preferences = AppPreferences {
             code_font_size: 18.0,
+            wrap_diff_lines: false,
             editor: PreferredEditor::Zed,
             terminal: PreferredTerminal::Ghostty,
             focused_refresh: RefreshInterval::Manual,
@@ -340,6 +341,7 @@ fn preferences_round_trip_and_accept_missing_fields() {
             .await
             .expect("load partial settings");
         assert_eq!(loaded.code_font_size, 24.0);
+        assert!(loaded.wrap_diff_lines);
         assert!(!loaded.notifications.enabled);
         assert!(loaded.notifications.checks_failed);
         assert_eq!(loaded.focused_refresh, RefreshInterval::FiveMinutes);

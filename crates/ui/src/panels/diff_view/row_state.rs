@@ -40,6 +40,7 @@ pub(super) struct DiffRowRenderState<'a> {
     pub(super) view_entity: Entity<AppView>,
     pub(super) mono_font_family: SharedString,
     pub(super) code_font_size: f32,
+    pub(super) wrap_lines: bool,
 }
 
 /// Values that are identical for every diff row in a frame, computed once per render
@@ -124,6 +125,7 @@ impl<'a> DiffRowRenderState<'a> {
             view_entity,
             mono_font_family: frame.mono_font_family.clone(),
             code_font_size: view.preferences.value.code_font_size,
+            wrap_lines: view.preferences.value.wrap_diff_lines,
         }
     }
 }

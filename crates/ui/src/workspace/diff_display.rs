@@ -20,6 +20,16 @@ pub(crate) struct DiffDisplayState {
 
 impl AppView {
     pub(super) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
+        if self.preferences.value.wrap_diff_lines {
+            self.diff_display.width_task = None;
+            self.diff_display.source = None;
+            self.diff_display.columns = 0;
+            self.diff_display
+                .horizontal_scroll
+                .set_offset(Default::default());
+            return;
+        }
+
         let diffs = self.selected.detail.shared_diffs();
         if self
             .diff_display
@@ -214,6 +224,7 @@ mod tests {
     async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::TestAppContext) {
         use crate::{
             actions::PanelTab,
+            panels::diff_line_height,
             test_fixtures::{diff_file, pull_request},
             workspace::test_support::{FakeGitHubApi, open_workspace_window},
         };
@@ -237,6 +248,8 @@ mod tests {
                 vec![diff_file("src/lib.rs", FileStatus::Added)],
                 vec![Some(parsed)],
             );
+            assert!(view.preferences.value.wrap_diff_lines);
+            view.preferences.value.wrap_diff_lines = false;
             view.sync_diff_list_items(cx);
             cx.notify();
             view.diff_display
@@ -256,9 +269,30 @@ mod tests {
         view.read_with(cx, |view, _| {
             assert!(view.diff_display.horizontal_scroll.max_offset().x > gpui::px(0.0))
         });
+        for horizontal_delta in [0.0, -8.0] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: viewport.center(),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(
+                    gpui::px(horizontal_delta),
+                    gpui::px(-120.0),
+                )),
+                touch_phase: gpui::TouchPhase::Started,
+                ..Default::default()
+            });
+            cx.refresh().expect("scroll vertically");
+            view.read_with(cx, |view, _| {
+                assert!(view.diff_list_state.logical_scroll_top().item_ix > 0);
+                assert_eq!(
+                    view.diff_display.horizontal_scroll.offset().x,
+                    gpui::px(0.0)
+                );
+            });
+        }
+
         cx.simulate_event(gpui::ScrollEvent {
             position: viewport.center(),
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(-200.0), gpui::px(0.0))),
+            touch_phase: gpui::TouchPhase::Started,
             ..Default::default()
         });
         cx.refresh().expect("scroll horizontal diff");
@@ -279,6 +313,29 @@ mod tests {
         cx.refresh().expect("resize code font");
         view.read_with(cx, |view, _| {
             assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500)
+        });
+
+        let wrap_button = cx
+            .debug_bounds("diff-wrap-lines")
+            .expect("Wrap lines button");
+        cx.simulate_click(wrap_button.center(), gpui::Modifiers::none());
+        cx.refresh().expect("render wrapped diff");
+        view.read_with(cx, |view, _| {
+            assert!(view.preferences.value.wrap_diff_lines);
+            assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500);
+            assert_eq!(
+                view.diff_display.horizontal_scroll.offset().x,
+                gpui::px(0.0)
+            );
+            assert_eq!(
+                view.diff_display.horizontal_scroll.max_offset().x,
+                gpui::px(0.0)
+            );
+            let line = view
+                .diff_list_state
+                .bounds_for_item(500)
+                .expect("wrapped line");
+            assert!(line.size.height > diff_line_height(view.preferences.value.code_font_size));
         });
     }
 

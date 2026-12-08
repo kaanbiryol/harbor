@@ -85,20 +85,34 @@ fn render_general_preferences(
         ))
         .child(group(
             Some("Diffs and logs"),
-            [row(
-                "Code font size",
-                "Text size in diffs and workflow logs.",
-                choice(
-                    "settings-code-font-size",
-                    preferences.code_font_size,
-                    [10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0]
-                        .map(|size| (size, format!("{size} px")))
-                        .to_vec(),
-                    disabled,
-                    view.clone(),
-                    |preferences, value| preferences.code_font_size = value,
+            [
+                row(
+                    "Code font size",
+                    "Text size in diffs and workflow logs.",
+                    choice(
+                        "settings-code-font-size",
+                        preferences.code_font_size,
+                        [10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0]
+                            .map(|size| (size, format!("{size} px")))
+                            .to_vec(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.code_font_size = value,
+                    ),
                 ),
-            )],
+                row(
+                    "Wrap long diff lines",
+                    "Fit long lines within the diff panel.",
+                    toggle(
+                        "settings-wrap-diff-lines",
+                        "Wrap long diff lines",
+                        preferences.wrap_diff_lines,
+                        disabled,
+                        view,
+                        |preferences, value| preferences.wrap_diff_lines = value,
+                    ),
+                ),
+            ],
         ))
 }
 

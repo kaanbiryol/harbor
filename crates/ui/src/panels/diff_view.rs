@@ -12,7 +12,7 @@ pub(crate) use row_state::DiffRowFrameState;
 use std::{collections::HashSet, sync::Arc};
 
 use crate::gpui_component::{
-    ActiveTheme, Icon, Sizable, StyledExt,
+    ActiveTheme, Icon, Selectable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     scroll::Scrollbar,
 };
@@ -21,7 +21,7 @@ use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
 
 use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
-use crate::visual::{color, font};
+use crate::visual::{color, font, layout as visual_layout};
 use crate::workspace::{AppView, ReviewComposer};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
@@ -134,17 +134,20 @@ pub(crate) fn render_diff_panel(
             .into_any_element();
     }
 
-    let font = gpui::font(cx.theme().mono_font_family.clone());
-    let font_id = cx.text_system().resolve_font(&font);
-    let character_width =
-        cx.text_system()
-            .layout_width(font_id, px(input.preferences.code_font_size), 'm');
-    let gutter_width = 2.0
-        * (10.0 * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING)
-        * input.preferences.code_font_size
-        / DIFF_CODE_FONT_SIZE;
-    let content_width = character_width * input.display.columns as f32
-        + px(gutter_width + PREFIX_WIDTH + REVIEW_MARKER_WIDTH);
+    let wrap_lines = input.preferences.wrap_diff_lines;
+    let content_width = (!wrap_lines).then(|| {
+        let font = gpui::font(cx.theme().mono_font_family.clone());
+        let font_id = cx.text_system().resolve_font(&font);
+        let character_width =
+            cx.text_system()
+                .layout_width(font_id, px(input.preferences.code_font_size), 'm');
+        let gutter_width = 2.0
+            * (10.0 * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING)
+            * input.preferences.code_font_size
+            / DIFF_CODE_FONT_SIZE;
+        character_width * input.display.columns as f32
+            + px(gutter_width + PREFIX_WIDTH + REVIEW_MARKER_WIDTH)
+    });
     let logical_scroll_top = input.list_state.logical_scroll_top();
     let sticky_section = continuous_diff_section_for_item(
         input.layout_input(),
@@ -172,6 +175,40 @@ pub(crate) fn render_diff_panel(
         .flex_1()
         .min_h_0()
         .min_w_0()
+        .child(
+            div()
+                .flex_none()
+                .h(visual_layout::scaled(
+                    visual_layout::CHANGED_FILE_TOOLBAR_HEIGHT,
+                ))
+                .px_3()
+                .flex()
+                .items_center()
+                .justify_end()
+                .border_b_1()
+                .border_color(color::border())
+                .child(
+                    div()
+                        .debug_selector(|| "diff-wrap-lines".to_string())
+                        .child(
+                            Button::new("diff-wrap-lines")
+                                .xsmall()
+                                .compact()
+                                .ghost()
+                                .label("Wrap lines")
+                                .selected(wrap_lines)
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.update_preferences(
+                                        |preferences| {
+                                            preferences.wrap_diff_lines =
+                                                !preferences.wrap_diff_lines
+                                        },
+                                        cx,
+                                    )
+                                })),
+                        ),
+                ),
+        )
         .when_some(commit_scope, |element, scope| element.child(scope))
         .child(
             div()
@@ -195,7 +232,9 @@ pub(crate) fn render_diff_panel(
                                 .id("diff-horizontal-viewport")
                                 .debug_selector(|| "diff-horizontal-viewport".to_string())
                                 .size_full()
-                                .overflow_x_scroll()
+                                .when(!wrap_lines, |element| {
+                                    element.overflow_x_scroll().restrict_scroll_to_axis()
+                                })
                                 .track_scroll(&input.display.horizontal_scroll)
                                 .child(
                                     list(
@@ -222,12 +261,15 @@ pub(crate) fn render_diff_panel(
                                     )
                                     .h_full()
                                     .min_w_full()
-                                    .w(content_width)
+                                    .w_full()
+                                    .when_some(content_width, |element, width| element.w(width))
                                     .min_h_0()
                                     .text_xs(),
                                 ),
                         )
-                        .child(Scrollbar::horizontal(&input.display.horizontal_scroll))
+                        .when(!wrap_lines, |element| {
+                            element.child(Scrollbar::horizontal(&input.display.horizontal_scroll))
+                        })
                         .when_some(sticky_section, {
                             let view_entity = view_entity.clone();
                             move |element, section| {
