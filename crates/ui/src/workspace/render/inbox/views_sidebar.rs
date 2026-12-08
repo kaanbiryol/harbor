@@ -24,9 +24,7 @@ impl AppView {
 
         div()
             .debug_selector(|| "pull-request-views-sidebar".to_string())
-            .w(layout::scaled(220.))
-            .flex_none()
-            .h_full()
+            .size_full()
             .flex()
             .flex_col()
             .gap_0p5()

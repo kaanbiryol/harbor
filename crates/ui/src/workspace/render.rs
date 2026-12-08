@@ -73,27 +73,53 @@ impl Render for AppView {
         let regions = self
             .regions
             .get_or_insert_with(|| WorkspaceRegions::new(cx));
-        let inbox_region = regions.inbox.clone();
+        let inbox_sidebar = regions.inbox_sidebar.clone();
+        let inbox_header = regions.inbox_header.clone();
+        let inbox_rows = regions.inbox_rows.clone();
         let changed_files_region = regions.changed_files.clone();
         let panel_region = regions.panel.clone();
-        let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
 
-        let has_selected_pr = self.selected_pull_request().is_some();
         let show_auth_gate = self.github_auth_gate_visible();
         let content = if show_auth_gate {
             self.render_github_auth_gate(cx).into_any_element()
+        } else if !self.is_pull_request_open() {
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    inbox_sidebar.cached(
+                        StyleRefinement::default()
+                            .w(layout::scaled(220.))
+                            .flex_none()
+                            .h_full(),
+                    ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .child(self.render_inbox(inbox_header, inbox_rows, cx)),
+                )
+                .into_any_element()
         } else {
-            if self.active_tab == PanelTab::Overview && self.is_pull_request_open() {
+            let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
+            if self.active_tab == PanelTab::Overview {
                 self.prepare_pull_request_overview(cx);
             }
             let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
 
-            if let Some(pr) = self.selected_pull_request() {
+            let selected_pr = self.selected_pull_request();
+            if let Some(pr) = selected_pr {
                 pull_request_workspace =
                     pull_request_workspace.child(self.render_pull_request_details_header(pr, cx));
             }
 
-            let panel_workspace = if self.active_tab == PanelTab::Diff && has_selected_pr {
+            let panel_workspace = if self.active_tab == PanelTab::Diff && selected_pr.is_some() {
                 div()
                     .flex()
                     .flex_1()
@@ -126,28 +152,6 @@ impl Render for AppView {
                 panel_region.cached(panel_style).into_any_element()
             };
             pull_request_workspace = pull_request_workspace.child(panel_workspace);
-
-            // List-first navigation: the inbox fills the window until a pull request is
-            // opened, and the open pull request fills it until the user goes back.
-            let pull_request_workspace = if !self.is_pull_request_open() {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(self.render_inbox_views_sidebar(cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .min_w_0()
-                            .child(inbox_region.cached(StyleRefinement::default().size_full())),
-                    )
-                    .into_any_element()
-            } else {
-                pull_request_workspace.into_any_element()
-            };
 
             div()
                 .flex()

@@ -7,12 +7,19 @@ mod search;
 mod search_rows;
 mod views_sidebar;
 
-use gpui::{Context, IntoElement, div, prelude::*};
+use gpui::{Context, Entity, IntoElement, StyleRefinement, div, prelude::*};
 
 use crate::{panels::render_key_hint, visual::color, workspace::AppView};
 
+use super::region::WorkspaceRegion;
+
 impl AppView {
-    pub(super) fn render_inbox(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_inbox(
+        &self,
+        header: Entity<WorkspaceRegion>,
+        rows: Entity<WorkspaceRegion>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let current_mode = self.pull_request_inbox.mode();
 
         div()
@@ -23,8 +30,8 @@ impl AppView {
             .min_h_0()
             .bg(color::panel_background())
             .overflow_hidden()
-            .child(self.render_pull_request_inbox_header(current_mode, cx))
-            .children(self.render_pull_request_inbox_body(current_mode, cx))
+            .child(header.cached(StyleRefinement::default().h_11().w_full().flex_none()))
+            .children(self.render_pull_request_inbox_body(current_mode, rows, cx))
             .child(render_inbox_key_hints())
     }
 }

@@ -228,6 +228,106 @@ fn defaults_pull_request_inbox_to_open_mode() {
 }
 
 #[gpui::test]
+#[ignore = "manual CPU benchmark: cargo test -p harbor-ui benchmark_scroll_pull_request_inbox -- --ignored --nocapture"]
+fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
+    use std::{time::Duration, time::Instant};
+
+    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
+    });
+    view_entity.update(cx, |view, cx| {
+        let repository = RepoId::new("harbor", "harbor-fixtures");
+        view.auth.status = GitHubAuthStatus::SignedIn {
+            login: Some("octocat".to_string()),
+            source: GitHubAuthSource::GhCli,
+        };
+        view.repository_state.select_repository(repository);
+        view.pull_request_inbox.pull_requests = (1..=59)
+            .map(|number| {
+                let mut pull_request = pull_request();
+                pull_request.number = number;
+                pull_request.node_id = format!("fixture-pr-{number}");
+                pull_request.author = format!("fixture-user-{number}");
+                pull_request.title = format!(
+                    "[BATS-{number}] Place the shipping address below the Save button on the account page"
+                );
+                pull_request.head_ref = format!("fix/BATS-{number}-account-page-shipping-address");
+                pull_request.is_draft = number % 3 == 0;
+                pull_request
+            })
+            .collect();
+        view.pull_request_inbox.set_page_info(harbor_sync::PullRequestInboxPageInfo {
+            total_count: Some(94),
+            next_cursor: Some(harbor_github::PullRequestPageCursor::GraphQl("next".into())),
+            sections: Some(harbor_sync::PullRequestInboxSections {
+                review_requested: 10,
+                authored: 24,
+            }),
+        });
+        let key = view.current_pull_request_inbox_key().unwrap();
+        view.account
+            .inbox_cache
+            .mark_rows_enriched(&key, &view.pull_request_inbox.pull_requests);
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let viewport = cx.debug_bounds("pull-request-inbox-list").unwrap();
+
+    let frames = std::env::var("HARBOR_BENCH_FRAMES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|frames| *frames > 0)
+        .unwrap_or(1_000);
+    let scroll = |frame, cx: &mut gpui::VisualTestContext| {
+        let delta = if frame % 100 < 50 { -24. } else { 24. };
+        cx.simulate_event(ScrollEvent {
+            position: viewport.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), px(delta))),
+            ..Default::default()
+        });
+    };
+    scroll(0, cx);
+    view_entity.read_with(cx, |view, _| {
+        assert!(view.inbox_ui.list_scroll.0.borrow().base_handle.offset().y < px(0.));
+    });
+    for frame in 0..100 {
+        scroll(frame, cx);
+    }
+
+    for (label, refreshing) in [
+        ("scroll", false),
+        ("refresh", true),
+        ("refresh and scroll", true),
+    ] {
+        view_entity.update(cx, |view, cx| {
+            if refreshing {
+                view.pull_request_inbox.start_loading();
+            }
+            cx.notify();
+        });
+        let mut samples = Vec::with_capacity(frames);
+        for frame in 0..frames {
+            let start = Instant::now();
+            cx.update(|window, cx| {
+                window.simulate_next_frame(cx);
+            });
+            if label != "refresh" {
+                scroll(frame, cx);
+            }
+            samples.push(start.elapsed());
+        }
+        samples.sort_unstable();
+        println!(
+            "{label}, {frames} frames: mean {:?}, p50 {:?}, p95 {:?}, p99 {:?}",
+            samples.iter().sum::<Duration>() / frames as u32,
+            samples[frames / 2],
+            samples[frames * 95 / 100],
+            samples[frames * 99 / 100]
+        );
+    }
+}
+
+#[gpui::test]
 async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     init_test_theme(cx);
 

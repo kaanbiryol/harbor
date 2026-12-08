@@ -14,13 +14,16 @@ impl AppView {
         indices: impl IntoIterator<Item = usize>,
         cx: &mut Context<Self>,
     ) {
+        let mut indices = indices.into_iter().peekable();
+        if indices.peek().is_none() {
+            return;
+        }
         let auth_generation = self.auth_generation;
         let Some(inbox_key) = self.current_pull_request_inbox_key() else {
             return;
         };
-        let indices = indices.into_iter().collect::<Vec<_>>();
         let row_enrichment_requests =
-            self.visible_pull_request_row_enrichment_requests(inbox_key.clone(), &indices);
+            self.visible_pull_request_row_enrichment_requests(inbox_key.clone(), indices);
         if row_enrichment_requests.is_empty() {
             return;
         }
@@ -76,12 +79,12 @@ impl AppView {
     fn visible_pull_request_row_enrichment_requests(
         &mut self,
         inbox_key: PullRequestInboxCacheKey,
-        indices: &[usize],
+        indices: impl IntoIterator<Item = usize>,
     ) -> Vec<PullRequestRowEnrichmentKey> {
         let mut keys = Vec::new();
 
         for index in indices {
-            let Some(pull_request) = self.pull_request_inbox.pull_requests.get(*index) else {
+            let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index) else {
                 continue;
             };
             let Some(key) = PullRequestRowEnrichmentKey::new(inbox_key.clone(), pull_request)

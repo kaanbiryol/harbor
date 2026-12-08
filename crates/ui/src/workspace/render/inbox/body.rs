@@ -1,11 +1,14 @@
 use crate::gpui_component::skeleton::Skeleton;
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, uniform_list};
+use gpui::{
+    AnyElement, Context, Entity, IntoElement, StyleRefinement, div, prelude::*, px, uniform_list,
+};
 
 use super::pull_request_row::{render_pull_request_group_row, render_pull_request_row};
 use crate::{
     icons::Octicon,
     panels::{render_empty_state, render_error_panel_card},
     visual::{color, layout},
+    workspace::render::region::WorkspaceRegion,
     workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
 };
 
@@ -42,10 +45,10 @@ impl AppView {
     pub(super) fn render_pull_request_inbox_body(
         &self,
         current_mode: PullRequestInboxMode,
+        rows: Entity<WorkspaceRegion>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let load_error = self.pull_request_inbox.load.error().map(str::to_string);
-        let visible_pull_request_indices = self.visible_pull_request_indices();
         let has_active_filters = self.has_active_pull_request_filters();
         let body_state = pull_request_inbox_body_state(
             self.pull_request_workspace_loading(),
@@ -56,18 +59,22 @@ impl AppView {
             body_state,
             PullRequestInboxBodyState::ErrorRows | PullRequestInboxBodyState::Rows
         );
+        let show_list = rows_available
+            && self.pull_request_inbox.page_row_indices().any(|index| {
+                self.pull_request_inbox
+                    .pull_requests
+                    .get(index)
+                    .is_some_and(|pull_request| self.inbox_ui.filters.matches(pull_request))
+            });
         let show_filtered_empty = (rows_available
             || body_state == PullRequestInboxBodyState::Empty)
             && has_active_filters
-            && visible_pull_request_indices.is_empty();
+            && !show_list;
         let has_repository = self.repository_state.has_configured_repo();
         let show_page_footer = rows_available
             && (self.pull_request_inbox_total_pages() > 1
                 || self.pull_request_inbox.page_load.is_loading()
                 || self.pull_request_inbox.page_load.error().is_some());
-        let list_rows = self.pull_request_inbox_list_rows();
-        let pull_request_list_item_count = list_rows.len();
-        let show_list = rows_available && pull_request_list_item_count > 0;
         let mut body = Vec::new();
 
         match body_state {
@@ -131,63 +138,7 @@ impl AppView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(
-                        uniform_list(
-                            "pull-request-inbox-rows",
-                            pull_request_list_item_count,
-                            cx.processor(
-                                move |view, range: std::ops::Range<usize>, _window, cx| {
-                                    let prefetch_indices = list_rows
-                                        .get(range.clone())
-                                        .into_iter()
-                                        .flatten()
-                                        .filter_map(|row| match row {
-                                            PullRequestInboxListRow::PullRequest(index) => {
-                                                Some(*index)
-                                            }
-                                            PullRequestInboxListRow::Group(..) => None,
-                                        });
-                                    view.prefetch_visible_pull_request_row_enrichments(
-                                        prefetch_indices,
-                                        cx,
-                                    );
-                                    let mut rows = Vec::with_capacity(range.len());
-
-                                    for row_index in range {
-                                        let index = match list_rows.get(row_index) {
-                                            Some(PullRequestInboxListRow::PullRequest(index)) => {
-                                                *index
-                                            }
-                                            Some(PullRequestInboxListRow::Group(group, count)) => {
-                                                rows.push(render_pull_request_group_row(
-                                                    *group, *count,
-                                                ));
-                                                continue;
-                                            }
-                                            None => continue,
-                                        };
-                                        let Some(pr) =
-                                            view.pull_request_inbox.pull_requests.get(index)
-                                        else {
-                                            continue;
-                                        };
-                                        rows.push(render_pull_request_row(
-                                            index,
-                                            pr,
-                                            index == view.selected_pull_request_index(),
-                                            cx,
-                                        ));
-                                    }
-
-                                    rows
-                                },
-                            ),
-                        )
-                        .track_scroll(&self.inbox_ui.list_scroll)
-                        .flex_1()
-                        .min_h_0()
-                        .w_full(),
-                    )
+                    .child(rows.cached(StyleRefinement::default().size_full()))
                     .into_any_element(),
             );
         }
@@ -197,6 +148,47 @@ impl AppView {
         }
 
         body
+    }
+
+    pub(in crate::workspace::render) fn render_pull_request_inbox_rows(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let list_rows = self.pull_request_inbox_list_rows();
+        uniform_list(
+            "pull-request-inbox-rows",
+            list_rows.len(),
+            cx.processor(move |view, range: std::ops::Range<usize>, _window, cx| {
+                let visible_rows = list_rows.get(range).unwrap_or_default();
+                let prefetch_indices = visible_rows.iter().filter_map(|row| match row {
+                    PullRequestInboxListRow::PullRequest(index) => Some(*index),
+                    PullRequestInboxListRow::Group(..) => None,
+                });
+                view.prefetch_visible_pull_request_row_enrichments(prefetch_indices, cx);
+                let selected = view.selected_pull_request_index();
+                let mut elements = Vec::with_capacity(visible_rows.len());
+                for row in visible_rows {
+                    match *row {
+                        PullRequestInboxListRow::Group(group, count) => {
+                            elements.push(render_pull_request_group_row(group, count));
+                        }
+                        PullRequestInboxListRow::PullRequest(index) => {
+                            if let Some(pr) = view.pull_request_inbox.pull_requests.get(index) {
+                                elements.push(render_pull_request_row(
+                                    index,
+                                    pr,
+                                    index == selected,
+                                    cx,
+                                ));
+                            }
+                        }
+                    }
+                }
+                elements
+            }),
+        )
+        .track_scroll(&self.inbox_ui.list_scroll)
+        .size_full()
     }
 }
 

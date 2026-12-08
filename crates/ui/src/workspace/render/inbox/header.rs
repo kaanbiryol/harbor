@@ -36,13 +36,13 @@ impl AppView {
         self.account.inbox_cache.snapshot_count(&key)
     }
 
-    pub(super) fn render_pull_request_inbox_header(
+    pub(in crate::workspace::render) fn render_pull_request_inbox_header(
         &self,
         current_mode: PullRequestInboxMode,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         div()
-            .h_11()
+            .size_full()
             .flex()
             .flex_col()
             .justify_center()
