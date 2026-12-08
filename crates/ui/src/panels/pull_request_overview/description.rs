@@ -16,7 +16,6 @@ const SYNCHRONOUS_TEXT_VIEW_PARSE_MAX_BYTES: usize = 4 * 1024;
 impl AppView {
     pub(super) fn prepare_pull_request_description(
         &mut self,
-        pr: &PullRequest,
         detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
@@ -28,7 +27,10 @@ impl AppView {
             return;
         };
 
-        let Some(body) = pull_request_description_body(pr) else {
+        let Some(body) = self
+            .selected_pull_request()
+            .and_then(pull_request_description_body)
+        else {
             let Some(_) = self
                 .overview_state
                 .take_description_blocks(&detail_key, generation)

@@ -16,7 +16,11 @@ use crate::{
 use super::inbox::pull_request_row::{pull_request_check_indicator, render_check_indicator};
 
 impl AppView {
-    pub(super) fn render_panel_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_panel_tabs(
+        &self,
+        show_counts: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let view = cx.entity().clone();
         let unresolved_threads = self
             .selected_pull_request()
@@ -37,12 +41,17 @@ impl AppView {
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
         let tabs = PanelTab::ALL.into_iter().map(|tab| {
-            navigation_tab(tab.label(), tab == self.active_tab)
-                .tooltip(move |window, cx| {
+            let button =
+                navigation_tab(tab.label(), tab == self.active_tab).tooltip(move |window, cx| {
                     Tooltip::new(tab.label())
                         .action(tab.select_action().as_ref(), Some(KEY_CONTEXT))
                         .build(window, cx)
-                })
+                });
+            if !show_counts {
+                return button;
+            }
+
+            button
                 .when(tab == PanelTab::Overview && unresolved_threads > 0, |tab| {
                     // The number of open conversations says more than a bare dot.
                     tab.suffix(

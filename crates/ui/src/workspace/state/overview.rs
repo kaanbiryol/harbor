@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::gpui_component::text::TextViewState;
-use gpui::{Entity, ListState, Subscription, Task};
+use gpui::{Entity, ListState, Subscription};
 
 use crate::{
     panels::{OverviewPanelItemsCache, task_count, task_index_at},
@@ -38,7 +38,6 @@ pub(crate) struct OverviewUiState {
     pub(crate) list_state: ListState,
     pub(crate) list_item_keys: Vec<String>,
     pub(crate) panel_items: Option<OverviewPanelItemsCache>,
-    pub(crate) reveal_task: Option<Task<()>>,
 }
 
 const MAX_CACHED_OVERVIEWS: usize = 8;
@@ -54,7 +53,6 @@ impl OverviewUiState {
             list_state,
             list_item_keys: Vec::new(),
             panel_items: None,
-            reveal_task: None,
         }
     }
 
@@ -73,7 +71,6 @@ impl OverviewUiState {
         self.content = OverviewContentState::default();
         self.list_item_keys.clear();
         self.panel_items = None;
-        self.reveal_task = None;
     }
 
     pub(crate) fn cache_current_content(&mut self) {

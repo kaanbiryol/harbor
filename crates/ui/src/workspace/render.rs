@@ -83,6 +83,9 @@ impl Render for AppView {
         let content = if show_auth_gate {
             self.render_github_auth_gate(cx).into_any_element()
         } else {
+            if self.active_tab == PanelTab::Overview && self.is_pull_request_open() {
+                self.prepare_pull_request_overview(cx);
+            }
             let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
 
             if let Some(pr) = self.selected_pull_request() {

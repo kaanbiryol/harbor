@@ -3,6 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants, DropdownButton},
     clipboard::Clipboard,
     menu::DropdownMenu,
+    spinner::Spinner,
 };
 use gpui::{Anchor, Context, Div, IntoElement, div, prelude::*, px};
 use harbor_domain::short_commit_sha;
@@ -16,7 +17,7 @@ use harbor_domain::{
 use crate::{
     actions::{
         MergePullRequest, MergePullRequestWithMergeCommit, OpenApproveCommentDialog,
-        OpenPullRequestInBrowser, OpenRequestChangesCommentDialog, PullRequestAction,
+        OpenPullRequestInBrowser, OpenRequestChangesCommentDialog, PanelTab, PullRequestAction,
         PullRequestActionKind, RebasePullRequest, ToggleMergeRequirementsBypass,
     },
     icons::Octicon,
@@ -33,6 +34,8 @@ impl AppView {
         pr: &PullRequest,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let overview_loading =
+            self.active_tab == PanelTab::Overview && !self.overview_state.is_ready();
         let header_content = div()
             .group(HEADER_HOVER_GROUP)
             .px_5()
@@ -46,14 +49,32 @@ impl AppView {
                     .justify_between()
                     .gap_3()
                     .child(self.render_header_title(pr, cx))
-                    .child(self.render_header_actions(pr, cx)),
+                    .when(overview_loading, |element| {
+                        element.child(
+                            div()
+                                .debug_selector(|| "pull-request-overview-loading".to_string())
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_sm()
+                                .text_color(color::text_secondary())
+                                .child(Spinner::new().small())
+                                .child("Loading overview…"),
+                        )
+                    })
+                    .when(!overview_loading, |element| {
+                        element.child(self.render_header_actions(pr, cx))
+                    }),
             )
-            .when_some(
-                self.review_state.pending_review_cloned(),
-                |element, pending_review| {
-                    element.child(self.render_pending_review_bar(pending_review, cx))
-                },
-            )
+            .when(!overview_loading, |element| {
+                element.when_some(
+                    self.review_state.pending_review_cloned(),
+                    |element, pending_review| {
+                        element.child(self.render_pending_review_bar(pending_review, cx))
+                    },
+                )
+            })
             .when_some(
                 self.action_runtime
                     .pull_request_action_error()
@@ -76,7 +97,7 @@ impl AppView {
             .border_color(color::border())
             .bg(color::panel_background())
             .child(header_content)
-            .child(self.render_panel_tabs(cx))
+            .child(self.render_panel_tabs(!overview_loading, cx))
     }
 
     fn render_header_title(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
@@ -210,6 +231,7 @@ impl AppView {
         };
 
         div()
+            .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
             .flex()
             .flex_wrap()

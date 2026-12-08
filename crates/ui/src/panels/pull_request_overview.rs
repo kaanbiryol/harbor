@@ -4,7 +4,7 @@ use crate::gpui_component::{
     skeleton::Skeleton,
     spinner::Spinner,
 };
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use gpui::{AnyElement, Context, IntoElement, div, list, prelude::*, px};
 use harbor_domain::{PullRequest, ReviewThreadState};
@@ -13,11 +13,10 @@ use crate::{
     icons::Octicon,
     panels::{count_label, render_empty_state},
     visual::{Tone, color, layout, tone_colors},
-    workspace::{AppView, PullRequestDetailCacheKey},
+    workspace::AppView,
 };
 
 const OVERVIEW_SIDEBAR_WIDTH: f32 = 320.0;
-const OVERVIEW_REVEAL_DELAY: Duration = Duration::from_secs(1);
 
 mod activity;
 mod description;
@@ -45,30 +44,6 @@ impl AppView {
             0 => OverviewDescriptionItems::Empty,
             block_count => OverviewDescriptionItems::Blocks(block_count),
         }
-    }
-
-    /// Large pull requests can take many seconds to load every review thread, so once the
-    /// description is ready the overview stops waiting and shows what has arrived. Small pull
-    /// requests usually finish first and still appear all at once.
-    fn schedule_overview_reveal(
-        &mut self,
-        detail_key: PullRequestDetailCacheKey,
-        cx: &mut Context<Self>,
-    ) {
-        if self.overview_state.reveal_task.is_some() {
-            return;
-        }
-        self.overview_state.reveal_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(OVERVIEW_REVEAL_DELAY).await;
-            if let Err(error) = this.update(cx, |view, cx| {
-                if view.selected_pull_request_matches(&detail_key) {
-                    view.overview_state.mark_ready();
-                    cx.notify();
-                }
-            }) {
-                tracing::debug!(%error, "overview reveal fired after the workspace closed");
-            }
-        }));
     }
 
     fn overview_panel_items_cached(
@@ -184,29 +159,25 @@ impl AppView {
             .into_any_element()
     }
 
-    fn advance_overview_readiness(
-        &mut self,
-        pr: &PullRequest,
-        detail_key: PullRequestDetailCacheKey,
-        cx: &mut Context<Self>,
-    ) {
-        let initial_data_finished = self.selected.detail.details_ready()
+    pub(crate) fn prepare_pull_request_overview(&mut self, cx: &mut Context<Self>) {
+        let Some(detail_key) = self.selected_pull_request_detail_key() else {
+            return;
+        };
+        let metadata_ready = self.selected.detail.details_ready();
+        let initial_data_finished = metadata_ready
             && self.selected.detail.commits_load.is_finished()
-            && self.review_state.reviews_finished();
+            && self.review_state.reviews_finished()
+            && !self.selected.detail.files_load.is_loading()
+            && !self.selected.detail.checks_load.is_loading();
         self.overview_state
             .prepare_pull_request(detail_key.clone(), initial_data_finished);
-        let metadata_ready = self.overview_state.is_ready() || self.selected.detail.details_ready();
-        if metadata_ready && !self.overview_state.description_ready() {
-            self.prepare_pull_request_description(pr, detail_key.clone(), cx);
+        if (metadata_ready || self.overview_state.is_ready())
+            && !self.overview_state.description_ready()
+        {
+            self.prepare_pull_request_description(detail_key, cx);
         }
-        let initial_load_finished =
-            initial_data_finished && self.overview_state.description_ready();
-        if !self.overview_state.is_ready() {
-            if initial_load_finished {
-                self.overview_state.mark_ready();
-            } else if self.overview_state.description_ready() {
-                self.schedule_overview_reveal(detail_key, cx);
-            }
+        if initial_data_finished && self.overview_state.description_ready() {
+            self.overview_state.mark_ready();
         }
     }
 
@@ -218,15 +189,11 @@ impl AppView {
         let Some(pr) = pr else {
             return self.render_overview_without_selection();
         };
-        let Some(detail_key) = self.selected_pull_request_detail_key() else {
-            return render_overview_activity_loading();
-        };
-        self.advance_overview_readiness(pr, detail_key, cx);
         let overview_ready = self.overview_state.is_ready();
-        let activity_loading =
-            self.review_state.reviews_loading() || self.selected.detail.commits_load.is_loading();
-        let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
         let activity_body = if overview_ready {
+            let activity_loading = self.review_state.reviews_loading()
+                || self.selected.detail.commits_load.is_loading();
+            let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
             list(
                 self.overview_state.list_state.clone(),
                 cx.processor(move |view, index: usize, _window, cx| {
@@ -381,35 +348,34 @@ impl AppView {
                                     .child(activity_body),
                             ),
                     )
-                    .child(self.render_overview_sidebar(pr, cx)),
+                    .child(if overview_ready {
+                        self.render_overview_sidebar(pr, cx)
+                    } else {
+                        render_overview_sidebar_loading()
+                    }),
             )
             .into_any_element()
     }
 
     fn render_overview_sidebar(&self, pr: &PullRequest, cx: &mut Context<Self>) -> AnyElement {
-        // Metadata is enough for the sidebar, so it need not wait for the activity.
-        if self.overview_state.is_ready() || self.selected.detail.details_ready() {
-            div()
-                .id("pull-request-overview-sidebar-scroll")
-                .debug_selector(|| "pull-request-overview-sidebar".to_string())
-                .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
-                .h_full()
-                .min_h_0()
-                .flex_none()
-                .px_5()
-                .py_5()
-                .bg(color::content_background())
-                .border_l_1()
-                .border_color(color::border())
-                .flex()
-                .flex_col()
-                .overflow_y_scroll()
-                .child(self.render_merge_readiness_card(pr, cx))
-                .child(self.render_pull_request_properties(pr, cx))
-                .into_any_element()
-        } else {
-            render_overview_sidebar_loading()
-        }
+        div()
+            .id("pull-request-overview-sidebar-scroll")
+            .debug_selector(|| "pull-request-overview-sidebar".to_string())
+            .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
+            .h_full()
+            .min_h_0()
+            .flex_none()
+            .px_5()
+            .py_5()
+            .bg(color::content_background())
+            .border_l_1()
+            .border_color(color::border())
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .child(self.render_merge_readiness_card(pr, cx))
+            .child(self.render_pull_request_properties(pr, cx))
+            .into_any_element()
     }
 }
 

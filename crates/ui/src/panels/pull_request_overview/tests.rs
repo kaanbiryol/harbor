@@ -266,12 +266,14 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         cx.debug_bounds("pull-request-overview-description")
             .is_none()
     );
-    // The sidebar only needs pull request metadata, so it shows before the activity does.
     assert!(
         cx.debug_bounds("pull-request-overview-sidebar-loading")
-            .is_none()
+            .is_some()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_some());
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
+    assert!(cx.debug_bounds("pull-request-overview-loading").is_some());
+    assert!(cx.debug_bounds("pull-request-header-actions").is_none());
+    assert!(cx.debug_bounds("pull-request-panel-tabs").is_some());
     assert!(
         cx.debug_bounds("pull-request-overview-comment-input")
             .is_none()
@@ -279,8 +281,8 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut TestAppContext) {
-    let (_view, cx) = open_workspace_window(cx, |window, cx| {
+async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut TestAppContext) {
+    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
@@ -289,6 +291,7 @@ async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut Tes
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
             view.review_state.start_reviews_load();
+            view.replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
@@ -299,17 +302,26 @@ async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut Tes
     cx.run_until_parked();
     cx.refresh()
         .expect("test window should refresh after description parsing");
-    assert!(
-        cx.debug_bounds("pull-request-overview-description-loading")
-            .is_some(),
-        "the overview should briefly wait so fast loads still appear at once"
-    );
-
     cx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
+        .advance_clock(std::time::Duration::from_secs(5));
     cx.run_until_parked();
     cx.refresh()
-        .expect("test window should refresh after the reveal delay");
+        .expect("test window should refresh while reviews are still loading");
+    assert!(
+        cx.debug_bounds("pull-request-overview-description-loading")
+            .is_some()
+    );
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
+    assert!(cx.debug_bounds("pull-request-header-actions").is_none());
+    assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
+
+    view_entity.update(cx, |view, cx| {
+        view.review_state
+            .apply_reviews_failure("Failed to load review history");
+        cx.notify();
+    });
+    cx.refresh()
+        .expect("test window should refresh after the review load finishes");
     assert!(
         cx.debug_bounds("pull-request-overview-description")
             .is_some()
@@ -318,6 +330,10 @@ async fn overview_reveals_partial_activity_when_review_data_is_slow(cx: &mut Tes
         cx.debug_bounds("pull-request-overview-activity-header")
             .is_some()
     );
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_some());
+    assert!(cx.debug_bounds("pull-request-header-actions").is_some());
+    assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());
+    assert!(cx.debug_bounds("pull-request-overview-loading").is_none());
 }
 
 #[gpui::test]
@@ -334,6 +350,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
+            view.selected.detail.files_load.succeed();
             view.selected.detail.commits_load.succeed();
             view.review_state.apply_reviews_success();
             view.active_tab = PanelTab::Overview;
@@ -361,6 +378,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
         view.selection_state.set_pull_request_index(1);
         view.clear_selected_pull_request_detail_state();
         view.selected.detail.details_load.start();
+        view.selected.detail.files_load.start();
         view.selected.detail.commits_load.succeed();
         view.review_state.apply_reviews_success();
         cx.notify();
@@ -409,6 +427,18 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     cx.run_until_parked();
     cx.refresh()
         .expect("test window should refresh after description parsing");
+    assert!(
+        cx.debug_bounds("pull-request-overview-description-loading")
+            .is_some()
+    );
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
+
+    view_entity.update(cx, |view, cx| {
+        view.selected.detail.files_load.succeed();
+        cx.notify();
+    });
+    cx.refresh()
+        .expect("test window should refresh after changed files load");
     assert!(
         cx.debug_bounds("pull-request-overview-description")
             .is_some()

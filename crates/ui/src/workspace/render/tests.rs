@@ -109,6 +109,8 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
 
     view_entity.update(cx, |view, cx| {
         view.pull_request_inbox.pull_requests[0].unresolved_threads = 1;
+        view.selected.detail.apply_details_success();
+        view.review_state.apply_reviews_success();
         view.selected
             .detail
             .replace_commits(vec![PullRequestCommit {
@@ -123,6 +125,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
     });
     cx.refresh()
         .expect("test window should refresh after counts load");
+    assert!(cx.debug_bounds("commits-tab-count").is_some());
     let loaded_height = cx
         .debug_bounds("pull-request-panel-tabs")
         .expect("pull request tabs should remain rendered")
