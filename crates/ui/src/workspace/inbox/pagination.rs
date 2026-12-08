@@ -1,0 +1,184 @@
+use std::sync::Arc;
+
+use gpui::{AppContext, Context, ScrollStrategy};
+use harbor_github::PullRequestPageCursor;
+use harbor_sync::{
+    PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxRefresh, PullRequestInboxRefreshRequest,
+    refresh_pull_request_inbox,
+};
+
+use crate::{
+    actions::PanelTab,
+    workspace::{AppView, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt},
+};
+
+impl AppView {
+    pub(crate) fn pull_request_inbox_known_total(&self) -> Option<usize> {
+        self.pull_request_inbox.total_count().or_else(|| {
+            let key = self.current_pull_request_inbox_key()?;
+            self.account.inbox_cache.stored_count(&key)
+        })
+    }
+
+    pub(crate) fn pull_request_inbox_total_pages(&self) -> usize {
+        self.pull_request_inbox
+            .pagination
+            .total_pages(self.pull_request_inbox_known_total())
+    }
+
+    pub(crate) fn load_pull_request_inbox_page(&mut self, page: usize, cx: &mut Context<Self>) {
+        if self.pull_request_inbox.load.is_loading()
+            || self.pull_request_inbox.page_load.is_loading()
+            || page == self.pull_request_inbox.pagination.current_page()
+            || page == 0
+            || page > self.pull_request_inbox_total_pages()
+        {
+            return;
+        }
+        if self.show_pull_request_inbox_page(page, cx) {
+            return;
+        }
+
+        let Some(key) = self.current_pull_request_inbox_key() else {
+            return;
+        };
+        let mode = key.mode();
+        let rest = mode == PullRequestInboxMode::Closed && key.filter_query.is_empty();
+        let (mut loading_page, mut cursor) = if rest {
+            (page, PullRequestPageCursor::RestPage(page))
+        } else {
+            let Some(cursor) = self.pull_request_inbox.next_page_cursor() else {
+                return;
+            };
+            (
+                self.pull_request_inbox.pagination.last_loaded_page() + 1,
+                cursor,
+            )
+        };
+        let auth_generation = self.auth_generation;
+        let github_api = self.github_api_for_request();
+        let store = self.cache_store();
+        let previous_pull_requests = Arc::new(if rest {
+            self.pull_request_inbox.pull_requests.clone()
+        } else {
+            Vec::new()
+        });
+
+        self.pull_request_inbox.page_load.start();
+        self.set_status(format!("Loading page {page}"), cx);
+
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                let refresh = cx.background_spawn({
+                    let github_api = github_api.clone();
+                    let store = store.clone();
+                    let repository = key.repository().clone();
+                    let filter_query = key.filter_query.clone();
+                    let cursor = cursor.clone();
+                    let previous_pull_requests = previous_pull_requests.clone();
+                    async move {
+                        refresh_pull_request_inbox(
+                            github_api.as_ref(),
+                            PullRequestInboxRefreshRequest {
+                                store: store.as_ref(),
+                                repository: &repository,
+                                mode,
+                                filter_query: &filter_query,
+                                page_cursor: Some(cursor),
+                                previous_pull_requests: &previous_pull_requests,
+                                force_enrichment: false,
+                            },
+                        )
+                        .await
+                    }
+                }).await;
+                let next_cursor = this.update_in_session_or_log(
+                    cx,
+                    auth_generation,
+                    "failed to update pull request inbox page",
+                    |view, cx| {
+                        if view.current_pull_request_inbox_key().as_ref() != Some(&key) {
+                            return None;
+                        }
+
+                        match refresh {
+                            Ok(PullRequestInboxRefresh::Modified {
+                                pull_requests,
+                                mut page_info,
+                                enrichment_error,
+                            }) => {
+                                let next_cursor = page_info.next_cursor.clone();
+                                if rest && next_cursor.is_none()
+                                    && (!pull_requests.is_empty()
+                                        || loading_page == view.pull_request_inbox.pagination.last_loaded_page() + 1)
+                                {
+                                    page_info.total_count = Some(
+                                        (loading_page - 1) * PULL_REQUEST_INBOX_PAGE_SIZE + pull_requests.len(),
+                                    );
+                                }
+                                if enrichment_error.is_none() {
+                                    view.account.inbox_cache.mark_rows_enriched(&key, &pull_requests);
+                                }
+                                view.pull_request_inbox.record_page(loading_page, pull_requests, page_info);
+                                let page_info = view.pull_request_inbox.page_info().clone();
+                                view.update_pull_request_inbox_count(key.clone(), &page_info);
+
+                                if loading_page < page && next_cursor.is_some() {
+                                    return next_cursor;
+                                }
+
+                                if !view.show_pull_request_inbox_page(page, cx) {
+                                    view.pull_request_inbox.page_load.succeed();
+                                    view.cache_current_pull_request_inbox_snapshot();
+                                    view.set_status(format!("Page {page} has no pull requests"), cx);
+                                }
+                                if let Some(error) = enrichment_error {
+                                    view.set_status(format!("{} | Refreshing pull request details failed: {error}", view.status), cx);
+                                }
+                            }
+                            Ok(PullRequestInboxRefresh::NotModified) => {
+                                view.pull_request_inbox.page_load.succeed();
+                                view.set_status(format!("Page {page} is unchanged"), cx);
+                            }
+                            Err(error) => {
+                                view.pull_request_inbox.page_load.fail(error.to_string());
+                                view.set_status(format!("Failed to load page {page}"), cx);
+                            }
+                        }
+                        None
+                    },
+                ).flatten();
+                let Some(next_cursor) = next_cursor else {
+                    break;
+                };
+                cursor = next_cursor;
+                loading_page += 1;
+            }
+        });
+        self.tasks.set_pull_request_list_task(task);
+    }
+
+    fn show_pull_request_inbox_page(&mut self, page: usize, cx: &mut Context<Self>) -> bool {
+        if !self.pull_request_inbox.pagination.select_page(page) {
+            return false;
+        }
+
+        self.pull_request_inbox.page_load.succeed();
+        let visible = self.visible_pull_request_indices();
+        if let Some(first) = visible.first()
+            && !visible.contains(&self.selected_pull_request_index())
+        {
+            self.cache_current_pull_request_detail_snapshot();
+            self.tasks.cancel_selected_pull_request_tasks();
+            self.clear_selected_pull_request_detail_state();
+            self.selection_state.set_pull_request_index(*first);
+            self.active_tab = PanelTab::Overview;
+        }
+        self.inbox_ui
+            .list_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
+        self.cache_current_pull_request_inbox_snapshot();
+        self.set_status(format!("Showing page {page}"), cx);
+        true
+    }
+}

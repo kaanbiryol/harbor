@@ -20,7 +20,9 @@ pub(crate) use account::AccountState;
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
-pub(crate) use inbox::{PullRequestInboxState, PullRequestRowEnrichmentKey};
+pub(crate) use inbox::{
+    PullRequestInboxPagination, PullRequestInboxState, PullRequestRowEnrichmentKey,
+};
 pub(crate) use inbox_ui::InboxUiState;
 pub(crate) use notification::{InvolvedPullRequests, NotificationState};
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};

@@ -85,7 +85,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
             ),
             PullRequestInboxSnapshot {
                 pull_requests: Vec::new(),
-                page_info: PullRequestInboxPageInfo::default(),
+                pagination: PullRequestInboxPagination::default(),
                 detail: None,
                 selected_pr: 0,
             },

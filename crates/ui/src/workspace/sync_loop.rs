@@ -59,7 +59,7 @@ impl AppView {
             return;
         };
         if self.pull_request_inbox.load.is_loading()
-            || self.pull_request_inbox.more_load.is_loading()
+            || self.pull_request_inbox.page_load.is_loading()
         {
             return;
         }
@@ -115,6 +115,10 @@ impl AppView {
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {
+        // First-page refreshes replace the cursor chain while the user is browsing it.
+        if self.pull_request_inbox.pagination.current_page() > 1 {
+            return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
+        }
         self.sync_decision(self.pull_request_inbox.mode().active_sync_target(), reason)
     }
 

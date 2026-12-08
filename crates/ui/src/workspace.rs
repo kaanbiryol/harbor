@@ -221,6 +221,10 @@ impl AppView {
     pub(crate) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
         if index != self.selected_pull_request_index() || self.selected_pull_request().is_none() {
             self.select_pull_request(index, cx);
+        } else if self.selected.detail.details_load.should_load()
+            || self.selected.detail.files_load.should_load()
+        {
+            self.load_selected_pull_request(cx);
         }
         if self.selected_pull_request().is_some() {
             self.pull_request_inbox.set_visible(false);
@@ -238,6 +242,9 @@ impl AppView {
         self.overview_state.cache_current_content();
         self.selected.reset();
         self.selection_state.set_pull_request_index(index);
+        if let Some(page) = self.pull_request_inbox.pagination.page_containing(index) {
+            self.pull_request_inbox.pagination.select_page(page);
+        }
         self.active_tab = PanelTab::Overview;
 
         if self.restore_selected_pull_request_detail_snapshot(cx) {
@@ -268,7 +275,7 @@ impl AppView {
             self.switch_pull_request_inbox_mode(repository, mode, cx);
         } else {
             self.pull_request_inbox.set_mode(mode);
-            self.pull_request_inbox.pull_requests.clear();
+            self.pull_request_inbox.clear_rows();
             self.reset_pull_request_filters();
             self.selection_state.reset_pull_request_index();
             self.clear_selected_pull_request_detail_state();

@@ -38,7 +38,7 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
         view.toggle_pull_request_filter(PullRequestFilterFacet::Author, first.author.clone(), cx);
     });
     cx.run_until_parked();
-    view.update(cx, |view, cx| view.load_more_pull_requests(cx));
+    view.update(cx, |view, cx| view.load_pull_request_inbox_page(2, cx));
     cx.run_until_parked();
     let qualifier = format!("author:\"{}\"", first.author);
     assert_eq!(
@@ -50,6 +50,8 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |view, _| {
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
+        assert_eq!(view.visible_pull_request_indices(), vec![1]);
+        assert_eq!(view.pull_request_inbox.pagination.current_page(), 2);
         assert!(!view.pull_request_inbox.has_next_page());
     });
     api.push_open_pull_requests(Ok(Vec::new()));
@@ -300,17 +302,9 @@ async fn all_open_lists_viewer_sections_first_and_pages_only_the_rest(cx: &mut T
     });
     cx.run_until_parked();
 
-    api.push_pull_request_page(Ok(page(vec![row(4)], 2, None)));
-    view_entity.update(cx, |view, cx| view.load_more_pull_requests(cx));
-    cx.run_until_parked();
-
-    assert_eq!(
-        api.pull_request_page_requests(),
-        vec![(PullRequestListFilter::OpenOthers, Some(cursor))]
-    );
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_request_inbox.total_count(), Some(4));
-        assert!(!view.pull_request_inbox.has_next_page());
+        assert!(view.pull_request_inbox.has_next_page());
         assert_eq!(
             view.pull_request_inbox_list_rows(),
             vec![
@@ -318,12 +312,144 @@ async fn all_open_lists_viewer_sections_first_and_pages_only_the_rest(cx: &mut T
                 PullRequestInboxListRow::PullRequest(0),
                 PullRequestInboxListRow::Group(PullRequestInboxGroup::YourPullRequests, 1),
                 PullRequestInboxListRow::PullRequest(1),
-                PullRequestInboxListRow::Group(PullRequestInboxGroup::EverythingElse, 2),
+                PullRequestInboxListRow::Group(PullRequestInboxGroup::EverythingElse, 1),
                 PullRequestInboxListRow::PullRequest(2),
-                PullRequestInboxListRow::PullRequest(3),
             ]
         );
     });
+
+    api.push_pull_request_page(Ok(page(vec![row(4)], 2, None)));
+    view_entity.update(cx, |view, cx| view.load_pull_request_inbox_page(2, cx));
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox_total_pages(), 2);
+        assert_eq!(view.visible_pull_request_indices(), vec![3]);
+        assert_eq!(view.selected_pull_request_number(), Some(4));
+        assert!(!view.pull_request_inbox.has_next_page());
+    });
+
+    view_entity.update(cx, |view, cx| view.load_pull_request_inbox_page(1, cx));
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.visible_pull_request_indices(), vec![0, 1, 2]);
+    });
+    assert_eq!(
+        api.pull_request_page_requests(),
+        vec![(PullRequestListFilter::OpenOthers, Some(cursor))]
+    );
+}
+
+#[gpui::test]
+async fn jumping_to_a_graphql_page_resumes_from_the_last_successful_cursor(
+    cx: &mut TestAppContext,
+) {
+    use harbor_github::PullRequestListFilter;
+    use harbor_sync::PullRequestInboxPageInfo;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = pull_request();
+    let second_cursor = PullRequestPageCursor::GraphQl("second".into());
+    let third_cursor = PullRequestPageCursor::GraphQl("third".into());
+    let mut second = first.clone();
+    second.number += 1;
+    let mut third = second.clone();
+    third.number += 1;
+    api.push_pull_request_page(Ok(PullRequestPage {
+        pull_requests: vec![second],
+        total_count: Some(51),
+        next_cursor: Some(third_cursor.clone()),
+    }));
+    api.push_pull_request_page(Err(github_error("gateway timeout")));
+    api.push_pull_request_page(Ok(PullRequestPage {
+        pull_requests: vec![third.clone()],
+        total_count: Some(51),
+        next_cursor: None,
+    }));
+
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    view.update(cx, |view, cx| {
+        view.repository_state.select_repository(first.repo.clone());
+        view.pull_request_inbox.pull_requests = vec![first];
+        view.pull_request_inbox
+            .set_page_info(PullRequestInboxPageInfo {
+                total_count: Some(51),
+                next_cursor: Some(second_cursor.clone()),
+                sections: None,
+            });
+        view.load_pull_request_inbox_page(3, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox.pagination.current_page(), 1);
+        assert!(view.pull_request_inbox.page_load.error().is_some());
+    });
+
+    view.update(cx, |view, cx| view.load_pull_request_inbox_page(3, cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox.pagination.current_page(), 3);
+        assert_eq!(view.selected_pull_request_number(), Some(third.number));
+        assert!(view.pull_request_inbox.page_load.error().is_none());
+    });
+    assert_eq!(
+        api.pull_request_page_requests(),
+        [
+            (PullRequestListFilter::OpenOthers, Some(second_cursor)),
+            (
+                PullRequestListFilter::OpenOthers,
+                Some(third_cursor.clone())
+            ),
+            (PullRequestListFilter::OpenOthers, Some(third_cursor)),
+        ]
+    );
+}
+
+#[gpui::test]
+async fn jumping_to_a_closed_page_requests_its_rest_page_directly(cx: &mut TestAppContext) {
+    use harbor_sync::PullRequestInboxPageInfo;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = pull_request();
+    let mut last = first.clone();
+    last.number += 1;
+    api.push_light_pull_request_page(Ok(ConditionalFetch::Modified {
+        value: PullRequestPage {
+            pull_requests: vec![last],
+            total_count: None,
+            next_cursor: None,
+        },
+        validator: None,
+    }));
+    api.push_pull_request_enrichments(Ok(Vec::new()));
+
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    view.update(cx, |view, cx| {
+        view.repository_state.select_repository(first.repo.clone());
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
+        view.pull_request_inbox.pull_requests = vec![first.clone()];
+        view.pull_request_inbox
+            .set_page_info(PullRequestInboxPageInfo {
+                next_cursor: Some(PullRequestPageCursor::RestPage(2)),
+                ..PullRequestInboxPageInfo::default()
+            });
+        view.account.inbox_cache.insert_count(
+            PullRequestInboxCacheKey::new(first.repo, PullRequestInboxMode::Closed),
+            51,
+        );
+        view.load_pull_request_inbox_page(3, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pull_request_inbox.pagination.current_page(), 3);
+        assert_eq!(view.pull_request_inbox.total_count(), Some(51));
+        assert_eq!(view.visible_pull_request_indices(), vec![1]);
+    });
+    assert_eq!(
+        api.light_pull_request_requests(),
+        [(Some(PullRequestPageCursor::RestPage(3)), 25, false)]
+    );
 }
 
 #[gpui::test]

@@ -67,9 +67,13 @@ impl AppView {
         let sections = self.pull_request_inbox.page_info().sections;
         let mut rows: Vec<_> = self
             .pull_request_inbox
-            .pull_requests
-            .iter()
-            .enumerate()
+            .page_row_indices()
+            .filter_map(|index| {
+                self.pull_request_inbox
+                    .pull_requests
+                    .get(index)
+                    .map(|pull_request| (index, pull_request))
+            })
             .filter(|(_, pull_request)| self.inbox_ui.filters.matches(pull_request))
             .map(|(index, pull_request)| {
                 let group = match sections {

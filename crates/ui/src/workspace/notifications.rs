@@ -392,7 +392,7 @@ impl AppView {
 
     pub(crate) fn catch_up_active_inbox_after_focus(&mut self, cx: &mut Context<Self>) {
         if self.pull_request_inbox.load.is_loading()
-            || self.pull_request_inbox.more_load.is_loading()
+            || self.pull_request_inbox.page_load.is_loading()
         {
             return;
         }

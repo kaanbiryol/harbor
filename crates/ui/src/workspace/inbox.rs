@@ -12,7 +12,7 @@ use crate::workspace::{
 
 mod filters;
 pub(crate) use filters::PullRequestInboxListRow;
-mod load_more;
+mod pagination;
 mod prefetch_counts;
 mod prefetch_visible_rows;
 mod search;
@@ -142,7 +142,9 @@ impl AppView {
         if refresh_intent.uses_cache() && self.restore_pull_request_inbox_snapshot(key.clone(), cx)
         {
             self.record_selected_repository(repo.clone(), cx);
-            if refresh_intent.refreshes_restored_snapshot() {
+            if refresh_intent.refreshes_restored_snapshot()
+                && self.pull_request_inbox.pagination.current_page() == 1
+            {
                 self.spawn_pull_request_inbox_refresh(repo, mode, key, false, cx);
             }
             return;
@@ -265,7 +267,6 @@ impl AppView {
                                 enrichment_error,
                             }) => {
                                 view.mark_sync_success(mode.active_sync_target());
-                                view.pull_request_inbox.set_page_info(page_info.clone());
                                 let count = pull_requests.len();
                                 let status = pull_request_inbox_loaded_status(
                                     &repo, mode, count, &page_info,
@@ -331,6 +332,8 @@ impl AppView {
         let previous_selected = previous_pull_request
             .as_ref()
             .map(|pull_request| (pull_request.number, pull_request.head_sha.clone()));
+        let keep_previous_selection =
+            self.pull_request_inbox.pagination.current_page() == 1 || self.is_pull_request_open();
         let previous_key = self.current_pull_request_inbox_key();
         let mut key = PullRequestInboxCacheKey::new(repo.clone(), mode);
         key.filter_query = self.inbox_ui.filters.github_search_query();
@@ -359,8 +362,9 @@ impl AppView {
                 // A pull request opened from search, a link or a notification is not one of
                 // the inbox rows, so a refresh would otherwise swap it for the first row while
                 // it is being read.
-                let selected = previous_pull_request
-                    .filter(|_| same_inbox && !self.has_active_pull_request_filters())?;
+                let selected = previous_pull_request.filter(|_| {
+                    same_inbox && keep_previous_selection && !self.has_active_pull_request_filters()
+                })?;
                 self.pull_request_inbox.pull_requests.push(selected);
                 Some(self.pull_request_inbox.pull_requests.len() - 1)
             })
@@ -442,27 +446,6 @@ pub(super) fn pull_request_inbox_loaded_status(
     }
 }
 
-pub(super) fn pull_request_inbox_loaded_more_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-    appended_count: usize,
-    loaded_count: usize,
-    page_info: &PullRequestInboxPageInfo,
-) -> String {
-    match page_info.total_count {
-        Some(total_count) => format!(
-            "Loaded {appended_count} more {}; showing {loaded_count} of {total_count} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-        None => format!(
-            "Loaded {appended_count} more {}; showing {loaded_count} from {}",
-            mode.status_label(),
-            repository.full_name()
-        ),
-    }
-}
-
 pub(super) fn pull_request_inbox_failed_status(
     repository: &RepoId,
     mode: PullRequestInboxMode,
@@ -511,10 +494,6 @@ mod tests {
         assert_eq!(
             pull_request_inbox_loaded_status(&repository, mode, 10, &complete_page),
             "Loaded 10 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_more_status(&repository, mode, 2, 12, &partial_page),
-            "Loaded 2 more open pull requests; showing 12 of 12 from acme/app"
         );
         assert_eq!(
             pull_request_inbox_failed_status(&repository, mode),

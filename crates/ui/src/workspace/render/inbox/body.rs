@@ -62,9 +62,9 @@ impl AppView {
             && visible_pull_request_indices.is_empty();
         let has_repository = self.repository_state.has_configured_repo();
         let show_page_footer = rows_available
-            && (self.pull_request_inbox.has_next_page()
-                || self.pull_request_inbox.more_load.is_loading()
-                || self.pull_request_inbox.more_load.error().is_some());
+            && (self.pull_request_inbox_total_pages() > 1
+                || self.pull_request_inbox.page_load.is_loading()
+                || self.pull_request_inbox.page_load.error().is_some());
         let list_rows = self.pull_request_inbox_list_rows();
         let pull_request_list_item_count = list_rows.len();
         let show_list = rows_available && pull_request_list_item_count > 0;

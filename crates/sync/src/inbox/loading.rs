@@ -34,21 +34,22 @@ impl PullRequestInboxRefreshIntent {
 pub fn append_pull_request_page(
     pull_requests: &mut Vec<PullRequest>,
     page_pull_requests: Vec<PullRequest>,
-) -> usize {
-    let mut appended_count = 0;
-
-    for pull_request in page_pull_requests {
-        if let Some(existing) = pull_requests.iter_mut().find(|existing| {
-            existing.repo == pull_request.repo && existing.number == pull_request.number
-        }) {
-            *existing = pull_request;
-        } else {
-            pull_requests.push(pull_request);
-            appended_count += 1;
-        }
-    }
-
-    appended_count
+) -> Vec<usize> {
+    page_pull_requests
+        .into_iter()
+        .map(|pull_request| {
+            if let Some(index) = pull_requests.iter().position(|existing| {
+                existing.repo == pull_request.repo && existing.number == pull_request.number
+            }) {
+                pull_requests[index] = pull_request;
+                index
+            } else {
+                let index = pull_requests.len();
+                pull_requests.push(pull_request);
+                index
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -88,7 +89,7 @@ mod tests {
     }
 
     #[test]
-    fn append_pull_request_page_replaces_existing_rows_and_counts_new_rows() {
+    fn append_pull_request_page_replaces_existing_rows_and_returns_the_page_indices() {
         let mut existing_pull_request = pull_request();
         existing_pull_request.title = "Old title".to_string();
         let mut updated_pull_request = existing_pull_request.clone();
@@ -98,12 +99,12 @@ mod tests {
         new_pull_request.node_id = "pr-node-8".to_string();
 
         let mut pull_requests = vec![existing_pull_request];
-        let appended_count = append_pull_request_page(
+        let indices = append_pull_request_page(
             &mut pull_requests,
             vec![updated_pull_request, new_pull_request],
         );
 
-        assert_eq!(appended_count, 1);
+        assert_eq!(indices, vec![0, 1]);
         assert_eq!(
             pull_requests
                 .iter()

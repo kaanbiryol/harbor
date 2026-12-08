@@ -9,10 +9,10 @@ use harbor_domain::{
     RepoId, ReviewThread, WorkflowJob, WorkflowRun,
 };
 use harbor_logs::LogChunk;
-use harbor_sync::PullRequestInboxPageInfo;
 
 use super::state::{
-    ChangedFilesUiState, PullRequestDetailLoadedState, PullRequestRowEnrichmentKey,
+    ChangedFilesUiState, PullRequestDetailLoadedState, PullRequestInboxPagination,
+    PullRequestRowEnrichmentKey,
 };
 use crate::{
     actions::PanelTab,
@@ -189,7 +189,7 @@ impl PullRequestDetailCache {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestInboxSnapshot {
     pub(crate) pull_requests: Vec<PullRequest>,
-    page_info: PullRequestInboxPageInfo,
+    pagination: PullRequestInboxPagination,
     detail: Option<Arc<PullRequestDetailSnapshot>>,
     selected_pr: usize,
 }
@@ -273,9 +273,10 @@ impl PullRequestInboxCache {
 
 impl PullRequestInboxSnapshot {
     pub(crate) fn count(&self) -> Option<usize> {
-        self.page_info
+        let page_info = self.pagination.page_info();
+        page_info
             .total_count
-            .or_else(|| (!self.page_info.has_next_page()).then_some(self.pull_requests.len()))
+            .or_else(|| (!page_info.has_next_page()).then_some(self.pull_requests.len()))
     }
 }
 
@@ -440,7 +441,7 @@ impl AppView {
     ) -> PullRequestInboxSnapshot {
         PullRequestInboxSnapshot {
             pull_requests: self.pull_request_inbox.pull_requests.clone(),
-            page_info: self.pull_request_inbox.page_info().clone(),
+            pagination: self.pull_request_inbox.pagination.clone(),
             detail,
             selected_pr: self.selected_pull_request_index(),
         }
@@ -511,7 +512,7 @@ impl AppView {
 
         let PullRequestInboxSnapshot {
             pull_requests,
-            page_info,
+            pagination,
             detail,
             selected_pr,
         } = snapshot;
@@ -519,7 +520,7 @@ impl AppView {
         self.repository_state
             .select_repository(key.repository.clone());
         self.pull_request_inbox.set_mode(key.mode);
-        self.pull_request_inbox.set_page_info(page_info);
+        self.pull_request_inbox.pagination = pagination;
         self.tasks.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
         self.prepare_detail_snapshot_restore();
