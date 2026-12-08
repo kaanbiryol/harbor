@@ -123,26 +123,17 @@ fn maps_pull_request_search_states() {
                         "autoMergeRequest": null,
                         "statusCheckRollup": {
                             "contexts": {
-                                "nodes": [
-                                    {
-                                        "__typename": "CheckRun",
-                                        "status": "COMPLETED",
-                                        "conclusion": "SUCCESS"
-                                    },
-                                    {
-                                        "__typename": "CheckRun",
-                                        "status": "COMPLETED",
-                                        "conclusion": "FAILURE"
-                                    },
-                                    {
-                                        "__typename": "CheckRun",
-                                        "status": "IN_PROGRESS",
-                                        "conclusion": null
-                                    },
-                                    {
-                                        "__typename": "StatusContext",
-                                        "state": "SUCCESS"
-                                    }
+                                "totalCount": 110,
+                                "checkRunCountsByState": [
+                                    { "state": "SUCCESS", "count": 102 },
+                                    { "state": "FAILURE", "count": 2 },
+                                    { "state": "NEUTRAL", "count": 2 },
+                                    { "state": "SKIPPED", "count": 1 },
+                                    { "state": "IN_PROGRESS", "count": 1 }
+                                ],
+                                "statusContextCountsByState": [
+                                    { "state": "SUCCESS", "count": 1 },
+                                    { "state": "ERROR", "count": 1 }
                                 ]
                             }
                         },
@@ -230,10 +221,11 @@ fn maps_pull_request_search_states() {
             .merge_capabilities
             .viewer_can_merge_as_admin
     );
-    assert_eq!(page.pull_requests[0].checks_summary.total, 4);
-    assert_eq!(page.pull_requests[0].checks_summary.passed, 2);
-    assert_eq!(page.pull_requests[0].checks_summary.failed, 1);
+    assert_eq!(page.pull_requests[0].checks_summary.total, 110);
+    assert_eq!(page.pull_requests[0].checks_summary.passed, 103);
+    assert_eq!(page.pull_requests[0].checks_summary.failed, 3);
     assert_eq!(page.pull_requests[0].checks_summary.pending, 1);
+    assert_eq!(page.pull_requests[0].checks_summary.skipped, 3);
     assert_eq!(page.pull_requests[0].labels[0].name, "performance");
     assert_eq!(page.pull_requests[0].assignees[0].login, "mona");
     assert_eq!(

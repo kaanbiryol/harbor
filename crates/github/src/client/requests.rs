@@ -6,6 +6,7 @@ use crate::{GitHubError, Result};
 use super::{PullRequestListFilter, SubmitPullRequestReviewEvent};
 
 /// Rows of a pull request search, shared by every query that lists pull requests.
+/// The rollup counts cover all checks even though the connection requires a page size.
 macro_rules! pull_request_search_results_fragment {
     () => {
         r#"
@@ -49,17 +50,10 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
         enabledAt
       }
       statusCheckRollup {
-        contexts(first: 100) {
-          nodes {
-            __typename
-            ... on CheckRun {
-              status
-              conclusion
-            }
-            ... on StatusContext {
-              state
-            }
-          }
+        contexts(first: 1) {
+          totalCount
+          checkRunCountsByState { state count }
+          statusContextCountsByState { state count }
         }
       }
       assignees(first: 20) {
@@ -237,17 +231,10 @@ query HarborPullRequestEnrichment($ids: [ID!]!) {
         enabledAt
       }
       statusCheckRollup {
-        contexts(first: 100) {
-          nodes {
-            __typename
-            ... on CheckRun {
-              status
-              conclusion
-            }
-            ... on StatusContext {
-              state
-            }
-          }
+        contexts(first: 1) {
+          totalCount
+          checkRunCountsByState { state count }
+          statusContextCountsByState { state count }
         }
       }
     }

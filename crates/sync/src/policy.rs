@@ -66,7 +66,8 @@ impl SyncState {
         self.in_flight = false;
     }
 
-    pub fn mark_failure(&mut self) {
+    pub fn mark_failure(&mut self, now: DateTime<Utc>) {
+        self.last_attempt_at = Some(now);
         self.failure_count = self.failure_count.saturating_add(1);
         self.in_flight = false;
     }
@@ -103,18 +104,18 @@ impl SyncPolicy {
             return SyncDecision::SkipInFlight;
         }
 
+        if let Some(backoff) = SyncBackoff::for_failure_count(state.failure_count)
+            .and_then(|backoff| backoff.remaining_since(state.last_attempt_at, now))
+        {
+            return SyncDecision::Backoff(backoff);
+        }
+
         if state.stale {
             return SyncDecision::RunNow;
         }
 
         if reason == SyncReason::FocusGained && self.is_due(state, self.focused_interval, now) {
             return SyncDecision::RunNow;
-        }
-
-        if let Some(backoff) = SyncBackoff::for_failure_count(state.failure_count)
-            .and_then(|backoff| backoff.remaining_since(state.last_attempt_at, now))
-        {
-            return SyncDecision::Backoff(backoff);
         }
 
         let interval = self.interval(activity);
@@ -176,7 +177,9 @@ impl SyncBackoff {
             .signed_duration_since(last_attempt_at)
             .to_std()
             .unwrap_or_default();
-        self.delay.checked_sub(elapsed)
+        self.delay
+            .checked_sub(elapsed)
+            .filter(|remaining| !remaining.is_zero())
     }
 }
 
@@ -299,20 +302,32 @@ mod tests {
     }
 
     #[test]
-    fn failures_back_off_scheduled_work() {
+    fn failures_back_off_from_completion_even_when_stale_or_refocused() {
         let policy = SyncPolicy::default();
         let now = time(10);
-        let state = SyncState {
+        let mut state = SyncState {
             last_successful_fetch_at: Some(time(1)),
-            last_attempt_at: Some(now - chrono::Duration::seconds(10)),
-            failure_count: 1,
             ..SyncState::default()
         };
+        state.mark_stale();
+        state.mark_attempt(now - chrono::Duration::seconds(45));
+        state.mark_failure(now);
 
-        assert_eq!(
-            policy.decision(SyncReason::Scheduled, ActivityState::Focused, &state, now,),
-            SyncDecision::Backoff(Duration::from_secs(20))
-        );
+        for reason in [SyncReason::Scheduled, SyncReason::FocusGained] {
+            assert_eq!(
+                policy.decision(reason, ActivityState::Focused, &state, now),
+                SyncDecision::Backoff(Duration::from_secs(30))
+            );
+            assert_eq!(
+                policy.decision(
+                    reason,
+                    ActivityState::Focused,
+                    &state,
+                    now + chrono::Duration::seconds(30),
+                ),
+                SyncDecision::RunNow
+            );
+        }
     }
 
     fn time(minute: i64) -> DateTime<Utc> {

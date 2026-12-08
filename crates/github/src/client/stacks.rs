@@ -17,12 +17,10 @@ const STACK_PULL_REQUEST_FIELDS: &str = r#"
     reviewDecision mergeStateStatus isMergeQueueEnabled isInMergeQueue
     viewerCanMergeAsAdmin createdAt updatedAt
     statusCheckRollup {
-        contexts(first: 100) {
-            nodes {
-                __typename
-                ... on CheckRun { status conclusion }
-                ... on StatusContext { state }
-            }
+        contexts(first: 1) {
+            totalCount
+            checkRunCountsByState { state count }
+            statusContextCountsByState { state count }
         }
     }
 "#;

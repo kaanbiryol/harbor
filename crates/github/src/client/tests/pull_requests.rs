@@ -121,7 +121,8 @@ fn queries_repository_pull_request_filters() {
         assert_eq!(calls.len(), 1);
         assert!(calls[0].0.contains("HarborRepositoryPullRequests"));
         assert!(calls[0].0.contains("first: $first"));
-        assert!(calls[0].0.contains("statusCheckRollup"));
+        assert!(calls[0].0.contains("checkRunCountsByState"));
+        assert!(calls[0].0.contains("statusContextCountsByState"));
         assert!(calls[0].0.contains("isMergeQueueEnabled"));
         assert!(calls[0].0.contains("viewerPermission"));
         assert!(calls[0].0.contains("viewerCanMergeAsAdmin"));
@@ -356,11 +357,9 @@ fn enriches_pull_requests_by_node_ids() {
                 "autoMergeRequest": null,
                 "statusCheckRollup": {
                     "contexts": {
-                        "nodes": [{
-                            "__typename": "CheckRun",
-                            "status": "COMPLETED",
-                            "conclusion": "FAILURE"
-                        }]
+                        "totalCount": 2,
+                        "checkRunCountsByState": [{ "state": "FAILURE", "count": 1 }],
+                        "statusContextCountsByState": null
                     }
                 }
             }]
@@ -373,8 +372,9 @@ fn enriches_pull_requests_by_node_ids() {
 
     assert_eq!(enrichments.len(), 1);
     assert_eq!(enrichments[0].node_id, "pr-node");
-    assert_eq!(enrichments[0].checks_summary.total, 1);
+    assert_eq!(enrichments[0].checks_summary.total, 2);
     assert_eq!(enrichments[0].checks_summary.failed, 1);
+    assert_eq!(enrichments[0].checks_summary.pending, 1);
     assert_eq!(
         enrichments[0].merge_capabilities.queue_state,
         MergeQueueState::Enabled

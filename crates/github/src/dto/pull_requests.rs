@@ -1,8 +1,8 @@
 use chrono::{DateTime, Utc};
 use harbor_domain::{
-    CheckConclusion, CheckStatus, ChecksSummary, DiffFile, FileStatus, FileViewedState, Label,
-    MergeQueueState, MergeState, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    PullRequestMergeCapabilities, PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
+    ChecksSummary, DiffFile, FileStatus, FileViewedState, Label, MergeQueueState, MergeState,
+    PullRequest, PullRequestCommit, PullRequestEnrichment, PullRequestMergeCapabilities,
+    PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -256,20 +256,21 @@ struct GraphQlNodes<T> {
 
 #[derive(Debug, Deserialize)]
 struct GraphQlStatusCheckRollup {
-    #[serde(default)]
-    contexts: GraphQlNodes<GraphQlStatusCheckContext>,
+    contexts: GraphQlStatusCheckContexts,
 }
 
 #[derive(Debug, Deserialize)]
-struct GraphQlStatusCheckContext {
-    #[serde(default, rename = "__typename")]
-    typename: Option<String>,
-    #[serde(default)]
-    status: Option<String>,
-    #[serde(default)]
-    conclusion: Option<String>,
-    #[serde(default)]
-    state: Option<String>,
+#[serde(rename_all = "camelCase")]
+struct GraphQlStatusCheckContexts {
+    total_count: usize,
+    check_run_counts_by_state: Option<Vec<GraphQlCheckStateCount>>,
+    status_context_counts_by_state: Option<Vec<GraphQlCheckStateCount>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GraphQlCheckStateCount {
+    state: String,
+    count: usize,
 }
 
 impl<T> Default for GraphQlNodes<T> {
@@ -694,65 +695,35 @@ fn viewer_can_queue(viewer_permission: Option<&str>) -> bool {
 }
 
 fn checks_summary_from_graphql_rollup(rollup: GraphQlStatusCheckRollup) -> ChecksSummary {
-    let mut summary = ChecksSummary::default();
-
-    for context in rollup.contexts.nodes.into_iter().flatten() {
-        summary.total += 1;
-        match context.typename.as_deref() {
-            Some("CheckRun") => match (
-                context.status.as_deref().map(map_graphql_check_status),
-                context
-                    .conclusion
-                    .as_deref()
-                    .and_then(map_graphql_check_conclusion),
-            ) {
-                (Some(CheckStatus::Completed), Some(CheckConclusion::Success)) => {
-                    summary.passed += 1;
-                }
-                (
-                    Some(CheckStatus::Completed),
-                    Some(CheckConclusion::Skipped | CheckConclusion::Neutral),
-                ) => {
-                    summary.skipped += 1;
-                }
-                (Some(CheckStatus::Completed), _) => {
-                    summary.failed += 1;
-                }
-                (Some(CheckStatus::InProgress | CheckStatus::Queued), _) | (None, _) => {
-                    summary.pending += 1;
-                }
-            },
-            Some("StatusContext") => match context.state.as_deref() {
-                Some("SUCCESS") => summary.passed += 1,
-                Some("ERROR" | "FAILURE") => summary.failed += 1,
-                _ => summary.pending += 1,
-            },
-            _ => summary.pending += 1,
+    let contexts = rollup.contexts;
+    let mut summary = ChecksSummary {
+        total: contexts.total_count,
+        ..ChecksSummary::default()
+    };
+    for entry in contexts.check_run_counts_by_state.into_iter().flatten() {
+        match entry.state.as_str() {
+            "SUCCESS" => summary.passed += entry.count,
+            "NEUTRAL" | "SKIPPED" => summary.skipped += entry.count,
+            "ACTION_REQUIRED" | "CANCELLED" | "COMPLETED" | "FAILURE" | "STALE"
+            | "STARTUP_FAILURE" | "TIMED_OUT" => summary.failed += entry.count,
+            _ => {}
         }
     }
-
+    for entry in contexts
+        .status_context_counts_by_state
+        .into_iter()
+        .flatten()
+    {
+        match entry.state.as_str() {
+            "SUCCESS" => summary.passed += entry.count,
+            "ERROR" | "FAILURE" => summary.failed += entry.count,
+            _ => {}
+        }
+    }
+    summary.pending = summary
+        .total
+        .saturating_sub(summary.passed + summary.failed + summary.skipped);
     summary
-}
-
-fn map_graphql_check_status(status: &str) -> CheckStatus {
-    match status {
-        "COMPLETED" => CheckStatus::Completed,
-        "IN_PROGRESS" => CheckStatus::InProgress,
-        _ => CheckStatus::Queued,
-    }
-}
-
-fn map_graphql_check_conclusion(conclusion: &str) -> Option<CheckConclusion> {
-    match conclusion {
-        "SUCCESS" => Some(CheckConclusion::Success),
-        "FAILURE" | "STARTUP_FAILURE" | "STALE" => Some(CheckConclusion::Failure),
-        "NEUTRAL" => Some(CheckConclusion::Neutral),
-        "CANCELLED" => Some(CheckConclusion::Cancelled),
-        "SKIPPED" => Some(CheckConclusion::Skipped),
-        "TIMED_OUT" => Some(CheckConclusion::TimedOut),
-        "ACTION_REQUIRED" => Some(CheckConclusion::ActionRequired),
-        _ => None,
-    }
 }
 
 fn map_file_status(status: &str) -> FileStatus {

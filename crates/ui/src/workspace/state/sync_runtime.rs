@@ -74,7 +74,10 @@ impl SyncRuntimeState {
     }
 
     pub(crate) fn mark_failure(&mut self, target: SyncTarget) {
-        self.sync_states.entry(target).or_default().mark_failure();
+        self.sync_states
+            .entry(target)
+            .or_default()
+            .mark_failure(Utc::now());
     }
 
     pub(crate) fn mark_stale(&mut self, target: SyncTarget) {
