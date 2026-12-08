@@ -188,6 +188,12 @@ impl FakeGitHubApi {
         push_result(&self.open_pull_request_sections, result);
     }
 
+    pub(crate) fn pending_open_pull_request_sections(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<OpenPullRequestSections>> {
+        push_pending_result(&self.open_pull_request_sections)
+    }
+
     pub(crate) fn open_inbox_requests(&self) -> Vec<(InboxSections, String)> {
         self.open_inbox_requests
             .lock()
@@ -326,6 +332,13 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_update_pull_request_body(&self, result: Result<()>) {
         push_result(&self.update_pull_request_body_results, result);
+    }
+
+    pub(crate) fn push_pull_request_metadata_options(
+        &self,
+        result: Result<PullRequestMetadataOptions>,
+    ) {
+        push_result(&self.metadata_options, result);
     }
 
     pub(crate) fn push_add_pull_request_assignee(&self, result: Result<()>) {

@@ -60,6 +60,14 @@ impl SelectedPullRequestLoad {
 }
 
 impl AppView {
+    pub(super) fn restore_cached_pull_request_metadata(&mut self, mut detail: PullRequest) {
+        // A cached detail can predate the inbox's stack membership.
+        detail.stack = self
+            .selected_pull_request()
+            .and_then(|selected| selected.stack.clone());
+        self.replace_selected_pull_request_preserving_row_fields(detail);
+    }
+
     pub(crate) fn replace_selected_pull_request_preserving_row_fields(
         &mut self,
         mut detail: PullRequest,

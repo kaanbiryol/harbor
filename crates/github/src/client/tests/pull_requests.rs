@@ -3,7 +3,8 @@ use serde_json::json;
 use super::super::{GitHubClient, PullRequestListFilter, test_support::RecordingTransport};
 use crate::{ConditionalFetch, PullRequestPageCursor};
 use harbor_domain::{
-    FileViewedState, MergeMethod, MergeQueueState, RepoId, preferences::InboxSections,
+    FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, RepoId,
+    preferences::InboxSections,
 };
 
 #[test]
@@ -201,13 +202,27 @@ fn lists_open_pull_request_sections_in_one_request() {
             "nodes": []
         })
     };
+    let mut authored = section(1, None);
+    authored["nodes"] = json!([{
+        "__typename": "PullRequest",
+        "id": "pr-node-7",
+        "number": 7,
+        "title": "Show review activity",
+        "url": "https://github.com/acme/app/pull/7",
+        "repository": { "name": "app", "owner": { "login": "acme" } },
+        "headRefName": "show-review-activity",
+        "baseRefName": "add-review-events",
+        "headRefOid": "abc123",
+        "stack": { "number": 41, "size": 4, "baseRefName": "main" },
+        "stackEntry": { "position": 2 }
+    }]);
     *transport
         .graphql_response
         .lock()
         .expect("graphql response mutex should not be poisoned") = Some(json!({
         "data": {
             "reviewRequested": section(1, None),
-            "authored": section(2, None),
+            "authored": authored,
             "others": section(30, Some("others-cursor"))
         }
     }));
@@ -222,7 +237,16 @@ fn lists_open_pull_request_sections_in_one_request() {
     .unwrap();
 
     assert_eq!(sections.review_requested.total_count, Some(1));
-    assert_eq!(sections.authored.total_count, Some(2));
+    assert_eq!(sections.authored.total_count, Some(1));
+    assert_eq!(
+        sections.authored.pull_requests[0].stack,
+        Some(PullRequestStackMembership {
+            number: 41,
+            position: 2,
+            size: 4,
+            base_ref: "main".to_string(),
+        })
+    );
     assert_eq!(
         sections.others.next_cursor,
         Some(PullRequestPageCursor::GraphQl("others-cursor".to_string()))
@@ -237,6 +261,9 @@ fn lists_open_pull_request_sections_in_one_request() {
             .0
             .contains("fragment HarborPullRequestSearchResults")
     );
+    assert!(calls[0].0.contains("stack {"));
+    assert!(calls[0].0.contains("stackEntry {"));
+    assert!(transport.gets.lock().unwrap().is_empty());
     assert_eq!(
         calls[0].1,
         json!({

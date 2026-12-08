@@ -25,7 +25,8 @@ pub use reviews::{
     ReviewThreadState,
 };
 pub use stacks::{
-    PullRequestStack, PullRequestStackMembership, StackMergeAction, StackMergeOutcome,
+    PullRequestStack, PullRequestStackMembership, StackMergeAction, StackMergeBlocker,
+    StackMergeOutcome,
 };
 pub use workflows::{
     Workflow, WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStatus,

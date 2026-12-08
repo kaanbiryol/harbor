@@ -11,7 +11,6 @@ use harbor_domain::preferences::{InboxLayout, InboxSection};
 use crate::{
     actions::{INBOX_SECTION_REORDER_CONTEXT, MoveInboxSectionDown, MoveInboxSectionUp},
     dropdown::dropdown_menu_surface,
-    icons::Octicon,
     visual::color,
     workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode},
 };
@@ -101,21 +100,7 @@ impl AppView {
                             .child(self.render_pull_request_filters(cx))
                             .when(current_mode == PullRequestInboxMode::Open, |element| {
                                 element.child(self.render_inbox_display_options(cx))
-                            })
-                            .child(
-                                Button::new("refresh-pull-request-inbox")
-                                    .accessibility_label("Refresh pull requests")
-                                    .ghost()
-                                    .small()
-                                    .compact()
-                                    .icon(Octicon::Sync)
-                                    .tooltip("Refresh pull requests")
-                                    .loading(self.pull_request_inbox.load.is_loading())
-                                    .disabled(!self.repository_state.has_configured_repo())
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.reload_pull_request_inbox(cx);
-                                    })),
-                            ),
+                            }),
                     ),
             )
             .when(self.has_active_pull_request_filters(), |element| {

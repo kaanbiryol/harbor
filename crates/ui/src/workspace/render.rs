@@ -184,7 +184,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_pull_request_search))
             .on_action(cx.listener(Self::open_command_palette))
             .on_action(cx.listener(Self::close_panel))
-            .on_action(cx.listener(Self::refresh_selected))
+            .on_action(cx.listener(Self::refresh_view))
             .on_action(cx.listener(Self::checkout_pr))
             .on_action(cx.listener(Self::open_in_browser))
             .on_action(cx.listener(Self::approve_pr))

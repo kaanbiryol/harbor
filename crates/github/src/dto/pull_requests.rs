@@ -2,7 +2,8 @@ use chrono::{DateTime, Utc};
 use harbor_domain::{
     ChecksSummary, DiffFile, FileStatus, FileViewedState, Label, MergeQueueState, MergeState,
     PullRequest, PullRequestCommit, PullRequestEnrichment, PullRequestMergeCapabilities,
-    PullRequestState, PullRequestTeam, RepoId, ReviewDecision, preferences::InboxSections,
+    PullRequestStackMembership, PullRequestState, PullRequestTeam, RepoId, ReviewDecision,
+    preferences::InboxSections,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -180,6 +181,9 @@ struct GraphQlPullRequestSearchNode {
     base_ref_name: Option<String>,
     #[serde(default, rename = "headRefOid")]
     head_ref_oid: Option<String>,
+    stack: Option<GraphQlPullRequestStack>,
+    #[serde(rename = "stackEntry")]
+    stack_entry: Option<GraphQlPullRequestStackEntry>,
     #[serde(default, rename = "createdAt")]
     created_at: Option<DateTime<Utc>>,
     #[serde(default, rename = "updatedAt")]
@@ -202,6 +206,19 @@ struct GraphQlPullRequestSearchNode {
     labels: GraphQlNodes<GraphQlLabel>,
     #[serde(default)]
     assignees: GraphQlNodes<ApiUser>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GraphQlPullRequestStack {
+    number: u64,
+    size: usize,
+    base_ref_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GraphQlPullRequestStackEntry {
+    position: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -555,7 +572,14 @@ impl GraphQlPullRequestSearchNode {
                 viewer_can_queue,
                 self.viewer_can_merge_as_admin,
             ),
-            stack: None,
+            stack: self.stack.zip(self.stack_entry).map(|(stack, entry)| {
+                PullRequestStackMembership {
+                    number: stack.number,
+                    position: entry.position,
+                    size: stack.size,
+                    base_ref: stack.base_ref_name,
+                }
+            }),
             labels: self
                 .labels
                 .nodes

@@ -53,8 +53,8 @@ actions!(
         OpenCommandPalette,
         /// Closes the active panel or popover.
         ClosePanel,
-        /// Refreshes the selected pull request and related data.
-        RefreshSelectedPullRequest,
+        /// Refreshes the inbox or the open pull request.
+        RefreshView,
         /// Checks out the selected pull request into a local worktree.
         CheckoutPullRequest,
         /// Opens the selected pull request in the browser.
@@ -154,7 +154,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", ClosePanel, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", ClosePanel, Some(POPOVER_INPUT_CONTEXT)),
-        KeyBinding::new("cmd-r", RefreshSelectedPullRequest, Some(KEY_CONTEXT)),
+        KeyBinding::new("cmd-r", RefreshView, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-[", TogglePullRequestInbox, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-p", OpenPullRequestSearch, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-p", OpenCommandPalette, Some(KEY_CONTEXT)),
@@ -233,7 +233,7 @@ pub fn set_app_menus(cx: &mut App) {
             MenuItem::action("Search Pull Requests…", OpenPullRequestSearch),
             MenuItem::action("Toggle Pull Request Inbox", TogglePullRequestInbox),
             MenuItem::separator(),
-            MenuItem::action("Refresh", RefreshSelectedPullRequest),
+            MenuItem::action("Refresh", RefreshView),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", MinimizeWindow),
@@ -346,9 +346,9 @@ pub(crate) enum PullRequestMetadataField {
 impl PullRequestMetadataField {
     pub(crate) fn input_placeholder(self) -> &'static str {
         match self {
-            Self::Reviewer => "Search reviewers…",
-            Self::Assignee => "Search assignees…",
-            Self::Label => "Search labels…",
+            Self::Reviewer => "Search reviewers",
+            Self::Assignee => "Search assignees",
+            Self::Label => "Search labels",
         }
     }
 

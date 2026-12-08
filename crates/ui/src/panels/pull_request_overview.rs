@@ -356,16 +356,17 @@ impl AppView {
                                     .child(activity_body),
                             ),
                     )
-                    .child(if overview_ready {
-                        self.render_overview_sidebar(pr, cx)
-                    } else {
-                        render_overview_sidebar_loading()
-                    }),
+                    .child(self.render_overview_sidebar(pr, overview_ready, cx)),
             )
             .into_any_element()
     }
 
-    fn render_overview_sidebar(&self, pr: &PullRequest, cx: &mut Context<Self>) -> AnyElement {
+    fn render_overview_sidebar(
+        &self,
+        pr: &PullRequest,
+        overview_ready: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .id("pull-request-overview-sidebar-scroll")
             .debug_selector(|| "pull-request-overview-sidebar".to_string())
@@ -381,8 +382,14 @@ impl AppView {
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .child(self.render_merge_readiness_card(pr, cx))
-            .child(self.render_pull_request_properties(pr, cx))
+            .when(overview_ready, |sidebar| {
+                sidebar
+                    .child(self.render_merge_readiness_card(pr, cx))
+                    .child(self.render_pull_request_properties(pr, cx))
+            })
+            .when(!overview_ready, |sidebar| {
+                sidebar.child(render_overview_sidebar_loading())
+            })
             .into_any_element()
     }
 }
@@ -390,14 +397,6 @@ impl AppView {
 fn render_overview_sidebar_loading() -> AnyElement {
     div()
         .debug_selector(|| "pull-request-overview-sidebar-loading".to_string())
-        .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
-        .h_full()
-        .min_h_0()
-        .flex_none()
-        .p_5()
-        .bg(color::content_background())
-        .border_l_1()
-        .border_color(color::border())
         .flex()
         .flex_col()
         .gap_3()

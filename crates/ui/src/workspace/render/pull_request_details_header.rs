@@ -1,29 +1,25 @@
 use crate::gpui_component::{
     ActiveTheme, Disableable, Icon, Sizable, StyledExt,
-    button::{Button, ButtonVariants, DropdownButton},
+    button::{Button, ButtonVariants},
     clipboard::Clipboard,
     menu::DropdownMenu,
-    spinner::Spinner,
+    tooltip::Tooltip,
 };
-use gpui::{Anchor, Context, Div, IntoElement, div, prelude::*, px};
+use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
-    MergeMethod, PullRequest,
-    pull_request_signals::{
-        MergeActionPlan, MergeBypassPlacement, MergeControl, merge_action_plan, merge_readiness,
-    },
+    MergeMethod, MergeQueueState, PullRequest, PullRequestState,
+    pull_request_signals::{MergeActionPlan, MergeControl, merge_action_plan},
 };
 
 use crate::{
     actions::{
-        MergePullRequest, MergePullRequestWithMergeCommit, OpenApproveCommentDialog,
-        OpenPullRequestInBrowser, OpenRequestChangesCommentDialog, PanelTab, PullRequestAction,
-        PullRequestActionKind, RebasePullRequest, ToggleMergeRequirementsBypass,
+        MergePullRequestWithMergeCommit, OpenApproveCommentDialog, OpenPullRequestInBrowser,
+        OpenRequestChangesCommentDialog, PanelTab, PullRequestAction, PullRequestActionKind,
+        RebasePullRequest, ToggleMergeRequirementsBypass,
     },
     icons::Octicon,
-    panels::{
-        PullRequestMergeQueueStatus, people::render_avatar, render_key_hint, review_action_blocker,
-    },
+    panels::{people::render_avatar, render_key_hint, review_action_blocker},
     visual::{color, layout},
     workspace::{AppView, log_entity_update_error},
 };
@@ -49,24 +45,9 @@ impl AppView {
                     .justify_between()
                     .gap_3()
                     .child(self.render_header_title(pr, cx))
-                    .when(overview_loading, |element| {
-                        element.child(
-                            div()
-                                .debug_selector(|| "pull-request-overview-loading".to_string())
-                                .flex_none()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .text_sm()
-                                .text_color(color::text_secondary())
-                                .child(Spinner::new().small())
-                                .child("Loading overview…"),
-                        )
-                    })
-                    .when(!overview_loading, |element| {
-                        element.child(self.render_header_actions(pr, cx))
-                    }),
+                    .child(self.render_header_actions(pr, overview_loading, cx)),
             )
+            .child(self.render_header_metadata(pr, cx))
             .when(!overview_loading, |element| {
                 element.when_some(
                     self.review_state.pending_review_cloned(),
@@ -104,6 +85,41 @@ impl AppView {
         let pull_request_url = pr.url.clone();
         let pull_request_link = pr.url.clone();
         let pull_request_number = pr.number;
+
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id(("pull-request-title-link", pr.number))
+                    .min_w_0()
+                    .flex_initial()
+                    .truncate()
+                    .text_size(layout::scaled(layout::PULL_REQUEST_TITLE_FONT_SIZE))
+                    .font_semibold()
+                    .text_color(color::text_primary())
+                    .cursor_pointer()
+                    .hover(|element| element.text_color(color::accent_hover()))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        cx.open_url(&pull_request_url);
+                        view.status = format!("Opened PR #{pull_request_number} in browser");
+                        cx.notify();
+                    }))
+                    .child(pr.title.clone()),
+            )
+            .child(div().flex_none().child(render_copy_button(
+                format!("copy-pr-link-{}", pr.number),
+                "Copy pull request link",
+                pull_request_link,
+                "Copied PR link".to_string(),
+                cx,
+            )))
+    }
+
+    fn render_header_metadata(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
         let head_sha = pr.head_sha.clone();
         let short_head_sha = short_commit_sha(&head_sha).to_string();
         let mono_font = cx.theme().mono_font_family.clone();
@@ -117,7 +133,8 @@ impl AppView {
             .gap_2()
             .min_w_0()
             .child(
-                header_chip()
+                header_chip(div())
+                    .debug_selector(|| "pull-request-author-chip".to_string())
                     .pl_1()
                     .child(render_avatar(
                         &pr.author,
@@ -130,26 +147,27 @@ impl AppView {
                 metadata.child(self.render_stack_badge(pr, cx))
             })
             .child(
-                header_chip()
+                header_chip(div())
+                    .debug_selector(|| "pull-request-branch-chip".to_string())
                     .min_w_0()
+                    .max_w_full()
+                    .flex_shrink(1.)
                     .font_family(mono_font.clone())
                     .child(
                         Icon::new(Octicon::GitBranch)
                             .xsmall()
+                            .flex_none()
                             .text_color(color::accent()),
                     )
+                    .child(render_branch_ref("pull-request-head-ref", &pr.head_ref, 18))
+                    .child(div().flex_none().text_color(color::text_muted()).child("→"))
                     .child(
-                        div()
-                            .min_w_0()
-                            .max_w(px(320.))
-                            .truncate()
-                            .child(pr.head_ref.clone()),
-                    )
-                    .child(div().text_color(color::text_muted()).child("→"))
-                    .child(div().flex_none().child(pr.base_ref.clone())),
+                        render_branch_ref("pull-request-base-ref", &pr.base_ref, 15)
+                            .text_color(color::text_muted()),
+                    ),
             )
             .child(
-                header_chip()
+                header_chip(div())
                     .font_family(mono_font)
                     .child(short_head_sha.clone()),
             )
@@ -160,76 +178,50 @@ impl AppView {
                 format!("Copied commit {short_head_sha}"),
                 cx,
             ));
-
-        div()
-            .flex_1()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .id(("pull-request-title-link", pr.number))
-                            .min_w_0()
-                            .flex_initial()
-                            .truncate()
-                            .text_size(layout::scaled(layout::PULL_REQUEST_TITLE_FONT_SIZE))
-                            .font_semibold()
-                            .text_color(color::text_primary())
-                            .cursor_pointer()
-                            .hover(|element| element.text_color(color::accent_hover()))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                cx.open_url(&pull_request_url);
-                                view.status =
-                                    format!("Opened PR #{pull_request_number} in browser");
-                                cx.notify();
-                            }))
-                            .child(pr.title.clone()),
-                    )
-                    .child(div().flex_none().child(render_copy_button(
-                        format!("copy-pr-link-{}", pr.number),
-                        "Copy pull request link",
-                        pull_request_link,
-                        "Copied PR link".to_string(),
-                        cx,
-                    ))),
-            )
-            .child(metadata)
-            .when_some(
-                self.selected
-                    .detail
-                    .details_load
-                    .error()
-                    .map(str::to_string),
-                |element, error| {
-                    element.child(
-                        div()
-                            .pt_2()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
-                },
-            )
+        div().child(metadata).when_some(
+            self.selected
+                .detail
+                .details_load
+                .error()
+                .map(str::to_string),
+            |element, error| {
+                element.child(
+                    div()
+                        .pt_2()
+                        .text_xs()
+                        .text_color(color::danger())
+                        .child(error),
+                )
+            },
+        )
     }
 
-    fn render_header_actions(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_header_actions(
+        &self,
+        pr: &PullRequest,
+        overview_loading: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let pull_request_action_running = self.action_runtime.pull_request_action_running();
         let review_action_running =
             self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Review);
         let review_action_blocker = review_action_blocker(pr);
-        let review_action_disabled = pull_request_action_running || review_action_blocker.is_some();
-        let approve_tooltip =
-            review_action_blocker.unwrap_or_else(|| "Approve pull request".to_string());
-        let draft_action_label = if pr.is_draft {
-            "Mark ready for review"
-        } else {
-            "Convert to draft"
-        };
-
+        let review_action_disabled =
+            overview_loading || pull_request_action_running || review_action_blocker.is_some();
+        let approve_tooltip = review_action_blocker.unwrap_or_else(|| {
+            if overview_loading {
+                "Loading overview…".to_string()
+            } else {
+                "Approve pull request. Press A to open the approval dialog.".to_string()
+            }
+        });
+        let merge_plan = pr.stack.is_none().then(|| {
+            merge_action_plan(
+                pr,
+                self.selected.merge_bypass_enabled,
+                pull_request_action_running,
+            )
+        });
         div()
             .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
@@ -238,249 +230,176 @@ impl AppView {
             .items_center()
             .justify_end()
             .gap_2()
-            .child({
-                let dropdown = DropdownButton::new("review-pr")
-                    .button(
-                        Button::new("approve-pr-primary")
-                            .accessibility_label("Approve")
-                            .child(button_label_with_key("Approve", "A"))
-                            .small()
-                            .tooltip(approve_tooltip)
-                            .loading(review_action_running)
-                            .disabled(review_action_disabled)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.run_pull_request_action(
-                                    PullRequestAction::Approve { body: None },
-                                    window,
-                                    cx,
-                                );
-                            })),
+            .child(
+                Button::new("approve-pr-primary")
+                    .label("Approve")
+                    .child(
+                        render_key_hint("A").debug_selector(|| "approve-pr-shortcut".to_string()),
                     )
                     .small()
+                    .outline()
+                    .tooltip(approve_tooltip)
+                    .loading(review_action_running)
                     .disabled(review_action_disabled)
-                    .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-                        menu.menu_with_disabled(
-                            "Approve with comment...",
-                            Box::new(OpenApproveCommentDialog),
-                            review_action_disabled,
-                        )
-                        .menu_with_disabled(
-                            "Request changes...",
-                            Box::new(OpenRequestChangesCommentDialog),
-                            review_action_disabled,
-                        )
-                    });
-
-                dropdown.outline()
-            })
-            .when(pr.stack.is_none(), |actions| {
-                actions.child(self.render_merge_controls(pr, cx))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.run_pull_request_action(
+                            PullRequestAction::Approve { body: None },
+                            window,
+                            cx,
+                        );
+                    })),
+            )
+            .when_some(merge_plan.as_ref(), |actions, plan| {
+                actions.child(self.render_merge_control(pr, plan, overview_loading, cx))
             })
             .child(
                 Button::new("pull-request-more-actions")
                     .accessibility_label("More actions")
                     .icon(Octicon::KebabHorizontal)
                     .small()
+                    .compact()
                     .ghost()
                     .tooltip("More actions")
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        menu.menu(draft_action_label, Box::new(OpenPullRequestInBrowser))
-                            .menu("Close pull request", Box::new(OpenPullRequestInBrowser))
+                        let mut menu = menu
+                            .menu_with_disabled(
+                                "Approve with comment…",
+                                Box::new(OpenApproveCommentDialog),
+                                review_action_disabled,
+                            )
+                            .menu_with_disabled(
+                                "Request changes…",
+                                Box::new(OpenRequestChangesCommentDialog),
+                                review_action_disabled,
+                            );
+
+                        if let Some(plan) = &merge_plan {
+                            let show_merge_methods =
+                                plan.control == MergeControl::Merge && !plan.disabled;
+                            if show_merge_methods || plan.show_bypass {
+                                menu = menu.separator();
+                            }
+                            if show_merge_methods {
+                                menu = menu
+                                    .menu_with_disabled(
+                                        MergeMethod::Merge.label(),
+                                        Box::new(MergePullRequestWithMergeCommit),
+                                        overview_loading,
+                                    )
+                                    .menu_with_disabled(
+                                        MergeMethod::Rebase.label(),
+                                        Box::new(RebasePullRequest),
+                                        overview_loading,
+                                    );
+                            }
+                            if plan.show_bypass {
+                                menu = menu.menu_with_check_and_disabled(
+                                    "Bypass merge requirements",
+                                    plan.bypass_enabled,
+                                    Box::new(ToggleMergeRequirementsBypass),
+                                    overview_loading || pull_request_action_running,
+                                );
+                            }
+                        }
+
+                        menu.separator()
+                            .menu("Open on GitHub", Box::new(OpenPullRequestInBrowser))
                     }),
             )
     }
 
-    fn render_merge_controls(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
-        let pull_request_action_running = self.action_runtime.pull_request_action_running();
+    fn render_merge_control(
+        &self,
+        pr: &PullRequest,
+        plan: &MergeActionPlan,
+        overview_loading: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        if let MergeControl::QueueStatus(status) = plan.control {
+            return render_merge_status(
+                status.label(),
+                Octicon::Clock,
+                status.description().into(),
+            )
+            .into_any_element();
+        }
+
+        let action_running = self.action_runtime.pull_request_action_running();
+        if plan.disabled && !action_running {
+            let (label, icon) = match pr.state {
+                PullRequestState::Merged => ("Merged", Octicon::Check),
+                PullRequestState::Closed => ("Closed", Octicon::X),
+                PullRequestState::Open if pr.is_draft => ("Draft", Octicon::GitPullRequestDraft),
+                PullRequestState::Open
+                    if pr.merge_capabilities.queue_state == MergeQueueState::Unknown
+                        && !plan.bypass_enabled =>
+                {
+                    ("Checking merge status", Octicon::Clock)
+                }
+                PullRequestState::Open => ("Merge blocked", Octicon::Alert),
+            };
+            return render_merge_status(label, icon, plan.tooltip.clone().into())
+                .into_any_element();
+        }
+
         let merge_action_running =
             self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Merge);
-        let MergeActionPlan {
-            bypass_enabled,
-            control: merge_control,
-            disabled: merge_action_disabled,
-            tooltip: merge_tooltip,
-            bypass_placement,
-        } = merge_action_plan(
-            pr,
-            self.selected.merge_bypass_enabled,
-            pull_request_action_running,
-        );
-        let bypass_in_merge_menu = bypass_placement == Some(MergeBypassPlacement::MergeMenu);
-        // A faded button alone does not say why merging is blocked; the full reason stays in
-        // its tooltip.
-        let blocked_reason = (merge_action_disabled && !pull_request_action_running)
-            .then(|| merge_readiness(pr).description());
-        let show_merge_bypass_options = bypass_placement == Some(MergeBypassPlacement::Separate);
-
-        let merge_control = match merge_control {
-            MergeControl::QueueStatus(queue_status) => {
-                render_merge_queue_status(queue_status).into_any_element()
-            }
-            MergeControl::MergeWhenReady => {
-                let button = Button::new("merge-pr-when-ready")
-                    .label("Merge when ready")
-                    .small()
-                    .tooltip(merge_tooltip.clone())
-                    .loading(merge_action_running)
-                    .disabled(merge_action_disabled)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
-                    }));
-                if bypass_in_merge_menu {
-                    DropdownButton::new("merge-pr-when-ready")
-                        .button(button)
-                        .small()
-                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                            menu.menu_with_check_and_disabled(
-                                "Bypass merge requirements",
-                                bypass_enabled,
-                                Box::new(ToggleMergeRequirementsBypass),
-                                pull_request_action_running,
-                            )
-                        })
-                        .success()
-                        .into_any_element()
-                } else if merge_action_disabled {
-                    button.outline().into_any_element()
+        let (id, label, action) = if plan.control == MergeControl::MergeWhenReady {
+            (
+                "merge-pr-when-ready",
+                "Merge when ready",
+                PullRequestAction::MergeWhenReady,
+            )
+        } else {
+            (
+                "merge-pr-primary",
+                if plan.bypass_enabled {
+                    "Bypass and merge"
                 } else {
-                    button.success().into_any_element()
-                }
-            }
-            MergeControl::Merge => {
-                let button = Button::new("merge-pr-primary")
-                    .accessibility_label(merge_method_button_label(MergeMethod::Squash))
-                    .child(button_label_with_key(
-                        merge_method_button_label(MergeMethod::Squash),
-                        "M",
-                    ))
-                    .small()
-                    .tooltip(merge_tooltip)
-                    .loading(merge_action_running)
-                    .disabled(merge_action_disabled)
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.run_pull_request_action(
-                            PullRequestAction::Merge {
-                                method: MergeMethod::Squash,
-                                bypass_requirements: bypass_enabled,
-                            },
-                            window,
-                            cx,
-                        );
-                    }));
-                // The method menu has nothing usable while merging is blocked.
-                if merge_action_disabled {
-                    button.outline().into_any_element()
-                } else {
-                    DropdownButton::new("merge-pr")
-                        .button(button)
-                        .small()
-                        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                            let menu = menu
-                                .menu_with_check_and_disabled(
-                                    MergeMethod::Merge.label(),
-                                    false,
-                                    Box::new(MergePullRequestWithMergeCommit),
-                                    merge_action_disabled,
-                                )
-                                .menu_with_check_and_disabled(
-                                    MergeMethod::Squash.label(),
-                                    true,
-                                    Box::new(MergePullRequest),
-                                    merge_action_disabled,
-                                )
-                                .menu_with_check_and_disabled(
-                                    MergeMethod::Rebase.label(),
-                                    false,
-                                    Box::new(RebasePullRequest),
-                                    merge_action_disabled,
-                                );
-
-                            if bypass_in_merge_menu {
-                                menu.separator().menu_with_check_and_disabled(
-                                    "Bypass merge requirements",
-                                    bypass_enabled,
-                                    Box::new(ToggleMergeRequirementsBypass),
-                                    pull_request_action_running,
-                                )
-                            } else {
-                                menu
-                            }
-                        })
-                        .success()
-                        .into_any_element()
-                }
-            }
+                    MergeMethod::Squash.label()
+                },
+                PullRequestAction::Merge {
+                    method: MergeMethod::Squash,
+                    bypass_requirements: plan.bypass_enabled,
+                },
+            )
         };
 
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .children(blocked_reason.map(|reason| {
-                div()
-                    .mr_1()
-                    .text_xs()
-                    .text_color(color::text_muted())
-                    .child(reason)
-            }))
-            .child(merge_control)
-            .when(show_merge_bypass_options, |controls| {
-                controls.child(render_merge_bypass_options(
-                    bypass_enabled,
-                    pull_request_action_running,
-                ))
+        Button::new(id)
+            .label(label)
+            .small()
+            .primary()
+            .tooltip(if overview_loading {
+                "Loading overview…".to_string()
+            } else {
+                plan.tooltip.clone()
             })
+            .loading(merge_action_running)
+            .disabled(overview_loading || plan.disabled)
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.run_pull_request_action(action.clone(), window, cx);
+            }))
+            .into_any_element()
     }
 }
 
-fn render_merge_queue_status(status: PullRequestMergeQueueStatus) -> impl IntoElement {
-    let icon = match status {
-        PullRequestMergeQueueStatus::Waiting => Octicon::Clock,
-        PullRequestMergeQueueStatus::Queued => Octicon::GitPullRequest,
-    };
-    Button::new("pull-request-merge-queue-status")
-        .label("Queued")
-        .icon(icon)
-        .small()
-        .warning()
-        .outline()
-        .tooltip(status.description())
-}
-
-fn render_merge_bypass_options(bypass_enabled: bool, action_running: bool) -> impl IntoElement {
-    Button::new("pull-request-merge-options-trigger")
-        .accessibility_label("Merge options")
-        .icon(Octicon::KebabHorizontal)
-        .xsmall()
-        .compact()
-        .ghost()
-        .tooltip("Merge options")
-        .disabled(action_running)
-        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-            menu.menu_with_check_and_disabled(
-                "Bypass merge requirements",
-                bypass_enabled,
-                Box::new(ToggleMergeRequirementsBypass),
-                action_running,
-            )
-        })
-}
-
-fn merge_method_button_label(method: MergeMethod) -> &'static str {
-    match method {
-        MergeMethod::Merge => "Merge",
-        MergeMethod::Squash => "Squash and merge",
-        MergeMethod::Rebase => "Rebase and merge",
-    }
-}
-
-fn button_label_with_key(label: &'static str, key: &'static str) -> impl IntoElement {
+fn render_merge_status(
+    label: &'static str,
+    icon: Octicon,
+    tooltip: SharedString,
+) -> impl IntoElement {
     div()
+        .id("pull-request-merge-status")
+        .debug_selector(|| "pull-request-merge-status".to_string())
         .flex()
         .items_center()
-        .gap_2()
+        .gap_1p5()
+        .px_1()
+        .text_sm()
+        .text_color(color::text_secondary())
+        .child(Icon::new(icon).xsmall().text_color(color::text_muted()))
         .child(label)
-        .child(render_key_hint(key))
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
 }
 
 const HEADER_HOVER_GROUP: &str = "pull-request-details-header";
@@ -511,8 +430,43 @@ fn render_copy_button(
         )
 }
 
-fn header_chip() -> Div {
+fn render_branch_ref(
+    id: &'static str,
+    branch: &str,
+    max_chars: usize,
+) -> impl IntoElement + Styled {
+    let full_name: SharedString = branch.to_owned().into();
     div()
+        .id(id)
+        .min_w_0()
+        .max_w(layout::scaled(max_chars as f32 * 9.))
+        .truncate()
+        .child(abbreviated_branch_ref(branch, max_chars))
+        .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
+}
+
+fn abbreviated_branch_ref(branch: &str, max_chars: usize) -> String {
+    if branch.chars().count() <= max_chars {
+        return branch.to_owned();
+    }
+
+    let name = branch.rsplit_once('/').map_or(branch, |(_, name)| name);
+    let length = name.chars().count();
+    if length <= max_chars {
+        return name.to_owned();
+    }
+
+    let available = max_chars.saturating_sub(1);
+    let suffix = available / 2;
+    name.chars()
+        .take(available - suffix)
+        .chain(['…'])
+        .chain(name.chars().skip(length - suffix))
+        .collect()
+}
+
+pub(super) fn header_chip<E: Styled>(element: E) -> E {
+    element
         .flex()
         .flex_none()
         .items_center()
@@ -524,4 +478,19 @@ fn header_chip() -> Div {
         .border_color(color::border())
         .text_sm()
         .text_color(color::text_secondary())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::abbreviated_branch_ref;
+
+    #[test]
+    fn branch_labels_keep_short_refs_and_both_ends_of_long_refs() {
+        assert_eq!(abbreviated_branch_ref("main", 18), "main");
+        assert_eq!(
+            abbreviated_branch_ref("feat/küçük-ödeme", 12),
+            "küçük-ödeme"
+        );
+        assert_eq!(abbreviated_branch_ref("feat/küçük-ödeme", 10), "küçük…deme");
+    }
 }

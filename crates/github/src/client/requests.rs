@@ -39,6 +39,14 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
       headRefName
       baseRefName
       headRefOid
+      stack {
+        number
+        size
+        baseRefName
+      }
+      stackEntry {
+        position
+      }
       createdAt
       updatedAt
       reviewDecision

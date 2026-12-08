@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
-use harbor_domain::{PullRequestCommit, RepoId};
+use harbor_domain::{PullRequestCommit, PullRequestStackMembership, RepoId};
 
 use super::*;
 use crate::{
@@ -27,6 +27,13 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
                     .to_string();
             pull_request.head_ref =
                 "test/verify-long-pull-request-header-layout-across-narrow-workspaces".to_string();
+            pull_request.base_ref = "refactor/keep-stacked-pull-request-target-branches-readable-across-narrow-workspaces".into();
+            pull_request.stack = Some(PullRequestStackMembership {
+                number: 41,
+                position: 2,
+                size: 4,
+                base_ref: "main".into(),
+            });
             view.pull_request_inbox.pull_requests = vec![pull_request];
             view.active_tab = PanelTab::Diff;
             view.pull_request_inbox.set_visible(false);
@@ -84,6 +91,65 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
         tabs.origin.y > metadata.origin.y + metadata.size.height,
         "tabs should sit under the repository line and title"
     );
+
+    for viewport_width in [1012., 420.] {
+        cx.simulate_resize(size(px(viewport_width), px(700.)));
+        cx.refresh()
+            .expect("header chips should render after resize");
+        let metadata = cx.debug_bounds("pull-request-header-metadata").unwrap();
+        let author = cx.debug_bounds("pull-request-author-chip").unwrap();
+        let stack = cx.debug_bounds("pull-request-stack-badge").unwrap();
+        let branches = cx.debug_bounds("pull-request-branch-chip").unwrap();
+        assert_eq!(stack.size.height, author.size.height);
+        assert_eq!(branches.size.height, author.size.height);
+        assert!(branches.size.width < px(370.));
+        assert!(branches.right() <= metadata.right());
+    }
+}
+
+#[gpui::test]
+async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut TestAppContext) {
+    use gpui::test::TestWindowExt;
+    use harbor_domain::{MergeQueueState, ReviewDecision};
+
+    let (entity, cx) = open_workspace_window(cx, |window, cx| {
+        let view = cx
+            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
+        view.update(cx, |view, cx| {
+            let mut pull_request = pull_request();
+            pull_request.review_decision = Some(ReviewDecision::Approved);
+            pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
+            pull_request.merge_capabilities.viewer_can_merge_as_admin = true;
+            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.active_tab = PanelTab::Diff;
+            view.pull_request_inbox.set_visible(false);
+            cx.notify();
+        });
+        view
+    });
+
+    cx.refresh()
+        .expect("queued pull request header should render");
+    assert!(cx.debug_bounds("pull-request-merge-status").is_some());
+    cx.update(|window, cx| {
+        assert!(
+            window
+                .try_find("pull-request-merge-options-trigger")
+                .is_none()
+        );
+        assert!(window.try_find("merge-pr-primary").is_none());
+        window.click("pull-request-more-actions", cx);
+        for _ in 0..3 {
+            window.press("down", cx);
+        }
+        window.press("enter", cx);
+    });
+    entity.read_with(cx, |view, _| assert!(view.selected.merge_bypass_enabled));
+    cx.refresh().expect("bypass merge action should render");
+    assert!(cx.debug_bounds("pull-request-merge-status").is_none());
+    cx.update(|window, _| {
+        assert!(window.try_find("merge-pr-primary").is_some());
+    });
 }
 
 #[gpui::test]
@@ -251,10 +317,18 @@ async fn fullscreen_repository_title_keeps_left_inset(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppContext) {
-    use harbor_domain::{MergeQueueState, PullRequestStack, PullRequestStackMembership};
+async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppContext) {
+    use gpui::test::TestWindowExt;
+    use harbor_domain::{
+        MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership,
+    };
     let api = Arc::new(FakeGitHubApi::default());
-    let (_entity, cx) = open_workspace_window(cx, |window, cx| {
+    let _refresh = api.pending_stack();
+    let _adjacent_detail = api.pending_detail();
+    let _keyboard_detail = api.pending_detail();
+    let _blocker_detail = api.pending_detail();
+    let (entity, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
         let view = cx.new(|cx| AppView::new_with_github_api(api, window, cx));
         view.update(cx, |view, cx| {
             let members = (1..=100)
@@ -269,10 +343,15 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
                     });
                     member.merge_capabilities.queue_state = MergeQueueState::Enabled;
                     member.merge_capabilities.viewer_can_queue = true;
+                    member.merge_state = Some(if number == 1 {
+                        MergeState::Dirty
+                    } else {
+                        MergeState::Clean
+                    });
                     member
                 })
                 .collect::<Vec<_>>();
-            view.pull_request_inbox.pull_requests = vec![members.last().unwrap().clone()];
+            view.pull_request_inbox.pull_requests = vec![members[49].clone()];
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.stack = Some(Arc::new(PullRequestStack {
                 number: 101,
@@ -280,12 +359,13 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
                 pull_requests: members,
             }));
             view.selected.detail.stack_load.succeed();
-            view.selected.detail.stack_expanded = true;
             view.active_tab = PanelTab::Overview;
             cx.notify();
         });
         view
     });
+    cx.refresh().expect("stack badge should render");
+    cx.update(|window, cx| window.click("pull-request-stack-badge", cx));
     cx.refresh().expect("stack popover should render");
     let content = cx
         .debug_bounds("pull-request-stack-content")
@@ -294,7 +374,33 @@ async fn native_stack_popover_renders_with_virtualized_rows(cx: &mut TestAppCont
         content.size.height < px(800.),
         "100 stack members should render in a bounded virtual list"
     );
-    assert!(content.size.width <= px(600.));
+    assert!(content.size.width <= px(520.));
+    assert!(cx.debug_bounds("stack-pr-row-50").is_some());
+    assert!(cx.debug_bounds("stack-pr-row-1").is_none());
+    assert_eq!(
+        cx.update(|window, _| window.find("merge-pull-request-stack").disabled()),
+        Some(true)
+    );
+
+    cx.update(|window, cx| window.click("stack-navigate-up", cx));
+    entity.read_with(cx, |view, _| {
+        assert_eq!(view.selected_pull_request_number(), Some(51));
+        assert!(view.selected.detail.stack_expanded);
+    });
+    cx.update(|window, cx| window.press("shift-j", cx));
+    entity.read_with(cx, |view, _| {
+        assert_eq!(view.selected_pull_request_number(), Some(50));
+        assert!(view.selected.detail.stack_expanded);
+    });
+
+    cx.update(|window, cx| window.click("stack-blocker", cx));
+    cx.refresh()
+        .expect("stack popover should keep the blocker in view");
+    assert!(cx.debug_bounds("stack-pr-row-1").is_some());
+    entity.read_with(cx, |view, _| {
+        assert_eq!(view.selected_pull_request_number(), Some(1));
+        assert!(view.selected.detail.stack_expanded);
+    });
 }
 
 #[gpui::test]

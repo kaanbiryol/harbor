@@ -15,6 +15,141 @@ use crate::{
 use super::{enqueue_successful_detail_load, github_error, init_workspace_service_test};
 
 #[gpui::test]
+async fn inbox_refresh_works_from_the_shortcut_status_bar_and_palette(cx: &mut TestAppContext) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::AppContext as _;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    let pending = api.pending_open_pull_request_sections();
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        cx.new(|cx| {
+            let mut view = AppView::new_with_github_api(api.clone(), window, cx);
+            view.repository_state
+                .select_repository(pull_request.repo.clone());
+            view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
+            view
+        })
+    });
+    cx.refresh().expect("inbox should render");
+    cx.simulate_keystrokes("cmd-r");
+    cx.run_until_parked();
+    cx.refresh().expect("refresh progress should render");
+    assert_eq!(api.open_inbox_requests().len(), 1);
+    assert!(cx.debug_bounds("inbox-refresh-progress").is_some());
+    assert!(cx.debug_bounds("pull-request-inbox-list").is_some());
+    assert!(cx.update(|window, _| window.try_find("refresh-pull-request-inbox").is_none()));
+    assert!(!api.calls().iter().any(|call| call == "get_pull_request"));
+
+    cx.simulate_keystrokes("cmd-r");
+    cx.run_until_parked();
+    assert_eq!(api.open_inbox_requests().len(), 1);
+
+    pending
+        .send(Err(github_error("connection failed")))
+        .unwrap();
+    cx.run_until_parked();
+    cx.refresh()
+        .expect("retry should render after a failed refresh");
+    assert!(cx.debug_bounds("inbox-refresh-progress").is_none());
+    assert!(cx.debug_bounds("pull-request-inbox-list").is_some());
+
+    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
+    cx.update(|window, cx| window.click("retry-inbox-refresh", cx));
+    cx.run_until_parked();
+    cx.refresh().expect("inbox should render after retry");
+    assert_eq!(api.open_inbox_requests().len(), 2);
+    assert!(cx.update(|window, _| window.try_find("retry-inbox-refresh").is_none()));
+
+    api.push_open_pull_requests(Ok(vec![pull_request]));
+    cx.simulate_keystrokes("cmd-k");
+    cx.run_until_parked();
+    cx.simulate_input("refresh inbox");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(api.open_inbox_requests().len(), 3);
+    view.read_with(cx, |view, _| {
+        assert!(view.pull_request_inbox.load.is_loaded())
+    });
+}
+
+#[gpui::test]
+async fn refresh_shortcut_refreshes_the_open_pull_request(cx: &mut TestAppContext) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::AppContext as _;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    enqueue_successful_detail_load(&api, &pull_request);
+    let (_, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        cx.new(|cx| {
+            let mut view = AppView::new_with_github_api(api.clone(), window, cx);
+            view.repository_state
+                .select_repository(pull_request.repo.clone());
+            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
+            view
+        })
+    });
+    cx.refresh().expect("pull request should render");
+    cx.simulate_keystrokes("cmd-r");
+    cx.run_until_parked();
+
+    assert!(api.calls().iter().any(|call| call == "get_pull_request"));
+    assert!(api.open_inbox_requests().is_empty());
+}
+
+#[gpui::test]
+async fn inbox_shows_stack_position_without_loading_stack_details(cx: &mut TestAppContext) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::AppContext as _;
+    use harbor_domain::PullRequestStackMembership;
+    use harbor_github::OpenPullRequestSections;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let standalone = pull_request();
+    let mut stacked = standalone.clone();
+    stacked.number += 1;
+    stacked.node_id = "stacked-pr".into();
+    stacked.stack = Some(PullRequestStackMembership {
+        number: 41,
+        position: 2,
+        size: 4,
+        base_ref: "main".into(),
+    });
+    api.push_open_pull_request_sections(Ok(OpenPullRequestSections {
+        others: PullRequestPage {
+            pull_requests: vec![standalone.clone(), stacked.clone()],
+            total_count: Some(2),
+            next_cursor: None,
+        },
+        ..Default::default()
+    }));
+    enqueue_successful_detail_load(&api, &standalone);
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx))
+    });
+    view.update(cx, |view, cx| {
+        view.repository_state
+            .select_repository(standalone.repo.clone());
+        view.reload_pull_request_inbox(cx);
+    });
+    cx.run_until_parked();
+    cx.refresh().expect("stacked inbox row should render");
+
+    assert!(cx.debug_bounds("pr-stack-membership-8").is_some());
+    assert!(cx.debug_bounds("pr-stack-membership-7").is_none());
+    assert_eq!(api.open_inbox_requests().len(), 1);
+    assert!(
+        !api.calls()
+            .iter()
+            .any(|call| call == "get_pull_request_stack")
+    );
+}
+
+#[gpui::test]
 async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     use harbor_domain::preferences::InboxSections;
     use harbor_domain::pull_request_filters::PullRequestFilterFacet;

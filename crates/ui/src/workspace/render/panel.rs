@@ -1,5 +1,5 @@
 use crate::gpui_component::{tab::TabBar, tooltip::Tooltip};
-use gpui::{Context, IntoElement, div, prelude::*};
+use gpui::{Context, IntoElement, div, prelude::*, px};
 use harbor_domain::PullRequest;
 
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
         DiffPanelRenderInput, DiffRowFrameState, navigation_tab, render_actions_panel,
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
-    visual::{Tone, color},
+    visual::{Tone, color, layout},
     workspace::AppView,
 };
 
@@ -41,48 +41,40 @@ impl AppView {
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
         let tabs = PanelTab::ALL.into_iter().map(|tab| {
-            let button =
-                navigation_tab(tab.label(), tab == self.active_tab).tooltip(move |window, cx| {
+            let button = navigation_tab(tab.label(), tab == self.active_tab)
+                .debug_selector(move || format!("pull-request-panel-tab-{}", tab.label()))
+                .tooltip(move |window, cx| {
                     Tooltip::new(tab.label())
                         .action(tab.select_action().as_ref(), Some(KEY_CONTEXT))
                         .build(window, cx)
                 });
-            if !show_counts {
-                return button;
-            }
-
-            button
-                .when(tab == PanelTab::Overview && unresolved_threads > 0, |tab| {
-                    // The number of open conversations says more than a bare dot.
-                    tab.suffix(
-                        div()
-                            .debug_selector(|| "overview-tab-unresolved-count".to_string())
-                            .child(render_tab_count(unresolved_threads, Tone::Warning)),
-                    )
-                })
-                .when(tab == PanelTab::Diff && file_count > 0, |tab| {
-                    tab.suffix(
-                        div()
-                            .debug_selector(|| "diff-tab-file-count".to_string())
-                            .child(render_tab_count(file_count, Tone::Neutral)),
-                    )
-                })
-                .when_some(
-                    (tab == PanelTab::Commits).then_some(commit_count).flatten(),
-                    |tab, commit_count| {
-                        tab.suffix(
-                            div()
-                                .debug_selector(|| "commits-tab-count".to_string())
-                                .child(render_tab_count(commit_count, Tone::Neutral)),
-                        )
-                    },
-                )
-                .when_some(
-                    (tab == PanelTab::Checks)
-                        .then_some(check_indicator)
-                        .flatten(),
-                    |tab, indicator| tab.suffix(render_check_indicator(indicator)),
-                )
+            let (selector, count, tone) = match tab {
+                PanelTab::Overview => (
+                    "overview-tab-unresolved-count",
+                    (unresolved_threads > 0).then_some(unresolved_threads),
+                    Tone::Warning,
+                ),
+                PanelTab::Diff => (
+                    "diff-tab-file-count",
+                    (file_count > 0).then_some(file_count),
+                    Tone::Neutral,
+                ),
+                PanelTab::Commits => ("commits-tab-count", commit_count, Tone::Neutral),
+                PanelTab::Checks => {
+                    return button.suffix(div().flex_none().w(px(16.)).when_some(
+                        check_indicator.filter(|_| show_counts),
+                        |slot, indicator| slot.child(render_check_indicator(indicator)),
+                    ));
+                }
+                PanelTab::Actions | PanelTab::Logs => return button,
+            };
+            button.suffix(div().flex_none().min_w(layout::scaled(26.)).when_some(
+                count.filter(|_| show_counts),
+                |slot, count| {
+                    slot.debug_selector(move || selector.to_string())
+                        .child(render_tab_count(count, tone))
+                },
+            ))
         });
 
         div()

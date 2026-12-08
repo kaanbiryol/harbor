@@ -56,24 +56,14 @@ impl AppView {
         }
     }
 
-    pub(super) fn refresh_selected(
-        &mut self,
-        _: &RefreshSelectedPullRequest,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.active_tab == PanelTab::Actions {
-            self.refresh_repository_actions(cx);
-        }
-
-        if self.selected_pull_request_number().is_some() {
+    pub(super) fn refresh_view(&mut self, _: &RefreshView, _: &mut Window, cx: &mut Context<Self>) {
+        if self.is_pull_request_open() {
+            if self.active_tab == PanelTab::Actions {
+                self.refresh_repository_actions(cx);
+            }
             self.refresh_selected_pull_request(cx);
-        } else if let Some(repo) = self.repository_state.configured_repo_cloned() {
-            self.refresh_pull_requests(repo, cx);
-        } else {
-            self.status =
-                "Select a repository from the header before refreshing pull requests".to_string();
-            cx.notify();
+        } else if !self.pull_request_inbox.load.is_loading() {
+            self.reload_pull_request_inbox(cx);
         }
     }
 

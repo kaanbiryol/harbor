@@ -93,7 +93,7 @@ impl AppView {
                             if let Some(metadata) = cached.metadata
                                 && !view.selected.detail.details_load.is_loaded()
                             {
-                                view.replace_selected_pull_request_preserving_row_fields(metadata);
+                                view.restore_cached_pull_request_metadata(metadata);
                                 view.selected.detail.mark_details_available();
                                 applied_any = true;
                             }

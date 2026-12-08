@@ -1,17 +1,18 @@
 use crate::gpui_component::{
-    Sizable,
+    Icon, Sizable,
     button::{Button, ButtonVariants},
     progress::ProgressCircle,
+    spinner::Spinner,
     status_bar::StatusBar,
     tooltip::Tooltip,
 };
-use gpui::{Anchor, Context, IntoElement, div, prelude::*};
+use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 
 use crate::{
-    actions::{KEY_CONTEXT, TogglePullRequestInbox},
+    actions::{KEY_CONTEXT, RefreshView, TogglePullRequestInbox},
     icons::Octicon,
     visual::color,
-    workspace::AppView,
+    workspace::{AppView, status::LoadStatus},
 };
 
 use super::rate_limits::{
@@ -61,17 +62,65 @@ impl AppView {
                         view.toggle_pull_request_inbox(&TogglePullRequestInbox, window, cx);
                     })),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .truncate()
-                    .child(self.status.clone()),
-            )
+            .child(self.render_status_message(cx))
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })
             .right(self.render_github_auth_control(Anchor::BottomRight, cx))
+    }
+
+    fn render_status_message(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let inbox_load = (!self.is_pull_request_open()).then_some(&self.pull_request_inbox.load);
+        let (message, refreshing, inbox_error) = match inbox_load {
+            Some(LoadStatus::Loading) => ("Refreshing inbox…", true, None),
+            Some(LoadStatus::Failed(error)) => ("Couldn’t refresh inbox", false, Some(error)),
+            _ => (self.status.as_str(), false, None),
+        };
+
+        div()
+            .min_w_0()
+            .flex_1()
+            .flex()
+            .items_center()
+            .gap_2()
+            .when(refreshing, |status| {
+                status
+                    .debug_selector(|| "inbox-refresh-progress".to_string())
+                    .child(Spinner::new().xsmall().color(color::text_muted().into()))
+            })
+            .when(inbox_error.is_some(), |status| {
+                status.child(
+                    Icon::new(Octicon::Alert)
+                        .xsmall()
+                        .text_color(color::warning()),
+                )
+            })
+            .child(
+                div()
+                    .id("workspace-status-message")
+                    .min_w_0()
+                    .truncate()
+                    .child(message.to_owned())
+                    .when_some(inbox_error, |label, error| {
+                        let error: SharedString = error.clone().into();
+                        label.tooltip(move |window, cx| {
+                            Tooltip::new(error.clone()).build(window, cx)
+                        })
+                    }),
+            )
+            .when(inbox_error.is_some(), |status| {
+                status.child(
+                    Button::new("retry-inbox-refresh")
+                        .label("Retry")
+                        .ghost()
+                        .compact()
+                        .xsmall()
+                        .tooltip_with_action("Retry inbox refresh", &RefreshView, Some(KEY_CONTEXT))
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.refresh_view(&RefreshView, window, cx);
+                        })),
+                )
+            })
     }
 }
 

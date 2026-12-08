@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{AppContext, Context};
+use gpui::{AppContext, Context, ScrollStrategy};
 use harbor_domain::{PullRequest, StackMergeAction, StackMergeOutcome};
 
 use crate::{
@@ -49,6 +49,9 @@ impl AppView {
                     Ok(stack) => {
                         view.selected.detail.stack = Some(Arc::new(stack));
                         view.selected.detail.stack_load.succeed();
+                        if view.selected.detail.stack_expanded {
+                            view.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
+                        }
                     }
                     Err(error) => {
                         view.selected.detail.stack = None;
@@ -65,7 +68,16 @@ impl AppView {
         pull_request: PullRequest,
         cx: &mut Context<Self>,
     ) {
+        if self.selected_pull_request().is_some_and(|selected| {
+            selected.repo == pull_request.repo && selected.number == pull_request.number
+        }) {
+            self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
+            cx.notify();
+            return;
+        }
         let stack = self.selected.detail.stack.clone();
+        let expanded = self.selected.detail.stack_expanded;
+        let scroll = self.selected.detail.stack_scroll.clone();
         let index = match self
             .pull_request_inbox
             .pull_requests
@@ -85,8 +97,50 @@ impl AppView {
         };
         self.select_pull_request(index, cx);
         self.selected.detail.stack = stack;
-        self.selected.detail.stack_expanded = false;
+        self.selected.detail.stack_expanded = expanded;
+        if expanded {
+            self.selected.detail.stack_scroll = scroll;
+            self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
+        }
         cx.notify();
+    }
+
+    pub(super) fn reveal_selected_stack_pull_request(&self, strategy: ScrollStrategy) {
+        let Some(selected) = self.selected_pull_request() else {
+            return;
+        };
+        let Some(stack) = self.selected.detail.stack.as_ref() else {
+            return;
+        };
+        if let Some(index) = stack
+            .pull_requests
+            .iter()
+            .rev()
+            .position(|member| member.number == selected.number)
+        {
+            self.selected
+                .detail
+                .stack_scroll
+                .scroll_to_item(index, strategy);
+        }
+    }
+
+    pub(super) fn select_stack_member(&mut self, number: u64, cx: &mut Context<Self>) {
+        if let Some(member) = self
+            .selected
+            .detail
+            .stack
+            .as_ref()
+            .and_then(|stack| {
+                stack
+                    .pull_requests
+                    .iter()
+                    .find(|member| member.number == number)
+            })
+            .cloned()
+        {
+            self.select_stack_pull_request(member, cx);
+        }
     }
 
     pub(super) fn select_stack_down(
@@ -107,7 +161,7 @@ impl AppView {
         self.select_adjacent_stack_pull_request(true, cx);
     }
 
-    fn select_adjacent_stack_pull_request(&mut self, up: bool, cx: &mut Context<Self>) {
+    pub(super) fn select_adjacent_stack_pull_request(&mut self, up: bool, cx: &mut Context<Self>) {
         let Some(selected) = self.selected_pull_request() else {
             return;
         };
@@ -132,9 +186,7 @@ impl AppView {
         else {
             return;
         };
-        let expanded = self.selected.detail.stack_expanded;
         self.select_stack_pull_request(member, cx);
-        self.selected.detail.stack_expanded = expanded;
     }
 
     pub(super) fn run_stack_merge(&mut self, cx: &mut Context<Self>) {

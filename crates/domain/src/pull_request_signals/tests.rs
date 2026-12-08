@@ -226,7 +226,7 @@ fn merge_plan_uses_direct_merge_when_queue_is_disabled() {
     assert_eq!(plan.control, MergeControl::Merge);
     assert!(!plan.disabled);
     assert_eq!(plan.tooltip, "Merge pull request");
-    assert_eq!(plan.bypass_placement, None);
+    assert!(!plan.show_bypass);
 
     pr.checks_summary.failed = 1;
     let plan = merge_action_plan(&pr, false, false);
@@ -269,7 +269,7 @@ fn merge_plan_queues_when_merge_queue_is_enabled() {
 }
 
 #[test]
-fn merge_plan_places_admin_bypass_in_menu_only_when_merge_is_actionable() {
+fn merge_plan_offers_admin_bypass_for_a_queue() {
     let mut pr = pull_request();
     pr.merge_capabilities = PullRequestMergeCapabilities {
         queue_state: MergeQueueState::Enabled,
@@ -278,14 +278,8 @@ fn merge_plan_places_admin_bypass_in_menu_only_when_merge_is_actionable() {
         ..Default::default()
     };
 
-    assert_eq!(
-        merge_action_plan(&pr, false, false).bypass_placement,
-        Some(MergeBypassPlacement::MergeMenu)
-    );
-    assert_eq!(
-        merge_action_plan(&pr, false, true).bypass_placement,
-        Some(MergeBypassPlacement::Separate)
-    );
+    assert!(merge_action_plan(&pr, false, false).show_bypass);
+    assert!(merge_action_plan(&pr, false, true).show_bypass);
 
     pr.merge_capabilities.queue_state = MergeQueueState::Queued;
     let plan = merge_action_plan(&pr, false, false);
@@ -293,7 +287,7 @@ fn merge_plan_places_admin_bypass_in_menu_only_when_merge_is_actionable() {
         plan.control,
         MergeControl::QueueStatus(PullRequestMergeQueueStatus::Queued)
     );
-    assert_eq!(plan.bypass_placement, Some(MergeBypassPlacement::Separate));
+    assert!(plan.show_bypass);
 
     let plan = merge_action_plan(&pr, true, false);
     assert!(plan.bypass_enabled);
@@ -302,7 +296,17 @@ fn merge_plan_places_admin_bypass_in_menu_only_when_merge_is_actionable() {
         plan.tooltip,
         "Merge immediately without waiting for requirements"
     );
-    assert_eq!(plan.bypass_placement, Some(MergeBypassPlacement::MergeMenu));
+    assert!(plan.show_bypass);
+}
+
+#[test]
+fn merge_plan_keeps_selected_bypass_visible_when_blockers_clear() {
+    let mut pr = pull_request();
+    pr.merge_capabilities.queue_state = MergeQueueState::Disabled;
+    pr.merge_capabilities.viewer_can_merge_as_admin = true;
+    assert!(merge_blocker(&pr).is_none());
+    assert!(!merge_action_plan(&pr, false, false).show_bypass);
+    assert!(merge_action_plan(&pr, true, false).show_bypass);
 }
 
 #[test]
@@ -313,7 +317,7 @@ fn merge_plan_ignores_bypass_request_without_admin_permission() {
     let plan = merge_action_plan(&pr, true, false);
 
     assert!(!plan.bypass_enabled);
-    assert_eq!(plan.bypass_placement, None);
+    assert!(!plan.show_bypass);
 }
 
 #[test]

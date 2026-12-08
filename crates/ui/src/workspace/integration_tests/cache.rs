@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{FileStatus, RepoId};
+use harbor_domain::{FileStatus, PullRequestStackMembership, RepoId};
 
 use crate::{
     actions::PanelTab,
@@ -12,6 +12,30 @@ use crate::{
 };
 
 use super::init_workspace_service_test;
+
+#[gpui::test]
+async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext) {
+    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(cx, |view, cx| {
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        mark_detail_sections_loaded(view);
+        view.cache_current_pull_request_detail_snapshot();
+
+        let membership = PullRequestStackMembership {
+            number: 41,
+            position: 2,
+            size: 4,
+            base_ref: "main".into(),
+        };
+        view.pull_request_inbox.pull_requests[0].stack = Some(membership.clone());
+        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        assert_eq!(
+            view.selected_pull_request()
+                .and_then(|pr| pr.stack.as_ref()),
+            Some(&membership)
+        );
+    });
+}
 
 #[gpui::test]
 async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut TestAppContext) {

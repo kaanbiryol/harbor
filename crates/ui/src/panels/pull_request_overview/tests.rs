@@ -3,11 +3,12 @@ use std::sync::Arc;
 use crate::gpui_component::Root;
 use gpui::{
     AppContext, ListAlignment, ListOffset, ListState, Modifiers, ScrollDelta, ScrollEvent,
-    TestAppContext, point, px,
+    TestAppContext, point, px, test::TestWindowExt,
 };
 use harbor_domain::{
-    Label, MergeState, PullRequestComment, PullRequestCommit, PullRequestReview,
-    PullRequestReviewState, ReviewDecision, ReviewThread, ReviewThreadState,
+    Label, MergeQueueState, MergeState, PullRequestComment, PullRequestCommit,
+    PullRequestMetadataOptions, PullRequestPerson, PullRequestReview, PullRequestReviewState,
+    ReviewDecision, ReviewThread, ReviewThreadState,
 };
 
 use super::{
@@ -228,7 +229,9 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            let mut pull_request = pull_request();
+            pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
+            view.pull_request_inbox.pull_requests = vec![pull_request];
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.active_tab = PanelTab::Overview;
@@ -270,9 +273,17 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         cx.debug_bounds("pull-request-overview-sidebar-loading")
             .is_some()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
-    assert!(cx.debug_bounds("pull-request-overview-loading").is_some());
-    assert!(cx.debug_bounds("pull-request-header-actions").is_none());
+    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_some());
+    assert!(cx.debug_bounds("pull-request-header-actions").is_some());
+    assert!(cx.debug_bounds("approve-pr-shortcut").is_some());
+    assert_eq!(
+        cx.update(|window, _| window.find("approve-pr-primary").disabled()),
+        Some(true)
+    );
+    assert_eq!(
+        cx.update(|window, _| window.find("merge-pr-primary").disabled()),
+        Some(true)
+    );
     assert!(cx.debug_bounds("pull-request-panel-tabs").is_some());
     assert!(
         cx.debug_bounds("pull-request-overview-comment-input")
@@ -311,11 +322,16 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
         cx.debug_bounds("pull-request-overview-description-loading")
             .is_some()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
-    assert!(cx.debug_bounds("pull-request-header-actions").is_none());
+    let loading_sidebar = cx.debug_bounds("pull-request-overview-sidebar").unwrap();
+    let loading_actions = cx.debug_bounds("pull-request-header-actions").unwrap();
+    let loading_metadata = cx.debug_bounds("pull-request-header-metadata").unwrap();
+    let loading_logs_tab = cx.debug_bounds("pull-request-panel-tab-Logs").unwrap();
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
     view_entity.update(cx, |view, cx| {
+        let capabilities = &mut view.pull_request_inbox.pull_requests[0].merge_capabilities;
+        capabilities.queue_state = MergeQueueState::Enabled;
+        capabilities.viewer_can_queue = true;
         view.review_state
             .apply_reviews_failure("Failed to load review history");
         cx.notify();
@@ -330,10 +346,27 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
         cx.debug_bounds("pull-request-overview-activity-header")
             .is_some()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_some());
-    assert!(cx.debug_bounds("pull-request-header-actions").is_some());
+    assert_eq!(
+        cx.debug_bounds("pull-request-overview-sidebar"),
+        Some(loading_sidebar)
+    );
+    let ready_actions = cx.debug_bounds("pull-request-header-actions").unwrap();
+    assert_eq!(ready_actions.right(), loading_actions.right());
+    assert_eq!(ready_actions.top(), loading_actions.top());
+    assert_eq!(
+        cx.debug_bounds("pull-request-header-metadata"),
+        Some(loading_metadata)
+    );
+    assert_eq!(
+        cx.debug_bounds("pull-request-panel-tab-Logs"),
+        Some(loading_logs_tab)
+    );
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());
-    assert!(cx.debug_bounds("pull-request-overview-loading").is_none());
+    assert!(cx.debug_bounds("approve-pr-shortcut").is_some());
+    assert_ne!(
+        cx.update(|window, _| window.find("approve-pr-primary").disabled()),
+        Some(true)
+    );
 }
 
 #[gpui::test]
@@ -431,7 +464,10 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
         cx.debug_bounds("pull-request-overview-description-loading")
             .is_some()
     );
-    assert!(cx.debug_bounds("pull-request-overview-sidebar").is_none());
+    assert!(
+        cx.debug_bounds("pull-request-overview-sidebar-loading")
+            .is_some()
+    );
 
     view_entity.update(cx, |view, cx| {
         view.selected.detail.files_load.succeed();
@@ -769,6 +805,67 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
     assert!(cx.debug_bounds("add-assignee-control").is_some());
     assert!(cx.debug_bounds("add-label-control").is_some());
     assert!(cx.debug_bounds("changed-files-sidebar").is_none());
+}
+
+#[gpui::test]
+async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_pull_request_metadata_options(Ok(PullRequestMetadataOptions {
+        assignees: vec![
+            PullRequestPerson {
+                login: "octocat".into(),
+                avatar_url: None,
+            },
+            PullRequestPerson {
+                login: "linus".into(),
+                avatar_url: None,
+            },
+        ],
+        ..Default::default()
+    }));
+    api.push_add_pull_request_assignee(Ok(()));
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| {
+            let mut view = AppView::new_with_github_api(api, window, cx);
+            let mut pull_request = pull_request();
+            pull_request.assignees = vec![PullRequestPerson {
+                login: "very-long-github-assignee-name-with-hyphens".into(),
+                avatar_url: None,
+            }];
+            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.pull_request_inbox.set_visible(false);
+            view.selected.detail.apply_details_success();
+            view.selected.detail.commits_load.succeed();
+            view.review_state.apply_reviews_success();
+            view
+        })
+    });
+    cx.refresh().expect("assignee row should render");
+    let assignee = cx
+        .debug_bounds("pull-request-person-very-long-github-assignee-name-with-hyphens")
+        .expect("long assignee should render");
+    let trigger = cx
+        .debug_bounds("add-assignee-control")
+        .expect("assignee picker trigger");
+    assert!(assignee.right() < trigger.left());
+
+    cx.update(|window, cx| window.click("open-add-assignee", cx));
+    cx.run_until_parked();
+    cx.refresh().expect("assignee picker should render");
+    assert!(cx.debug_bounds("add-assignee-menu").is_some());
+    cx.simulate_input("linus");
+    cx.refresh().expect("filtered assignees should render");
+    cx.update(|window, cx| window.click("metadata-assignee-choice-0", cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let pull_request = view.selected_pull_request().expect("selected PR");
+        assert!(
+            pull_request
+                .assignees
+                .iter()
+                .any(|person| person.login == "linus")
+        );
+    });
 }
 
 #[gpui::test]

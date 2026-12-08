@@ -36,19 +36,13 @@ pub enum MergeControl {
     Merge,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MergeBypassPlacement {
-    MergeMenu,
-    Separate,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MergeActionPlan {
     pub bypass_enabled: bool,
     pub control: MergeControl,
     pub disabled: bool,
     pub tooltip: String,
-    pub bypass_placement: Option<MergeBypassPlacement>,
+    pub show_bypass: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -340,7 +334,9 @@ pub fn merge_action_plan(
     let bypass_enabled = bypass_available && bypass_requested;
     let queue_state = pr.merge_capabilities.queue_state;
     let show_bypass = bypass_available
-        && (queue_state != MergeQueueState::Disabled || merge_blocker(pr).is_some());
+        && (bypass_enabled
+            || queue_state != MergeQueueState::Disabled
+            || merge_blocker(pr).is_some());
     let blocker = if bypass_enabled {
         merge_without_requirements_blocker(pr)
     } else {
@@ -369,20 +365,12 @@ pub fn merge_action_plan(
         }
         None => MergeControl::Merge,
     };
-    let bypass_placement = show_bypass.then_some(
-        if !disabled && !matches!(control, MergeControl::QueueStatus(_)) {
-            MergeBypassPlacement::MergeMenu
-        } else {
-            MergeBypassPlacement::Separate
-        },
-    );
-
     MergeActionPlan {
         bypass_enabled,
         control,
         disabled,
         tooltip,
-        bypass_placement,
+        show_bypass,
     }
 }
 

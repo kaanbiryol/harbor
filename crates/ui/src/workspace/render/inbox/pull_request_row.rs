@@ -249,6 +249,24 @@ pub(super) fn render_pull_request_row(
                         .text_color(pull_request_state_color(pr)),
                 ),
         )
+        .when_some(pr.stack.as_ref(), |element, membership| {
+            let position = format!("{} of {}", membership.position, membership.size);
+            let tooltip: SharedString = format!("Stack #{} · {position}", membership.number).into();
+            element.child(
+                div()
+                    .id("pr-stack-membership")
+                    .debug_selector(|| format!("pr-stack-membership-{}", pr.number))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child(Icon::new(Octicon::Stack).xsmall())
+                    .child(position)
+                    .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx)),
+            )
+        })
         .child(
             div()
                 .min_w_0()

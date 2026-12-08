@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gpui::UniformListScrollHandle;
 use harbor_domain::{
     CheckRun, DiffFile, FileViewedState, PullRequestCommit, WorkflowJob, WorkflowRun,
 };
@@ -10,6 +11,7 @@ pub(crate) struct PullRequestDetailUiState {
     pub(crate) stack: Option<Arc<harbor_domain::PullRequestStack>>,
     pub(crate) stack_load: LoadStatus,
     pub(crate) stack_expanded: bool,
+    pub(crate) stack_scroll: UniformListScrollHandle,
     files: Arc<Vec<DiffFile>>,
     diffs: Arc<Vec<Option<ParsedDiff>>>,
     check_runs: Arc<Vec<CheckRun>>,
@@ -47,6 +49,7 @@ impl PullRequestDetailUiState {
             stack: None,
             stack_load: LoadStatus::Idle,
             stack_expanded: false,
+            stack_scroll: UniformListScrollHandle::new(),
             files: Arc::new(Vec::new()),
             diffs: Arc::new(Vec::new()),
             check_runs: Arc::new(Vec::new()),

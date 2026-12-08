@@ -463,7 +463,7 @@ impl AppView {
         snapshot: &PullRequestDetailSnapshot,
         cx: &mut Context<Self>,
     ) {
-        self.replace_selected_pull_request_preserving_row_fields(snapshot.pull_request.clone());
+        self.restore_cached_pull_request_metadata(snapshot.pull_request.clone());
         self.selected
             .detail
             .restore_diff_files(snapshot.files.clone(), snapshot.diffs.clone());

@@ -15,7 +15,7 @@ use crate::{
     actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
     icons::Octicon,
-    visual::{Tone, color, tone_colors},
+    visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
 use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
@@ -94,17 +94,20 @@ impl AppView {
                             .compact();
                         match empty_label {
                             Some(label) => button.ghost().px_0().child(
-                                div().text_sm().text_color(color::text_muted()).child(label),
+                                div()
+                                    .text_size(layout::scaled(13.0))
+                                    .text_color(color::text_muted())
+                                    .child(label),
                             ),
                             None => button
                                 .icon(Octicon::Plus)
-                                .outline()
+                                .ghost()
                                 .tooltip(format!("Add {field_name}")),
                         }
                     })
                     .content(move |_, _window, popover_cx| {
                         let popover = popover_cx.entity().clone();
-                        let mut content = dropdown_menu_surface(popover_cx, 264.0)
+                        let mut content = dropdown_menu_surface(popover_cx, 280.0)
                             .debug_selector(move || format!("add-{field_name}-menu"))
                             .max_h(px(360.0))
                             .overflow_hidden()
@@ -114,6 +117,7 @@ impl AppView {
                             .child(
                                 Input::new(&input)
                                     .small()
+                                    .appearance(false)
                                     .cleanable(true)
                                     .disabled(action_running)
                                     .prefix(
@@ -268,7 +272,7 @@ fn render_metadata_menu_item(
 ) -> ListItem {
     ListItem::new(id)
         .w_full()
-        .h(px(34.0))
+        .h(layout::scaled(28.0))
         .px_2()
         .py_0()
         .rounded_xs()
@@ -285,7 +289,7 @@ fn render_metadata_menu_item(
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_sm()
+                        .text_size(layout::scaled(13.0))
                         .text_color(color::text_primary())
                         .child(label),
                 ),
@@ -379,10 +383,10 @@ fn render_metadata_choice_leading(
                     .rounded_full()
                     .src(avatar_url)
                     .name(name.to_string())
-                    .with_size(px(20.0))
+                    .with_size(px(18.0))
                     .into_any_element()
             } else {
-                render_initial_avatar(name, 20.0).into_any_element()
+                render_initial_avatar(name, 18.0).into_any_element()
             }
         }
         PullRequestMetadataField::Label => div()

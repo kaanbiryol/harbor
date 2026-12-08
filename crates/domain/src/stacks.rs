@@ -33,6 +33,11 @@ pub enum StackMergeOutcome {
     Enqueued,
 }
 
+pub struct StackMergeBlocker<'a> {
+    pub message: String,
+    pub pull_request: Option<&'a PullRequest>,
+}
+
 impl PullRequestStack {
     pub fn top_open_pull_request(&self) -> Option<&PullRequest> {
         self.pull_requests
@@ -61,11 +66,21 @@ impl PullRequestStack {
     }
 
     pub fn merge_blocker(&self) -> Option<String> {
+        self.merge_blocker_details().map(|blocker| blocker.message)
+    }
+
+    pub fn merge_blocker_details(&self) -> Option<StackMergeBlocker<'_>> {
         let Some(top) = self.top_open_pull_request() else {
-            return Some("This stack has no open pull requests".into());
+            return Some(StackMergeBlocker {
+                message: "This stack has no open pull requests".into(),
+                pull_request: None,
+            });
         };
         if top.merge_capabilities.queue_state == MergeQueueState::Queued {
-            return Some(format!("PR #{} is already in the merge queue", top.number));
+            return Some(StackMergeBlocker {
+                message: format!("PR #{} is already in the merge queue", top.number),
+                pull_request: Some(top),
+            });
         }
         for pull_request in &self.pull_requests {
             if pull_request.state == PullRequestState::Merged
@@ -73,14 +88,20 @@ impl PullRequestStack {
             {
                 continue;
             }
-            if let Some(blocker) = merge_blocker(pull_request) {
-                return Some(blocker);
-            }
-            if pull_request.merge_capabilities.queue_state == MergeQueueState::Unknown {
-                return Some("Loading stack merge queue settings from GitHub".into());
-            }
-            if !pull_request.merge_capabilities.viewer_can_queue {
-                return Some("You do not have permission to merge this stack".into());
+            let blocker = merge_blocker(pull_request).or_else(|| {
+                if pull_request.merge_capabilities.queue_state == MergeQueueState::Unknown {
+                    Some("Loading stack merge queue settings from GitHub".into())
+                } else if !pull_request.merge_capabilities.viewer_can_queue {
+                    Some("You do not have permission to merge this stack".into())
+                } else {
+                    None
+                }
+            });
+            if let Some(message) = blocker {
+                return Some(StackMergeBlocker {
+                    message,
+                    pull_request: Some(pull_request),
+                });
             }
         }
         None

@@ -1,4 +1,4 @@
-use crate::gpui_component::{Icon, Sizable};
+use crate::gpui_component::{Icon, Sizable, tooltip::Tooltip};
 use crate::{
     actions::PullRequestMetadataField,
     icons::Octicon,
@@ -9,7 +9,7 @@ use crate::{
     visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
-use gpui::{AnyElement, Context, Div, IntoElement, Rgba, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, IntoElement, Rgba, SharedString, div, prelude::*, px, rgb};
 use harbor_domain::{
     Label, PullRequest, PullRequestPerson, PullRequestTeam,
     reviews::{PullRequestReviewer, ReviewerStatus, pull_request_reviewers},
@@ -49,21 +49,21 @@ impl AppView {
             .child(self.render_metadata_property(
                 "Reviewers",
                 PullRequestMetadataField::Reviewer,
-                "Add reviewer…",
+                "Add reviewer",
                 has_reviewers.then(|| render_reviewers_row(&reviewers, &pr.requested_teams)),
                 cx,
             ))
             .child(self.render_metadata_property(
                 "Assignees",
                 PullRequestMetadataField::Assignee,
-                "Assign…",
+                "Unassigned",
                 (!pr.assignees.is_empty()).then(|| render_people_row(&pr.assignees)),
                 cx,
             ))
             .child(self.render_metadata_property(
                 "Labels",
                 PullRequestMetadataField::Label,
-                "Add label…",
+                "Add label",
                 (!pr.labels.is_empty()).then(|| render_labels_row(&pr.labels)),
                 cx,
             ))
@@ -94,7 +94,7 @@ impl AppView {
     }
 }
 
-const PROPERTY_LABEL_WIDTH: f32 = 88.0;
+const PROPERTY_LABEL_WIDTH: f32 = 72.0;
 const PROPERTY_LINE_HEIGHT: f32 = 26.0;
 
 fn render_overview_section(title: &'static str, body: AnyElement) -> impl IntoElement {
@@ -107,6 +107,7 @@ fn render_property_row(
     action: Option<AnyElement>,
 ) -> impl IntoElement {
     div()
+        .id(title)
         .w_full()
         .min_w_0()
         .min_h(px(32.0))
@@ -117,12 +118,12 @@ fn render_property_row(
         // Label, value and action share one first-line height so their text lines up.
         .child(
             div()
-                .w(px(PROPERTY_LABEL_WIDTH))
+                .w(layout::scaled(PROPERTY_LABEL_WIDTH))
                 .h(layout::scaled(PROPERTY_LINE_HEIGHT))
                 .flex_none()
                 .flex()
                 .items_center()
-                .text_sm()
+                .text_size(layout::scaled(13.0))
                 .text_color(color::text_muted())
                 .child(title),
         )
@@ -176,6 +177,7 @@ fn render_labels_row(labels: &[Label]) -> AnyElement {
 
 fn render_wrapping_row(children: Vec<AnyElement>) -> AnyElement {
     div()
+        .w_full()
         .flex()
         .flex_wrap()
         .items_center()
@@ -258,13 +260,20 @@ fn render_label_chip(label: &Label) -> AnyElement {
 }
 
 fn render_chip_label(label: String) -> impl IntoElement {
-    div().flex_none().max_w(px(188.0)).truncate().child(label)
+    let label: SharedString = label.into();
+    div()
+        .id(format!("property-value-{label}"))
+        .min_w_0()
+        .truncate()
+        .child(label.clone())
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
 }
 
 fn render_chip() -> Div {
     div()
         .flex_none()
-        .max_w(px(220.0))
+        .min_w_0()
+        .max_w_full()
         .flex()
         .items_center()
         .gap_1p5()
@@ -281,11 +290,12 @@ fn render_chip() -> Div {
 fn render_person() -> Div {
     div()
         .flex_none()
-        .max_w(px(220.0))
+        .min_w_0()
+        .max_w_full()
         .flex()
         .items_center()
         .gap_2()
-        .text_sm()
+        .text_size(layout::scaled(13.0))
         .text_color(color::text_primary())
 }
 

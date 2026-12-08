@@ -6,7 +6,7 @@ use gpui::{
 use super::pull_request_row::{render_pull_request_group_row, render_pull_request_row};
 use crate::{
     icons::Octicon,
-    panels::{render_empty_state, render_error_panel_card},
+    panels::render_empty_state,
     visual::{color, layout},
     workspace::render::region::WorkspaceRegion,
     workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
@@ -16,7 +16,6 @@ use crate::{
 enum PullRequestInboxBodyState {
     LoadingEmpty,
     ErrorEmpty,
-    ErrorRows,
     Empty,
     Rows,
 }
@@ -27,11 +26,9 @@ fn pull_request_inbox_body_state(
     has_pull_requests: bool,
 ) -> PullRequestInboxBodyState {
     match (is_loading, has_load_error, has_pull_requests) {
-        (true, _, true) => PullRequestInboxBodyState::Rows,
+        (_, _, true) => PullRequestInboxBodyState::Rows,
         (true, _, false) => PullRequestInboxBodyState::LoadingEmpty,
-        (false, true, true) => PullRequestInboxBodyState::ErrorRows,
         (false, true, false) => PullRequestInboxBodyState::ErrorEmpty,
-        (false, false, true) => PullRequestInboxBodyState::Rows,
         (false, false, false) => PullRequestInboxBodyState::Empty,
     }
 }
@@ -48,17 +45,13 @@ impl AppView {
         rows: Entity<WorkspaceRegion>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let load_error = self.pull_request_inbox.load.error().map(str::to_string);
         let has_active_filters = self.has_active_pull_request_filters();
         let body_state = pull_request_inbox_body_state(
             self.pull_request_workspace_loading(),
-            load_error.is_some(),
+            self.pull_request_inbox.load.error().is_some(),
             self.pull_request_inbox.page_row_indices().next().is_some(),
         );
-        let rows_available = matches!(
-            body_state,
-            PullRequestInboxBodyState::ErrorRows | PullRequestInboxBodyState::Rows
-        );
+        let rows_available = body_state == PullRequestInboxBodyState::Rows;
         let show_list = rows_available
             && self.pull_request_inbox.page_row_indices().any(|index| {
                 self.pull_request_inbox
@@ -81,29 +74,14 @@ impl AppView {
             PullRequestInboxBodyState::LoadingEmpty => {
                 body.push(render_pull_request_inbox_loading());
             }
-            PullRequestInboxBodyState::ErrorRows => {
-                body.push(
-                    div()
-                        .id("pull-request-inbox-refresh-error")
-                        .p_2()
-                        .border_b_1()
-                        .border_color(color::border())
-                        .child(render_error_panel_card(format!(
-                            "Refresh failed: {}",
-                            load_error.clone().unwrap_or_default()
-                        )))
-                        .into_any_element(),
-                );
-            }
             PullRequestInboxBodyState::ErrorEmpty => {
                 body.push(
-                    div()
-                        .flex_1()
-                        .p_3()
-                        .child(render_error_panel_card(
-                            load_error.clone().unwrap_or_default(),
-                        ))
-                        .into_any_element(),
+                    render_empty_state(
+                        Octicon::Alert,
+                        "Couldn’t load pull requests",
+                        "Retry from the status bar.",
+                    )
+                    .into_any_element(),
                 );
             }
             PullRequestInboxBodyState::Empty if show_filtered_empty => {}
@@ -342,7 +320,7 @@ mod tests {
         );
         assert_eq!(
             pull_request_inbox_body_state(false, true, true),
-            PullRequestInboxBodyState::ErrorRows
+            PullRequestInboxBodyState::Rows
         );
         assert_eq!(
             pull_request_inbox_body_state(true, false, false),

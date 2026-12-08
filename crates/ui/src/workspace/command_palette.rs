@@ -19,7 +19,12 @@ struct PaletteGroup {
     commands: Vec<(SharedString, Box<dyn Action>)>,
 }
 
-fn palette_groups() -> Vec<PaletteGroup> {
+fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
+    let refresh_label = if pull_request_open {
+        "Refresh Pull Request"
+    } else {
+        "Refresh Inbox"
+    };
     let navigation = PanelTab::ALL
         .into_iter()
         .map(|tab| (format!("Go to {}", tab.label()).into(), tab.select_action()))
@@ -38,7 +43,7 @@ fn palette_groups() -> Vec<PaletteGroup> {
         .collect();
 
     let pull_request = command_list([
-        ("Refresh Pull Request", Box::new(RefreshSelectedPullRequest)),
+        (refresh_label, Box::new(RefreshView)),
         (
             "Open Pull Request in Browser",
             Box::new(OpenPullRequestInBrowser),
@@ -129,7 +134,7 @@ impl AppView {
 
         let palette = self.command_palette.clone();
         let workspace_focus = self.focus_handle.clone();
-        let groups = Rc::new(palette_groups());
+        let groups = Rc::new(palette_groups(self.is_pull_request_open()));
         let focus_on_mount = Rc::new(Cell::new(true));
         window.open_dialog(cx, move |dialog, _, _| {
             let palette = palette.clone();
