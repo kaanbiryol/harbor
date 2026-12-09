@@ -143,9 +143,12 @@ impl AppView {
                             .when(show_auth_control, |element| {
                                 element.child(self.render_github_auth_control(Anchor::TopRight, cx))
                             })
-                            .when(!show_auth_control, |element| {
-                                element.children(self.render_notification_inbox_control(cx))
-                            }),
+                            .when(
+                                !show_auth_control
+                                    && self.notification_checks_enabled()
+                                    && self.github_api.has_auth(),
+                                |element| element.child(self.notification_inbox.clone()),
+                            ),
                     ),
             )
     }

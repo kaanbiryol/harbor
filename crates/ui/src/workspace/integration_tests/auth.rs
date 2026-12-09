@@ -34,7 +34,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
     let pull_request = pull_request();
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
-    view_entity.update(cx, |view, _| {
+    view_entity.update(cx, |view, cx| {
         view.auth.status = GitHubAuthStatus::SignedOut;
         view.repository_state
             .select_repository(pull_request.repo.clone());
@@ -59,7 +59,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.account.notification_state.pending_pull_request =
             Some(view.pull_request_inbox.pull_requests[0].clone());
 
-        view.show_github_sign_in_required();
+        view.show_github_sign_in_required(cx);
 
         assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(view.current_repository().is_none());

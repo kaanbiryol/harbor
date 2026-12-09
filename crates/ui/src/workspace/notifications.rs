@@ -1,6 +1,7 @@
 mod inbox;
 mod state;
 
+pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent};
 pub(crate) use state::{InvolvedPullRequests, NotificationState};
 
 use chrono::Utc;
@@ -8,14 +9,16 @@ use harbor_domain::{
     PullRequest, RepoId,
     notifications::{NotificationSubject, NotificationThread},
 };
-use harbor_sync::{NotificationInboxFetch, NotificationInboxValidator, fetch_notification_inbox};
+use harbor_sync::fetch_notification_inbox;
 use harbor_sync::{
     PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_involved_pull_request_changes,
 };
 
 use std::cell::Cell;
 
-use gpui::{App, Context, Global, SharedString, SystemNotification, SystemNotificationAction};
+use gpui::{
+    App, Context, Entity, Global, SharedString, SystemNotification, SystemNotificationAction,
+};
 
 use crate::actions::PanelTab;
 use crate::workspace::{AppView, PullRequestInboxMode};
@@ -311,9 +314,9 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let checked_at = Utc::now();
         let notifications_enabled = self.preferences.value.notifications.enabled;
-        let state = &self.account.notification_state;
-        let check_inbox = !state.notification_inbox_unavailable;
-        let inbox_validator = state.notification_inbox_validator.clone();
+        let notification_inbox = self.notification_inbox.read(cx);
+        let check_inbox = !notification_inbox.is_unavailable();
+        let inbox_validator = notification_inbox.validator();
         self.mark_sync_attempt(SyncTarget::InvolvedPullRequests);
         let task = self.spawn_in_session(
             "failed to update involved pull requests",
@@ -353,7 +356,10 @@ impl AppView {
                     None => {}
                 }
                 if let Some(inbox) = inbox {
-                    view.apply_notification_inbox(inbox, cx);
+                    view.notification_inbox
+                        .update(cx, |notification_inbox, cx| {
+                            notification_inbox.apply_fetch(inbox, cx)
+                        });
                 }
                 if failed {
                     view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
@@ -366,33 +372,45 @@ impl AppView {
         self.account.notification_state.involved_check_task = Some(task);
     }
 
-    pub(crate) fn apply_notification_inbox(
+    pub(crate) fn on_notification_inbox_event(
         &mut self,
-        inbox: harbor_github::Result<(NotificationInboxFetch, NotificationInboxValidator)>,
+        _: Entity<NotificationInbox>,
+        event: &NotificationInboxEvent,
         cx: &mut Context<Self>,
     ) {
-        let state = &mut self.account.notification_state;
-        match inbox {
-            Ok((NotificationInboxFetch::Updated(threads), validator)) => {
+        match event {
+            NotificationInboxEvent::ThreadsUpdated(threads) => {
+                let state = &mut self.account.notification_state;
                 let notify = state.mentions_baseline_set;
                 state.mentions_baseline_set = true;
-                state.notification_inbox_validator = validator;
-                state.inbox_threads = Some(threads.clone());
-                self.handle_notification_threads(threads, notify, cx);
-                cx.notify();
+                self.handle_notification_threads(threads.clone(), notify, cx);
             }
-            Ok((NotificationInboxFetch::NotModified, validator)) => {
-                state.notification_inbox_validator = validator;
+            NotificationInboxEvent::OpenPullRequest(target) => {
+                self.open_pull_request_target(target.clone(), false, cx);
             }
-            Ok((NotificationInboxFetch::Unavailable, validator)) => {
-                state.notification_inbox_validator = validator;
-                state.notification_inbox_unavailable = true;
-                state.inbox_threads = None;
-                cx.notify();
-                tracing::info!("this sign-in cannot read GitHub notifications; mentions are off");
-            }
-            Err(error) => tracing::warn!(%error, "notification inbox check failed"),
+            NotificationInboxEvent::Failed(message) => self.report_error(message.clone(), cx),
         }
+    }
+
+    /// Off sends no notification requests to GitHub at all, to save rate limit.
+    pub(crate) fn notification_checks_enabled(&self) -> bool {
+        self.preferences
+            .value
+            .notifications
+            .check_interval
+            .duration()
+            .is_some()
+    }
+
+    /// Cancels requests in flight and drops what earlier checks loaded, so the bell and the
+    /// Dock badge don't keep showing stale counts.
+    pub(crate) fn stop_notification_checks(&mut self, cx: &mut Context<Self>) {
+        self.account.notification_state.stop_checks();
+        self.notification_inbox
+            .update(cx, |notification_inbox, cx| notification_inbox.clear(cx));
+        self.sync_runtime
+            .clear_target(SyncTarget::InvolvedPullRequests);
+        self.sync_dock_badge(cx);
     }
 
     /// Also runs on render, so clearing the count on sign-out clears the badge.

@@ -21,7 +21,6 @@ mod github_auth;
 pub(crate) mod header;
 mod inbox;
 mod merge_confirm_dialog;
-mod notification_inbox;
 mod panel;
 mod pending_review;
 mod pull_request_details_header;

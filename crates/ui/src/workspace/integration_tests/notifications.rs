@@ -253,12 +253,8 @@ async fn notification_inbox_check_notifies_about_new_mentions(cx: &mut TestAppCo
 
     view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
     cx.run_until_parked();
-    view_entity.read_with(cx, |view, _| {
-        assert!(
-            view.account
-                .notification_state
-                .notification_inbox_unavailable
-        );
+    view_entity.read_with(cx, |view, cx| {
+        assert!(view.notification_inbox.read(cx).is_unavailable());
     });
 }
 
@@ -284,25 +280,26 @@ async fn notification_inbox_actions_update_the_list_and_github(cx: &mut TestAppC
     }));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| view.refresh_notification_inbox(cx));
+    let inbox = view_entity.read_with(cx, |view, _| view.notification_inbox.clone());
+    inbox.update(cx, |inbox, cx| inbox.refresh(cx));
     cx.run_until_parked();
-    view_entity.update(cx, |view, cx| {
-        assert_eq!(view.unread_notification_count(), 3);
-        view.update_notification_thread("1".to_string(), NotificationThreadAction::MarkDone, cx);
-        view.open_notification_thread("2", cx);
+    inbox.update(cx, |inbox, cx| {
+        assert_eq!(inbox.unread_count(), 3);
+        inbox.update_thread("1".to_string(), NotificationThreadAction::MarkDone, cx);
+        inbox.open_thread("2", cx);
     });
     cx.run_until_parked();
 
-    view_entity.update(cx, |view, cx| {
-        let threads = view.account.notification_state.inbox_threads.clone();
-        let ids = threads
-            .iter()
+    inbox.update(cx, |inbox, cx| {
+        let ids = inbox
+            .threads()
+            .into_iter()
             .flatten()
             .map(|thread| (thread.id.as_str().to_string(), thread.unread))
             .collect::<Vec<_>>();
         assert_eq!(ids, vec![("2".to_string(), false), ("3".to_string(), true)]);
-        view.mark_all_notifications_read(cx);
-        assert_eq!(view.unread_notification_count(), 0);
+        inbox.mark_all_read(cx);
+        assert_eq!(inbox.unread_count(), 0);
     });
     cx.run_until_parked();
     assert_eq!(
@@ -326,7 +323,8 @@ async fn turning_notification_checks_off_stops_github_requests(cx: &mut TestAppC
         validator: None,
     }));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
-    view_entity.update(cx, |view, cx| view.refresh_notification_inbox(cx));
+    let inbox = view_entity.read_with(cx, |view, _| view.notification_inbox.clone());
+    inbox.update(cx, |inbox, cx| inbox.refresh(cx));
     cx.run_until_parked();
 
     view_entity.update(cx, |view, cx| {
@@ -335,9 +333,11 @@ async fn turning_notification_checks_off_stops_github_requests(cx: &mut TestAppC
             |preferences| preferences.notifications.check_interval = RefreshInterval::Manual,
             cx,
         );
-        assert!(view.account.notification_state.inbox_threads.is_none());
         assert_eq!(view.account.notification_state.review_request_count, None);
-        view.refresh_notification_inbox(cx);
+    });
+    inbox.update(cx, |inbox, cx| {
+        assert!(inbox.threads().is_none());
+        inbox.refresh(cx);
     });
     cx.run_until_parked();
 

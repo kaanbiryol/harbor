@@ -28,7 +28,7 @@ impl AppView {
             self.auth.status = GitHubAuthStatus::MissingClientId;
             self.auth.popover_open = true;
             if !self.github_api.has_auth() {
-                self.show_github_sign_in_required();
+                self.show_github_sign_in_required(cx);
             }
             self.set_status(
                 format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub"),
@@ -202,7 +202,7 @@ impl AppView {
                             view.auth.status = GitHubAuthStatus::Failed(error.to_string());
                             view.auth.popover_open = true;
                             if !view.github_api.has_auth() {
-                                view.show_github_sign_in_required();
+                                view.show_github_sign_in_required(cx);
                             }
                             view.status = format!("GitHub sign in failed: {error}");
                         }
@@ -299,7 +299,7 @@ impl AppView {
                 self.auth.status = GitHubAuthStatus::Failed(error.to_string());
                 self.auth.popover_open = true;
                 if !self.github_api.has_auth() {
-                    self.show_github_sign_in_required();
+                    self.show_github_sign_in_required(cx);
                 }
                 self.status = format!("Failed to configure GitHub OAuth token: {error}");
             }

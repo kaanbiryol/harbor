@@ -60,10 +60,10 @@ impl AppView {
             )
     }
 
-    fn fail_github_credential_load(&mut self, error: String) {
+    fn fail_github_credential_load(&mut self, error: String, cx: &mut Context<Self>) {
         self.auth.status = GitHubAuthStatus::Failed(error);
         if !self.github_api.has_auth() {
-            self.show_github_sign_in_required();
+            self.show_github_sign_in_required(cx);
         }
         self.status = "Failed to load GitHub credentials".to_string();
     }
@@ -86,7 +86,7 @@ impl AppView {
             }
             GitHubAuthStatus::MissingClientId | GitHubAuthStatus::Failed(_) => {
                 self.auth.status = GitHubAuthStatus::SignedOut;
-                self.show_github_sign_in_required();
+                self.show_github_sign_in_required(cx);
             }
             GitHubAuthStatus::Loading
             | GitHubAuthStatus::SignedOut
@@ -115,7 +115,7 @@ impl AppView {
                         view.load_github_oauth_credentials(source, cx);
                     }
                     Err(error) => {
-                        view.fail_github_credential_load(error);
+                        view.fail_github_credential_load(error, cx);
                     }
                 }
 
@@ -154,19 +154,19 @@ impl AppView {
                                 Ok(source) => view.finish_authenticated_github_sign_in(source, cx),
                                 Err(error) => {
                                     view.auth.popover_open = true;
-                                    view.fail_github_credential_load(error);
+                                    view.fail_github_credential_load(error, cx);
                                 }
                             }
                         }
                         Ok(None) => {
                             view.auth.status = GitHubAuthStatus::SignedOut;
                             if !view.github_api.has_auth() {
-                                view.show_github_sign_in_required();
+                                view.show_github_sign_in_required(cx);
                             }
                             view.probe_github_cli_availability(cx);
                         }
                         Err(error) => {
-                            view.fail_github_credential_load(error);
+                            view.fail_github_credential_load(error, cx);
                         }
                     }
 
@@ -189,7 +189,7 @@ impl AppView {
         let clear_result = self.github_api.clear_auth();
         self.auth.status = GitHubAuthStatus::SignedOut;
         self.auth.popover_open = false;
-        self.show_github_sign_in_required();
+        self.show_github_sign_in_required(cx);
         self.probe_github_cli_availability(cx);
         match clear_result {
             Ok(()) => self.status = "Signed out of GitHub".to_string(),
@@ -236,7 +236,7 @@ impl AppView {
         source: GitHubAuthSource,
         cx: &mut Context<Self>,
     ) {
-        self.clear_authenticated_github_content();
+        self.clear_authenticated_github_content(cx);
         // Stored repositories load only after the account lookup returns, so keep
         // the workspace in its loading state instead of flashing an empty one.
         self.repository_state.start_loading();
@@ -257,8 +257,8 @@ impl AppView {
         self.refresh_authenticated_github_user(cx);
     }
 
-    pub(super) fn show_github_sign_in_required(&mut self) {
-        self.clear_authenticated_github_content();
+    pub(super) fn show_github_sign_in_required(&mut self, cx: &mut Context<Self>) {
+        self.clear_authenticated_github_content(cx);
         self.status = match &self.auth.status {
             GitHubAuthStatus::Loading => "Checking GitHub sign-in…".to_string(),
             GitHubAuthStatus::SigningIn { .. } => {

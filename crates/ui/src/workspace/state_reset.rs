@@ -81,9 +81,11 @@ impl AppView {
             .scroll_to(ListOffset::default());
     }
 
-    pub(super) fn clear_authenticated_github_content(&mut self) {
+    pub(super) fn clear_authenticated_github_content(&mut self, cx: &mut Context<Self>) {
         self.auth_generation = self.auth_generation.wrapping_add(1);
         self.account = AccountState::default();
+        self.notification_inbox
+            .update(cx, |inbox, cx| inbox.reset(cx));
         self.tasks.cancel_account_tasks();
         self.diff_display = Default::default();
         self.sync_runtime.clear();

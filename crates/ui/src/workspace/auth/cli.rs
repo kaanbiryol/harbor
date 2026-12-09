@@ -121,7 +121,7 @@ impl AppView {
                         Err(error) => {
                             let reason = view.record_github_cli_failure(error);
                             view.auth.status = GitHubAuthStatus::SignedOut;
-                            view.show_github_sign_in_required();
+                            view.show_github_sign_in_required(cx);
                             view.status = reason.to_string();
                         }
                     }

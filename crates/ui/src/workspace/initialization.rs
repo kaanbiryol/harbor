@@ -16,6 +16,7 @@ use super::{
     PANEL_LIST_OVERDRAW, PullRequestFilters, ReviewActionCommentDialogState, ReviewComposerState,
     ReviewRuntimeState, SettingsUiState,
     inbox::{InboxUiState, PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState},
+    notifications::NotificationInbox,
     repository::RepositoryActionsUiState,
     state::{
         AccountState, OverviewUiState, PanelListState, PullRequestEditorState,
@@ -139,7 +140,9 @@ impl AppView {
                 .placeholder(PullRequestSearchScope::default().placeholder())
                 .clean_on_escape()
         });
+        let notification_inbox = cx.new(|_| NotificationInbox::new(github_api.clone()));
         let mut subscriptions = vec![
+            cx.subscribe(&notification_inbox, Self::on_notification_inbox_event),
             cx.subscribe_in(
                 &repository_search_input,
                 window,
@@ -248,6 +251,7 @@ impl AppView {
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             github_api,
+            notification_inbox,
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             auth_generation: 0,
             auth: AuthUiState::default(),

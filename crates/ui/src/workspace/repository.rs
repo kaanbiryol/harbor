@@ -41,7 +41,7 @@ impl AppView {
                     view.repository_state.set_store(store);
 
                     if !view.github_api.has_auth() {
-                        view.show_github_sign_in_required();
+                        view.show_github_sign_in_required(cx);
                         return;
                     }
 
@@ -222,7 +222,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if !self.github_api.has_auth() {
-            self.show_github_sign_in_required();
+            self.show_github_sign_in_required(cx);
             cx.notify();
             return;
         }

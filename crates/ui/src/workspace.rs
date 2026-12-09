@@ -94,6 +94,7 @@ const OVERVIEW_LIST_OVERDRAW: f32 = 64.0;
 pub struct AppView {
     focus_handle: FocusHandle,
     github_api: Arc<dyn GitHubApi>,
+    pub(crate) notification_inbox: Entity<notifications::NotificationInbox>,
     workflow_log_panel: WorkflowLogPanelState,
     pub(crate) auth_generation: u64,
     pub(crate) account: AccountState,

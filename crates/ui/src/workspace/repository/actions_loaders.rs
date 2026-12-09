@@ -10,7 +10,7 @@ use crate::{
 impl AppView {
     pub(crate) fn load_repository_actions_if_needed(&mut self, cx: &mut Context<Self>) {
         if !self.github_api.has_auth() {
-            self.show_github_sign_in_required();
+            self.show_github_sign_in_required(cx);
             cx.notify();
             return;
         }

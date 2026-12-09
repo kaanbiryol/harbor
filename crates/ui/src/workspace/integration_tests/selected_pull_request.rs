@@ -459,7 +459,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
         view.load_selected_workflow_logs(cx);
     });
     cx.run_until_parked();
-    view.update(cx, |view, _| view.clear_authenticated_github_content());
+    view.update(cx, |view, cx| view.clear_authenticated_github_content(cx));
     cx.run_until_parked();
     assert!(old_logs.send(Ok("old account output".into())).is_err());
     view.read_with(cx, |view, _| {

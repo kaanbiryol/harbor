@@ -5,7 +5,8 @@ use crate::gpui_component::{
     scroll::ScrollableElement,
 };
 use gpui::{
-    Anchor, App, Context, Div, Entity, FontWeight, IntoElement, SharedString, div, prelude::*, px,
+    Anchor, App, Context, Div, Entity, FontWeight, IntoElement, Render, SharedString, Window, div,
+    prelude::*, px,
 };
 use harbor_domain::notifications::{
     NotificationSubject, NotificationThread, NotificationThreadAction,
@@ -13,29 +14,22 @@ use harbor_domain::notifications::{
 
 use crate::{
     date_time::natural_time_label, dropdown::dropdown_menu_surface, icons::Octicon,
-    panels::ImmediateTooltip, visual::color, workspace::AppView,
+    panels::ImmediateTooltip, visual::color,
 };
+
+use super::NotificationInbox;
 
 const PANEL_WIDTH: f32 = 420.;
 
-impl AppView {
-    /// The title bar bell; hidden for sign-ins that cannot read GitHub notifications.
-    pub(super) fn render_notification_inbox_control(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        if self
-            .account
-            .notification_state
-            .notification_inbox_unavailable
-            || !self.notification_checks_enabled()
-            || !self.github_api.has_auth()
-        {
-            return None;
+/// The title bar bell; hidden for sign-ins that cannot read GitHub notifications.
+impl Render for NotificationInbox {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.unavailable {
+            return div().into_any_element();
         }
 
         let view = cx.entity();
-        let unread = self.unread_notification_count();
+        let unread = self.unread_count();
         let trigger = Button::new("notification-inbox")
             .accessibility_label("Notifications")
             .ghost()
@@ -61,33 +55,35 @@ impl AppView {
                     }),
             );
 
-        Some(
-            Popover::new("notification-inbox-popover")
-                .appearance(false)
-                .anchor(Anchor::TopRight)
-                .on_open_change({
-                    let view = view.clone();
-                    move |open, _, cx| {
-                        if *open {
-                            view.update(cx, |view, cx| view.refresh_notification_inbox(cx));
-                        }
+        Popover::new("notification-inbox-popover")
+            .appearance(false)
+            .anchor(Anchor::TopRight)
+            .on_open_change({
+                let view = view.clone();
+                move |open, _, cx| {
+                    if *open {
+                        view.update(cx, |view, cx| view.refresh(cx));
                     }
-                })
-                .trigger(ImmediateTooltip::new(
-                    "notification-inbox-tooltip",
-                    "Notifications",
-                    trigger,
-                ))
-                .content(move |_, _, popover_cx| render_notification_panel(&view, popover_cx)),
-        )
+                }
+            })
+            .trigger(ImmediateTooltip::new(
+                "notification-inbox-tooltip",
+                "Notifications",
+                trigger,
+            ))
+            .content(move |_, _, popover_cx| render_notification_panel(&view, popover_cx))
+            .into_any_element()
     }
 }
 
-fn render_notification_panel(view: &Entity<AppView>, cx: &mut Context<PopoverState>) -> Div {
+fn render_notification_panel(
+    view: &Entity<NotificationInbox>,
+    cx: &mut Context<PopoverState>,
+) -> Div {
     let popover = cx.entity();
-    let state = &view.read(cx).account.notification_state;
-    let show_all = state.inbox_show_all;
-    let threads = state.inbox_threads.clone();
+    let inbox = view.read(cx);
+    let show_all = inbox.show_all;
+    let threads = inbox.threads.clone();
     let has_unread = threads.iter().flatten().any(|thread| thread.unread);
     let visible = threads
         .as_ref()
@@ -151,7 +147,7 @@ fn render_notification_panel(view: &Entity<AppView>, cx: &mut Context<PopoverSta
                         .on_click({
                             let view = view.clone();
                             move |_, _, cx| {
-                                view.update(cx, |view, cx| view.mark_all_notifications_read(cx));
+                                view.update(cx, |view, cx| view.mark_all_read(cx));
                             }
                         }),
                 ),
@@ -185,7 +181,7 @@ fn filter_button(
     label: &'static str,
     selected: bool,
     show_all: bool,
-    view: &Entity<AppView>,
+    view: &Entity<NotificationInbox>,
 ) -> Button {
     let view = view.clone();
     Button::new(id)
@@ -194,15 +190,13 @@ fn filter_button(
         .when(selected, |button| button.outline())
         .when(!selected, |button| button.ghost())
         .on_click(move |_, _, cx| {
-            view.update(cx, |view, cx| {
-                view.set_notification_inbox_show_all(show_all, cx)
-            });
+            view.update(cx, |view, cx| view.set_show_all(show_all, cx));
         })
 }
 
 fn render_thread_row(
     thread: NotificationThread,
-    view: &Entity<AppView>,
+    view: &Entity<NotificationInbox>,
     popover: &Entity<PopoverState>,
 ) -> impl IntoElement {
     let group: SharedString = format!("notification-row-{}", thread.id).into();
@@ -238,7 +232,7 @@ fn render_thread_row(
         .hover(|style| style.bg(color::row_hover()))
         .on_click(move |_, window, cx| {
             open_popover.update(cx, |popover, cx| popover.dismiss(window, cx));
-            open_view.update(cx, |view, cx| view.open_notification_thread(&thread_id, cx));
+            open_view.update(cx, |view, cx| view.open_thread(&thread_id, cx));
         })
         .child(
             div()
@@ -337,7 +331,7 @@ fn render_thread_row(
 fn thread_action_button(
     thread_id: &str,
     action: NotificationThreadAction,
-    view: &Entity<AppView>,
+    view: &Entity<NotificationInbox>,
 ) -> Button {
     let (name, icon, tooltip) = match action {
         NotificationThreadAction::MarkRead => ("read", Octicon::Eye, "Mark as read"),
@@ -356,7 +350,7 @@ fn thread_action_button(
     .on_click(move |_, _, cx: &mut App| {
         cx.stop_propagation();
         view.update(cx, |view, cx| {
-            view.update_notification_thread(thread_id.clone(), action, cx);
+            view.update_thread(thread_id.clone(), action, cx);
         });
     })
 }

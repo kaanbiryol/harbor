@@ -2,8 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, Utc};
 use gpui::{SharedString, Task};
-use harbor_domain::{PullRequest, notifications::NotificationThread};
-use harbor_sync::NotificationInboxValidator;
+use harbor_domain::PullRequest;
 
 use crate::workspace::notifications::NotificationPullRequest;
 
@@ -18,17 +17,8 @@ pub(crate) struct NotificationState {
     /// Pages to open on GitHub when the notification with that tag is clicked, for mentions
     /// outside pull requests.
     pub(crate) url_targets: HashMap<SharedString, String>,
-    /// Lets an unchanged notification inbox answer 304, which costs no rate limit.
-    pub(crate) notification_inbox_validator: NotificationInboxValidator,
     /// The first inbox read only marks existing mentions as seen.
     pub(crate) mentions_baseline_set: bool,
-    /// Some sign-ins, such as fine-grained tokens, cannot read the notification inbox.
-    pub(crate) notification_inbox_unavailable: bool,
-    /// The most recent threads in the viewer's GitHub notification inbox, newest first.
-    pub(crate) inbox_threads: Option<Vec<NotificationThread>>,
-    /// The notifications panel lists only unread threads unless this is set.
-    pub(crate) inbox_show_all: bool,
-    pub(crate) inbox_refresh_task: Option<Task<()>>,
     pub(crate) notification_dedupe: NotificationDedupe,
     /// The last result of the cross-repository check, compared with the next one.
     pub(crate) involved_pull_requests: Option<InvolvedPullRequests>,
@@ -45,11 +35,8 @@ impl NotificationState {
     /// pull request stay so notifications already shown keep working.
     pub(crate) fn stop_checks(&mut self) {
         self.involved_check_task = None;
-        self.inbox_refresh_task = None;
-        self.inbox_threads = None;
         self.involved_pull_requests = None;
         self.review_request_count = None;
-        self.notification_inbox_validator = NotificationInboxValidator::default();
         // Turning checks back on starts from a fresh baseline instead of a burst of old changes.
         self.mentions_baseline_set = false;
     }
@@ -120,7 +107,6 @@ mod tests {
         let mut state = NotificationState {
             mentions_baseline_set: true,
             review_request_count: Some(3),
-            inbox_threads: Some(Vec::new()),
             ..Default::default()
         };
         state
@@ -131,7 +117,6 @@ mod tests {
 
         assert!(!state.mentions_baseline_set);
         assert_eq!(state.review_request_count, None);
-        assert!(state.inbox_threads.is_none());
         assert_eq!(state.url_targets.len(), 1);
     }
 }
