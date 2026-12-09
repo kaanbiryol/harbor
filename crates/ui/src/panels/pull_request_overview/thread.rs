@@ -23,8 +23,8 @@ use crate::{
         review_thread_line_label,
     },
     people::{render_avatar, render_profile_name, render_time_metadata},
+    pull_request_detail::{PullRequestDetailView, ReviewCommentUiError, ReviewThreadUiError},
     visual::{Tone, color, tone_colors},
-    workspace::{PullRequestDetailView, ReviewCommentUiError, ReviewThreadUiError},
 };
 
 use super::timeline::{render_timeline_icon, render_timeline_row_with_node_offset};

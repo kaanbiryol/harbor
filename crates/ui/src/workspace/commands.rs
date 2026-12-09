@@ -1,4 +1,3 @@
-mod action;
 mod local;
 mod navigation;
 mod panel;
@@ -7,7 +6,7 @@ use gpui::{ClipboardItem, Context, Window};
 use harbor_domain::short_commit_sha;
 
 use crate::actions::*;
-use crate::workspace::{AppView, PullRequestDetailView};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::AppView};
 
 impl AppView {
     pub(super) fn select_next(

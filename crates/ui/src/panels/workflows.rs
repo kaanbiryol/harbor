@@ -9,7 +9,7 @@ use harbor_domain::{PullRequest, RepoId, Workflow, WorkflowRun};
 use crate::actions::WorkflowAction;
 use crate::icons::Octicon;
 use crate::visual::color;
-use crate::workspace::{LoadStatus, PullRequestDetailView};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::LoadStatus};
 
 use super::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows};
 

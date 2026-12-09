@@ -7,7 +7,7 @@ use crate::{
     visual::{Tone, color, tone_colors},
 };
 
-use crate::workspace::overview_model::OverviewTimelineMessage;
+use crate::pull_request_detail::overview_model::OverviewTimelineMessage;
 
 pub(super) fn overview_review_state(
     state: PullRequestReviewState,

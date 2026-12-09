@@ -9,8 +9,8 @@ use rows::{render_changed_file_row, render_changed_folder_row};
 use crate::{
     icons::Octicon,
     panels::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows},
+    pull_request_detail::{ChangedFileTreeRow, PullRequestDetailView},
     visual::{Tone, color, layout, tone_colors},
-    workspace::{ChangedFileTreeRow, PullRequestDetailView},
 };
 
 fn render_changed_files_loading() -> AnyElement {

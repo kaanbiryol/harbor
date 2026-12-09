@@ -3,10 +3,7 @@ use std::time::Duration;
 use gpui::{App, Context};
 use harbor_sync::{SyncDecision, SyncReason, SyncTarget};
 
-use crate::{
-    actions::PanelTab,
-    workspace::{AppView, PullRequestDetailView},
-};
+use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView, workspace::AppView};
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 

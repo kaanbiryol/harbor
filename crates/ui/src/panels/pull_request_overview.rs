@@ -11,8 +11,8 @@ use harbor_domain::PullRequest;
 use crate::{
     icons::Octicon,
     panels::{ReviewRowFrameState, render_empty_state},
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, layout, tone_colors},
-    workspace::PullRequestDetailView,
 };
 
 const OVERVIEW_SIDEBAR_WIDTH: f32 = 320.0;
@@ -26,7 +26,7 @@ mod sidebar;
 mod thread;
 mod timeline;
 
-use crate::workspace::overview_model::*;
+use crate::pull_request_detail::overview_model::*;
 use events::*;
 pub(crate) use readiness::merge_blocker_summary;
 pub(crate) use sidebar::parse_label_color;

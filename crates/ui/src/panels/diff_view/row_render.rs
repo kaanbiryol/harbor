@@ -9,8 +9,8 @@ use harbor_domain::{DiffFile, ReviewThreadState};
 use crate::{
     diff::{DiffLine, ParsedDiff},
     panels::review_thread_suggestion_context,
+    pull_request_detail::{PullRequestDetailView, ReviewLineTarget},
     visual::color,
-    workspace::{PullRequestDetailView, ReviewLineTarget},
 };
 
 use super::{
@@ -132,7 +132,8 @@ fn render_diff_line_item(
             }
         });
     let active_selection_range = row_state.review_line_selection.and_then(|selection| {
-        crate::workspace::review_range_from_targets(&selection.anchor, &selection.current).ok()
+        crate::pull_request_detail::review_range_from_targets(&selection.anchor, &selection.current)
+            .ok()
     });
     let review_line_target = review_line_target_for_line(file, hunk_index, line_index, line);
     let selected_for_comment = row_state

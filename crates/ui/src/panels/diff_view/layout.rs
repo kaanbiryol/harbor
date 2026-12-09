@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use gpui::{ListState, Pixels, px};
 use harbor_domain::{DiffFile, ReviewThread, diff_reviews::ReviewThreadIndex};
 
-use crate::{diff::ParsedDiff, list_sync::list_splice, workspace::ReviewComposer};
+use crate::{diff::ParsedDiff, list_sync::list_splice, pull_request_detail::ReviewComposer};
 
 use super::{
     LINE_NUMBER_DIGIT_WIDTH, LINE_NUMBER_PADDING, MIN_LINE_NUMBER_WIDTH,

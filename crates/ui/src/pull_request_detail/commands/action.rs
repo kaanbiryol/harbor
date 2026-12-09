@@ -1,0 +1,696 @@
+use crate::gpui_component::WindowExt;
+use gpui::{Context, Window};
+use harbor_domain::SubmitPullRequestReviewEvent;
+use harbor_domain::{MergeMethod, RepoId};
+
+use crate::{
+    actions::{
+        ApprovePullRequest, DEFAULT_REQUEST_CHANGES_BODY, MergePullRequest,
+        MergePullRequestWithMergeCommit, OpenApproveCommentDialog, OpenRequestChangesCommentDialog,
+        PanelTab, PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
+        ToggleMergeRequirementsBypass, WorkflowAction,
+    },
+    panels::{
+        MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
+        review_action_blocker,
+    },
+    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
+};
+
+impl PullRequestDetailView {
+    pub(in crate::pull_request_detail) fn workflow_action_request(
+        &self,
+        action: WorkflowAction,
+    ) -> std::result::Result<WorkflowActionRequest, String> {
+        let Some(pr) = self.selected_pull_request() else {
+            return Err("Select a pull request before running a workflow action".into());
+        };
+        let repo = pr.repo.clone();
+
+        match action {
+            WorkflowAction::DispatchBuild => {
+                let Some((run, workflow_id)) = self
+                    .selected
+                    .detail
+                    .workflow_runs()
+                    .iter()
+                    .find_map(|run| Some((run, run.workflow_id?)))
+                else {
+                    return Err(
+                        "No workflow id is available for the selected pull request head".into(),
+                    );
+                };
+
+                Ok(WorkflowActionRequest::DispatchBuild {
+                    repository: repo,
+                    workflow_id,
+                    git_ref: pr.head_ref.clone(),
+                    workflow_name: run.label().to_string(),
+                })
+            }
+            WorkflowAction::RerunFailedJobs => {
+                let Some(run) = self
+                    .selected
+                    .detail
+                    .workflow_runs()
+                    .iter()
+                    .find(|run| run.failed())
+                    .or_else(|| self.selected.detail.workflow_runs().first())
+                else {
+                    return Err(
+                        "No workflow run is available for the selected pull request head".into(),
+                    );
+                };
+
+                Ok(WorkflowActionRequest::RerunFailedJobs {
+                    repository: repo,
+                    run_id: run.id,
+                    workflow_name: run.label().to_string(),
+                })
+            }
+        }
+    }
+
+    pub(crate) fn run_workflow_action(&mut self, action: WorkflowAction, cx: &mut Context<Self>) {
+        self.active_tab = PanelTab::Actions;
+
+        if self.action_runtime.workflow_action_running() {
+            self.set_status("A workflow action is already running".to_string(), cx);
+            return;
+        }
+
+        let request = match self.workflow_action_request(action) {
+            Ok(request) => request,
+            Err(message) => {
+                self.action_runtime
+                    .set_workflow_action_error(message.clone());
+                self.report_error(message, cx);
+                return;
+            }
+        };
+
+        self.action_runtime.start_workflow_action(action);
+        self.set_status(request.start_status(), cx);
+        let github_api = self.github_api_for_request();
+        let detail_key = self.selected_pull_request_detail_key();
+
+        self.spawn_in_session(
+            "failed to update workflow action state",
+            async move {
+                let result = match &request {
+                    WorkflowActionRequest::DispatchBuild {
+                        repository,
+                        workflow_id,
+                        git_ref,
+                        ..
+                    } => {
+                        github_api
+                            .dispatch_workflow(repository, *workflow_id, git_ref)
+                            .await
+                    }
+                    WorkflowActionRequest::RerunFailedJobs {
+                        repository, run_id, ..
+                    } => github_api.rerun_failed_jobs(repository, *run_id).await,
+                };
+                (request, result)
+            },
+            move |view, (request, result), cx| match result {
+                Ok(()) => {
+                    view.action_runtime.finish_workflow_action_success();
+                    if detail_key
+                        .as_ref()
+                        .is_some_and(|key| view.selected_pull_request_matches(key))
+                    {
+                        view.refresh_selected_pull_request(cx);
+                    }
+                    view.set_status(request.success_status(), cx);
+                }
+                Err(error) => {
+                    let message = format!("Failed to {}: {error}", request.failure_label());
+                    view.action_runtime
+                        .finish_workflow_action_failure(message.clone());
+                    view.report_error(message, cx);
+                }
+            },
+            cx,
+        )
+        .detach();
+    }
+
+    pub(crate) fn pull_request_action_request(
+        &self,
+        action: PullRequestAction,
+    ) -> std::result::Result<PullRequestActionRequest, String> {
+        let Some(pr) = self.selected_pull_request() else {
+            return Err("Select a pull request before running a pull request action".into());
+        };
+        let repo = pr.repo.clone();
+
+        match action {
+            PullRequestAction::Comment { body } => {
+                let body = body.trim().to_string();
+                if body.is_empty() {
+                    return Err("Enter a comment before posting".into());
+                }
+
+                Ok(PullRequestActionRequest::Comment {
+                    repository: repo,
+                    number: pr.number,
+                    body,
+                })
+            }
+            PullRequestAction::Approve { body } => {
+                if let Some(blocker) = review_action_blocker(pr) {
+                    return Err(blocker);
+                }
+
+                Ok(PullRequestActionRequest::Approve {
+                    repository: repo,
+                    number: pr.number,
+                    body,
+                })
+            }
+            PullRequestAction::RequestChanges { body } => {
+                if let Some(blocker) = review_action_blocker(pr) {
+                    return Err(blocker);
+                }
+
+                Ok(PullRequestActionRequest::RequestChanges {
+                    repository: repo,
+                    number: pr.number,
+                    body: body.unwrap_or_else(|| DEFAULT_REQUEST_CHANGES_BODY.to_string()),
+                })
+            }
+            PullRequestAction::Merge {
+                method,
+                bypass_requirements,
+            } => {
+                if pr.stack.is_some() {
+                    return Err("Open the stack controls to merge stacked pull requests".into());
+                }
+                let blocker = if bypass_requirements {
+                    merge_without_requirements_blocker(pr)
+                } else {
+                    match pr.merge_capabilities.queue_state {
+                        harbor_domain::MergeQueueState::Unknown => {
+                            Some(MergeBlocker::QueueSettingsLoading)
+                        }
+                        harbor_domain::MergeQueueState::Enabled
+                        | harbor_domain::MergeQueueState::Queued => {
+                            Some(MergeBlocker::RequiresMergeQueue)
+                        }
+                        harbor_domain::MergeQueueState::Disabled => merge_blocker(pr),
+                    }
+                };
+                if let Some(blocker) = blocker {
+                    return Err(blocker.message(pr.number));
+                }
+
+                Ok(PullRequestActionRequest::Merge {
+                    repository: repo,
+                    number: pr.number,
+                    head_sha: pr.head_sha.clone(),
+                    method,
+                })
+            }
+            PullRequestAction::MergeWhenReady => {
+                if pr.stack.is_some() {
+                    return Err("Open the stack controls to enqueue this stack".into());
+                }
+                if let Some(blocker) = merge_when_ready_blocker(pr) {
+                    return Err(blocker.message(pr.number));
+                }
+
+                Ok(PullRequestActionRequest::MergeWhenReady {
+                    number: pr.number,
+                    pull_request_node_id: pr.node_id.clone(),
+                    head_sha: pr.head_sha.clone(),
+                })
+            }
+        }
+    }
+
+    pub(crate) fn run_pull_request_action(
+        &mut self,
+        action: PullRequestAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.review_state.has_pending_review() {
+            match action {
+                PullRequestAction::Approve { .. } => {
+                    self.submit_pending_pull_request_review(
+                        SubmitPullRequestReviewEvent::Approve,
+                        window,
+                        cx,
+                    );
+                    return;
+                }
+                PullRequestAction::RequestChanges { .. } => {
+                    self.submit_pending_pull_request_review(
+                        SubmitPullRequestReviewEvent::RequestChanges,
+                        window,
+                        cx,
+                    );
+                    return;
+                }
+                PullRequestAction::Comment { .. } => {}
+                PullRequestAction::Merge { .. } | PullRequestAction::MergeWhenReady => {}
+            }
+        }
+
+        if self.action_runtime.pull_request_action_running() {
+            self.set_status("A pull request action is already running".to_string(), cx);
+            return;
+        }
+
+        let request = match self.pull_request_action_request(action) {
+            Ok(request) => request,
+            Err(message) => {
+                self.action_runtime
+                    .set_pull_request_action_error(message.clone());
+                self.report_error(message, cx);
+                return;
+            }
+        };
+
+        self.action_runtime
+            .start_pull_request_action(request.kind());
+        self.set_status(request.start_status(), cx);
+        let github_api = self.github_api_for_request();
+
+        self.spawn_in_session(
+            "failed to update pull request action state",
+            async move {
+                let result = match &request {
+                    PullRequestActionRequest::Comment {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .create_pull_request_comment(repository, *number, body)
+                            .await
+                    }
+                    PullRequestActionRequest::Approve {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .approve_pull_request(repository, *number, body.as_deref())
+                            .await
+                    }
+                    PullRequestActionRequest::RequestChanges {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .request_pull_request_changes(repository, *number, body)
+                            .await
+                    }
+                    PullRequestActionRequest::Merge {
+                        repository,
+                        number,
+                        head_sha,
+                        method,
+                    } => {
+                        github_api
+                            .merge_pull_request(repository, *number, head_sha, *method)
+                            .await
+                    }
+                    PullRequestActionRequest::MergeWhenReady {
+                        pull_request_node_id,
+                        head_sha,
+                        ..
+                    } => {
+                        github_api
+                            .merge_pull_request_when_ready(pull_request_node_id, head_sha)
+                            .await
+                    }
+                };
+                (request, result)
+            },
+            |view, (request, result), cx| match result {
+                Ok(()) => {
+                    let status = request.success_status();
+                    view.action_runtime.finish_pull_request_action();
+                    let is_still_selected =
+                        view.selected_pull_request_number() == Some(request.number());
+                    if is_still_selected
+                        && matches!(
+                            &request,
+                            PullRequestActionRequest::Merge { .. }
+                                | PullRequestActionRequest::MergeWhenReady { .. }
+                        )
+                    {
+                        view.selected.merge_bypass_enabled = false;
+                    }
+                    if is_still_selected
+                        && matches!(&request, PullRequestActionRequest::Comment { .. })
+                    {
+                        view.load_selected_review_data(cx);
+                    } else {
+                        view.reload_pull_request_inbox(cx);
+                    }
+                    view.set_status(status, cx);
+                }
+                Err(error) => {
+                    let message = format!("Failed to {}: {error}", request.failure_label());
+                    view.action_runtime
+                        .finish_pull_request_action_failure(message.clone());
+                    view.report_error(message, cx);
+                }
+            },
+            cx,
+        )
+        .detach();
+    }
+
+    pub(crate) fn approve_pr(
+        &mut self,
+        _: &ApprovePullRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
+    }
+
+    pub(crate) fn request_changes(
+        &mut self,
+        _: &RequestChanges,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_pull_request_action(PullRequestAction::RequestChanges { body: None }, window, cx);
+    }
+
+    pub(crate) fn open_approve_comment_dialog(
+        &mut self,
+        _: &OpenApproveCommentDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+    }
+
+    pub(crate) fn open_request_changes_comment_dialog(
+        &mut self,
+        _: &OpenRequestChangesCommentDialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_review_action_comment_dialog(
+            ReviewActionCommentTarget::RequestChanges,
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn open_review_action_comment_dialog(
+        &mut self,
+        target: ReviewActionCommentTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_transient_ui(cx);
+        self.review_action_comment.target = Some(target);
+        self.review_action_comment.input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.set_placeholder(target.placeholder(), window, cx);
+        });
+        self.open_review_action_comment_dialog_window(window, cx);
+        self.review_action_comment.input.update(cx, |input, cx| {
+            input.focus(window, cx);
+        });
+        self.set_status(format!("Opened {}", target.title().to_lowercase()), cx);
+    }
+
+    pub(crate) fn close_review_action_comment_dialog(&mut self, cx: &mut Context<Self>) {
+        self.review_action_comment.target = None;
+        self.set_status("Closed comment dialog".to_string(), cx);
+    }
+
+    pub(crate) fn submit_review_action_comment_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.review_action_comment.target else {
+            self.set_status("No review action comment to submit".to_string(), cx);
+            return;
+        };
+
+        let body = self
+            .review_action_comment
+            .input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if target.requires_body() && body.is_empty() {
+            self.set_status(target.empty_body_status().to_string(), cx);
+            return;
+        }
+
+        let body = (!body.is_empty()).then_some(body);
+        let action = match target {
+            ReviewActionCommentTarget::Approve => PullRequestAction::Approve { body },
+            ReviewActionCommentTarget::RequestChanges => PullRequestAction::RequestChanges { body },
+        };
+
+        self.review_action_comment.target = None;
+        self.review_action_comment.input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+        });
+        window.close_dialog(cx);
+        self.run_pull_request_action(action, window, cx);
+    }
+
+    pub(crate) fn submit_overview_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let body = self
+            .overview_comment_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if body.is_empty() {
+            self.set_status("Enter a comment before posting".to_string(), cx);
+            return;
+        }
+
+        self.clear_overview_comment_input(window, cx);
+        self.run_pull_request_action(PullRequestAction::Comment { body }, window, cx);
+    }
+
+    pub(crate) fn merge_pr(
+        &mut self,
+        _: &MergePullRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_pull_request_action(
+            PullRequestAction::Merge {
+                method: MergeMethod::Squash,
+                bypass_requirements: self.selected.merge_bypass_enabled,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn merge_pr_with_merge_commit(
+        &mut self,
+        _: &MergePullRequestWithMergeCommit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_pull_request_action(
+            PullRequestAction::Merge {
+                method: MergeMethod::Merge,
+                bypass_requirements: self.selected.merge_bypass_enabled,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn rebase_pr(
+        &mut self,
+        _: &RebasePullRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_pull_request_action(
+            PullRequestAction::Merge {
+                method: MergeMethod::Rebase,
+                bypass_requirements: self.selected.merge_bypass_enabled,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn toggle_merge_requirements_bypass(
+        &mut self,
+        _: &ToggleMergeRequirementsBypass,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.action_runtime.pull_request_action_running() {
+            return;
+        }
+
+        let bypass_available = self
+            .selected_pull_request()
+            .is_some_and(|pr| pr.merge_capabilities.viewer_can_merge_as_admin);
+        if !bypass_available {
+            self.set_status(
+                "You do not have permission to bypass merge requirements",
+                cx,
+            );
+            return;
+        }
+
+        self.set_merge_bypass_enabled(!self.selected.merge_bypass_enabled, cx);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::pull_request_detail) enum WorkflowActionRequest {
+    DispatchBuild {
+        repository: RepoId,
+        workflow_id: u64,
+        git_ref: String,
+        workflow_name: String,
+    },
+    RerunFailedJobs {
+        repository: RepoId,
+        run_id: u64,
+        workflow_name: String,
+    },
+}
+
+impl WorkflowActionRequest {
+    pub(crate) fn start_status(&self) -> String {
+        match self {
+            Self::DispatchBuild {
+                workflow_name,
+                git_ref,
+                ..
+            } => format!("Dispatching {workflow_name} on {git_ref}"),
+            Self::RerunFailedJobs { workflow_name, .. } => {
+                format!("Requesting failed job rerun for {workflow_name}")
+            }
+        }
+    }
+
+    pub(crate) fn success_status(&self) -> String {
+        match self {
+            Self::DispatchBuild {
+                workflow_name,
+                git_ref,
+                ..
+            } => format!("Dispatched {workflow_name} on {git_ref}"),
+            Self::RerunFailedJobs { workflow_name, .. } => {
+                format!("Requested failed job rerun for {workflow_name}")
+            }
+        }
+    }
+
+    pub(crate) fn failure_label(&self) -> &'static str {
+        match self {
+            Self::DispatchBuild { .. } => "dispatch workflow",
+            Self::RerunFailedJobs { .. } => "rerun failed jobs",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum PullRequestActionRequest {
+    Comment {
+        repository: RepoId,
+        number: u64,
+        body: String,
+    },
+    Approve {
+        repository: RepoId,
+        number: u64,
+        body: Option<String>,
+    },
+    RequestChanges {
+        repository: RepoId,
+        number: u64,
+        body: String,
+    },
+    Merge {
+        repository: RepoId,
+        number: u64,
+        head_sha: String,
+        method: MergeMethod,
+    },
+    MergeWhenReady {
+        number: u64,
+        pull_request_node_id: String,
+        head_sha: String,
+    },
+}
+
+impl PullRequestActionRequest {
+    pub(crate) fn kind(&self) -> PullRequestActionKind {
+        match self {
+            Self::Comment { .. } => PullRequestActionKind::Comment,
+            Self::Approve { .. } | Self::RequestChanges { .. } => PullRequestActionKind::Review,
+            Self::Merge { .. } | Self::MergeWhenReady { .. } => PullRequestActionKind::Merge,
+        }
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        match self {
+            Self::Comment { number, .. }
+            | Self::Approve { number, .. }
+            | Self::RequestChanges { number, .. }
+            | Self::Merge { number, .. }
+            | Self::MergeWhenReady { number, .. } => *number,
+        }
+    }
+
+    pub(crate) fn start_status(&self) -> String {
+        match self {
+            Self::Comment { .. } => format!("Posting comment on PR #{}", self.number()),
+            Self::Approve { .. } => format!("Approving PR #{}", self.number()),
+            Self::RequestChanges { .. } => {
+                format!("Requesting changes on PR #{}", self.number())
+            }
+            Self::Merge { .. } => format!("Merging PR #{}", self.number()),
+            Self::MergeWhenReady { .. } => {
+                format!("Setting PR #{} to merge when ready", self.number())
+            }
+        }
+    }
+
+    pub(crate) fn success_status(&self) -> String {
+        match self {
+            Self::Comment { .. } => format!("Posted comment on PR #{}", self.number()),
+            Self::Approve { .. } => format!("Approved PR #{}", self.number()),
+            Self::RequestChanges { .. } => {
+                format!("Requested changes on PR #{}", self.number())
+            }
+            Self::Merge { .. } => format!("Merged PR #{}", self.number()),
+            Self::MergeWhenReady { .. } => {
+                format!("PR #{} will merge when ready", self.number())
+            }
+        }
+    }
+
+    pub(crate) fn failure_label(&self) -> &'static str {
+        match self {
+            Self::Comment { .. } => "post pull request comment",
+            Self::Approve { .. } => "approve pull request",
+            Self::RequestChanges { .. } => "request changes",
+            Self::Merge { .. } => "merge pull request",
+            Self::MergeWhenReady { .. } => "set pull request to merge when ready",
+        }
+    }
+}

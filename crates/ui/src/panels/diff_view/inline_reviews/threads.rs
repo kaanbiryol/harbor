@@ -6,8 +6,8 @@ use crate::{
         ReviewThreadActionIds, ReviewThreadActionsState, render_review_thread_actions,
         render_review_thread_status_pill,
     },
+    pull_request_detail::PullRequestDetailView,
     visual::color,
-    workspace::PullRequestDetailView,
 };
 
 pub(crate) use crate::panels::review::thread_chrome::review_thread_ui_state;

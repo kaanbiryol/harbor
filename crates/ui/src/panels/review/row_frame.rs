@@ -1,7 +1,7 @@
 use crate::gpui_component::{ActiveTheme, input::TextareaState};
 use gpui::{App, Entity, SharedString};
 
-use crate::workspace::PullRequestDetailView;
+use crate::pull_request_detail::PullRequestDetailView;
 
 /// Values that are identical for every review row in a frame, computed once per render
 /// instead of once per row because reading the textarea values walks their buffers.

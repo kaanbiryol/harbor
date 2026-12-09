@@ -10,8 +10,8 @@ use crate::panels::render_inline_error;
 use crate::{
     icons::Octicon,
     panels::chrome::render_status_pill,
+    pull_request_detail::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
     visual::{Tone, color},
-    workspace::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
 };
 
 use super::review_comment_action_visibility;

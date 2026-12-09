@@ -3,7 +3,10 @@ use gpui::{
     prelude::*,
 };
 
-use crate::workspace::{AppView, PullRequestDetailView, log_entity_update_error};
+use crate::{
+    pull_request_detail::PullRequestDetailView,
+    workspace::{AppView, log_entity_update_error},
+};
 
 /// A cached slice of a view rendered as its own view. Scrolling a list notifies the view
 /// that renders it, so keeping each scrollable area in its own view means a scroll frame

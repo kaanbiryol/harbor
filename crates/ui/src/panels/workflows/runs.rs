@@ -9,7 +9,7 @@ use harbor_domain::{RepoId, Workflow, WorkflowRun, WorkflowStatus};
 use crate::date_time::{natural_time_label, short_duration_label};
 use crate::icons::Octicon;
 use crate::visual::{color, tone_colors};
-use crate::workspace::{LoadStatus, PullRequestDetailView};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::LoadStatus};
 
 use super::super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,

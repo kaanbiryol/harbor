@@ -5,8 +5,8 @@ use harbor_domain::DiffFile;
 use crate::{
     file_icons::render_file_icon,
     icons::Octicon,
+    pull_request_detail::PullRequestDetailView,
     visual::{color, font},
-    workspace::PullRequestDetailView,
 };
 
 use super::super::{render_diff_stats, render_file_review_button};

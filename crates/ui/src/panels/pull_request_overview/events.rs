@@ -9,8 +9,8 @@ use crate::{
     labels::count_label,
     panels::render_status_pill,
     people::{render_avatar, render_profile_name, render_time_metadata},
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, font, tone_colors},
-    workspace::PullRequestDetailView,
 };
 
 pub(super) fn render_overview_commit_event(

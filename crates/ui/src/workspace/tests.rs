@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::gpui_component::{Root, WindowExt};
+use crate::pull_request_detail::ReviewRuntimeState;
 use crate::{
     actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::{pull_request, review_thread},

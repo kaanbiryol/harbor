@@ -15,8 +15,8 @@ use crate::{
     actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
     icons::Octicon,
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, layout, tone_colors},
-    workspace::PullRequestDetailView,
 };
 use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
 use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};

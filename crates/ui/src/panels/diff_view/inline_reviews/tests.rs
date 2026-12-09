@@ -4,9 +4,11 @@ use gpui::{
 };
 
 use crate::test_fixtures::review_thread as test_review_thread;
-use crate::workspace::{
-    PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
-    test_support::init_test_theme,
+use crate::{
+    pull_request_detail::{
+        PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+    },
+    workspace::test_support::init_test_theme,
 };
 
 use super::*;

@@ -4,8 +4,8 @@ use crate::{
     icons::Octicon,
     panels::ImmediateTooltip,
     people::{link_to_profile, render_avatar, render_initial_avatar},
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, layout, tone_colors},
-    workspace::PullRequestDetailView,
 };
 use gpui::{
     AnyElement, Context, Div, IntoElement, Rgba, SharedString, Stateful, div, prelude::*, px, rgb,

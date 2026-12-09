@@ -10,8 +10,8 @@ use crate::{
     dropdown::dropdown_menu_surface,
     icons::Octicon,
     panels::ImmediateTooltip,
+    pull_request_detail::{PullRequestDetailView, ReviewReactionAction, review_reaction},
     visual::color,
-    workspace::{PullRequestDetailView, ReviewReactionAction, review_reaction},
 };
 
 pub(crate) fn render_review_reactions(

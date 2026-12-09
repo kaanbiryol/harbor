@@ -10,8 +10,8 @@ use harbor_domain::ReviewComment;
 
 use crate::panels::render_inline_error;
 use crate::{
-    dropdown::dropdown_menu_surface, icons::Octicon, panels::ImmediateTooltip, visual::color,
-    workspace::PullRequestDetailView,
+    dropdown::dropdown_menu_surface, icons::Octicon, panels::ImmediateTooltip,
+    pull_request_detail::PullRequestDetailView, visual::color,
 };
 
 pub(crate) struct ReviewCommentActionsMenuState {

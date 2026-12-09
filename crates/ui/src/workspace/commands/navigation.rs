@@ -3,7 +3,10 @@ use harbor_domain::{DiffFile, FileStatus, PullRequest};
 
 use crate::actions::*;
 use crate::panels::diff_hunk_item_index;
-use crate::workspace::{AppView, PullRequestDetailEvent, PullRequestDetailView};
+use crate::{
+    pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView},
+    workspace::AppView,
+};
 
 impl PullRequestDetailView {
     pub(in crate::workspace) fn select_next_file(

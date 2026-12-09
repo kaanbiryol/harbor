@@ -54,9 +54,7 @@ fn render_status_indicator(
         .child(Icon::new(icon).xsmall().text_color(text_color))
 }
 
-pub(in crate::workspace::render) fn render_check_indicator(
-    outcome: ChecksOutcome,
-) -> impl IntoElement {
+pub(crate) fn render_check_indicator(outcome: ChecksOutcome) -> impl IntoElement {
     let (icon, tone, tooltip) = match outcome {
         ChecksOutcome::Failed => (Octicon::XCircle, Tone::Danger, "CI failed"),
         ChecksOutcome::Pending => (Octicon::Clock, Tone::Warning, "CI pending"),

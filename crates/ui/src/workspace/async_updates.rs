@@ -2,7 +2,10 @@ use std::future::Future;
 
 use gpui::{AppContext, Context, Task, WeakEntity, Window};
 
-use crate::workspace::{AppView, PullRequestDetailView, log_entity_update_error};
+use crate::{
+    pull_request_detail::PullRequestDetailView,
+    workspace::{AppView, log_entity_update_error},
+};
 
 /// An entity whose async results belong to one GitHub sign-in. Results that arrive after the
 /// session changed are dropped.

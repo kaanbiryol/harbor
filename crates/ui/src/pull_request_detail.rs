@@ -1,0 +1,33 @@
+mod changed_files;
+mod commands;
+mod description;
+mod description_actions;
+pub(crate) mod diff_display;
+mod loading;
+pub(crate) mod metadata_actions;
+mod render;
+mod repository_actions;
+mod reviews;
+mod state;
+mod view;
+mod workflow_logs;
+
+pub(crate) use changed_files::ChangedFilesUiState;
+pub(crate) use harbor_domain::changed_files::{
+    ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
+    ChangedFileTypeFilter, changed_file_type_filters,
+};
+#[cfg(test)]
+pub(crate) use render::HeaderCopyTarget;
+pub(crate) use reviews::{
+    PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
+    ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer, ReviewComposerState,
+    ReviewLineSelection, ReviewLineTarget, ReviewReactionAction, ReviewReactionKey,
+    ReviewRuntimeState, ReviewThreadUiError, review_comment_pending_sync,
+    review_range_from_targets, review_reaction,
+};
+pub(crate) use state::{
+    OverviewMarkdownState, PullRequestDetailLoadedState, RepositoryActionsTaskKind,
+    SelectedPullRequestTaskKind, overview_model,
+};
+pub(crate) use view::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};

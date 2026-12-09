@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use crate::diff::{DiffHunk, DiffLineKind};
-use crate::workspace::{PullRequestDetailView, test_support::init_test_theme};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::test_support::init_test_theme};
 
 use super::super::DIFF_ROW_HEIGHT;
 

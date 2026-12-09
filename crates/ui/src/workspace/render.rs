@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::actions::*;
 use crate::visual::{color, font, layout};
-use crate::workspace::{AppView, PullRequestDetailView};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::AppView};
 
 mod auth_gate;
 mod auth_gate_signed_out;
@@ -21,19 +21,14 @@ mod github_auth;
 pub(crate) mod header;
 mod inbox;
 mod merge_confirm_dialog;
-mod panel;
-mod pending_review;
-mod pull_request_details_header;
 mod rate_limits;
 mod region;
-mod review_action_comment_dialog;
 mod settings;
-mod stacks;
 mod status_bar;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use pull_request_details_header::HeaderCopyFeedback;
+pub(crate) use inbox::pull_request_row::render_check_indicator;
 pub(crate) use region::{DetailRegions, WorkspaceRegions};
 
 struct ErrorToast;

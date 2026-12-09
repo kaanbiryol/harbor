@@ -1,21 +1,16 @@
 pub(crate) mod async_updates;
 mod auth;
 mod cache;
-mod changed_files;
 mod command_palette;
 mod commands;
-mod detail_view;
-pub(crate) mod diff_display;
 mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
 mod notifications;
 mod overlay;
-mod pull_request_detail;
 mod render;
 mod repository;
-mod reviews;
 mod settings;
 mod stacks;
 mod state;
@@ -25,11 +20,8 @@ mod switchers;
 mod sync_loop;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod workflow_logs;
 
 use std::{path::PathBuf, sync::Arc};
-
-pub(crate) use detail_view::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};
 
 use crate::gpui_component::command::CommandState;
 use gpui::{Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription};
@@ -38,13 +30,10 @@ use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
 pub(crate) use inbox::PullRequestInboxListRow;
 
+use crate::pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView};
 pub(crate) use cache::{
-    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCache,
-    PullRequestInboxCacheKey,
-};
-pub(crate) use harbor_domain::changed_files::{
-    ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
-    ChangedFileTypeFilter, changed_file_type_filters,
+    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestDetailSnapshot,
+    PullRequestInboxCache, PullRequestInboxCacheKey,
 };
 pub(crate) use harbor_domain::pull_request_filters::{
     PullRequestFilterFacet, PullRequestFilterOption, PullRequestFilters,
@@ -53,20 +42,9 @@ pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
 use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
-use reviews::ReviewReactionKey;
-pub(crate) use reviews::{
-    PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
-    ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer, ReviewComposerState,
-    ReviewLineSelection, ReviewLineTarget, ReviewReactionAction, ReviewRuntimeState,
-    ReviewThreadUiError, review_comment_pending_sync, review_range_from_targets, review_reaction,
-};
-use state::{
-    AccountState, ErrorLog, RepositoryActionsTaskKind, RepositoryUiState,
-    SelectedPullRequestTaskKind, SyncRuntimeState, WorkspaceTasks,
-};
-pub(crate) use state::{OverviewMarkdownState, overview_model};
-use status::ActionRuntimeState;
-pub(crate) use status::LoadStatus;
+pub(crate) use render::{DetailRegions, render_check_indicator};
+use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
+pub(crate) use status::{ActionRuntimeState, LoadStatus};
 
 pub(crate) use overlay::Overlay;
 
@@ -77,13 +55,9 @@ pub(crate) use auth::state::{
 pub use notifications::DockBadge;
 pub(crate) use settings::{SettingsSection, SettingsUiState};
 
-pub(super) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
+pub(crate) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
     tracing::warn!(%error, "{}", context);
 }
-
-const DIFF_LIST_OVERDRAW: f32 = 240.0;
-const PANEL_LIST_OVERDRAW: f32 = 160.0;
-const OVERVIEW_LIST_OVERDRAW: f32 = 64.0;
 
 pub struct AppView {
     focus_handle: FocusHandle,

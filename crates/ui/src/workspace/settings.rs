@@ -8,7 +8,8 @@ use crate::{
     actions::{CloseSettings, OpenSettings},
     icons::Octicon,
     panels::hint_diff_row_heights,
-    workspace::{AppView, GitHubAuthSource, PullRequestDetailView},
+    pull_request_detail::PullRequestDetailView,
+    workspace::{AppView, GitHubAuthSource},
 };
 
 pub(crate) struct SettingsUiState {
@@ -99,7 +100,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn open_settings(
+    pub(crate) fn open_settings(
         &mut self,
         _: &OpenSettings,
         window: &mut Window,
@@ -110,7 +111,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(super) fn close_settings(
+    pub(crate) fn close_settings(
         &mut self,
         _: &CloseSettings,
         window: &mut Window,

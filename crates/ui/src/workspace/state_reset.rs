@@ -1,30 +1,31 @@
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
-use crate::workspace::{
-    AppView, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, state::AccountState,
+use crate::{
+    pull_request_detail::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView},
+    workspace::{AppView, state::AccountState},
 };
 
 impl PullRequestDetailView {
-    pub(super) fn reset_diff_selection(&mut self) {
+    pub(crate) fn reset_diff_selection(&mut self) {
         self.selection_state.reset_diff_selection();
     }
 
-    pub(super) fn select_diff_file_index(&mut self, file_index: usize) {
+    pub(crate) fn select_diff_file_index(&mut self, file_index: usize) {
         self.selection_state.select_file_index(file_index);
     }
 
-    pub(super) fn clear_detail_loaded_state(&mut self) {
+    pub(crate) fn clear_detail_loaded_state(&mut self) {
         self.selected.detail.reset_for_selection();
         self.close_overlay(DetailOverlay::Stack);
         self.review_state.reset_reviews_load();
     }
 
-    pub(super) fn clear_detail_errors(&mut self) {
+    pub(crate) fn clear_detail_errors(&mut self) {
         self.selected.detail.clear_errors();
         self.review_state.clear_reviews_error();
     }
 
-    pub(super) fn clear_review_data_state(&mut self) {
+    pub(crate) fn clear_review_data_state(&mut self) {
         self.review_state.clear_review_data();
         self.overview_state.clear_content();
     }
@@ -49,7 +50,7 @@ impl PullRequestDetailView {
         self.reset_detail_scrolls();
     }
 
-    pub(super) fn clear_overview_comment_input(
+    pub(crate) fn clear_overview_comment_input(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

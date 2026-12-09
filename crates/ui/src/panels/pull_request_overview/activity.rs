@@ -10,8 +10,8 @@ use crate::{
         review::thread_chrome::ReviewCommentListRenderState, review_markdown_has_suggestion,
         review_thread_diff_preview,
     },
+    pull_request_detail::PullRequestDetailView,
     visual::color,
-    workspace::PullRequestDetailView,
 };
 
 use super::{thread::*, timeline::*};

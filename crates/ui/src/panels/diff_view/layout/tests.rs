@@ -8,8 +8,8 @@ use harbor_domain::{
 use crate::{
     diff::{DiffHunk, DiffLine, DiffLineKind, ParsedDiff, parse_unified_diff},
     panels::diff_view::inline_review_layout::review_line_target_for_line,
+    pull_request_detail::ReviewComposer,
     test_fixtures::review_thread as test_review_thread,
-    workspace::ReviewComposer,
 };
 
 use super::*;

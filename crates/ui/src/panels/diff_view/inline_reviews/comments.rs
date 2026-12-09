@@ -5,11 +5,11 @@ use harbor_domain::ReviewComment;
 use crate::{
     panels::review_markdown::{ReviewSuggestionContext, render_review_markdown_body_with_context},
     people::{render_author_link, render_avatar, render_time_metadata},
-    visual::color,
-    workspace::{
+    pull_request_detail::{
         PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction,
         review_comment_pending_sync,
     },
+    visual::color,
 };
 
 use crate::panels::{

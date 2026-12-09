@@ -1,4 +1,4 @@
-use crate::workspace::DetailOverlay;
+use crate::pull_request_detail::DetailOverlay;
 use std::sync::Arc;
 
 use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
@@ -533,7 +533,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
     entity.read_with(cx, |view, cx| {
         assert_eq!(
             view.detail.read(cx).header_copy.copied,
-            Some(super::pull_request_details_header::HeaderCopyTarget::Commit)
+            Some(crate::pull_request_detail::HeaderCopyTarget::Commit)
         )
     });
 }

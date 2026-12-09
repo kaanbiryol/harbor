@@ -3,8 +3,9 @@ use gpui::{Context, Window};
 use harbor_domain::RepoId;
 
 use crate::actions::*;
-use crate::workspace::{
-    AppView, DetailOverlay, PullRequestDetailView, inbox::PullRequestSearchScope,
+use crate::{
+    pull_request_detail::{DetailOverlay, PullRequestDetailView},
+    workspace::{AppView, inbox::PullRequestSearchScope},
 };
 
 impl AppView {

@@ -10,22 +10,19 @@ use harbor_domain::{
 };
 use harbor_logs::LogChunk;
 
-use super::{
-    changed_files::ChangedFilesUiState,
-    inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey},
-    state::PullRequestDetailLoadedState,
-};
+use super::inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey};
 use crate::{
     actions::PanelTab,
     diff::ParsedDiff,
-    workspace::{
-        AppView, PendingReviewSession, PullRequestDetailEvent, PullRequestDetailView,
-        PullRequestInboxMode,
-        reviews::{
-            remove_review_comment_from_threads, rollback_pending_review_comment_count,
-            unresolved_review_thread_count,
-        },
+    pull_request_detail::{
+        ChangedFilesUiState, PendingReviewSession, PullRequestDetailEvent,
+        PullRequestDetailLoadedState, PullRequestDetailView,
     },
+    workspace::{AppView, PullRequestInboxMode},
+};
+use harbor_domain::reviews::{
+    remove_review_comment_from_threads, rollback_pending_review_comment_count,
+    unresolved_review_thread_count,
 };
 
 #[cfg(test)]

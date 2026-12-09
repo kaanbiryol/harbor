@@ -17,10 +17,10 @@ use crate::{
             ReviewThreadReplyComposerState, render_review_thread_reply_composer,
         },
     },
-    visual::{color, font, layout, opacity},
-    workspace::{
+    pull_request_detail::{
         PullRequestDetailView, ReviewCommentSubmission, ReviewComposer, ReviewThreadUiError,
     },
+    visual::{color, font, layout, opacity},
 };
 
 use super::{

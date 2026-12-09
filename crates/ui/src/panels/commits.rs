@@ -10,8 +10,9 @@ use std::sync::Arc;
 use crate::{
     date_time::natural_time_label,
     icons::Octicon,
+    pull_request_detail::PullRequestDetailView,
     visual::{color, font},
-    workspace::{LoadStatus, PullRequestDetailView, async_updates::SessionUpdateExt},
+    workspace::{LoadStatus, async_updates::SessionUpdateExt},
 };
 
 use super::{

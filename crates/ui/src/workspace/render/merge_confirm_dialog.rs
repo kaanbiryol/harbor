@@ -8,8 +8,9 @@ use crate::{
     actions::{ConfirmMergePullRequest, MergePullRequest, OpenSelectedPullRequest},
     icons::Octicon,
     palette::{palette_dialog, render_palette_hints, render_palette_title},
+    pull_request_detail::PullRequestDetailView,
     visual::color,
-    workspace::{AppView, PullRequestDetailView},
+    workspace::AppView,
 };
 
 impl AppView {

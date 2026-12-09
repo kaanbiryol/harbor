@@ -3,7 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
     popover::Popover,
 };
-use crate::workspace::DetailOverlay;
+use crate::pull_request_detail::DetailOverlay;
 use gpui::{Context, IntoElement, div, prelude::*, px, uniform_list};
 
 use crate::{
@@ -13,8 +13,8 @@ use crate::{
     },
     icons::Octicon,
     panels::ImmediateTooltip,
+    pull_request_detail::PullRequestDetailView,
     visual::color,
-    workspace::PullRequestDetailView,
 };
 
 impl PullRequestDetailView {

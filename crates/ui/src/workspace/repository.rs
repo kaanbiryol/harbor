@@ -1,8 +1,3 @@
-mod actions_loaders;
-mod actions_state;
-
-pub(crate) use actions_state::RepositoryActionsUiState;
-
 use std::sync::Arc;
 
 use gpui::Context;

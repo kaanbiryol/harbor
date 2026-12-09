@@ -6,8 +6,8 @@ use crate::panels::{PullRequestMergeQueueStatus, pull_request_merge_queue_status
 use crate::{
     actions::PanelTab,
     icons::Octicon,
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, tone_colors},
-    workspace::PullRequestDetailView,
 };
 
 use crate::panels::{

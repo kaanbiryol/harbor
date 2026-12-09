@@ -1,9 +1,12 @@
 use gpui::Context;
 
-use crate::workspace::{AppView, PullRequestDetailEvent, PullRequestDetailView};
+use crate::{
+    pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView},
+    workspace::AppView,
+};
 
 /// Popovers and menus that replace one another: opening one closes the rest, including
-/// the detail view's own [`DetailOverlay`](crate::workspace::DetailOverlay)s.
+/// the detail view's own [`DetailOverlay`](crate::pull_request_detail::DetailOverlay)s.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Overlay {
     RepositorySwitcher,

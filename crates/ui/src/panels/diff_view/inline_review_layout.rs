@@ -2,7 +2,7 @@ use harbor_domain::{DiffFile, ReviewCommentRange, ReviewSide, diff_reviews::file
 
 use crate::{
     diff::{DiffLine, DiffLineKind},
-    workspace::ReviewLineTarget,
+    pull_request_detail::ReviewLineTarget,
 };
 
 pub(super) fn review_line_target_for_line(
@@ -86,7 +86,7 @@ pub(super) fn review_comment_range_label(range: &ReviewCommentRange) -> String {
 mod tests {
     use harbor_domain::{FileStatus, FileViewedState, ReviewSide};
 
-    use crate::{diff::parse_unified_diff, workspace::review_range_from_targets};
+    use crate::{diff::parse_unified_diff, pull_request_detail::review_range_from_targets};
 
     use super::*;
 

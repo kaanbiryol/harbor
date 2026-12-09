@@ -9,8 +9,9 @@ use harbor_domain::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary};
 use crate::{
     date_time::short_duration_label,
     icons::Octicon,
+    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, tone_colors},
-    workspace::{LoadStatus, PullRequestDetailView},
+    workspace::LoadStatus,
 };
 
 use super::{

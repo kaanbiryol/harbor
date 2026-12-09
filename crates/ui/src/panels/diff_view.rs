@@ -18,7 +18,7 @@ use harbor_domain::{DiffFile, PullRequest, short_commit_sha};
 
 use crate::icons::Octicon;
 use crate::visual::{color, font};
-use crate::workspace::{LoadStatus, PullRequestDetailView};
+use crate::{pull_request_detail::PullRequestDetailView, workspace::LoadStatus};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
 use crate::panels::{ReviewRowFrameState, render_error_panel_card};
@@ -47,7 +47,7 @@ const PREFIX_WIDTH: f32 = 16.0;
 
 pub(crate) struct DiffPanelRenderInput<'a> {
     pub(crate) preferences: &'a harbor_domain::preferences::AppPreferences,
-    pub(crate) display: &'a crate::workspace::diff_display::DiffDisplayState,
+    pub(crate) display: &'a crate::pull_request_detail::diff_display::DiffDisplayState,
     pub(crate) pull_request: Option<&'a PullRequest>,
     pub(crate) files: &'a [DiffFile],
     pub(crate) visible_file_indices: &'a [usize],

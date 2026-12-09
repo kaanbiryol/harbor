@@ -5,7 +5,7 @@ use gpui::{Entity, SharedString};
 use harbor_domain::ReviewThread;
 
 use crate::panels::ReviewRowFrameState;
-use crate::workspace::{
+use crate::pull_request_detail::{
     PendingReviewSession, PullRequestDetailView, ReviewCommentUiError, ReviewComposer,
     ReviewLineSelection, ReviewReactionAction, ReviewThreadUiError,
 };

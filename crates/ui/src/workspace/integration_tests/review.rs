@@ -6,8 +6,9 @@ use harbor_domain::{
 };
 
 use crate::{
+    pull_request_detail::ReviewReactionAction,
     test_fixtures::{pull_request, review_thread, test_time},
-    workspace::{ReviewReactionAction, test_support::FakeGitHubApi},
+    workspace::test_support::FakeGitHubApi,
 };
 
 use super::{github_error, init_workspace_service_test};
