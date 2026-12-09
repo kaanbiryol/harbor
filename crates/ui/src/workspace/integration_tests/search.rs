@@ -1,11 +1,17 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui::TestAppContext;
+use gpui::{AppContext, TestAppContext, test::TestWindowExt};
 use harbor_github::{PullRequestListFilter, PullRequestPage, PullRequestPageCursor};
+use harbor_sync::PullRequestInboxPageInfo;
 
 use crate::{
+    actions::OpenPullRequestSearch,
     test_fixtures::pull_request,
-    workspace::{PullRequestInboxMode, test_support::FakeGitHubApi},
+    workspace::{
+        AppView, PullRequestInboxMode,
+        state::PullRequestSearchScope,
+        test_support::{FakeGitHubApi, open_workspace_window},
+    },
 };
 
 use super::init_workspace_service_test;
@@ -32,6 +38,116 @@ async fn empty_pull_request_search_lists_the_open_view_without_searching(cx: &mu
 }
 
 #[gpui::test]
+async fn loaded_pull_request_search_sends_requests_only_when_github_is_selected(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = pull_request();
+    let mut second = first.clone();
+    second.number = 42;
+    second.title = "Authentication hardening".to_string();
+    let mut remote = second.clone();
+    remote.number = 43;
+    api.push_pull_request_search_page(Ok(PullRequestPage {
+        pull_requests: vec![remote],
+        total_count: Some(1),
+        next_cursor: None,
+    }));
+
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx))
+    });
+    view.update(cx, |view, cx| {
+        view.repository_state.select_repository(first.repo.clone());
+        view.pull_request_inbox.pull_requests = vec![first.clone()];
+        view.pull_request_inbox
+            .set_page_info(PullRequestInboxPageInfo::default());
+        view.pull_request_inbox.record_page(
+            2,
+            vec![first, second],
+            PullRequestInboxPageInfo::default(),
+        );
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        window.click("open-inbox-search", cx);
+        window.input("#4", cx);
+    });
+    view.read_with(cx, |view, cx| {
+        let results = view.pull_request_switcher_results(cx);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].pull_request.number, 42);
+    });
+
+    cx.update(|window, cx| {
+        window.press("cmd-a", cx);
+        window.input("https://github.com/acme/another-repo/pull/42", cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(view.pull_request_switcher_results(cx).is_empty());
+    });
+    assert!(!api.calls().iter().any(|call| call == "get_pull_request"));
+
+    cx.update(|window, cx| {
+        window.press("cmd-a", cx);
+        window.input("AUTHENTICATION", cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let results = view.pull_request_switcher_results(cx);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].pull_request.number, 42);
+    });
+    assert!(api.pull_request_search_requests().is_empty());
+
+    cx.update(|window, cx| window.click("search-github-pull-requests", cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.click("search-loaded-pull-requests", cx));
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    assert!(api.pull_request_search_requests().is_empty());
+
+    cx.update(|window, cx| window.click("search-github-pull-requests", cx));
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let results = view.pull_request_switcher_results(cx);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].pull_request.number, 43);
+    });
+    assert_eq!(
+        api.pull_request_search_requests(),
+        vec![(
+            PullRequestListFilter::Open,
+            "AUTHENTICATION".into(),
+            None,
+            25
+        )]
+    );
+
+    cx.update(|window, cx| {
+        window.press("escape", cx);
+        window.press("cmd-p", cx);
+        window.input("AUTHENTICATION", cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.pull_request_switcher_results(cx)[0]
+                .pull_request
+                .number,
+            42
+        );
+    });
+    assert_eq!(api.pull_request_search_requests().len(), 1);
+}
+
+#[gpui::test]
 async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let loaded_pull_request = pull_request();
@@ -49,6 +165,8 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
         view.repository_state
             .select_repository(loaded_pull_request.repo.clone());
         view.pull_request_inbox.pull_requests = vec![loaded_pull_request.clone()];
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("authentication", window, cx);
         });
@@ -103,6 +221,8 @@ async fn changing_search_query_cancels_the_superseded_request(cx: &mut TestAppCo
     view.update_in(cx, |view, window, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("auth", window, cx);
         });
@@ -145,6 +265,8 @@ async fn paginates_github_pull_request_search_results(cx: &mut TestAppContext) {
         view.repository_state.select_repository(first.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("feature", window, cx);
         });
@@ -200,6 +322,8 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
         view.repository_state
             .select_repository(current.repo.clone());
         view.pull_request_inbox.pull_requests = vec![current.clone()];
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("https://github.com/acme/api/pull/42/files", window, cx);
         });
@@ -245,6 +369,8 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
         view.repository_state
             .select_repository(current.repo.clone());
         view.pull_request_inbox.pull_requests = vec![current.clone()];
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_value("https://github.com/acme/app/pull/42", window, cx);
         });

@@ -1,7 +1,11 @@
+use std::ops::Range;
+
 use crate::gpui_component::skeleton::Skeleton;
 use gpui::{
-    AnyElement, Context, Entity, IntoElement, StyleRefinement, div, prelude::*, px, uniform_list,
+    AnyElement, App, Bounds, Context, Empty, Entity, IntoElement, Pixels, Point, StyleRefinement,
+    UniformListDecoration, Window, div, prelude::*, px, uniform_list,
 };
+use harbor_domain::pull_request_signals::PullRequestInboxGroup;
 
 use super::pull_request_row::{render_pull_request_group_row, render_pull_request_row};
 use crate::{
@@ -134,10 +138,20 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let list_rows = self.pull_request_inbox_list_rows();
+        let section_headers = InboxSectionHeaders(
+            list_rows
+                .iter()
+                .enumerate()
+                .filter_map(|(index, row)| match *row {
+                    PullRequestInboxListRow::Group(group, count) => Some((index, group, count)),
+                    PullRequestInboxListRow::PullRequest(_) => None,
+                })
+                .collect(),
+        );
         uniform_list(
             "pull-request-inbox-rows",
             list_rows.len(),
-            cx.processor(move |view, range: std::ops::Range<usize>, _window, cx| {
+            cx.processor(move |view, range: Range<usize>, _window, cx| {
                 let visible_rows = list_rows.get(range).unwrap_or_default();
                 let prefetch_indices = visible_rows.iter().filter_map(|row| match row {
                     PullRequestInboxListRow::PullRequest(index) => Some(*index),
@@ -166,8 +180,55 @@ impl AppView {
                 elements
             }),
         )
+        .with_decoration(section_headers)
         .track_scroll(&self.inbox_ui.list_scroll)
         .size_full()
+    }
+}
+
+struct InboxSectionHeaders(Vec<(usize, PullRequestInboxGroup, usize)>);
+
+impl UniformListDecoration for InboxSectionHeaders {
+    fn compute(
+        &self,
+        visible_range: Range<usize>,
+        _: Bounds<Pixels>,
+        scroll_offset: Point<Pixels>,
+        item_height: Pixels,
+        _: usize,
+        _: &mut Window,
+        _: &mut App,
+    ) -> AnyElement {
+        let next = self
+            .0
+            .partition_point(|&(index, _, _)| index <= visible_range.start);
+        let Some(&(index, group, count)) = next.checked_sub(1).and_then(|index| self.0.get(index))
+        else {
+            return Empty.into_any_element();
+        };
+        let scroll_top = -scroll_offset.y;
+        if scroll_top <= item_height * index {
+            return Empty.into_any_element();
+        }
+
+        // GPUI positions the decoration at the scrolled content origin.
+        let top = self.0.get(next).map_or(scroll_top, |&(next_index, _, _)| {
+            scroll_top.min(item_height * (next_index - 1))
+        });
+        div()
+            .relative()
+            .size_full()
+            .child(
+                div()
+                    .absolute()
+                    .top(top)
+                    .left_0()
+                    .right_0()
+                    .block_mouse_except_scroll()
+                    .debug_selector(move || format!("sticky-inbox-section-{group:?}"))
+                    .child(render_pull_request_group_row(group, count)),
+            )
+            .into_any_element()
     }
 }
 
@@ -301,9 +362,12 @@ fn pull_request_inbox_skeleton() -> Skeleton {
 mod tests {
     use std::sync::Arc;
 
-    use gpui::{AppContext, TestAppContext};
+    use gpui::{
+        AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, size,
+        test::TestWindowExt,
+    };
     use harbor_domain::RepoId;
-    use harbor_github::PullRequestPageCursor;
+    use harbor_github::{OpenPullRequestSections, PullRequestPage, PullRequestPageCursor};
     use harbor_sync::PullRequestInboxPageInfo;
 
     use super::*;
@@ -330,6 +394,72 @@ mod tests {
             pull_request_inbox_body_state(false, true, false),
             PullRequestInboxBodyState::ErrorEmpty
         );
+    }
+
+    #[gpui::test]
+    fn inbox_section_headers_pin_and_push_each_other_out(cx: &mut TestAppContext) {
+        let (_, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                let mut view =
+                    AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
+                let rows = |numbers: std::ops::RangeInclusive<u64>| PullRequestPage {
+                    pull_requests: numbers
+                        .map(|number| {
+                            let mut pull_request = pull_request();
+                            pull_request.number = number;
+                            pull_request
+                        })
+                        .collect(),
+                    total_count: None,
+                    next_cursor: None,
+                };
+                view.pull_request_inbox.install_open_sections(
+                    OpenPullRequestSections {
+                        review_requested: rows(1..=12),
+                        authored: rows(13..=36),
+                        ..Default::default()
+                    },
+                    Default::default(),
+                    None,
+                );
+                view.pull_request_inbox
+                    .show_open_sections(Default::default());
+                view
+            })
+        });
+        cx.simulate_resize(size(px(1000.), px(640.)));
+        cx.refresh().expect("inbox should render");
+        let list = cx.debug_bounds("pull-request-inbox-list").unwrap();
+        let review = "sticky-inbox-section-NeedsYourReview";
+        let authored = "sticky-inbox-section-YourPullRequests";
+        let height = px(layout::PULL_REQUEST_ROW_HEIGHT);
+        let scroll_position = point(list.center().x, list.top() + height / 4.0);
+        let scroll = |cx: &mut gpui::VisualTestContext, delta| {
+            cx.simulate_event(ScrollEvent {
+                position: scroll_position,
+                delta: ScrollDelta::Pixels(point(px(0.), delta)),
+                ..Default::default()
+            });
+            cx.refresh().expect("inbox should render after scrolling");
+        };
+
+        assert!(cx.debug_bounds(review).is_none());
+        scroll(cx, -height * 2.0);
+        assert_eq!(cx.debug_bounds(review).unwrap().top(), list.top());
+        cx.simulate_click(scroll_position, Modifiers::none());
+        cx.refresh().expect("inbox should remain visible");
+        assert!(cx.debug_bounds("pull-request-inbox-list").is_some());
+
+        scroll(cx, -height * 10.5);
+        assert_eq!(
+            cx.debug_bounds(review).unwrap().top(),
+            list.top() - height / 2.0
+        );
+        scroll(cx, -height * 0.5);
+        assert!(cx.debug_bounds(review).is_none());
+        assert!(cx.debug_bounds(authored).is_none());
+        scroll(cx, -height * 2.0);
+        assert_eq!(cx.debug_bounds(authored).unwrap().top(), list.top());
     }
 
     #[gpui::test]
@@ -370,25 +500,25 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn sidebar_toggle_hides_and_shows_the_views_sidebar(cx: &mut TestAppContext) {
-        let (view, cx) = open_workspace_window(cx, |window, cx| {
+    async fn sidebar_button_and_shortcut_toggle_the_views_sidebar(cx: &mut TestAppContext) {
+        let (_, cx) = open_workspace_window(cx, |window, cx| {
+            crate::bind_keys(cx);
             cx.new(|cx| {
-                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
+                let mut view =
+                    AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
+                view.pull_request_inbox.pull_requests = vec![pull_request()];
+                view
             })
         });
         cx.refresh().expect("test window should refresh");
         assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
 
-        view.update_in(cx, |view, window, cx| {
-            view.toggle_sidebar(&crate::actions::ToggleSidebar, window, cx);
-        });
+        cx.simulate_keystrokes("cmd-[");
         cx.refresh().expect("test window should refresh");
         assert!(cx.debug_bounds("pull-request-views-sidebar").is_none());
         assert!(cx.debug_bounds("pull-request-inbox").is_some());
 
-        view.update_in(cx, |view, window, cx| {
-            view.toggle_sidebar(&crate::actions::ToggleSidebar, window, cx);
-        });
+        cx.update(|window, cx| window.click("toggle-sidebar", cx));
         cx.refresh().expect("test window should refresh");
         assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
     }

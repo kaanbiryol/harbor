@@ -250,8 +250,12 @@ pub(super) fn render_pull_request_row(
                 ),
         )
         .when_some(pr.stack.as_ref(), |element, membership| {
-            let position = format!("{} of {}", membership.position, membership.size);
-            let tooltip: SharedString = format!("Stack #{} · {position}", membership.number).into();
+            let position = format!("{}/{}", membership.position, membership.size);
+            let tooltip: SharedString = format!(
+                "Stack #{} · {} of {}",
+                membership.number, membership.position, membership.size
+            )
+            .into();
             element.child(
                 div()
                     .id("pr-stack-membership")

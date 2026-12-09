@@ -17,9 +17,9 @@ use super::{
     ReviewRuntimeState, SettingsUiState,
     state::{
         AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
-        PullRequestInboxState, PullRequestSearchState, PullRequestSelectionState,
-        RepositoryActionsUiState, RepositoryUiState, SelectedPullRequestState, SyncRuntimeState,
-        WorkflowLogPanelState, WorkspaceTasks,
+        PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState,
+        PullRequestSelectionState, RepositoryActionsUiState, RepositoryUiState,
+        SelectedPullRequestState, SyncRuntimeState, WorkflowLogPanelState, WorkspaceTasks,
     },
 };
 
@@ -134,7 +134,7 @@ impl AppView {
         });
         let pull_request_search_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Search pull requests or paste a link…")
+                .placeholder(PullRequestSearchScope::default().placeholder())
                 .clean_on_escape()
         });
         let mut subscriptions = vec![
@@ -298,6 +298,7 @@ impl AppView {
                 search_open: false,
                 sidebar_visible: true,
                 search: PullRequestSearchState::default(),
+                search_scope: PullRequestSearchScope::default(),
                 search_input: pull_request_search_input,
                 search_scroll: UniformListScrollHandle::new(),
                 switcher_selection: 0,

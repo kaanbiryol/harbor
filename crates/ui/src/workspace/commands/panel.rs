@@ -2,7 +2,7 @@ use gpui::{Context, Window};
 use harbor_domain::RepoId;
 
 use crate::actions::*;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, state::PullRequestSearchScope};
 
 impl AppView {
     pub(in crate::workspace) fn cycle_panel_tab(
@@ -81,14 +81,7 @@ impl AppView {
         self.file_filter_popover_open = false;
         self.selected.detail.stack_expanded = false;
         self.review_action_comment.target = None;
-        self.set_status(
-            if self.pull_request_inbox.is_visible() {
-                "Pull request inbox shown".to_string()
-            } else {
-                "Pull request inbox hidden".to_string()
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::workspace) fn toggle_sidebar(
@@ -171,7 +164,9 @@ impl AppView {
         self.file_filter_popover_open = false;
         self.review_action_comment.target = None;
         self.clear_pull_request_search();
+        self.inbox_ui.search_scope = PullRequestSearchScope::default();
         self.inbox_ui.search_input.update(cx, |input, cx| {
+            input.set_placeholder(PullRequestSearchScope::default().placeholder(), window, cx);
             input.set_value("", window, cx);
             input.focus(window, cx);
         });
@@ -205,10 +200,7 @@ impl AppView {
         {
             self.pull_request_inbox.set_visible(true);
             self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);
-            self.set_status(
-                format!("Back to {}", self.pull_request_inbox.mode().label()),
-                cx,
-            );
+            cx.notify();
             return;
         }
 

@@ -1,16 +1,44 @@
 use std::time::Duration;
 
-use gpui::{AppContext, Context};
+use gpui::{AppContext, Context, ScrollStrategy, Window};
 use harbor_domain::RepoId;
 use harbor_github::PullRequestPage;
 
-use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
+use crate::workspace::{
+    AppView, async_updates::AppViewAsyncUpdateExt, state::PullRequestSearchScope,
+};
 
 const PULL_REQUEST_SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PULL_REQUEST_SEARCH_PAGE_SIZE: usize = 25;
 
 impl AppView {
-    pub(crate) fn current_pull_request_search_query(&self, cx: &gpui::App) -> String {
+    pub(crate) fn set_pull_request_search_scope(
+        &mut self,
+        scope: PullRequestSearchScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.inbox_ui.search_scope == scope {
+            return;
+        }
+
+        self.inbox_ui.search_scope = scope;
+        self.clear_pull_request_search();
+        self.inbox_ui.search_input.update(cx, |input, cx| {
+            input.set_placeholder(scope.placeholder(), window, cx);
+            input.focus(window, cx);
+        });
+        self.set_status(
+            match scope {
+                PullRequestSearchScope::Loaded => "Search loaded pull requests",
+                PullRequestSearchScope::GitHub => "Search GitHub pull requests",
+            },
+            cx,
+        );
+        self.schedule_pull_request_search(cx);
+    }
+
+    pub(crate) fn github_pull_request_search_query(&self, cx: &gpui::App) -> String {
         let input_query = self.inbox_ui.search_input.read(cx).value();
         let input_query = input_query.trim();
         if input_query.is_empty() {
@@ -30,8 +58,11 @@ impl AppView {
     }
 
     pub(crate) fn schedule_pull_request_search(&mut self, cx: &mut Context<Self>) {
+        if !self.inbox_ui.github_search_active() {
+            return;
+        }
         let auth_generation = self.auth_generation;
-        let query = self.current_pull_request_search_query(cx);
+        let query = self.github_pull_request_search_query(cx);
         if let Some((repository, number)) = RepoId::parse_pull_request_link(&query) {
             self.look_up_linked_pull_request(repository, number, query, cx);
             return;
@@ -173,7 +204,10 @@ impl AppView {
 
     pub(crate) fn load_more_pull_request_search_results(&mut self, cx: &mut Context<Self>) {
         let auth_generation = self.auth_generation;
-        if self.inbox_ui.search.is_loading() || self.inbox_ui.search.is_loading_more() {
+        if !self.inbox_ui.github_search_active()
+            || self.inbox_ui.search.is_loading()
+            || self.inbox_ui.search.is_loading_more()
+        {
             return;
         }
 
@@ -239,5 +273,8 @@ impl AppView {
         self.tasks.cancel_pull_request_search_task();
         self.inbox_ui.search.clear();
         self.inbox_ui.switcher_selection = 0;
+        self.inbox_ui
+            .search_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
     }
 }

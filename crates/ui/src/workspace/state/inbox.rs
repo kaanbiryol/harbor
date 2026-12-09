@@ -445,19 +445,30 @@ impl PullRequestInboxState {
     }
 
     pub(crate) fn page_row_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        let fallback_count =
-            if self.pagination.pages.is_empty() && !self.pagination.has_open_sections() {
-                self.pull_requests.len()
-            } else {
-                0
-            };
         self.pagination
             .pages
             .get(&self.pagination.current_page())
             .into_iter()
             .flatten()
             .copied()
-            .chain(0..fallback_count)
+            .chain(self.unpaged_row_indices())
+    }
+
+    pub(crate) fn loaded_row_indices(&self) -> impl Iterator<Item = usize> + '_ {
+        self.pagination
+            .pages
+            .values()
+            .flatten()
+            .copied()
+            .chain(self.unpaged_row_indices())
+    }
+
+    fn unpaged_row_indices(&self) -> std::ops::Range<usize> {
+        if self.pagination.pages.is_empty() && !self.pagination.has_open_sections() {
+            0..self.pull_requests.len()
+        } else {
+            0..0
+        }
     }
 
     pub(crate) fn clear_rows(&mut self) {

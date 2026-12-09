@@ -54,13 +54,8 @@ pub(super) fn render_switcher_error_row(error: String) -> impl IntoElement {
 
 pub(super) fn render_switcher_notice_row(notice: String) -> impl IntoElement {
     div()
-        .mx_1()
-        .mb_1()
-        .border_1()
-        .border_color(color::border())
-        .bg(color::elevated_background())
         .px_2()
-        .py_2()
+        .py_1()
         .text_xs()
         .text_color(color::text_muted())
         .child(notice)

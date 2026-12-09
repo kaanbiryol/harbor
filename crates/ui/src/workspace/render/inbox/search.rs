@@ -1,6 +1,6 @@
 use crate::gpui_component::{
-    Disableable, Icon, Sizable,
-    button::{Button, ButtonVariants},
+    Disableable, Icon, Selectable, Sizable,
+    button::{Button, ButtonGroup, ButtonVariants},
     input::Input,
 };
 use gpui::{
@@ -11,7 +11,7 @@ use crate::{
     icons::Octicon,
     panels::{palette_panel, render_palette_hints, render_palette_overlay},
     visual::color,
-    workspace::{AppView, normalized_search_query},
+    workspace::{AppView, state::PullRequestSearchScope},
 };
 
 use super::search_rows::{
@@ -27,8 +27,14 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let view = cx.entity().clone();
-        let has_query =
-            !normalized_search_query(&self.inbox_ui.search_input.read(cx).value()).is_empty();
+        let has_query = !self
+            .inbox_ui
+            .search_input
+            .read(cx)
+            .value()
+            .trim()
+            .is_empty();
+        let github_scope = self.inbox_ui.search_scope == PullRequestSearchScope::GitHub;
         let pull_requests = self.pull_request_switcher_results(cx);
         let selection = self
             .inbox_ui
@@ -36,9 +42,9 @@ impl AppView {
             .min(pull_requests.len().saturating_sub(1));
         let current_repository = self.current_repository().cloned();
         let search = &self.inbox_ui.search;
-        let search_has_more = has_query && search.next_cursor().is_some();
+        let search_has_more = github_scope && has_query && search.next_cursor().is_some();
 
-        let section_label = if has_query {
+        let section_label = if github_scope {
             "Results from GitHub".to_string()
         } else {
             format!(
@@ -51,9 +57,9 @@ impl AppView {
             )
         };
 
-        let body = if has_query && search.is_loading() {
+        let body = if github_scope && has_query && search.is_loading() {
             render_pull_request_search_message("Searching GitHub…").into_any_element()
-        } else if let Some(error) = search.error().filter(|_| has_query) {
+        } else if let Some(error) = search.error().filter(|_| github_scope && has_query) {
             div()
                 .flex()
                 .items_center()
@@ -73,10 +79,10 @@ impl AppView {
                 )
                 .into_any_element()
         } else if pull_requests.is_empty() {
-            render_pull_request_search_message(if has_query {
-                "No pull requests match search"
-            } else {
-                "No pull requests in this view"
+            render_pull_request_search_message(match (github_scope, has_query) {
+                (true, _) => "No pull requests match search",
+                (false, true) => "No matching loaded pull requests",
+                (false, false) => "No pull requests in this view",
             })
             .into_any_element()
         } else {
@@ -203,14 +209,44 @@ impl AppView {
                                 .text_color(color::text_muted()),
                         )
                         .child(
-                            div().flex_1().child(
+                            div().flex_1().min_w_0().child(
                                 Input::new(&self.inbox_ui.search_input)
                                     .appearance(false)
                                     .cleanable(true),
                             ),
+                        )
+                        .child(
+                            ButtonGroup::new("pull-request-search-scope")
+                                .flex_none()
+                                .small()
+                                .outline()
+                                .child(
+                                    Button::new("search-loaded-pull-requests")
+                                        .label("Loaded PRs")
+                                        .selected(!github_scope)
+                                        .tab_stop(true),
+                                )
+                                .child(
+                                    Button::new("search-github-pull-requests")
+                                        .label("GitHub")
+                                        .selected(github_scope)
+                                        .tab_stop(true),
+                                )
+                                .on_click(cx.listener(
+                                    |view, selected: &Vec<usize>, window, cx| {
+                                        let scope = if selected.contains(&1) {
+                                            PullRequestSearchScope::GitHub
+                                        } else {
+                                            PullRequestSearchScope::Loaded
+                                        };
+                                        view.set_pull_request_search_scope(scope, window, cx);
+                                    },
+                                )),
                         ),
                 )
-                .child(div().p_1p5().child(body))
+                .when(!github_scope || has_query, |element| {
+                    element.child(div().p_1p5().child(body))
+                })
                 .child(render_palette_hints(&[
                     ("↑↓", "Move"),
                     ("↵", "Open"),

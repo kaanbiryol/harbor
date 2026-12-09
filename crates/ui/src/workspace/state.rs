@@ -25,7 +25,7 @@ pub(crate) use error_log::ErrorLog;
 pub(crate) use inbox::{
     PullRequestInboxPagination, PullRequestInboxState, PullRequestRowEnrichmentKey,
 };
-pub(crate) use inbox_ui::InboxUiState;
+pub(crate) use inbox_ui::{InboxUiState, PullRequestSearchScope};
 pub(crate) use notification::{InvolvedPullRequests, NotificationState};
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
 pub(crate) use panel_lists::PanelListState;

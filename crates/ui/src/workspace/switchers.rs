@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{App, Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{
@@ -9,7 +11,7 @@ use harbor_domain::{
     },
 };
 
-use crate::workspace::AppView;
+use crate::workspace::{AppView, state::PullRequestSearchScope};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestSwitcherResult {
@@ -65,21 +67,11 @@ impl AppView {
     }
 
     pub(crate) fn pull_request_switcher_results(&self, cx: &App) -> Vec<PullRequestSwitcherResult> {
-        let search_query = self.current_pull_request_search_query(cx);
-        // An empty search lists the open view, so the palette is useful before typing.
-        if search_query.is_empty() {
-            return self
-                .visible_pull_request_indices()
-                .into_iter()
-                .filter_map(|index| {
-                    let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
-                    Some(PullRequestSwitcherResult {
-                        inbox_index: Some(index),
-                        pull_request: pull_request.clone(),
-                    })
-                })
-                .collect();
+        if self.inbox_ui.search_scope == PullRequestSearchScope::Loaded {
+            let query = self.inbox_ui.search_input.read(cx).value();
+            return self.loaded_pull_request_switcher_results(query.trim());
         }
+        let search_query = self.github_pull_request_search_query(cx);
         if self.inbox_ui.search.query() != search_query || !self.inbox_ui.search.is_loaded() {
             return Vec::new();
         }
@@ -98,6 +90,48 @@ impl AppView {
                         loaded.repo == pull_request.repo && loaded.number == pull_request.number
                     }),
                 pull_request,
+            })
+            .collect()
+    }
+
+    fn loaded_pull_request_switcher_results(&self, query: &str) -> Vec<PullRequestSwitcherResult> {
+        let result_for_row = |index, pull_request: &PullRequest| PullRequestSwitcherResult {
+            inbox_index: Some(index),
+            pull_request: pull_request.clone(),
+        };
+        if query.is_empty() {
+            return self
+                .visible_pull_request_indices()
+                .into_iter()
+                .filter_map(|index| {
+                    let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
+                    Some(result_for_row(index, pull_request))
+                })
+                .collect();
+        }
+
+        let title_query = normalized_search_query(query);
+        let number_query = query.strip_prefix('#').unwrap_or(query);
+        let search_by_number =
+            !number_query.is_empty() && number_query.bytes().all(|byte| byte.is_ascii_digit());
+        let linked_pull_request = RepoId::parse_pull_request_link(query);
+        let mut matched = HashSet::new();
+        self.pull_request_inbox
+            .loaded_row_indices()
+            .filter_map(|index| {
+                let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
+                if !self.inbox_ui.filters.matches(pull_request) {
+                    return None;
+                }
+                let matches_query = if let Some((repository, number)) = &linked_pull_request {
+                    pull_request.number == *number
+                        && pull_request.repo.matches_ignore_ascii_case(repository)
+                } else {
+                    (search_by_number && pull_request.number.to_string().starts_with(number_query))
+                        || pull_request.title.to_lowercase().contains(&title_query)
+                };
+                (matches_query && matched.insert(index))
+                    .then(|| result_for_row(index, pull_request))
             })
             .collect()
     }
@@ -253,8 +287,11 @@ impl AppView {
             InputEvent::Change => {
                 if is_repository_input {
                     self.repository_state.repository_switcher_selection = 0;
-                } else if is_pull_request_input {
+                } else if is_pull_request_input && self.inbox_ui.search_open {
                     self.inbox_ui.switcher_selection = 0;
+                    self.inbox_ui
+                        .search_scroll
+                        .scroll_to_item(0, ScrollStrategy::Top);
                     self.schedule_pull_request_search(cx);
                 }
 

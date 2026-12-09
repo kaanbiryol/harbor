@@ -198,9 +198,7 @@ impl AppView {
 
     fn after_pull_request_filter_change(&mut self, cx: &mut Context<Self>) {
         self.refresh_changed_pull_request_inbox(cx);
-        if !self.current_pull_request_search_query(cx).is_empty() {
-            self.schedule_pull_request_search(cx);
-        }
+        self.schedule_pull_request_search(cx);
         cx.notify();
     }
 

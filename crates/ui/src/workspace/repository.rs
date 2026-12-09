@@ -308,7 +308,7 @@ async fn refresh_repositories(github_api: Arc<dyn GitHubApi>) -> RepositoryRefre
             let refreshed_repository_count = repository_list.repositories.len();
             if repository_list.possibly_limited {
                 repository_notice = Some(format!(
-                    "Refreshed latest {refreshed_repository_count} repositories from GitHub. Pinned repositories also appear."
+                    "Showing {refreshed_repository_count} GitHub repositories. Type owner/repo to open another."
                 ));
             }
             repositories = repository_list.repositories;

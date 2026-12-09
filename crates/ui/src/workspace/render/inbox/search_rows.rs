@@ -1,6 +1,6 @@
 use gpui::{Div, IntoElement, Stateful, div, prelude::*, px};
 
-use crate::visual::color;
+use crate::visual::{color, layout};
 
 const PULL_REQUEST_SEARCH_ROW_HEIGHT: f32 = 40.0;
 const PULL_REQUEST_SEARCH_MAX_VISIBLE_ROWS: usize = 9;
@@ -42,8 +42,10 @@ pub(super) fn render_pull_request_search_row(
         .hover(|element| element.bg(color::row_hover()))
         .child(
             div()
+                .debug_selector(|| "pull-request-search-number".to_string())
                 .flex_none()
-                .w(px(44.))
+                .min_w(layout::scaled(44.))
+                .whitespace_nowrap()
                 .text_color(color::text_muted())
                 .child(format!("#{number}")),
         )
@@ -68,7 +70,42 @@ pub(super) fn render_pull_request_search_row(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Context, Render, TestAppContext, Window};
+
     use super::*;
+
+    struct SearchRow(u64);
+
+    impl Render for SearchRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            render_pull_request_search_row(
+                self.0,
+                "Pull request title".into(),
+                "author".into(),
+                false,
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn search_row_number_fits_on_one_line(cx: &mut TestAppContext) {
+        for (number, rem_size) in [(4486, 16.), (12_345_678, 20.)] {
+            let (_, cx) = cx.add_window_view(|window, _| {
+                window.set_rem_size(px(rem_size));
+                SearchRow(number)
+            });
+            cx.refresh().unwrap();
+
+            let number_bounds = cx.debug_bounds("pull-request-search-number").unwrap();
+            assert!(
+                number_bounds.size.height < px(PULL_REQUEST_SEARCH_ROW_HEIGHT),
+                "#{number} should fit on one line at {rem_size}px text scale, got {number_bounds:?}"
+            );
+            if rem_size > 16. {
+                assert!(number_bounds.size.width > px(44.));
+            }
+        }
+    }
 
     #[test]
     fn caps_search_list_at_nine_visible_rows() {

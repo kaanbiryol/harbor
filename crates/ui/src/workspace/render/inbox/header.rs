@@ -9,7 +9,10 @@ use gpui::{Context, CursorStyle, Entity, IntoElement, Render, Window, div, prelu
 use harbor_domain::preferences::{InboxLayout, InboxSection};
 
 use crate::{
-    actions::{INBOX_SECTION_REORDER_CONTEXT, MoveInboxSectionDown, MoveInboxSectionUp},
+    actions::{
+        INBOX_SECTION_REORDER_CONTEXT, MoveInboxSectionDown, MoveInboxSectionUp,
+        OpenPullRequestSearch,
+    },
     dropdown::dropdown_menu_surface,
     icons::Octicon,
     visual::color,
@@ -98,6 +101,23 @@ impl AppView {
                             .flex()
                             .items_center()
                             .gap_1()
+                            .child(
+                                Button::new("open-inbox-search")
+                                    .accessibility_label("Search pull requests")
+                                    .icon(Octicon::Search)
+                                    .tooltip("Search pull requests (⌘P)")
+                                    .ghost()
+                                    .small()
+                                    .compact()
+                                    .disabled(self.current_repository().is_none())
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.open_pull_request_search(
+                                            &OpenPullRequestSearch,
+                                            window,
+                                            cx,
+                                        );
+                                    })),
+                            )
                             .child(self.render_pull_request_filters(cx))
                             .when(current_mode == PullRequestInboxMode::Open, |element| {
                                 element.child(self.render_inbox_display_options(cx))
