@@ -1,4 +1,5 @@
-use super::{ChangedFilesUiState, ChecksUiState, PullRequestDetailUiState};
+use super::{ChecksUiState, PullRequestDetailUiState};
+use crate::workspace::changed_files::ChangedFilesUiState;
 
 /// State that belongs to the selected pull request only. It is replaced wholesale whenever
 /// another pull request is selected or a cached detail snapshot is restored, so per-PR

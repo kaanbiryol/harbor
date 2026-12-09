@@ -1,5 +1,4 @@
 mod account;
-mod changed_files;
 mod checks;
 mod detail;
 mod error_log;
@@ -11,9 +10,7 @@ mod selected_pull_request;
 mod selection;
 mod sync_runtime;
 mod tasks;
-mod workflow_log_panel;
 pub(crate) use account::AccountState;
-pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use error_log::ErrorLog;
@@ -26,7 +23,6 @@ pub(crate) use selected_pull_request::SelectedPullRequestState;
 pub(crate) use selection::PullRequestSelectionState;
 pub(crate) use sync_runtime::SyncRuntimeState;
 pub(crate) use tasks::{RepositoryActionsTaskKind, SelectedPullRequestTaskKind, WorkspaceTasks};
-pub(crate) use workflow_log_panel::WorkflowLogPanelState;
 
 #[cfg(test)]
 mod tests {

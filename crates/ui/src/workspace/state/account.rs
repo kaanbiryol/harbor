@@ -1,6 +1,6 @@
 use crate::workspace::notifications::NotificationState;
 use crate::workspace::{
-    PullRequestDetailCache, PullRequestInboxCache, changed_file_cache::ChangedFileTreeCache,
+    PullRequestDetailCache, PullRequestInboxCache, changed_files::ChangedFileTreeCache,
 };
 
 /// State derived from the signed-in GitHub account. It is replaced wholesale when the

@@ -1,3 +1,7 @@
+mod panel;
+
+pub(crate) use panel::WorkflowLogPanelState;
+
 use gpui::{AppContext, Context, Entity};
 
 use super::AppView;

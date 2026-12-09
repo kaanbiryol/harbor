@@ -1,3 +1,9 @@
+mod cache;
+mod state;
+
+pub(crate) use cache::ChangedFileTreeCache;
+pub(crate) use state::ChangedFilesUiState;
+
 use std::{collections::HashSet, sync::Arc};
 
 use gpui::{App, Context, ListOffset, ScrollStrategy, px};

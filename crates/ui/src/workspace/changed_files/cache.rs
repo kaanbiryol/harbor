@@ -5,7 +5,8 @@ use harbor_domain::{
     changed_files::{ChangedFileTreeRow, changed_file_tree_rows},
 };
 
-use super::{ChangedFileFilters, state::ChangedFilesUiState};
+use super::ChangedFilesUiState;
+use crate::workspace::ChangedFileFilters;
 
 #[derive(Default)]
 pub(crate) struct ChangedFileTreeCache(RefCell<Option<CachedTree>>);

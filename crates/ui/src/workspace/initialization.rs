@@ -20,8 +20,9 @@ use super::{
     state::{
         AccountState, OverviewUiState, PanelListState, PullRequestEditorState,
         PullRequestSelectionState, RepositoryUiState, SelectedPullRequestState, SyncRuntimeState,
-        WorkflowLogPanelState, WorkspaceTasks,
+        WorkspaceTasks,
     },
+    workflow_logs::WorkflowLogPanelState,
 };
 
 impl AppView {

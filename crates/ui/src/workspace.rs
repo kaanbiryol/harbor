@@ -1,8 +1,7 @@
 pub(crate) mod async_updates;
 mod auth;
 mod cache;
-mod changed_file_cache;
-mod changed_file_interactions;
+mod changed_files;
 mod command_palette;
 mod commands;
 pub(crate) mod diff_display;
@@ -25,7 +24,7 @@ mod switchers;
 mod sync_loop;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod workflow_log_loaders;
+mod workflow_logs;
 
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
@@ -34,7 +33,7 @@ use gpui::{
     Context, Entity, FocusHandle, ListOffset, ListState, ScrollStrategy, SharedString,
     Subscription, UniformListScrollHandle,
 };
-use harbor_domain::{PullRequest, RepoId, changed_files};
+use harbor_domain::{PullRequest, RepoId};
 use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
 pub(crate) use inbox::PullRequestInboxListRow;
@@ -46,7 +45,7 @@ pub(crate) use cache::{
     PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCache,
     PullRequestInboxCacheKey,
 };
-pub(crate) use changed_files::{
+pub(crate) use harbor_domain::changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
     ChangedFileTypeFilter, changed_file_type_filters,
 };
@@ -68,12 +67,12 @@ pub(crate) use reviews::{
 use state::{
     AccountState, ErrorLog, OverviewUiState, PanelListState, PullRequestEditorState,
     PullRequestSelectionState, RepositoryActionsTaskKind, RepositoryUiState,
-    SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkflowLogPanelState,
-    WorkspaceTasks,
+    SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkspaceTasks,
 };
 pub(crate) use state::{OverviewMarkdownState, overview_model};
 use status::ActionRuntimeState;
 pub(crate) use status::LoadStatus;
+use workflow_logs::WorkflowLogPanelState;
 
 pub(crate) use overlay::Overlay;
 

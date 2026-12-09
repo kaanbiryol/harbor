@@ -11,8 +11,9 @@ use harbor_domain::{
 use harbor_logs::LogChunk;
 
 use super::{
+    changed_files::ChangedFilesUiState,
     inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey},
-    state::{ChangedFilesUiState, PullRequestDetailLoadedState},
+    state::PullRequestDetailLoadedState,
 };
 use crate::{
     actions::PanelTab,
