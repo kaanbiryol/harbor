@@ -20,8 +20,8 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     success_view.update_in(cx, |view, window, cx| {
         let mut pull_request = pull_request();
         pull_request.body = Some("Old description".to_string());
-        view.pull_request_inbox.pull_requests = vec![pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request]);
+        view.select_pull_request_row(0);
         view.start_pull_request_description_edit(window, cx);
         view.pull_request_editor
             .description_input
@@ -50,8 +50,8 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update_in(cx, |view, window, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.start_pull_request_description_edit(window, cx);
         view.pull_request_editor
             .description_input
@@ -89,8 +89,8 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.pull_request_editor
             .reviewer_input
             .update(cx, |input, cx| input.set_value("reviewer", window, cx));
@@ -158,8 +158,8 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let (success_view, cx) = init_workspace_service_test(cx, success_api.clone());
 
     success_view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
@@ -167,6 +167,7 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
         assert!(view.action_runtime.workflow_action_running());
         assert_eq!(view.status, "Dispatching CI on feature");
         view.pull_request_inbox.pull_requests.clear();
+        view.selection_state.clear_pull_request();
     });
     cx.run_until_parked();
 
@@ -182,8 +183,8 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
@@ -214,8 +215,8 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.overview_comment_input.update(cx, |input, cx| {
             input.set_value("Looks ready to me.", window, cx);
         });
@@ -249,8 +250,8 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let (success_view, cx) = init_workspace_service_test(cx, success_api.clone());
 
     success_view.update_in(cx, |view, window, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
         assert!(view.action_runtime.pull_request_action_running());
         assert_eq!(view.status, "Approving PR #7");
@@ -269,8 +270,8 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update_in(cx, |view, window, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
         assert_eq!(view.status, "Approving PR #7");
     });
@@ -306,8 +307,8 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
             viewer_can_queue: true,
             ..Default::default()
         };
-        view.pull_request_inbox.pull_requests = vec![pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request]);
+        view.select_pull_request_row(0);
         view.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
         assert_eq!(view.status, "Setting PR #7 to merge when ready");
     });

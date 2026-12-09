@@ -35,7 +35,7 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
                 size: 4,
                 base_ref: "main".into(),
             });
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.active_tab = PanelTab::Diff;
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -121,7 +121,7 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
             pull_request.review_decision = Some(ReviewDecision::Approved);
             pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
             pull_request.merge_capabilities.viewer_can_merge_as_admin = true;
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.active_tab = PanelTab::Diff;
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -159,7 +159,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Overview;
             cx.notify();
@@ -175,7 +175,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         .height;
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests[0].unresolved_threads = 1;
+        view.update_inbox_row(0, |row| row.unresolved_threads = 1);
         view.selected.detail.apply_details_success();
         view.review_state.apply_reviews_success();
         view.selected
@@ -208,7 +208,7 @@ async fn changed_files_column_resizes_horizontally(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.active_tab = PanelTab::Diff;
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -266,7 +266,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Checks;
             cx.notify();
@@ -352,7 +352,7 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
                     member
                 })
                 .collect::<Vec<_>>();
-            view.pull_request_inbox.pull_requests = vec![members[49].clone()];
+            view.set_inbox_rows(vec![members[49].clone()]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.stack = Some(Arc::new(PullRequestStack {
                 number: 101,
@@ -421,7 +421,7 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
                 member.checks_summary.failed = 1;
                 member
             }).collect::<Vec<_>>();
-            view.pull_request_inbox.pull_requests = vec![members[1].clone()];
+            view.set_inbox_rows(vec![members[1].clone()]);
             view.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
             view.selected.detail.stack_load.succeed();
             view.open_overlay(Overlay::Stack);
@@ -474,7 +474,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             cx.notify();
         });

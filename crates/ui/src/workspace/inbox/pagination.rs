@@ -305,12 +305,14 @@ impl AppView {
         self.pull_request_inbox.page_load.succeed();
         let visible = self.visible_pull_request_indices();
         if let Some(first) = visible.first()
-            && !visible.contains(&self.selected_pull_request_index())
+            && self
+                .selected_pull_request_index()
+                .is_none_or(|selected| !visible.contains(&selected))
         {
             self.cache_current_pull_request_detail_snapshot();
             self.tasks.cancel_selected_pull_request_tasks();
             self.clear_selected_pull_request_detail_state();
-            self.selection_state.set_pull_request_index(*first);
+            self.select_pull_request_row(*first);
             self.active_tab = PanelTab::Overview;
         }
         self.inbox_ui

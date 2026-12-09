@@ -165,13 +165,15 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
             source: GitHubAuthSource::GhCli,
         };
         view.repository_state.select_repository(repository);
-        view.pull_request_inbox.pull_requests = (1..=500)
-            .map(|number| {
-                let mut pull_request = pull_request();
-                pull_request.number = number;
-                pull_request
-            })
-            .collect();
+        view.set_inbox_rows(
+            (1..=500)
+                .map(|number| {
+                    let mut pull_request = pull_request();
+                    pull_request.number = number;
+                    pull_request
+                })
+                .collect(),
+        );
         let patch = std::iter::once("@@ -1,200 +1,200 @@".to_string())
             .chain((0..200).map(|line| format!("+let value_{line} = compute({line});")))
             .collect::<Vec<_>>()
@@ -269,7 +271,6 @@ fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
                 },
             },
             Default::default(),
-            None,
         );
         view.pull_request_inbox.show_open_sections(Default::default());
         let key = view.current_pull_request_inbox_key().unwrap();
@@ -354,7 +355,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                 .reset_for_repository(repository);
             view.repository_actions_state.workflows_load.start();
             view.repository_actions_state.runs_load.start();
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.files_load.start();
             view.selected.detail.checks_load.start();
@@ -491,7 +492,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 login: Some("octocat".into()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.selected
                 .detail
@@ -609,7 +610,7 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
         crate::actions::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_without_startup_tasks(window, cx);
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view
         })
     });
@@ -691,7 +692,7 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
         let mut failing = pull_request();
         failing.number = 2;
         failing.checks_summary.failed = 1;
-        view.pull_request_inbox.pull_requests = vec![in_review, failing];
+        view.set_inbox_rows(vec![in_review, failing]);
         view.pull_request_inbox.set_visible(true);
 
         assert_eq!(
@@ -708,7 +709,7 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
 
     view.update(cx, |view, cx| view.open_pull_request(1, cx));
     view.read_with(cx, |view, _| {
-        assert_eq!(view.selected_pull_request_index(), 1);
+        assert_eq!(view.selected_pull_request_index(), Some(1));
         assert!(!view.pull_request_inbox.is_visible());
     });
 
@@ -717,6 +718,6 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
     });
     view.read_with(cx, |view, _| {
         assert!(view.pull_request_inbox.is_visible());
-        assert_eq!(view.selected_pull_request_index(), 1);
+        assert_eq!(view.selected_pull_request_index(), Some(1));
     });
 }

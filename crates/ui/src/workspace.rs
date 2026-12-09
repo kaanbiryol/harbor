@@ -165,23 +165,67 @@ impl AppView {
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
-        self.pull_request_inbox
-            .pull_requests
-            .get(self.selection_state.pull_request_index())
+        self.selection_state.pull_request()
     }
 
-    fn selected_pull_request_mut(&mut self) -> Option<&mut PullRequest> {
-        self.pull_request_inbox
+    /// Applies `update` to every copy of the matching pull request, its inbox row and the
+    /// selection, so the list and the detail view never disagree.
+    fn update_pull_request(
+        &mut self,
+        matches: impl Fn(&PullRequest) -> bool,
+        update: impl Fn(&mut PullRequest),
+    ) {
+        if let Some(row) = self
+            .pull_request_inbox
             .pull_requests
-            .get_mut(self.selection_state.pull_request_index())
+            .iter_mut()
+            .find(|pull_request| matches(pull_request))
+        {
+            update(row);
+        }
+        if let Some(selected) = self
+            .selection_state
+            .pull_request_mut()
+            .filter(|pull_request| matches(pull_request))
+        {
+            update(selected);
+        }
+    }
+
+    fn update_selected_pull_request(&mut self, update: impl Fn(&mut PullRequest)) {
+        let Some((repo, number)) = self
+            .selected_pull_request()
+            .map(|pull_request| (pull_request.repo.clone(), pull_request.number))
+        else {
+            return;
+        };
+        self.update_pull_request(
+            |pull_request| pull_request.repo == repo && pull_request.number == number,
+            update,
+        );
+    }
+
+    fn is_selected_pull_request(&self, pull_request: &PullRequest) -> bool {
+        self.selected_pull_request().is_some_and(|selected| {
+            selected.repo == pull_request.repo && selected.number == pull_request.number
+        })
     }
 
     fn selected_pull_request_number(&self) -> Option<u64> {
         self.selected_pull_request().map(|pr| pr.number)
     }
 
-    pub(crate) fn selected_pull_request_index(&self) -> usize {
-        self.selection_state.pull_request_index()
+    /// The inbox row of the selected pull request, if it is one of the loaded rows.
+    pub(crate) fn selected_pull_request_index(&self) -> Option<usize> {
+        let selected = self.selected_pull_request()?;
+        self.pull_request_inbox
+            .row_index(&selected.repo, selected.number)
+    }
+
+    /// Selects an inbox row without loading its details.
+    pub(crate) fn select_pull_request_row(&mut self, index: usize) {
+        self.selection_state
+            .set_pull_request(self.pull_request_inbox.pull_requests.get(index).cloned());
     }
 
     pub(crate) fn expanded_check_groups(&self) -> &HashSet<String> {
@@ -216,8 +260,19 @@ impl AppView {
 
     /// Selects the pull request and swaps the list for its full-window detail view.
     pub(crate) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index != self.selected_pull_request_index() || self.selected_pull_request().is_none() {
-            self.select_pull_request(index, cx);
+        if let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() {
+            self.open_pull_request_value(pull_request, cx);
+        }
+    }
+
+    /// Opens a pull request whether or not it is one of the inbox rows.
+    pub(crate) fn open_pull_request_value(
+        &mut self,
+        pull_request: PullRequest,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_selected_pull_request(&pull_request) {
+            self.select_pull_request_value(pull_request, cx);
         } else if self.selected.detail.details_load.should_load()
             || self.selected.detail.files_load.should_load()
         {
@@ -230,16 +285,27 @@ impl AppView {
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index >= self.pull_request_inbox.pull_requests.len() {
+        let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() else {
             self.set_status("No pull requests to select".to_string(), cx);
             return;
-        }
+        };
+        self.select_pull_request_value(pull_request, cx);
+    }
 
+    /// Selects a pull request whether or not it is one of the inbox rows.
+    pub(crate) fn select_pull_request_value(
+        &mut self,
+        pull_request: PullRequest,
+        cx: &mut Context<Self>,
+    ) {
         self.cache_current_pull_request_detail_snapshot();
         self.overview_state.cache_current_content();
         self.selected.reset();
-        self.selection_state.set_pull_request_index(index);
-        if let Some(page) = self.pull_request_inbox.pagination.page_containing(index) {
+        self.selection_state.set_pull_request(Some(pull_request));
+        if let Some(page) = self
+            .selected_pull_request_index()
+            .and_then(|index| self.pull_request_inbox.pagination.page_containing(index))
+        {
             self.pull_request_inbox.pagination.select_page(page);
         }
         self.active_tab = PanelTab::Overview;
@@ -274,7 +340,7 @@ impl AppView {
             self.pull_request_inbox.set_mode(mode);
             self.pull_request_inbox.clear_rows();
             self.reset_pull_request_filters();
-            self.selection_state.reset_pull_request_index();
+            self.selection_state.clear_pull_request();
             self.clear_selected_pull_request_detail_state();
             self.status =
                 "Select a repository from the header before loading pull requests".to_string();

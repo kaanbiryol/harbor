@@ -224,37 +224,31 @@ impl AppView {
     }
 
     fn apply_pull_request_metadata_addition(&mut self, request: &PullRequestMetadataRequest) {
-        let Some(pull_request) =
-            self.pull_request_inbox
-                .pull_requests
-                .iter_mut()
-                .find(|pull_request| {
-                    pull_request.repo == request.repository && pull_request.number == request.number
-                })
-        else {
-            return;
-        };
-
-        match request.field {
-            PullRequestMetadataField::Reviewer => {
-                pull_request.requested_reviewers.push(PullRequestPerson {
-                    login: request.value.clone(),
-                    avatar_url: None,
-                });
-            }
-            PullRequestMetadataField::Assignee => {
-                pull_request.assignees.push(PullRequestPerson {
-                    login: request.value.clone(),
-                    avatar_url: None,
-                });
-            }
-            PullRequestMetadataField::Label => {
-                pull_request.labels.push(Label {
-                    name: request.value.clone(),
-                    color: None,
-                });
-            }
-        }
+        self.update_pull_request(
+            |pull_request| {
+                pull_request.repo == request.repository && pull_request.number == request.number
+            },
+            |pull_request| match request.field {
+                PullRequestMetadataField::Reviewer => {
+                    pull_request.requested_reviewers.push(PullRequestPerson {
+                        login: request.value.clone(),
+                        avatar_url: None,
+                    });
+                }
+                PullRequestMetadataField::Assignee => {
+                    pull_request.assignees.push(PullRequestPerson {
+                        login: request.value.clone(),
+                        avatar_url: None,
+                    });
+                }
+                PullRequestMetadataField::Label => {
+                    pull_request.labels.push(Label {
+                        name: request.value.clone(),
+                        color: None,
+                    });
+                }
+            },
+        );
     }
 
     pub(crate) fn pull_request_metadata_input(

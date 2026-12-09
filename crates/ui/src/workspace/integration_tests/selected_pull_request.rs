@@ -24,8 +24,8 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.refresh_selected_pull_request_metadata_only(cx);
     });
     cx.run_until_parked();
@@ -46,8 +46,8 @@ async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppCont
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.active_tab = PanelTab::Overview;
         view.refresh_selected_pull_request(cx);
     });
@@ -74,8 +74,8 @@ async fn commit_diff_files_receive_syntax_highlights(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.select_commit("commit-sha".to_string(), cx);
     });
     cx.run_until_parked();
@@ -111,8 +111,8 @@ async fn commit_diff_syntax_highlighting_completes_for_all_files(cx: &mut TestAp
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.select_commit("commit-sha".to_string(), cx);
     });
     cx.run_until_parked();
@@ -145,18 +145,17 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests =
-            vec![first_pull_request, second_pull_request.clone()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![first_pull_request, second_pull_request.clone()]);
+        view.select_pull_request_row(0);
         let generation_before = view.review_state.review_data_generation();
         view.refresh_selected_pull_request(cx);
         assert!(view.review_state.review_data_generation() > generation_before);
-        view.selection_state.set_pull_request_index(1);
+        view.select_pull_request_row(1);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.selected_pull_request_index(), 1);
+        assert_eq!(view.selected_pull_request_index(), Some(1));
         assert_eq!(
             view.pull_request_inbox.pull_requests[1].title,
             "Selected detail"
@@ -190,8 +189,8 @@ async fn selected_metadata_replace_preserves_cached_row_signals(cx: &mut TestApp
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, _| {
-        view.pull_request_inbox.pull_requests = vec![row_pull_request.clone()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![row_pull_request.clone()]);
+        view.select_pull_request_row(0);
         view.replace_selected_pull_request_preserving_row_fields(metadata);
     });
 
@@ -216,8 +215,8 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
@@ -264,7 +263,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
 
         view.select_pull_request(1, cx);
 
-        assert_eq!(view.selected_pull_request_index(), 1);
+        assert_eq!(view.selected_pull_request_index(), Some(1));
         assert_eq!(view.active_tab, PanelTab::Overview);
         assert!(view.selected.detail.files().is_empty());
         assert!(view.selected.detail.check_runs().is_empty());
@@ -313,8 +312,8 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
@@ -336,11 +335,11 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         view.active_tab = PanelTab::Checks;
         view.cache_current_pull_request_detail_snapshot();
 
-        view.selection_state.set_pull_request_index(1);
+        view.select_pull_request_row(1);
         view.clear_selected_pull_request_detail_state();
         view.select_pull_request(0, cx);
 
-        assert_eq!(view.selected_pull_request_index(), 0);
+        assert_eq!(view.selected_pull_request_index(), Some(0));
         assert_eq!(view.active_tab, PanelTab::Checks);
         assert_eq!(view.active_hunk_index(), 3);
         assert_eq!(view.selected.detail.files().len(), 1);
@@ -366,13 +365,13 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
+        view.select_pull_request_row(0);
         view.selected.detail.apply_details_success();
         view.selected.detail.files_load.succeed();
         view.cache_current_pull_request_detail_snapshot();
 
-        view.selection_state.set_pull_request_index(1);
+        view.select_pull_request_row(1);
         view.clear_selected_pull_request_detail_state();
         view.selected.checks.filter = CheckRunFilter::Failed;
         view.selected.active_commit_sha = Some("def456".to_string());
@@ -401,8 +400,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
     }]));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
@@ -453,7 +452,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     let old_logs = api.pending_workflow_logs();
     let (view, cx) = init_workspace_service_test(cx, api);
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
@@ -491,8 +490,8 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     ));
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);
@@ -545,7 +544,7 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
     api.push_workflow_jobs(Ok(vec![job(1, "PR Title")]));
     api.push_workflow_logs(Ok("PR Title\tCheck PR title\ttitle passed".into()));
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         view.selected
             .detail
             .replace_workflow_runs(vec![title_run, build_run]);
@@ -637,7 +636,7 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
     api.push_files(Ok(vec![new_file]));
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         view.refresh_selected_pull_request(cx);
     });
     cx.run_until_parked();
@@ -687,8 +686,8 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
-        view.selection_state.set_pull_request_index(1);
+        view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
+        view.select_pull_request_row(1);
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
@@ -697,7 +696,7 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
         view.review_state.apply_reviews_success();
         view.cache_current_pull_request_detail_snapshot();
 
-        view.selection_state.reset_pull_request_index();
+        view.select_pull_request_row(0);
         view.clear_selected_pull_request_detail_state();
         view.selected.active_commit_sha = Some("commit-sha".to_string());
         view.selected.description_editing = true;
@@ -718,8 +717,8 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
     let (view_entity, cx) = init_workspace_service_test(cx, api);
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.select_commit("commit-sha".to_string(), cx);
     });
     cx.run_until_parked();
@@ -744,7 +743,7 @@ async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) 
         message: "Server Error (HTTP 410)".into(),
     }));
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         view.selected
             .detail
             .replace_workflow_runs(vec![workflow_run()]);

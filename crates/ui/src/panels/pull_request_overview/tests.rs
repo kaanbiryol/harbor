@@ -49,7 +49,7 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.active_tab = PanelTab::Overview;
@@ -115,7 +115,7 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
@@ -147,9 +147,10 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
     view_entity.update(cx, |view, cx| {
-        let capabilities = &mut view.pull_request_inbox.pull_requests[0].merge_capabilities;
-        capabilities.queue_state = MergeQueueState::Enabled;
-        capabilities.viewer_can_queue = true;
+        view.update_inbox_row(0, |row| {
+            row.merge_capabilities.queue_state = MergeQueueState::Enabled;
+            row.merge_capabilities.viewer_can_queue = true;
+        });
         view.review_state
             .apply_reviews_failure("Failed to load review history");
         cx.notify();
@@ -198,7 +199,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             let mut second_pull_request = pull_request();
             second_pull_request.number = 8;
             second_pull_request.head_sha = "def456".to_string();
-            view.pull_request_inbox.pull_requests = vec![first_pull_request, second_pull_request];
+            view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.files_load.succeed();
@@ -226,7 +227,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     view_entity.update(cx, |view, cx| {
         view.cache_current_pull_request_detail_snapshot();
         view.overview_state.cache_current_content();
-        view.selection_state.set_pull_request_index(1);
+        view.select_pull_request_row(1);
         view.clear_selected_pull_request_detail_state();
         view.selected.detail.details_load.start();
         view.selected.detail.files_load.start();
@@ -257,9 +258,12 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_none());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests[1].body = Some(
-            "## Second description\n\nThis content arrives with pull request metadata.".to_string(),
-        );
+        view.update_inbox_row(1, |row| {
+            row.body = Some(
+                "## Second description\n\nThis content arrives with pull request metadata."
+                    .to_string(),
+            );
+        });
         view.selected.detail.apply_details_success();
         cx.notify();
     });
@@ -366,7 +370,7 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.body = Some("description paragraph\n\n".repeat(400));
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
@@ -434,7 +438,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 name: "needs-review".to_string(),
                 color: Some("34d399".to_string()),
             }];
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected
@@ -650,7 +654,7 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
                 login: "very-long-github-assignee-name-with-hyphens".into(),
                 avatar_url: None,
             }];
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
@@ -692,7 +696,7 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.replace_commits(
@@ -753,7 +757,7 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                     color: None,
                 })
                 .collect();
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();
@@ -814,7 +818,7 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
-            view.pull_request_inbox.pull_requests = vec![pull_request];
+            view.set_inbox_rows(vec![pull_request]);
             view.pull_request_inbox.set_visible(false);
             view.selected.detail.apply_details_success();
             view.selected.detail.commits_load.succeed();

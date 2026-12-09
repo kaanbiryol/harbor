@@ -20,7 +20,7 @@ use super::init_workspace_service_test;
 async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext) {
     let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         mark_detail_sections_loaded(view);
         view.cache_current_pull_request_detail_snapshot();
 
@@ -30,7 +30,7 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
             size: 4,
             base_ref: "main".into(),
         };
-        view.pull_request_inbox.pull_requests[0].stack = Some(membership.clone());
+        view.update_inbox_row(0, |row| row.stack = Some(membership.clone()));
         assert!(view.restore_selected_pull_request_detail_snapshot(cx));
         assert_eq!(
             view.selected_pull_request()
@@ -44,7 +44,7 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
 async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppContext) {
     let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.set_inbox_rows(vec![pull_request()]);
         mark_detail_sections_loaded(view);
         view.cache_current_pull_request_detail_snapshot();
 
@@ -74,8 +74,8 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         view.selected.detail.replace_diff_files(
             vec![
                 diff_file("src/a.rs", FileStatus::Modified),
@@ -126,8 +126,8 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
             .detail
@@ -173,8 +173,8 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
             .detail
@@ -239,7 +239,7 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
 }
 
 #[gpui::test]
-async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut TestAppContext) {
+async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
@@ -248,12 +248,11 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
+        view.set_inbox_rows(vec![pull_request.clone()]);
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], vec![None]);
         mark_detail_sections_loaded(view);
-        view.selection_state.set_pull_request_index(9);
         view.selection_state.set_diff_position(7, 2);
 
         let key = view
@@ -264,12 +263,12 @@ async fn cached_inbox_restore_bounds_stale_selection_without_refetch(cx: &mut Te
 
         view.pull_request_inbox.pull_requests.clear();
         view.selected.detail.clear_diff_files();
-        view.selection_state.set_pull_request_index(3);
+        view.select_pull_request_row(3);
         view.selection_state.set_diff_position(3, 0);
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
-        assert_eq!(view.selected_pull_request_index(), 0);
+        assert_eq!(view.selected_pull_request_index(), Some(0));
         assert_eq!(view.selected_pull_request_number(), Some(7));
         assert_eq!(view.active_file_index(), 0);
         assert_eq!(view.active_hunk_index(), 2);
@@ -293,7 +292,7 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
+        view.set_inbox_rows(vec![pull_request.clone()]);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.selected
             .detail
@@ -347,7 +346,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         view.repository_state
             .select_repository(cached_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.pull_request_inbox.pull_requests = vec![cached_pull_request.clone()];
+        view.set_inbox_rows(vec![cached_pull_request.clone()]);
         mark_detail_sections_loaded(view);
         view.cache_current_pull_request_inbox_snapshot();
 

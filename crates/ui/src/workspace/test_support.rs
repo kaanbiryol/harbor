@@ -8,9 +8,31 @@ use gpui::{
     Window, div,
 };
 
+use harbor_domain::PullRequest;
+
 use crate::gpui_component::{Root, Theme, ThemeMode};
 use crate::workspace::AppView;
 pub(crate) use fake_github::FakeGitHubApi;
+
+impl AppView {
+    /// Replaces the inbox rows and selects the first, as a freshly loaded inbox does.
+    pub(crate) fn set_inbox_rows(&mut self, rows: Vec<PullRequest>) {
+        self.pull_request_inbox.pull_requests = rows;
+        self.select_pull_request_row(0);
+    }
+
+    /// Edits an inbox row, and the selection when it is the same pull request.
+    pub(crate) fn update_inbox_row(&mut self, index: usize, update: impl FnOnce(&mut PullRequest)) {
+        let Some(row) = self.pull_request_inbox.pull_requests.get_mut(index) else {
+            return;
+        };
+        update(row);
+        let row = row.clone();
+        if self.is_selected_pull_request(&row) {
+            self.selection_state.set_pull_request(Some(row));
+        }
+    }
+}
 
 pub(crate) fn init_test_theme(cx: &mut TestAppContext) {
     cx.update(|cx| {

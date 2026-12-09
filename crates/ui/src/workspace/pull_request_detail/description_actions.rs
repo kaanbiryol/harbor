@@ -121,14 +121,10 @@ impl AppView {
         detail_key: Option<&PullRequestDetailCacheKey>,
         body: Option<String>,
     ) {
-        if let Some(pull_request) = self
-            .pull_request_inbox
-            .pull_requests
-            .iter_mut()
-            .find(|pull_request| pull_request.node_id == node_id)
-        {
-            pull_request.body = body;
-        }
+        self.update_pull_request(
+            |pull_request| pull_request.node_id == node_id,
+            |pull_request| pull_request.body = body.clone(),
+        );
         if let Some(detail_key) = detail_key {
             self.overview_state.invalidate_description(detail_key);
         }

@@ -481,15 +481,12 @@ impl AppView {
         view_checks: bool,
         cx: &mut Context<Self>,
     ) {
-        let loaded_index = self
+        let pull_request = match self
             .pull_request_inbox
-            .pull_requests
-            .iter()
-            .position(|pull_request| {
-                pull_request.repo == target.repo && pull_request.number == target.number
-            });
-        let index = match loaded_index {
-            Some(index) => index,
+            .row(&target.repo, target.number)
+            .cloned()
+        {
+            Some(pull_request) => pull_request,
             None => {
                 let Some(pull_request) = self
                     .account
@@ -514,39 +511,30 @@ impl AppView {
                     self.load_pull_requests(target.repo, cx);
                     return;
                 }
-                self.pull_request_inbox.pull_requests.push(pull_request);
-                self.pull_request_inbox.pull_requests.len() - 1
+                pull_request
             }
         };
 
         cx.activate(true);
-        self.select_pull_request(index, cx);
+        self.select_pull_request_value(pull_request, cx);
         if view_checks {
             self.select_panel_tab(PanelTab::Checks, cx);
         }
     }
 
-    /// Keeps a pull request opened from another repository (by a notification or a pasted link)
-    /// in the freshly loaded inbox, even when it is not on the first page, and returns its index.
-    pub(crate) fn take_pending_pull_request(&mut self, repo: &RepoId) -> Option<usize> {
+    /// Takes the pull request opened from another repository (by a notification or a pasted
+    /// link) once that repository's inbox loads, preferring its freshly loaded row.
+    pub(crate) fn take_pending_pull_request(&mut self, repo: &RepoId) -> Option<PullRequest> {
         let pending = self
             .account
             .notification_state
             .pending_pull_request
             .take_if(|pull_request| &pull_request.repo == repo)?;
         Some(
-            match self
-                .pull_request_inbox
-                .pull_requests
-                .iter()
-                .position(|pull_request| pull_request.number == pending.number)
-            {
-                Some(index) => index,
-                None => {
-                    self.pull_request_inbox.pull_requests.push(pending);
-                    self.pull_request_inbox.pull_requests.len() - 1
-                }
-            },
+            self.pull_request_inbox
+                .row(&pending.repo, pending.number)
+                .cloned()
+                .unwrap_or(pending),
         )
     }
 

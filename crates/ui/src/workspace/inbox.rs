@@ -260,7 +260,7 @@ impl AppView {
         self.pull_request_inbox.set_mode(mode);
         if !same_inbox {
             self.pull_request_inbox.clear_rows();
-            self.selection_state.reset_pull_request_index();
+            self.selection_state.clear_pull_request();
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);
@@ -448,7 +448,7 @@ impl AppView {
                     status = format!("{status}; showing existing data");
                 } else {
                     self.clear_selected_pull_request_detail_state();
-                    self.selection_state.reset_pull_request_index();
+                    self.selection_state.clear_pull_request();
                     self.inbox_ui
                         .list_scroll
                         .scroll_to_item(0, ScrollStrategy::Top);
@@ -469,32 +469,28 @@ impl AppView {
         pages: OpenPullRequestSections,
         cx: &mut Context<Self>,
     ) {
-        let previous = self.selected_pull_request().map(|pull_request| {
-            (
-                self.selected_pull_request_index(),
-                pull_request.head_sha.clone(),
-            )
-        });
-        let selected = self.pull_request_inbox.install_open_sections(
-            pages,
-            sections,
-            previous.as_ref().map(|(index, _)| *index),
-        );
+        let previous_head = self
+            .selected_pull_request()
+            .map(|pull_request| pull_request.head_sha.clone());
+        self.pull_request_inbox
+            .install_open_sections(pages, sections);
         self.pull_request_inbox
             .show_open_sections(self.pull_request_inbox_layout().sections);
         let pending = self.take_pending_pull_request(key.repository());
-        let index = pending
-            .or(selected)
-            .or_else(|| self.visible_pull_request_indices().first().copied())
-            .unwrap_or_default();
-        self.selection_state
-            .restore_pull_request_index(index, self.pull_request_inbox.pull_requests.len());
+        let had_pending = pending.is_some();
+        let selected = pending
+            .or_else(|| self.refreshed_selected_pull_request())
+            .or_else(|| self.selected_pull_request().cloned())
+            .or_else(|| {
+                let first = *self.visible_pull_request_indices().first()?;
+                self.pull_request_inbox.pull_requests.get(first).cloned()
+            });
+        self.selection_state.set_pull_request(selected);
         self.account
             .inbox_cache
             .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
-        let same_head = pending.is_none()
-            && selected.is_some()
-            && previous.as_ref().is_some_and(|(_, head)| {
+        let same_head = !had_pending
+            && previous_head.as_ref().is_some_and(|head| {
                 self.selected_pull_request()
                     .is_some_and(|pull_request| &pull_request.head_sha == head)
             });
@@ -539,33 +535,22 @@ impl AppView {
         self.pull_request_inbox.set_mode(mode);
         self.account.inbox_cache.clear_row_enrichment_attempts();
         self.pull_request_inbox.pull_requests = pull_requests;
-        let pending_index = self.take_pending_pull_request(&repo);
+        let pending = self.take_pending_pull_request(&repo);
         self.repository_state.select_repository(repo);
         self.pull_request_inbox.set_page_info(page_info.clone());
         self.update_pull_request_inbox_count(key, &page_info);
 
-        let selected_pr = pending_index
-            .or_else(|| {
-                previous_selected.as_ref().and_then(|(number, _)| {
-                    self.pull_request_inbox
-                        .pull_requests
-                        .iter()
-                        .position(|pull_request| pull_request.number == *number)
-                })
-            })
+        let selected = pending
+            .or_else(|| self.refreshed_selected_pull_request())
             .or_else(|| {
                 // A pull request opened from search, a link or a notification is not one of
-                // the inbox rows, so a refresh would otherwise swap it for the first row while
-                // it is being read.
-                let selected = previous_pull_request.filter(|_| {
+                // the inbox rows; keep it open while it is being read.
+                previous_pull_request.filter(|_| {
                     same_inbox && keep_previous_selection && !self.has_active_pull_request_filters()
-                })?;
-                self.pull_request_inbox.pull_requests.push(selected);
-                Some(self.pull_request_inbox.pull_requests.len() - 1)
+                })
             })
-            .unwrap_or(0);
-        self.selection_state
-            .restore_pull_request_index(selected_pr, self.pull_request_inbox.pull_requests.len());
+            .or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
+        self.selection_state.set_pull_request(selected);
 
         let selected_head_unchanged =
             previous_selected
@@ -588,6 +573,14 @@ impl AppView {
         } else {
             self.cache_current_pull_request_inbox_snapshot();
         }
+    }
+
+    /// The selected pull request with the data of its freshly loaded row, if it has one.
+    fn refreshed_selected_pull_request(&self) -> Option<PullRequest> {
+        let selected = self.selected_pull_request()?;
+        self.pull_request_inbox
+            .row(&selected.repo, selected.number)
+            .cloned()
     }
 
     pub(in crate::workspace::inbox) fn update_pull_request_inbox_count(

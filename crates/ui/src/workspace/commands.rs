@@ -18,9 +18,10 @@ impl AppView {
     ) {
         let visible_indices = self.visible_pull_request_indices();
         if !visible_indices.is_empty() {
+            let selected = self.selected_pull_request_index();
             let current_position = visible_indices
                 .iter()
-                .position(|index| *index == self.selected_pull_request_index())
+                .position(|index| Some(*index) == selected)
                 .unwrap_or(visible_indices.len().saturating_sub(1));
             let next = visible_indices[(current_position + 1) % visible_indices.len()];
             self.select_pull_request(next, cx);
@@ -39,9 +40,10 @@ impl AppView {
     ) {
         let visible_indices = self.visible_pull_request_indices();
         if !visible_indices.is_empty() {
+            let selected = self.selected_pull_request_index();
             let current_position = visible_indices
                 .iter()
-                .position(|index| *index == self.selected_pull_request_index())
+                .position(|index| Some(*index) == selected)
                 .unwrap_or(0);
             let previous_position = if current_position == 0 {
                 visible_indices.len() - 1

@@ -95,7 +95,7 @@ impl AppView {
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.clear_rows();
         self.reset_pull_request_filters();
-        self.selection_state.reset_pull_request_index();
+        self.selection_state.clear_pull_request();
         self.clear_selected_pull_request_detail_state();
         self.overview_state.clear_cached_content();
         self.clear_diff_list_items();

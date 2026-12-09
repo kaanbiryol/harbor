@@ -129,7 +129,9 @@ impl AppView {
     }
 
     pub(crate) fn selected_pull_request_list_position(&self) -> usize {
-        let selected = self.selected_pull_request_index();
+        let Some(selected) = self.selected_pull_request_index() else {
+            return 0;
+        };
         self.pull_request_inbox_list_rows()
             .iter()
             .position(|row| *row == PullRequestInboxListRow::PullRequest(selected))
@@ -208,7 +210,7 @@ impl AppView {
             self.tasks.cancel_selected_pull_request_tasks();
             self.pull_request_inbox.clear_rows();
             self.clear_selected_pull_request_detail_state();
-            self.selection_state.reset_pull_request_index();
+            self.selection_state.clear_pull_request();
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);

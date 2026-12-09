@@ -87,7 +87,7 @@ fn inbox_cache_evicts_the_oldest_snapshot() {
                 pull_requests: Vec::new(),
                 pagination: PullRequestInboxPagination::default(),
                 detail: None,
-                selected_pr: 0,
+                selected: None,
             },
         );
     }

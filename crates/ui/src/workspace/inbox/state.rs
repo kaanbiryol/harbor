@@ -4,7 +4,7 @@ use std::{
 };
 
 use harbor_domain::{
-    PullRequest,
+    PullRequest, RepoId,
     preferences::{InboxSection, InboxSections},
 };
 use harbor_github::{OpenPullRequestSections, PullRequestPage, PullRequestPageCursor};
@@ -207,6 +207,21 @@ impl PullRequestRowEnrichmentKey {
 }
 
 impl PullRequestInboxState {
+    pub(crate) fn row_index(&self, repo: &RepoId, number: u64) -> Option<usize> {
+        self.pull_requests
+            .iter()
+            .position(|pull_request| &pull_request.repo == repo && pull_request.number == number)
+    }
+
+    pub(crate) fn row(&self, repo: &RepoId, number: u64) -> Option<&PullRequest> {
+        self.pull_requests.get(self.row_index(repo, number)?)
+    }
+
+    pub(crate) fn row_mut(&mut self, repo: &RepoId, number: u64) -> Option<&mut PullRequest> {
+        let index = self.row_index(repo, number)?;
+        self.pull_requests.get_mut(index)
+    }
+
     pub(crate) fn open_sections_to_refresh(
         &self,
         enabled: InboxSections,
@@ -232,8 +247,7 @@ impl PullRequestInboxState {
         &mut self,
         pages: OpenPullRequestSections,
         refreshed: InboxSections,
-        selected: Option<usize>,
-    ) -> Option<usize> {
+    ) {
         let open = self
             .pagination
             .open
@@ -265,7 +279,6 @@ impl PullRequestInboxState {
             .flatten()
             .flat_map(|section| section.pages.iter().flatten())
             .copied()
-            .chain(selected)
         {
             retained[index] = true;
         }
@@ -295,7 +308,6 @@ impl PullRequestInboxState {
                 }
             });
         }
-        selected.and_then(|index| index_map[index])
     }
 
     pub(crate) fn append_open_section_page(

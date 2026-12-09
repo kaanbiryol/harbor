@@ -170,7 +170,7 @@ impl AppView {
                                 elements.push(render_pull_request_row(
                                     index,
                                     pr,
-                                    index == selected,
+                                    Some(index) == selected,
                                     cx,
                                 ));
                             }
@@ -420,7 +420,6 @@ mod tests {
                         ..Default::default()
                     },
                     Default::default(),
-                    None,
                 );
                 view.pull_request_inbox
                     .show_open_sections(Default::default());
@@ -468,13 +467,15 @@ mod tests {
             cx.new(|cx| {
                 let mut view =
                     AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
-                view.pull_request_inbox.pull_requests = (1..=57)
-                    .map(|number| {
-                        let mut pull_request = pull_request();
-                        pull_request.number = number;
-                        pull_request
-                    })
-                    .collect();
+                view.set_inbox_rows(
+                    (1..=57)
+                        .map(|number| {
+                            let mut pull_request = pull_request();
+                            pull_request.number = number;
+                            pull_request
+                        })
+                        .collect(),
+                );
                 view.pull_request_inbox
                     .set_page_info(PullRequestInboxPageInfo {
                         total_count: Some(90),
@@ -506,7 +507,7 @@ mod tests {
             cx.new(|cx| {
                 let mut view =
                     AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
-                view.pull_request_inbox.pull_requests = vec![pull_request()];
+                view.set_inbox_rows(vec![pull_request()]);
                 view
             })
         });
@@ -548,7 +549,7 @@ mod tests {
         assert_eq!(loading_row.size.height, px(layout::PULL_REQUEST_ROW_HEIGHT));
 
         view_entity.update(cx, |view, cx| {
-            view.pull_request_inbox.pull_requests = vec![pull_request()];
+            view.set_inbox_rows(vec![pull_request()]);
             view.pull_request_inbox.load.succeed();
             cx.notify();
         });

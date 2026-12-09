@@ -38,7 +38,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.auth.status = GitHubAuthStatus::SignedOut;
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.pull_request_inbox.pull_requests = vec![pull_request];
+        view.set_inbox_rows(vec![pull_request]);
         view.selected
             .detail
             .replace_diff_files(vec![patched_diff_file()], Vec::new());

@@ -19,8 +19,8 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         let files = vec![patched_diff_file()];
         view.selected
             .detail
@@ -46,8 +46,8 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         let mut file = patched_diff_file();
         file.viewed_state = FileViewedState::Viewed;
         let files = vec![file];
@@ -76,8 +76,8 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request()];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request()]);
+        view.select_pull_request_row(0);
         let files = vec![patched_diff_file()];
         view.selected
             .detail

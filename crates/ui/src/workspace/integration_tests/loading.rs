@@ -27,8 +27,8 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request]);
+        view.select_pull_request_row(0);
         view.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
@@ -106,8 +106,8 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request];
-        view.selection_state.reset_pull_request_index();
+        view.set_inbox_rows(vec![pull_request]);
+        view.select_pull_request_row(0);
         view.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
@@ -145,7 +145,7 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.pull_requests = vec![pull_request];
+        view.set_inbox_rows(vec![pull_request]);
         view.active_tab = PanelTab::Overview;
         view.load_selected_pull_request(cx);
     });

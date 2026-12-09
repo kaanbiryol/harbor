@@ -261,13 +261,10 @@ impl AppView {
             return;
         }
 
-        let index = result.inbox_index.unwrap_or_else(|| {
-            self.pull_request_inbox
-                .pull_requests
-                .push(result.pull_request);
-            self.pull_request_inbox.pull_requests.len() - 1
-        });
-        self.open_pull_request(index, cx);
+        match result.inbox_index {
+            Some(index) => self.open_pull_request(index, cx),
+            None => self.open_pull_request_value(result.pull_request, cx),
+        }
         cx.notify();
     }
 

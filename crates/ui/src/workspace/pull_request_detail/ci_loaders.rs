@@ -15,9 +15,7 @@ impl AppView {
     pub(in crate::workspace) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
         let summary = checks_summary_from_runs(&check_runs);
         self.selected.detail.replace_check_runs(check_runs);
-        if let Some(selected) = self.selected_pull_request_mut() {
-            selected.checks_summary = summary;
-        }
+        self.update_selected_pull_request(|selected| selected.checks_summary = summary);
     }
 
     pub(in crate::workspace) fn spawn_pull_request_checks_loader(

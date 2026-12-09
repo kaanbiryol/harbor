@@ -72,7 +72,7 @@ impl AppView {
         &mut self,
         mut detail: PullRequest,
     ) {
-        let Some(selected) = self.selected_pull_request_mut() else {
+        let Some(selected) = self.selected_pull_request() else {
             return;
         };
         let description_changed = detail.body != selected.body;
@@ -93,7 +93,7 @@ impl AppView {
             detail.created_at = selected.created_at;
         }
 
-        *selected = detail;
+        self.update_selected_pull_request(|selected| *selected = detail.clone());
         if description_changed {
             self.overview_state.invalidate_description(&detail_key);
         }

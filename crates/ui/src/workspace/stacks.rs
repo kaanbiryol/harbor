@@ -79,24 +79,17 @@ impl AppView {
         let stack = self.selected.detail.stack.clone();
         let expanded = self.is_overlay_open(Overlay::Stack);
         let scroll = self.selected.detail.stack_scroll.clone();
-        let index = match self
+        let pull_request = match self
             .pull_request_inbox
-            .pull_requests
-            .iter_mut()
-            .enumerate()
-            .find(|(_, existing)| {
-                existing.repo == pull_request.repo && existing.number == pull_request.number
-            }) {
-            Some((index, existing)) => {
-                existing.stack = pull_request.stack;
-                index
+            .row_mut(&pull_request.repo, pull_request.number)
+        {
+            Some(row) => {
+                row.stack = pull_request.stack;
+                row.clone()
             }
-            None => {
-                self.pull_request_inbox.pull_requests.push(pull_request);
-                self.pull_request_inbox.pull_requests.len() - 1
-            }
+            None => pull_request,
         };
-        self.select_pull_request(index, cx);
+        self.select_pull_request_value(pull_request, cx);
         self.selected.detail.stack = stack;
         if expanded {
             self.open_overlay(Overlay::Stack);

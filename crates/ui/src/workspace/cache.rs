@@ -191,7 +191,7 @@ pub(crate) struct PullRequestInboxSnapshot {
     pub(crate) pull_requests: Vec<PullRequest>,
     pub(crate) pagination: PullRequestInboxPagination,
     detail: Option<Arc<PullRequestDetailSnapshot>>,
-    selected_pr: usize,
+    selected: Option<PullRequest>,
 }
 
 const MAX_PULL_REQUEST_INBOX_SNAPSHOTS: usize = 8;
@@ -304,9 +304,7 @@ impl AppView {
             return;
         }
 
-        let detail = self
-            .current_pull_request_detail_snapshot_for_inbox()
-            .map(Arc::new);
+        let detail = self.current_pull_request_detail_snapshot().map(Arc::new);
         self.cache_current_pull_request_inbox_snapshot_with_detail(key, detail);
     }
 
@@ -348,20 +346,6 @@ impl AppView {
             return None;
         }
         let pull_request = self.selected_pull_request().cloned()?;
-
-        Some(self.pull_request_detail_snapshot(pull_request))
-    }
-
-    fn current_pull_request_detail_snapshot_for_inbox(&self) -> Option<PullRequestDetailSnapshot> {
-        if self.showing_commit_diff() {
-            return None;
-        }
-        let last_index = self.pull_request_inbox.pull_requests.len().checked_sub(1)?;
-        let pull_request = self
-            .pull_request_inbox
-            .pull_requests
-            .get(self.selected_pull_request_index().min(last_index))?
-            .clone();
 
         Some(self.pull_request_detail_snapshot(pull_request))
     }
@@ -444,7 +428,7 @@ impl AppView {
             pull_requests: self.pull_request_inbox.pull_requests.clone(),
             pagination: self.pull_request_inbox.pagination.clone(),
             detail,
-            selected_pr: self.selected_pull_request_index(),
+            selected: self.selected_pull_request().cloned(),
         }
     }
 
@@ -505,7 +489,7 @@ impl AppView {
             pull_requests,
             pagination,
             detail,
-            selected_pr,
+            selected,
         } = snapshot;
 
         self.repository_state
@@ -520,8 +504,9 @@ impl AppView {
         self.pull_request_inbox.pull_requests = pull_requests;
         let visibility = self.pull_request_inbox_layout().sections;
         self.pull_request_inbox.show_open_sections(visibility);
-        self.selection_state
-            .restore_pull_request_index(selected_pr, self.pull_request_inbox.pull_requests.len());
+        self.selection_state.set_pull_request(
+            selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned()),
+        );
         if let Some(detail) = detail {
             self.apply_detail_snapshot(&detail, cx);
         } else {

@@ -81,11 +81,8 @@ mod tests {
     }
 
     #[test]
-    fn pull_request_selection_state_restores_indexes_with_bounds() {
+    fn pull_request_selection_state_restores_diff_position_with_bounds() {
         let mut state = PullRequestSelectionState::default();
-
-        state.restore_pull_request_index(4, 2);
-        assert_eq!(state.pull_request_index(), 1);
 
         state.set_diff_position(2, 3);
         assert_eq!(state.file_index(), 2);
@@ -99,7 +96,6 @@ mod tests {
         assert_eq!(state.file_index(), 1);
         assert_eq!(state.hunk_index(), 0);
 
-        state.reset_pull_request_index();
         state.reset_diff_selection();
         assert_eq!(state, PullRequestSelectionState::default());
     }
