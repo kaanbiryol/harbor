@@ -66,129 +66,112 @@ impl GitHubSession {
     }
 }
 
-#[async_trait]
-impl PullRequestInboxSource for GitHubSession {
-    async fn list_repository_pull_request_page(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-        cursor: Option<PullRequestPageCursor>,
-        page_size: usize,
-    ) -> Result<PullRequestPage> {
-        self.client()?
-            .list_repository_pull_request_page(repository, filter, cursor, page_size)
-            .await
-    }
+/// Implements a trait for `GitHubSession` whose listed methods only hand their arguments
+/// to the signed-in client. Methods that do more go in `custom`.
+macro_rules! forward_to_client {
+    (impl $api:ident {
+        $(async fn $name:ident(&self $(, $argument:ident: $argument_type:ty)* $(,)?) -> $output:ty;)*
+        $(custom { $($custom:tt)* })?
+    }) => {
+        #[async_trait]
+        impl $api for GitHubSession {
+            $(
+                async fn $name(&self $(, $argument: $argument_type)*) -> $output {
+                    self.client()?.$name($($argument),*).await
+                }
+            )*
+            $($($custom)*)?
+        }
+    };
+}
 
-    async fn search_repository_pull_request_page(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-        query: &str,
-        cursor: Option<PullRequestPageCursor>,
-        page_size: usize,
-    ) -> Result<PullRequestPage> {
-        self.client()?
-            .search_repository_pull_request_page(repository, filter, query, cursor, page_size)
-            .await
-    }
+forward_to_client! {
+    impl PullRequestInboxSource {
+        async fn list_repository_pull_request_page(
+            &self,
+            repository: &RepoId,
+            filter: PullRequestListFilter,
+            cursor: Option<PullRequestPageCursor>,
+            page_size: usize,
+        ) -> Result<PullRequestPage>;
+        async fn search_repository_pull_request_page(
+            &self,
+            repository: &RepoId,
+            filter: PullRequestListFilter,
+            query: &str,
+            cursor: Option<PullRequestPageCursor>,
+            page_size: usize,
+        ) -> Result<PullRequestPage>;
+        async fn count_repository_pull_requests(
+            &self,
+            repository: &RepoId,
+            filter: PullRequestListFilter,
+        ) -> Result<usize>;
+        async fn list_open_pull_request_sections(
+            &self,
+            repository: &RepoId,
+            sections: InboxSections,
+            filter_query: &str,
+            page_size: usize,
+        ) -> Result<OpenPullRequestSections>;
+        async fn enrich_pull_requests_by_node_ids(
+            &self,
+            node_ids: &[String],
+        ) -> Result<Vec<PullRequestEnrichment>>;
+        async fn count_review_requests(&self) -> Result<usize>;
+        custom {
+            async fn list_repository_pull_requests_light_page(
+                &self,
+                repository: &RepoId,
+                filter: PullRequestListFilter,
+                cursor: Option<PullRequestPageCursor>,
+                page_size: usize,
+                validator: Option<HttpCacheValidator>,
+            ) -> Result<ConditionalFetch<PullRequestPage>> {
+                self.client()?
+                    .list_repository_pull_requests_light_page(
+                        repository,
+                        filter,
+                        cursor,
+                        page_size,
+                        validator.as_ref(),
+                    )
+                    .await
+            }
 
-    async fn count_repository_pull_requests(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-    ) -> Result<usize> {
-        self.client()?
-            .count_repository_pull_requests(repository, filter)
-            .await
-    }
-
-    async fn list_open_pull_request_sections(
-        &self,
-        repository: &RepoId,
-        sections: InboxSections,
-        filter_query: &str,
-        page_size: usize,
-    ) -> Result<OpenPullRequestSections> {
-        self.client()?
-            .list_open_pull_request_sections(repository, sections, filter_query, page_size)
-            .await
-    }
-
-    async fn list_repository_pull_requests_light_page(
-        &self,
-        repository: &RepoId,
-        filter: PullRequestListFilter,
-        cursor: Option<PullRequestPageCursor>,
-        page_size: usize,
-        validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<PullRequestPage>> {
-        self.client()?
-            .list_repository_pull_requests_light_page(
-                repository,
-                filter,
-                cursor,
-                page_size,
-                validator.as_ref(),
-            )
-            .await
-    }
-
-    async fn enrich_pull_requests_by_node_ids(
-        &self,
-        node_ids: &[String],
-    ) -> Result<Vec<PullRequestEnrichment>> {
-        self.client()?
-            .enrich_pull_requests_by_node_ids(node_ids)
-            .await
-    }
-
-    async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
-        self.client()?
-            .list_involved_pull_requests(INVOLVED_PULL_REQUEST_LIMIT)
-            .await
-    }
-
-    async fn count_review_requests(&self) -> Result<usize> {
-        self.client()?.count_review_requests().await
+            async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
+                self.client()?
+                    .list_involved_pull_requests(INVOLVED_PULL_REQUEST_LIMIT)
+                    .await
+            }
+        }
     }
 }
 
-#[async_trait]
-impl PullRequestCiSource for GitHubSession {
-    async fn list_check_runs(&self, repository: &RepoId, head_sha: &str) -> Result<Vec<CheckRun>> {
-        self.client()?.list_check_runs(repository, head_sha).await
-    }
-
-    async fn list_workflow_runs_for_head(
-        &self,
-        repository: &RepoId,
-        head_sha: &str,
-    ) -> Result<Vec<WorkflowRun>> {
-        self.client()?
-            .list_workflow_runs_for_head(repository, head_sha)
-            .await
+forward_to_client! {
+    impl PullRequestCiSource {
+        async fn list_check_runs(
+            &self,
+            repository: &RepoId,
+            head_sha: &str,
+        ) -> Result<Vec<CheckRun>>;
+        async fn list_workflow_runs_for_head(
+            &self,
+            repository: &RepoId,
+            head_sha: &str,
+        ) -> Result<Vec<WorkflowRun>>;
     }
 }
 
-#[async_trait]
-impl PullRequestContentSource for GitHubSession {
-    async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest> {
-        self.client()?.get_pull_request(repository, number).await
-    }
-
-    async fn list_pull_request_files(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<Vec<DiffFile>> {
-        self.client()?
-            .list_pull_request_files(repository, number)
-            .await
-    }
-
-    async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>> {
-        self.client()?.list_commit_files(repository, sha).await
+forward_to_client! {
+    impl PullRequestContentSource {
+        async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest>;
+        async fn list_pull_request_files(
+            &self,
+            repository: &RepoId,
+            number: u64,
+        ) -> Result<Vec<DiffFile>>;
+        async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
     }
 }
 
@@ -237,423 +220,256 @@ impl GitHubAuthApi for GitHubSession {
     }
 }
 
-#[async_trait]
-impl GitHubRepositoryApi for GitHubSession {
-    async fn list_repositories(&self) -> Result<RepositoryList> {
-        self.client()?.list_repositories().await
-    }
-
-    async fn get_repository(&self, repository: &RepoId) -> Result<RepoId> {
-        self.client()?.get_repository(repository).await
-    }
-
-    async fn list_pull_request_metadata_options(
-        &self,
-        repository: &RepoId,
-    ) -> Result<PullRequestMetadataOptions> {
-        self.client()?
-            .list_pull_request_metadata_options(repository)
-            .await
-    }
-
-    async fn current_user(&self) -> Result<String> {
-        let (client, generation) = {
-            let state = self.state();
-            if let Some(login) = &state.current_user_login {
-                return Ok(login.clone());
+forward_to_client! {
+    impl GitHubRepositoryApi {
+        async fn list_repositories(&self) -> Result<RepositoryList>;
+        async fn get_repository(&self, repository: &RepoId) -> Result<RepoId>;
+        async fn list_pull_request_metadata_options(
+            &self,
+            repository: &RepoId,
+        ) -> Result<PullRequestMetadataOptions>;
+        custom {
+            async fn current_user(&self) -> Result<String> {
+                let (client, generation) = {
+                    let state = self.state();
+                    if let Some(login) = &state.current_user_login {
+                        return Ok(login.clone());
+                    }
+                    (
+                        state.client.clone().ok_or(GitHubError::Unauthenticated)?,
+                        state.generation,
+                    )
+                };
+                let login = client.current_user().await?;
+                self.cache_current_user_login(generation, login.clone())?;
+                Ok(login)
             }
-            (
-                state.client.clone().ok_or(GitHubError::Unauthenticated)?,
-                state.generation,
-            )
-        };
-        let login = client.current_user().await?;
-        self.cache_current_user_login(generation, login.clone())?;
-        Ok(login)
+        }
     }
 }
 
-#[async_trait]
-impl GitHubPullRequestApi for GitHubSession {
-    async fn get_pull_request_stack(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<harbor_domain::PullRequestStack> {
-        self.client()?
-            .get_pull_request_stack(repository, number)
-            .await
-    }
-    async fn list_pull_request_commits(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<Vec<PullRequestCommit>> {
-        self.client()?
-            .list_pull_request_commits(repository, number)
-            .await
+forward_to_client! {
+    impl GitHubPullRequestApi {
+        async fn get_pull_request_stack(
+            &self,
+            repository: &RepoId,
+            number: u64,
+        ) -> Result<harbor_domain::PullRequestStack>;
+        async fn list_pull_request_commits(
+            &self,
+            repository: &RepoId,
+            number: u64,
+        ) -> Result<Vec<PullRequestCommit>>;
     }
 }
 
-#[async_trait]
-impl GitHubWorkflowApi for GitHubSession {
-    async fn list_workflows(&self, repository: &RepoId) -> Result<Vec<Workflow>> {
-        self.client()?.list_workflows(repository).await
-    }
-
-    async fn list_repository_workflow_run_page(
-        &self,
-        repository: &RepoId,
-        page: usize,
-    ) -> Result<crate::WorkflowRunPage> {
-        self.client()?
-            .list_repository_workflow_run_page(repository, page)
-            .await
-    }
-
-    async fn list_workflow_run_page_for_workflow(
-        &self,
-        repository: &RepoId,
-        workflow_id: u64,
-        page: usize,
-    ) -> Result<crate::WorkflowRunPage> {
-        self.client()?
-            .list_workflow_run_page_for_workflow(repository, workflow_id, page)
-            .await
-    }
-
-    async fn list_workflow_jobs_for_run(
-        &self,
-        repository: &RepoId,
-        run_id: u64,
-        attempt: Option<u64>,
-    ) -> Result<Vec<WorkflowJob>> {
-        self.client()?
-            .list_workflow_jobs_for_run(repository, run_id, attempt)
-            .await
-    }
-
-    async fn workflow_run_log(
-        &self,
-        repository: &RepoId,
-        run_id: u64,
-        attempt: Option<u64>,
-    ) -> Result<String> {
-        self.client()?
-            .workflow_run_log(repository, run_id, attempt)
-            .await
+forward_to_client! {
+    impl GitHubWorkflowApi {
+        async fn list_workflows(&self, repository: &RepoId) -> Result<Vec<Workflow>>;
+        async fn list_repository_workflow_run_page(
+            &self,
+            repository: &RepoId,
+            page: usize,
+        ) -> Result<crate::WorkflowRunPage>;
+        async fn list_workflow_run_page_for_workflow(
+            &self,
+            repository: &RepoId,
+            workflow_id: u64,
+            page: usize,
+        ) -> Result<crate::WorkflowRunPage>;
+        async fn list_workflow_jobs_for_run(
+            &self,
+            repository: &RepoId,
+            run_id: u64,
+            attempt: Option<u64>,
+        ) -> Result<Vec<WorkflowJob>>;
+        async fn workflow_run_log(
+            &self,
+            repository: &RepoId,
+            run_id: u64,
+            attempt: Option<u64>,
+        ) -> Result<String>;
     }
 }
 
-#[async_trait]
-impl GitHubWorkflowMutationApi for GitHubSession {
-    async fn dispatch_workflow(
-        &self,
-        repository: &RepoId,
-        workflow_id: u64,
-        git_ref: &str,
-    ) -> Result<()> {
-        self.client()?
-            .dispatch_workflow(repository, workflow_id, git_ref)
-            .await
-    }
-
-    async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()> {
-        self.client()?.rerun_failed_jobs(repository, run_id).await
+forward_to_client! {
+    impl GitHubWorkflowMutationApi {
+        async fn dispatch_workflow(
+            &self,
+            repository: &RepoId,
+            workflow_id: u64,
+            git_ref: &str,
+        ) -> Result<()>;
+        async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()>;
     }
 }
 
-#[async_trait]
-impl GitHubReviewApi for GitHubSession {
-    async fn list_pull_request_reviews(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<Vec<PullRequestReview>> {
-        self.client()?
-            .list_pull_request_reviews(repository, number)
-            .await
-    }
-
-    async fn list_pull_request_comments(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<Vec<PullRequestComment>> {
-        self.client()?
-            .list_pull_request_comments(repository, number)
-            .await
-    }
-
-    async fn pull_request_review_comment_count(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        review_id: &str,
-    ) -> Result<usize> {
-        self.client()?
-            .pull_request_review_comment_count(repository, number, review_id)
-            .await
-    }
-
-    async fn list_review_threads(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
-    ) -> Result<Vec<ReviewThread>> {
-        self.client()?
-            .list_review_threads(repository, number, on_page)
-            .await
+forward_to_client! {
+    impl GitHubReviewApi {
+        async fn list_pull_request_reviews(
+            &self,
+            repository: &RepoId,
+            number: u64,
+        ) -> Result<Vec<PullRequestReview>>;
+        async fn list_pull_request_comments(
+            &self,
+            repository: &RepoId,
+            number: u64,
+        ) -> Result<Vec<PullRequestComment>>;
+        async fn pull_request_review_comment_count(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            review_id: &str,
+        ) -> Result<usize>;
+        async fn list_review_threads(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
+        ) -> Result<Vec<ReviewThread>>;
     }
 }
 
-#[async_trait]
-impl GitHubReviewMutationApi for GitHubSession {
-    async fn submit_pull_request_review(
-        &self,
-        pull_request_review_node_id: &str,
-        event: SubmitPullRequestReviewEvent,
-        body: Option<&str>,
-    ) -> Result<()> {
-        self.client()?
-            .submit_pull_request_review(pull_request_review_node_id, event, body)
-            .await
-    }
-
-    async fn create_pull_request_review_comment(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        commit_id: &str,
-        range: &ReviewCommentRange,
-        body: &str,
-    ) -> Result<()> {
-        self.client()?
-            .create_pull_request_review_comment(repository, number, commit_id, range, body)
-            .await
-    }
-
-    async fn start_pull_request_review(
-        &self,
-        pull_request_node_id: &str,
-        commit_id: &str,
-        range: &ReviewCommentRange,
-        body: &str,
-    ) -> Result<String> {
-        self.client()?
-            .start_pull_request_review(pull_request_node_id, commit_id, range, body)
-            .await
-    }
-
-    async fn add_pending_review_thread(
-        &self,
-        pull_request_review_node_id: &str,
-        range: &ReviewCommentRange,
-        body: &str,
-    ) -> Result<()> {
-        self.client()?
-            .add_pending_review_thread(pull_request_review_node_id, range, body)
-            .await
-    }
-
-    async fn add_review_thread_reply(
-        &self,
-        thread_id: &str,
-        pull_request_review_node_id: Option<&str>,
-        body: &str,
-    ) -> Result<()> {
-        self.client()?
-            .add_review_thread_reply(thread_id, pull_request_review_node_id, body)
-            .await
-    }
-
-    async fn resolve_review_thread(&self, thread_id: &str) -> Result<()> {
-        self.client()?.resolve_review_thread(thread_id).await
-    }
-
-    async fn unresolve_review_thread(&self, thread_id: &str) -> Result<()> {
-        self.client()?.unresolve_review_thread(thread_id).await
-    }
-
-    async fn update_review_comment(&self, comment_id: &str, body: &str) -> Result<()> {
-        self.client()?.update_review_comment(comment_id, body).await
-    }
-
-    async fn delete_review_comment(&self, comment_id: &str) -> Result<()> {
-        self.client()?.delete_review_comment(comment_id).await
-    }
-
-    async fn add_review_comment_reaction(
-        &self,
-        comment_id: &str,
-        content: ReactionContent,
-    ) -> Result<()> {
-        self.client()?
-            .add_review_comment_reaction(comment_id, content)
-            .await
-    }
-
-    async fn remove_review_comment_reaction(
-        &self,
-        comment_id: &str,
-        content: ReactionContent,
-    ) -> Result<()> {
-        self.client()?
-            .remove_review_comment_reaction(comment_id, content)
-            .await
+forward_to_client! {
+    impl GitHubReviewMutationApi {
+        async fn submit_pull_request_review(
+            &self,
+            pull_request_review_node_id: &str,
+            event: SubmitPullRequestReviewEvent,
+            body: Option<&str>,
+        ) -> Result<()>;
+        async fn create_pull_request_review_comment(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            commit_id: &str,
+            range: &ReviewCommentRange,
+            body: &str,
+        ) -> Result<()>;
+        async fn start_pull_request_review(
+            &self,
+            pull_request_node_id: &str,
+            commit_id: &str,
+            range: &ReviewCommentRange,
+            body: &str,
+        ) -> Result<String>;
+        async fn add_pending_review_thread(
+            &self,
+            pull_request_review_node_id: &str,
+            range: &ReviewCommentRange,
+            body: &str,
+        ) -> Result<()>;
+        async fn add_review_thread_reply(
+            &self,
+            thread_id: &str,
+            pull_request_review_node_id: Option<&str>,
+            body: &str,
+        ) -> Result<()>;
+        async fn resolve_review_thread(&self, thread_id: &str) -> Result<()>;
+        async fn unresolve_review_thread(&self, thread_id: &str) -> Result<()>;
+        async fn update_review_comment(&self, comment_id: &str, body: &str) -> Result<()>;
+        async fn delete_review_comment(&self, comment_id: &str) -> Result<()>;
+        async fn add_review_comment_reaction(
+            &self,
+            comment_id: &str,
+            content: ReactionContent,
+        ) -> Result<()>;
+        async fn remove_review_comment_reaction(
+            &self,
+            comment_id: &str,
+            content: ReactionContent,
+        ) -> Result<()>;
     }
 }
 
-#[async_trait]
-impl GitHubPullRequestMutationApi for GitHubSession {
-    async fn mark_pull_request_file_viewed(
-        &self,
-        pull_request_node_id: &str,
-        path: &str,
-    ) -> Result<()> {
-        self.client()?
-            .mark_pull_request_file_viewed(pull_request_node_id, path)
-            .await
-    }
-
-    async fn unmark_pull_request_file_viewed(
-        &self,
-        pull_request_node_id: &str,
-        path: &str,
-    ) -> Result<()> {
-        self.client()?
-            .unmark_pull_request_file_viewed(pull_request_node_id, path)
-            .await
-    }
-
-    async fn merge_pull_request_stack(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        head_sha: &str,
-        action: harbor_domain::StackMergeAction,
-    ) -> Result<harbor_domain::StackMergeOutcome> {
-        self.client()?
-            .merge_pull_request_stack(repository, number, head_sha, action)
-            .await
-    }
-    async fn update_pull_request_body(&self, pull_request_node_id: &str, body: &str) -> Result<()> {
-        self.client()?
-            .update_pull_request_body(pull_request_node_id, body)
-            .await
-    }
-
-    async fn request_pull_request_reviewer(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        reviewer: &str,
-    ) -> Result<()> {
-        self.client()?
-            .request_pull_request_reviewer(repository, number, reviewer)
-            .await
-    }
-
-    async fn add_pull_request_assignee(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        assignee: &str,
-    ) -> Result<()> {
-        self.client()?
-            .add_pull_request_assignee(repository, number, assignee)
-            .await
-    }
-
-    async fn add_pull_request_label(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        label: &str,
-    ) -> Result<()> {
-        self.client()?
-            .add_pull_request_label(repository, number, label)
-            .await
-    }
-
-    async fn create_pull_request_comment(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        body: &str,
-    ) -> Result<()> {
-        self.client()?
-            .create_pull_request_comment(repository, number, body)
-            .await
-    }
-
-    async fn approve_pull_request(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        body: Option<&str>,
-    ) -> Result<()> {
-        self.client()?
-            .approve_pull_request(repository, number, body)
-            .await
-    }
-
-    async fn request_pull_request_changes(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        body: &str,
-    ) -> Result<()> {
-        self.client()?
-            .request_pull_request_changes(repository, number, body)
-            .await
-    }
-
-    async fn merge_pull_request(
-        &self,
-        repository: &RepoId,
-        number: u64,
-        head_sha: &str,
-        method: MergeMethod,
-    ) -> Result<()> {
-        self.client()?
-            .merge_pull_request(repository, number, head_sha, method)
-            .await
-    }
-
-    async fn merge_pull_request_when_ready(
-        &self,
-        pull_request_node_id: &str,
-        head_sha: &str,
-    ) -> Result<()> {
-        self.client()?
-            .merge_pull_request_when_ready(pull_request_node_id, head_sha)
-            .await
+forward_to_client! {
+    impl GitHubPullRequestMutationApi {
+        async fn mark_pull_request_file_viewed(
+            &self,
+            pull_request_node_id: &str,
+            path: &str,
+        ) -> Result<()>;
+        async fn unmark_pull_request_file_viewed(
+            &self,
+            pull_request_node_id: &str,
+            path: &str,
+        ) -> Result<()>;
+        async fn merge_pull_request_stack(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            head_sha: &str,
+            action: harbor_domain::StackMergeAction,
+        ) -> Result<harbor_domain::StackMergeOutcome>;
+        async fn update_pull_request_body(
+            &self,
+            pull_request_node_id: &str,
+            body: &str,
+        ) -> Result<()>;
+        async fn request_pull_request_reviewer(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            reviewer: &str,
+        ) -> Result<()>;
+        async fn add_pull_request_assignee(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            assignee: &str,
+        ) -> Result<()>;
+        async fn add_pull_request_label(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            label: &str,
+        ) -> Result<()>;
+        async fn create_pull_request_comment(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            body: &str,
+        ) -> Result<()>;
+        async fn approve_pull_request(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            body: Option<&str>,
+        ) -> Result<()>;
+        async fn request_pull_request_changes(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            body: &str,
+        ) -> Result<()>;
+        async fn merge_pull_request(
+            &self,
+            repository: &RepoId,
+            number: u64,
+            head_sha: &str,
+            method: MergeMethod,
+        ) -> Result<()>;
+        async fn merge_pull_request_when_ready(
+            &self,
+            pull_request_node_id: &str,
+            head_sha: &str,
+        ) -> Result<()>;
     }
 }
 
-#[async_trait]
-impl GitHubNotificationApi for GitHubSession {
-    async fn list_notifications(
-        &self,
-        validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
-        self.client()?.list_notifications(validator).await
-    }
-
-    async fn update_notification_thread(
-        &self,
-        thread_id: &str,
-        action: NotificationThreadAction,
-    ) -> Result<()> {
-        self.client()?
-            .update_notification_thread(thread_id, action)
-            .await
-    }
-
-    async fn mark_all_notifications_read(&self) -> Result<()> {
-        self.client()?.mark_all_notifications_read().await
+forward_to_client! {
+    impl GitHubNotificationApi {
+        async fn list_notifications(
+            &self,
+            validator: Option<HttpCacheValidator>,
+        ) -> Result<ConditionalFetch<Vec<NotificationThread>>>;
+        async fn update_notification_thread(
+            &self,
+            thread_id: &str,
+            action: NotificationThreadAction,
+        ) -> Result<()>;
+        async fn mark_all_notifications_read(&self) -> Result<()>;
     }
 }
 
