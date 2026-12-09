@@ -97,7 +97,7 @@ impl AppView {
         if self.current_github_auth_source() == Some(GitHubAuthSource::OAuth) {
             self.probe_github_cli_availability(cx);
         }
-        self.status = "Opened settings".to_string();
+        self.set_status("Opened settings".to_string(), cx);
         self.open_settings_dialog(window, cx);
         cx.notify();
     }

@@ -39,7 +39,7 @@ impl AppView {
 
         self.auth.status = GitHubAuthStatus::Loading;
         self.auth.popover_open = false;
-        self.status = "Starting GitHub sign in".to_string();
+        self.set_status("Starting GitHub sign in".to_string(), cx);
         let task = cx.background_spawn(async move { start_oauth_device_flow(client_id).await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
@@ -67,7 +67,7 @@ impl AppView {
                         Err(error) => {
                             view.auth.status = GitHubAuthStatus::Failed(error.to_string());
                             view.auth.popover_open = true;
-                            view.status = format!("Failed to start GitHub sign in: {error}");
+                            view.set_status(format!("Failed to start GitHub sign in: {error}"), cx);
                         }
                     }
 
@@ -96,7 +96,7 @@ impl AppView {
         };
 
         self.settings.auth_switch_status = Some(AuthSwitchStatus::StartingOAuth);
-        self.status = "Starting GitHub OAuth switch".to_string();
+        self.set_status("Starting GitHub OAuth switch".to_string(), cx);
         let task = cx.background_spawn(async move { start_oauth_device_flow(client_id).await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
@@ -125,7 +125,7 @@ impl AppView {
                             let message = format!("Failed to start GitHub OAuth: {error}");
                             view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(message.clone()));
-                            view.status = message;
+                            view.set_status(message, cx);
                         }
                     }
 
@@ -210,7 +210,7 @@ impl AppView {
                             if !view.github_api.has_auth() {
                                 view.show_github_sign_in_required(cx);
                             }
-                            view.status = format!("GitHub sign in failed: {error}");
+                            view.set_status(format!("GitHub sign in failed: {error}"), cx);
                         }
                     }
                     cx.notify();
@@ -252,7 +252,7 @@ impl AppView {
                             let message = format!("GitHub OAuth switch failed: {error}");
                             view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(message.clone()));
-                            view.status = message;
+                            view.set_status(message, cx);
                         }
                     }
                     cx.notify();
@@ -292,9 +292,9 @@ impl AppView {
                                     format!("Signed in, but failed to save GitHub auth: {error}");
                             } else if let Err(error) = write_source_result {
                                 view.auth.status = GitHubAuthStatus::Failed(error.clone());
-                                view.status = format!(
+                                view.set_status(format!(
                                     "Signed in, but failed to save GitHub auth preference: {error}"
-                                );
+                                ), cx);
                             }
                             cx.notify();
                         },
@@ -307,7 +307,10 @@ impl AppView {
                 if !self.github_api.has_auth() {
                     self.show_github_sign_in_required(cx);
                 }
-                self.status = format!("Failed to configure GitHub OAuth token: {error}");
+                self.set_status(
+                    format!("Failed to configure GitHub OAuth token: {error}"),
+                    cx,
+                );
             }
         }
     }

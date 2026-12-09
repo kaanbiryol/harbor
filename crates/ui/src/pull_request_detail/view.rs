@@ -7,7 +7,7 @@ use gpui::{
 };
 use harbor_domain::{
     ChecksSummary, Label, PullRequest, PullRequestPerson, PullRequestRef, RepoId,
-    preferences::AppPreferences,
+    checks::CheckRunFilter, preferences::AppPreferences,
 };
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
@@ -15,7 +15,7 @@ use harbor_sync::SyncTarget;
 
 use crate::{
     actions::{PanelTab, PullRequestMetadataField},
-    pull_request_detail::panels::{CheckRunFilter, DiffListItem},
+    pull_request_detail::panels::DiffListItem,
 };
 
 use super::{
@@ -405,30 +405,6 @@ impl PullRequestDetailView {
         }
     }
 
-    /// Drops the open pull request and everything loaded for it.
-    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
-        self.set_pull_request(None);
-        self.clear_selected_pull_request_detail_state(cx);
-        self.sync_diff_list_items(cx);
-        cx.notify();
-    }
-
-    /// Forgets everything loaded for the signed-in account.
-    pub(crate) fn clear_account_content(&mut self, cx: &mut Context<Self>) {
-        self.tasks.cancel_all();
-        self.account = DetailAccount::default();
-        self.diff_display = Default::default();
-        self.action_runtime = Default::default();
-        self.pull_request_editor.metadata_options = Default::default();
-        self.repository_actions_state.clear();
-        self.set_pull_request(None);
-        self.clear_selected_pull_request_detail_state(cx);
-        self.overview_state.clear_cached_content();
-        self.clear_diff_list_items();
-        self.active_tab = PanelTab::Overview;
-        cx.notify();
-    }
-
     /// Forgets the Actions tab's runs when the workspace moves to another repository.
     pub(crate) fn reset_repository_actions(&mut self, repository: RepoId, same_repository: bool) {
         self.repository_actions_state
@@ -442,19 +418,6 @@ impl PullRequestDetailView {
                 .action_runs
                 .scroll_to(ListOffset::default());
         }
-    }
-
-    /// Drops loaded detail and errors while the inbox reloads from scratch.
-    pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
-        self.selected.detail.clear_errors();
-        self.action_runtime.clear_errors();
-        self.tasks.cancel_selected_pull_request_tasks();
-        self.selected.reviews = Default::default();
-        self.overview_state.clear_content();
-        self.review_state.reset_for_selection();
-        self.selected.changed_files.reset();
-        self.clear_detail_loaded_state();
-        self.sync_diff_list_items(cx);
     }
 
     pub(in crate::pull_request_detail) fn mark_sync_success(

@@ -3,17 +3,17 @@ use std::sync::Arc;
 use gpui::TestAppContext;
 use harbor_domain::{
     CheckConclusion, CheckStatus, ChecksSummary, MergeState, ReviewDecision, ReviewThreadState,
+    checks::CheckRunFilter,
 };
 use harbor_logs::parse_workflow_log;
 
 use crate::{
     actions::PanelTab,
-    pull_request_detail::panels::CheckRunFilter,
     test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
     workspace::test_support::FakeGitHubApi,
 };
 
-use super::init_workspace_service_test;
+use super::{init_workspace_service_test, init_workspace_with_inbox};
 
 #[gpui::test]
 async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContext) {
@@ -21,11 +21,9 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
     let mut updated_pull_request = pull_request();
     updated_pull_request.title = "Updated title".to_string();
     api.push_pull_request_detail(Ok(updated_pull_request.clone()));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request_metadata_only(cx);
         });
@@ -45,11 +43,9 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
 #[gpui::test]
 async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Overview;
         });
@@ -84,11 +80,9 @@ async fn commit_diff_files_receive_syntax_highlights(cx: &mut TestAppContext) {
             .to_string(),
     );
     api.push_files(Ok(vec![file]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, cx| {
             detail.select_commit("commit-sha".to_string(), cx);
         });
@@ -123,11 +117,9 @@ async fn commit_diff_syntax_highlighting_completes_for_all_files(cx: &mut TestAp
         })
         .collect();
     api.push_files(Ok(files));
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, cx| {
             detail.select_commit("commit-sha".to_string(), cx);
         });
@@ -167,11 +159,13 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
     second_pull_request.title = "Selected detail".to_string();
     second_pull_request.head_sha = "def456".to_string();
     api.push_pull_request_detail(Ok(stale_detail));
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = init_workspace_with_inbox(
+        cx,
+        api,
+        vec![first_pull_request, second_pull_request.clone()],
+    );
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![first_pull_request, second_pull_request.clone()], cx);
-        view.select_pull_request_row(0, cx);
         let generation_before = view.detail.read(cx).review_state.review_data_generation();
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request(cx);
@@ -220,11 +214,9 @@ async fn selected_metadata_replace_preserves_cached_row_signals(cx: &mut TestApp
     metadata.checks_summary = ChecksSummary::default();
     metadata.unresolved_threads = 0;
     metadata.created_at = None;
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![row_pull_request.clone()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![row_pull_request.clone()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, cx| {
             detail.replace_selected_pull_request_preserving_row_fields(metadata, cx);
         });
@@ -248,11 +240,10 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
     let mut second_pull_request = pull_request();
     second_pull_request.number = 8;
     second_pull_request.head_sha = "def456".to_string();
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) =
+        init_workspace_with_inbox(cx, api, vec![first_pull_request, second_pull_request]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail
                 .selected
@@ -437,11 +428,13 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
     let mut second_pull_request = pull_request();
     second_pull_request.number = 8;
     second_pull_request.head_sha = "def456".to_string();
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(
+        cx,
+        api.clone(),
+        vec![first_pull_request, second_pull_request],
+    );
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail
                 .selected
@@ -529,11 +522,10 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
     let mut second_pull_request = pull_request();
     second_pull_request.number = 8;
     second_pull_request.head_sha = "def456".to_string();
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) =
+        init_workspace_with_inbox(cx, api, vec![first_pull_request, second_pull_request]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail.selected.detail.apply_details_success();
         });
@@ -585,10 +577,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
         conclusion: Some(harbor_domain::WorkflowConclusion::Skipped),
         steps: vec![],
     }]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail
                 .selected
@@ -648,9 +638,8 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     let api = Arc::new(FakeGitHubApi::default());
     api.push_workflow_jobs(Ok(Vec::new()));
     let old_logs = api.pending_workflow_logs();
-    let (view, cx) = init_workspace_service_test(cx, api);
+    let (view, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
         view.update_detail(cx, |detail, _| {
             detail
                 .selected
@@ -691,10 +680,8 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     api.push_workflow_logs(Ok(
         "Test\tSetup\tok\nTest\tRun tests\t::error::failed".into()
     ));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail
                 .selected
@@ -865,9 +852,8 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
     let mut new_file = patched_diff_file();
     new_file.path = "new-head.rs".into();
     api.push_files(Ok(vec![new_file]));
-    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    let (view, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request(cx);
         });
@@ -919,10 +905,10 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
     let mut second_pull_request = pull_request();
     second_pull_request.number = 8;
     second_pull_request.head_sha = "def456".to_string();
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) =
+        init_workspace_with_inbox(cx, api, vec![first_pull_request, second_pull_request]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
         view.select_pull_request_row(1, cx);
         view.update_detail(cx, |detail, _| {
             detail
@@ -970,11 +956,9 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
 async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_files(Ok(vec![patched_diff_file()]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, cx| {
             detail.select_commit("commit-sha".to_string(), cx);
         });
@@ -1041,9 +1025,9 @@ async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) 
 
 #[gpui::test]
 async fn detail_updates_and_errors_reach_the_workspace(cx: &mut TestAppContext) {
-    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    let (view, cx) =
+        init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
         view.update_detail(cx, |detail, cx| {
             detail.update_selected_pull_request(
                 crate::pull_request_detail::PullRequestPatch::Body(Some("Updated".to_string())),

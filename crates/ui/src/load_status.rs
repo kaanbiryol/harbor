@@ -46,12 +46,6 @@ impl LoadStatus {
             Self::Idle | Self::Loading | Self::Loaded => None,
         }
     }
-
-    pub(crate) fn clear_error(&mut self) {
-        if matches!(self, Self::Failed(_)) {
-            self.reset();
-        }
-    }
 }
 
 #[cfg(test)]

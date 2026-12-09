@@ -1,7 +1,13 @@
 use crate::gpui_component::WindowExt;
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
-use harbor_domain::{MergeMethod, PullRequestRef};
+use harbor_domain::{
+    MergeMethod, PullRequestRef,
+    pull_request_signals::{
+        MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
+        review_action_blocker,
+    },
+};
 
 use crate::{
     actions::{
@@ -10,13 +16,7 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    pull_request_detail::{
-        PullRequestDetailView, ReviewActionCommentTarget,
-        panels::{
-            MergeBlocker, merge_blocker, merge_when_ready_blocker,
-            merge_without_requirements_blocker, review_action_blocker,
-        },
-    },
+    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
 };
 
 impl PullRequestDetailView {

@@ -62,7 +62,6 @@ impl PullRequestDetailView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.context.auth_generation;
         if !self.selected.detail.files_load.should_load() {
             return;
         }
@@ -71,85 +70,91 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
-        self.tasks.set_selected_pull_request_task(
-            SelectedPullRequestTaskKind::Files,
-            cx.spawn({
-                let pull_request = load.pull_request;
-                let head_sha = load.head_sha;
-                let highlight_theme = cx.theme().highlight_theme.clone();
-
-                async move |this, cx| {
-                    let refresh = cx
-                        .background_spawn({
-                            async move {
-                                refresh_pull_request_files(
-                                    github_api.as_ref(),
-                                    store.as_ref(),
-                                    &pull_request,
-                                    &head_sha,
-                                )
-                                .await
-                            }
-                        })
-                        .await;
-                    let result = match refresh.result {
-                        Ok(files) => Ok(cx
-                            .background_spawn(async move {
-                                let diffs = parse_files(&files);
-                                (files, diffs)
-                            })
-                            .await),
-                        Err(error) => Err(error),
-                    };
-                    let update_detail_key = detail_key.clone();
-
-                    let Some(files_for_syntax) = this
-                        .update_in_session_or_log(
-                            cx,
-                            auth_generation,
-                            "failed to update pull request file state",
-                            move |view, cx| {
-                                view.apply_pull_request_files_result(
-                                    &update_detail_key,
-                                    result,
-                                    refresh.cache_error,
-                                    cx,
-                                )
-                            },
-                        )
-                        .flatten()
-                    else {
-                        return;
-                    };
-
-                    Self::highlight_diff_files_progressively(
-                        &this,
-                        cx,
-                        detail_key,
-                        None,
-                        files_for_syntax,
-                        highlight_theme,
-                    )
-                    .await;
-                }
-            }),
+        let pull_request = load.pull_request;
+        let head_sha = load.head_sha;
+        let number = pull_request.number;
+        self.spawn_diff_files_load(
+            detail_key,
+            None,
+            "failed to update pull request file state",
+            async move {
+                let refresh = refresh_pull_request_files(
+                    github_api.as_ref(),
+                    store.as_ref(),
+                    &pull_request,
+                    &head_sha,
+                )
+                .await;
+                (refresh.result, refresh.cache_error)
+            },
+            move |view, result, cx| view.apply_pull_request_files_result(number, result, cx),
+            cx,
         );
+    }
+
+    /// Fetches and parses diff files off the UI thread and hands them to `apply` if the pull
+    /// request is still selected. Files that `apply` reports as shown are then highlighted
+    /// progressively.
+    pub(super) fn spawn_diff_files_load(
+        &mut self,
+        detail_key: PullRequestDetailCacheKey,
+        commit_sha: Option<String>,
+        context: &'static str,
+        fetch: impl Future<Output = (harbor_github::Result<Vec<DiffFile>>, Option<StorageError>)>
+        + Send
+        + 'static,
+        apply: impl FnOnce(&mut Self, PullRequestFilesResult, &mut Context<Self>) -> bool + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let auth_generation = self.context.auth_generation;
+        let highlight_theme = cx.theme().highlight_theme.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let (result, cache_error) = cx.background_spawn(fetch).await;
+            let result = match result {
+                Ok(files) => Ok(cx
+                    .background_spawn(async move {
+                        let diffs = parse_files(&files);
+                        (files, diffs)
+                    })
+                    .await),
+                Err(error) => Err(error),
+            };
+            let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());
+            let update_detail_key = detail_key.clone();
+            let shown =
+                this.update_in_session_or_log(cx, auth_generation, context, move |view, cx| {
+                    if !view.selected_pull_request_matches(&update_detail_key) {
+                        return false;
+                    }
+                    view.report_cache_error(cache_error, cx);
+                    apply(view, result, cx)
+                });
+            if shown != Some(true) {
+                return;
+            }
+            if let Some(files) = files_for_syntax {
+                Self::highlight_diff_files_progressively(
+                    &this,
+                    cx,
+                    detail_key,
+                    commit_sha,
+                    files,
+                    highlight_theme,
+                )
+                .await;
+            }
+        });
+        self.tasks
+            .set_selected_pull_request_task(SelectedPullRequestTaskKind::Files, task);
     }
 
     fn apply_pull_request_files_result(
         &mut self,
-        detail_key: &PullRequestDetailCacheKey,
+        number: u64,
         result: PullRequestFilesResult,
-        cache_error: Option<StorageError>,
         cx: &mut Context<Self>,
-    ) -> Option<Vec<DiffFile>> {
-        if !self.selected_pull_request_matches(detail_key) {
-            return None;
-        }
-        let number = detail_key.pull_request().number;
-
-        self.report_cache_error(cache_error, cx);
-        let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());
+    ) -> bool {
+        let shown = result.is_ok();
         match result {
             Ok((files, diffs)) => {
                 let count = files.len();
@@ -201,6 +206,6 @@ impl PullRequestDetailView {
 
         self.cache_current_pull_request_detail_snapshot(cx);
         cx.notify();
-        files_for_syntax
+        shown
     }
 }

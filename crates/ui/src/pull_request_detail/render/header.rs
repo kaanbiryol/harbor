@@ -13,7 +13,9 @@ use gpui::{
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestState,
-    pull_request_signals::{MergeActionPlan, MergeControl, merge_action_plan},
+    pull_request_signals::{
+        MergeActionPlan, MergeControl, merge_action_plan, review_action_blocker,
+    },
 };
 
 use crate::{
@@ -26,10 +28,7 @@ use crate::{
     icons::Octicon,
     palette::render_key_hint,
     people::{link_to_profile, render_avatar},
-    pull_request_detail::{
-        PullRequestDetailView,
-        panels::{merge_blocker_summary, review_action_blocker},
-    },
+    pull_request_detail::{PullRequestDetailView, panels::merge_blocker_summary},
     visual::{color, layout},
 };
 

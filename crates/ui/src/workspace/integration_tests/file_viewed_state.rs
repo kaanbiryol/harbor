@@ -10,17 +10,15 @@ use crate::{
     workspace::test_support::FakeGitHubApi,
 };
 
-use super::{github_error, init_workspace_service_test};
+use super::{github_error, init_workspace_service_test, init_workspace_with_inbox};
 
 #[gpui::test]
 async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_mark_file_viewed(Ok(()));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, _| {
             detail
@@ -53,11 +51,9 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
 async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_unmark_file_viewed(Ok(()));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         let mut file = patched_diff_file();
         file.viewed_state = FileViewedState::Viewed;
         let files = vec![file];
@@ -96,11 +92,9 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
 async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_mark_file_viewed(Err(github_error("viewed state update failed")));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, _| {
             detail

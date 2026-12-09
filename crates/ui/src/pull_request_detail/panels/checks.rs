@@ -23,7 +23,7 @@ use crate::widgets::{
 const CHECK_GROUP_HEADER_HEIGHT: f32 = 42.0;
 const CHECK_RUN_ROW_HEIGHT: f32 = 40.0;
 
-pub(crate) use harbor_domain::checks::CheckRunFilter;
+use harbor_domain::checks::CheckRunFilter;
 use harbor_domain::checks::{
     CheckPanelRow, CheckRunGroup, actions_run_id, check_panel_rows, check_run_display_name,
 };

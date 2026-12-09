@@ -35,7 +35,7 @@ impl AppView {
 
         self.settings.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
         self.auth.cli_availability = GitHubCliAvailability::Checking;
-        self.status = "Checking GitHub CLI authentication".to_string();
+        self.set_status("Checking GitHub CLI authentication".to_string(), cx);
         let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
@@ -61,7 +61,7 @@ impl AppView {
                                         format!("Failed to configure GitHub CLI auth: {error}");
                                     view.settings.auth_switch_status =
                                         Some(AuthSwitchStatus::Failed(message.clone()));
-                                    view.status = message;
+                                    view.set_status(message, cx);
                                 }
                             }
                         }
@@ -69,7 +69,7 @@ impl AppView {
                             let reason = view.record_github_cli_failure(error);
                             view.settings.auth_switch_status =
                                 Some(AuthSwitchStatus::Failed(reason.to_string()));
-                            view.status = reason.to_string();
+                            view.set_status(reason.to_string(), cx);
                         }
                     }
 
@@ -87,7 +87,7 @@ impl AppView {
         self.auth.status = GitHubAuthStatus::Loading;
         self.auth.popover_open = false;
         self.auth.cli_availability = GitHubCliAvailability::Checking;
-        self.status = "Checking GitHub CLI authentication".to_string();
+        self.set_status("Checking GitHub CLI authentication".to_string(), cx);
         let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
@@ -122,7 +122,7 @@ impl AppView {
                             let reason = view.record_github_cli_failure(error);
                             view.auth.status = GitHubAuthStatus::SignedOut;
                             view.show_github_sign_in_required(cx);
-                            view.status = reason.to_string();
+                            view.set_status(reason.to_string(), cx);
                         }
                     }
 
@@ -157,8 +157,11 @@ impl AppView {
 
                     if let Err(error) = write_source_result {
                         view.auth.status = GitHubAuthStatus::Failed(error.clone());
-                        view.status = format!(
-                            "Signed in with GitHub CLI, but failed to save auth source: {error}"
+                        view.set_status(
+                            format!(
+                                "Signed in with GitHub CLI, but failed to save auth source: {error}"
+                            ),
+                            cx,
                         );
                     }
 

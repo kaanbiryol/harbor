@@ -1,22 +1,21 @@
 use crate::gpui_component::{Icon, StyledExt};
 use gpui::{AnyElement, Context, Div, Stateful, div, prelude::*, px};
-use harbor_domain::{MergeState, PullRequest, ReviewDecision, checks::ChecksOutcome};
-
-use crate::pull_request_detail::panels::{
-    PullRequestMergeQueueStatus, pull_request_merge_queue_status,
+use harbor_domain::{
+    MergeState, PullRequest, ReviewDecision,
+    checks::ChecksOutcome,
+    pull_request_signals::{
+        MergeReadiness, PullRequestMergeQueueStatus, PullRequestReadiness, ReviewReadiness,
+        merge_readiness as classify_merge_readiness, pull_request_merge_queue_status,
+        pull_request_readiness as classify_pull_request_readiness,
+        review_readiness as classify_review_readiness,
+    },
 };
+
 use crate::{
     actions::PanelTab,
     icons::Octicon,
     pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, tone_colors},
-};
-
-use crate::pull_request_detail::panels::{
-    MergeReadiness, PullRequestReadiness, ReviewReadiness,
-    merge_readiness as classify_merge_readiness,
-    pull_request_readiness as classify_pull_request_readiness,
-    review_readiness as classify_review_readiness,
 };
 
 struct MergeChecklistItem {

@@ -53,7 +53,7 @@ impl AppView {
                     view.update(cx, |view, cx| {
                         view.set_overlay_open(Overlay::InboxFilters, *open, cx);
                         if *open {
-                            view.status = "Pull request filters opened".to_string();
+                            view.set_status("Pull request filters opened".to_string(), cx);
                         }
                         cx.notify();
                     });

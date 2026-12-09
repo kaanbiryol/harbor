@@ -1,12 +1,35 @@
+//! Every way the detail view drops state, from the narrowest to the widest:
+//!
+//! 1. `clear_detail_loaded_state` marks every section as not loaded, so it loads again.
+//! 2. `reset_for_inbox_reload` also drops reviews, changed-file state and overview content,
+//!    but keeps the reader's place: active commit, diff position, scrolls and the log panel.
+//! 3. `reset_selection_scoped_state` drops everything scoped to the selected pull request.
+//! 4. `clear_selected_pull_request_detail_state` also drops overview content and scrolls.
+//! 5. `clear` also drops the pull request itself.
+//! 6. `clear_account_content` also drops everything loaded for the signed-in account.
+
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
-use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};
+use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, view::DetailAccount};
+use crate::actions::PanelTab;
 
 impl PullRequestDetailView {
     pub(crate) fn clear_detail_loaded_state(&mut self) {
         self.selected.detail.reset_for_selection();
         self.close_overlay(DetailOverlay::Stack);
         self.selected.reviews.reset_reviews_load();
+    }
+
+    /// Drops loaded detail and errors while the inbox reloads from scratch.
+    pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
+        self.tasks.cancel_selected_pull_request_tasks();
+        self.clear_detail_loaded_state();
+        self.selected.reviews = Default::default();
+        self.selected.changed_files.reset();
+        self.overview_state.clear_content();
+        self.review_state.reset_for_selection();
+        self.action_runtime.clear_errors();
+        self.sync_diff_list_items(cx);
     }
 
     /// Clears everything scoped to the selected pull request. Fresh loads and cache
@@ -28,6 +51,30 @@ impl PullRequestDetailView {
         self.reset_selection_scoped_state(cx);
         self.overview_state.clear_content();
         self.reset_detail_scrolls();
+    }
+
+    /// Drops the open pull request and everything loaded for it.
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.set_pull_request(None);
+        self.clear_selected_pull_request_detail_state(cx);
+        self.sync_diff_list_items(cx);
+        cx.notify();
+    }
+
+    /// Forgets everything loaded for the signed-in account.
+    pub(crate) fn clear_account_content(&mut self, cx: &mut Context<Self>) {
+        self.tasks.cancel_all();
+        self.account = DetailAccount::default();
+        self.diff_display = Default::default();
+        self.action_runtime = Default::default();
+        self.pull_request_editor.metadata_options = Default::default();
+        self.repository_actions_state.clear();
+        self.set_pull_request(None);
+        self.clear_selected_pull_request_detail_state(cx);
+        self.overview_state.clear_cached_content();
+        self.clear_diff_list_items();
+        self.active_tab = PanelTab::Overview;
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn clear_overview_comment_input(

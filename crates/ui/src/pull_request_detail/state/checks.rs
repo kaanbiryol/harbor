@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::pull_request_detail::panels::CheckRunFilter;
+use harbor_domain::checks::CheckRunFilter;
 
 pub(crate) struct ChecksUiState {
     pub(crate) expanded_groups: HashSet<String>,

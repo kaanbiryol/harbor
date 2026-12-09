@@ -3,7 +3,9 @@ use harbor_domain::PullRequest;
 use crate::{
     test_fixtures::patched_diff_file,
     test_support::{assert_calls_unordered, github_error},
-    workspace::test_support::{FakeGitHubApi, init_workspace_service_test},
+    workspace::test_support::{
+        FakeGitHubApi, init_workspace_service_test, init_workspace_with_inbox,
+    },
 };
 
 mod auth;

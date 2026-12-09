@@ -62,7 +62,7 @@ impl AppView {
         if !self.github_api.has_auth() {
             self.show_github_sign_in_required(cx);
         }
-        self.status = "Failed to load GitHub credentials".to_string();
+        self.set_status("Failed to load GitHub credentials".to_string(), cx);
     }
 
     pub(in crate::workspace) fn open_github_auth_popover(&mut self, cx: &mut Context<Self>) {
@@ -79,7 +79,7 @@ impl AppView {
 
         match &self.auth.status {
             GitHubAuthStatus::SigningIn { .. } => {
-                self.status = "Waiting for GitHub authorization".to_string();
+                self.set_status("Waiting for GitHub authorization".to_string(), cx);
             }
             GitHubAuthStatus::MissingClientId | GitHubAuthStatus::Failed(_) => {
                 self.auth.status = GitHubAuthStatus::SignedOut;
@@ -189,7 +189,7 @@ impl AppView {
         self.show_github_sign_in_required(cx);
         self.probe_github_cli_availability(cx);
         match clear_result {
-            Ok(()) => self.status = "Signed out of GitHub".to_string(),
+            Ok(()) => self.set_status("Signed out of GitHub".to_string(), cx),
             Err(error) => self.report_error(
                 format!("Signed out locally, but failed to clear client: {error}"),
                 cx,
@@ -240,10 +240,13 @@ impl AppView {
         };
         self.settings.auth_switch_status = None;
         self.auth.popover_open = false;
-        self.status = match source {
-            GitHubAuthSource::OAuth => "Signed in to GitHub".to_string(),
-            GitHubAuthSource::GhCli => "Signed in with GitHub CLI".to_string(),
-        };
+        self.set_status(
+            match source {
+                GitHubAuthSource::OAuth => "Signed in to GitHub".to_string(),
+                GitHubAuthSource::GhCli => "Signed in with GitHub CLI".to_string(),
+            },
+            cx,
+        );
         // The sync loop may be sleeping through an idle delay it chose before sign-in, which
         // would hold back the first notification and Dock badge check for up to a minute.
         self.tasks.clear_sync_task();
@@ -253,20 +256,23 @@ impl AppView {
 
     pub(super) fn show_github_sign_in_required(&mut self, cx: &mut Context<Self>) {
         self.clear_authenticated_github_content(cx);
-        self.status = match &self.auth.status {
-            GitHubAuthStatus::Loading => "Checking GitHub sign-in…".to_string(),
-            GitHubAuthStatus::SigningIn { .. } => {
-                "Finish GitHub sign in in your browser".to_string()
-            }
-            GitHubAuthStatus::MissingClientId => {
-                format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub")
-            }
-            GitHubAuthStatus::Failed(error) => format!("GitHub sign in failed: {error}"),
-            GitHubAuthStatus::SignedOut => {
-                "Choose a GitHub sign-in method to load repositories".to_string()
-            }
-            GitHubAuthStatus::SignedIn { .. } => "Signed in to GitHub".to_string(),
-        };
+        self.set_status(
+            match &self.auth.status {
+                GitHubAuthStatus::Loading => "Checking GitHub sign-in…".to_string(),
+                GitHubAuthStatus::SigningIn { .. } => {
+                    "Finish GitHub sign in in your browser".to_string()
+                }
+                GitHubAuthStatus::MissingClientId => {
+                    format!("Set {GITHUB_OAUTH_CLIENT_ID_ENV} to sign in with GitHub")
+                }
+                GitHubAuthStatus::Failed(error) => format!("GitHub sign in failed: {error}"),
+                GitHubAuthStatus::SignedOut => {
+                    "Choose a GitHub sign-in method to load repositories".to_string()
+                }
+                GitHubAuthStatus::SignedIn { .. } => "Signed in to GitHub".to_string(),
+            },
+            cx,
+        );
     }
 
     pub(super) fn configure_github_token(&self, token: String) -> std::result::Result<(), String> {

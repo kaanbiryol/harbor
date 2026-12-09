@@ -5,7 +5,7 @@ use harbor_domain::{
     MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership, StackMergeOutcome,
 };
 
-use super::{github_error, init_workspace_service_test};
+use super::{github_error, init_workspace_service_test, init_workspace_with_inbox};
 use crate::{
     actions::{PullRequestAction, SelectStackDown, SelectStackUp},
     test_fixtures::pull_request,
@@ -42,9 +42,9 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     let api = Arc::new(FakeGitHubApi::default());
     api.push_pull_request_detail(Ok(stack.pull_requests[1].clone()));
     api.push_stack(Ok(stack.clone()));
-    let (entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (entity, cx) =
+        init_workspace_with_inbox(cx, api.clone(), vec![stack.pull_requests[1].clone()]);
     entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![stack.pull_requests[1].clone()], cx);
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request_metadata_only(cx);
         });
@@ -95,9 +95,12 @@ async fn stack_load_results_do_not_leak_to_another_selection(cx: &mut TestAppCon
     let stack = stack();
     let api = Arc::new(FakeGitHubApi::default());
     let pending = api.pending_stack();
-    let (entity, cx) = init_workspace_service_test(cx, api);
+    let (entity, cx) = init_workspace_with_inbox(
+        cx,
+        api,
+        vec![stack.pull_requests[1].clone(), pull_request()],
+    );
     entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![stack.pull_requests[1].clone(), pull_request()], cx);
         view.update_detail(cx, |detail, cx| {
             detail.load_selected_pull_request_stack(cx);
         });

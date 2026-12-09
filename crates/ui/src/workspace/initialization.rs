@@ -185,12 +185,12 @@ impl AppView {
         match storage {
             Ok(store) => {
                 self.set_storage(store, cx);
-                self.status = "Loading saved workspace state…".to_string();
+                self.set_status("Loading saved workspace state…".to_string(), cx);
                 self.load_preferences(cx);
             }
             Err(error) => {
                 self.fail_storage(error.to_string(), cx);
-                self.status = "Failed to initialize repository storage".to_string();
+                self.set_status("Failed to initialize repository storage".to_string(), cx);
                 self.load_github_credentials(cx);
             }
         }

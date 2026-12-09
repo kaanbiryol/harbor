@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Use `gpui-component` for buttons, tabs, dock/panel layouts, virtualized lists/tables, markdown or simple HTML rendering, and other standard controls. Use raw GPUI directly where lower-level layout, rendering, or performance control is clearer.
+Use `gpui-component` (bundled with GPUI in the `gpui-kit` dependency and imported as `crate::gpui_component`) for buttons, tabs, dock/panel layouts, virtualized lists/tables, markdown or simple HTML rendering, and other standard controls. Use raw GPUI directly where lower-level layout, rendering, or performance control is clearer.
 
 ## Engineering Priorities
 
@@ -41,11 +41,11 @@ Use a layered Rust workspace. The initial workspace should be shaped like this:
 crates/
   app/       GPUI application entrypoint, window setup, command registry, app state wiring
   ui/        workspace controller, views, and reusable GPUI/gpui-component components, layout primitives, lists, tabs, diff/log viewers
-  domain/    app-level types independent from GitHub JSON
+  domain/    app-level types independent from GitHub JSON, plus pure view models (filters, repository switcher, changed-file tree)
   github/    GitHub client, DTOs, REST, GraphQL, pagination, auth transport abstractions
   git/       local git operations, checkout, worktrees, local diff, editor/browser opening
   storage/   SQLite cache, settings, recent repos, persisted UI state
-  sync/      background refresh workers, cache invalidation, subscriptions
+  sync/      refresh functions that fetch from GitHub and write the cache, sync policy, change detection
   logs/      GitHub Actions log download, extraction, parsing, searchable log model
 ```
 
@@ -53,8 +53,9 @@ Keep GitHub DTOs out of `ui`. Map API responses into stable domain models first.
 
 ## Crate Boundaries
 
-- `domain` owns stable app models and should not depend on GitHub DTOs, GPUI, SQLite, or local Git process details.
-- `github` owns GitHub transport, DTOs, pagination, and API-to-domain mapping.
+- `domain` owns stable app models and should not depend on GitHub DTOs, GPUI, SQLite, or local Git process details. View models may live here when they are pure and need no GPUI types.
+- `github` owns GitHub transport, DTOs, pagination, and API-to-domain mapping. It depends on `logs` only to extract downloaded workflow log archives.
+- `sync` owns the refresh functions and the policy that decides when a target is stale. It does not schedule anything: the refresh loop lives in `ui` (`workspace/sync_loop.rs`) because it follows window focus and the current selection.
 - `ui` owns the workspace controller (`AppView`) and the views. It renders domain models, loads GitHub data through the `GitHubApi` traits and `sync`, and may call `storage` directly for settings and repository records. Cached pull request data goes through `sync`; keep GitHub DTOs and SQL out of `ui`.
 - `app` wires crates together and should stay thin.
 - Avoid adding cross-crate dependencies that bypass these boundaries unless there is a clear architectural reason.

@@ -8,7 +8,9 @@ use crate::{
     workspace::{PullRequestInboxMode, test_support::FakeGitHubApi},
 };
 
-use super::{enqueue_successful_detail_load, init_workspace_service_test};
+use super::{
+    enqueue_successful_detail_load, init_workspace_service_test, init_workspace_with_inbox,
+};
 
 #[gpui::test]
 async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut TestAppContext) {
@@ -114,10 +116,9 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
     enqueue_successful_detail_load(&api, &pull_request);
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request.clone()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.account.notification_state.click_targets.insert(
             "failed".into(),
             crate::workspace::notifications::NotificationPullRequest {

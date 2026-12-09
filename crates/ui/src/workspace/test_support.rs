@@ -53,6 +53,17 @@ pub(crate) fn init_workspace_service_test(
     )
 }
 
+/// A workspace whose inbox already holds `rows`, with the first one selected.
+pub(crate) fn init_workspace_with_inbox(
+    cx: &mut TestAppContext,
+    api: Arc<FakeGitHubApi>,
+    rows: Vec<PullRequest>,
+) -> (Entity<AppView>, &mut VisualTestContext) {
+    let (view, cx) = init_workspace_service_test(cx, api);
+    view.update(cx, |view, cx| view.set_inbox_rows(rows, cx));
+    (view, cx)
+}
+
 pub(crate) fn open_workspace_window(
     cx: &mut TestAppContext,
     build_view: impl FnOnce(&mut Window, &mut App) -> Entity<AppView>,

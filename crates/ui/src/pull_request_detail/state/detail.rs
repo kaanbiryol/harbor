@@ -230,14 +230,6 @@ impl PullRequestDetailUiState {
         self.details_load.error().is_some() || self.files_load.error().is_some()
     }
 
-    pub(crate) fn clear_errors(&mut self) {
-        self.details_load.clear_error();
-        self.files_load.clear_error();
-        self.checks_load.clear_error();
-        self.commits_load.clear_error();
-        self.workflows_load.clear_error();
-    }
-
     pub(crate) fn apply_details_success(&mut self) {
         self.details_available = true;
         self.details_load.succeed();

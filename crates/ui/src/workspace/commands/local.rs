@@ -103,10 +103,13 @@ impl AppView {
                                 cx,
                             );
                             view.repository_state.clear_error();
-                            view.status = format!(
-                                "Saved local checkout for {} at {}",
-                                repository.full_name(),
-                                repo_path.display()
+                            view.set_status(
+                                format!(
+                                    "Saved local checkout for {} at {}",
+                                    repository.full_name(),
+                                    repo_path.display()
+                                ),
+                                cx,
                             );
                             view.update_detail(cx, |detail, cx| {
                                 detail.refresh_owned_file_filters(cx)
@@ -170,7 +173,7 @@ impl AppView {
 
             this.update_or_log(cx, "failed to update checkout state", move |view, cx| {
                 match result {
-                    Ok(status) => view.status = status,
+                    Ok(status) => view.set_status(status, cx),
                     Err(error) => {
                         view.report_error(format!("Failed to prepare PR worktree: {error}"), cx)
                     }

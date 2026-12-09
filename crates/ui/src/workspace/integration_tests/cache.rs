@@ -12,13 +12,13 @@ use crate::{
     workspace::{AppView, PullRequestInboxMode, test_support::FakeGitHubApi},
 };
 
-use super::init_workspace_service_test;
+use super::{init_workspace_service_test, init_workspace_with_inbox};
 
 #[gpui::test]
 async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext) {
-    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    let (view, cx) =
+        init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
         mark_detail_sections_loaded(view, cx);
         view.update_detail(cx, |detail, cx| {
             detail.cache_current_pull_request_detail_snapshot(cx);
@@ -44,9 +44,9 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
 
 #[gpui::test]
 async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppContext) {
-    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    let (view, cx) =
+        init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
         mark_detail_sections_loaded(view, cx);
         view.update_detail(cx, |detail, cx| {
             detail.cache_current_pull_request_detail_snapshot(cx);
@@ -81,11 +81,9 @@ async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppC
 #[gpui::test]
 async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
             detail.selected.detail.replace_diff_files(
                 vec![
@@ -159,11 +157,9 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
 #[gpui::test]
 async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.update_detail(cx, |detail, _| {
             detail
@@ -232,11 +228,9 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
 #[gpui::test]
 async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.select_pull_request_row(0, cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
         view.update_detail(cx, |detail, _| {
             detail
