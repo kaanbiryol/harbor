@@ -1,4 +1,4 @@
-use crate::workspace::Overlay;
+use crate::workspace::{Overlay, SelectionChange};
 use std::collections::HashMap;
 
 use gpui::{Context, Entity, ScrollStrategy, Window};
@@ -218,7 +218,7 @@ impl AppView {
         if let Some(key) = self.current_pull_request_inbox_key() {
             self.pull_request_inbox.clear_rows();
             self.clear_selected_pull_request_detail_state(cx);
-            self.set_selected_pull_request(None, cx);
+            self.change_selection(SelectionChange::Keep(None), cx);
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);

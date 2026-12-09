@@ -221,14 +221,17 @@ impl ReviewData {
         unresolved_review_thread_count(&self.review_threads)
     }
 
-    pub(crate) fn set_review_thread_state(&mut self, thread_id: &str, state: ReviewThreadState) {
-        if let Some(thread) = self
+    /// Returns the state the thread had, so a failed request can put it back.
+    pub(crate) fn set_review_thread_state(
+        &mut self,
+        thread_id: &str,
+        state: ReviewThreadState,
+    ) -> Option<ReviewThreadState> {
+        let thread = self
             .review_threads_mut()
             .iter_mut()
-            .find(|thread| thread.id == thread_id)
-        {
-            thread.state = state;
-        }
+            .find(|thread| thread.id == thread_id)?;
+        Some(std::mem::replace(&mut thread.state, state))
     }
 
     pub(crate) fn review_comment(&self, comment_id: &str) -> Option<&ReviewComment> {

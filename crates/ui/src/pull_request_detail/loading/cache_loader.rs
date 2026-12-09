@@ -82,75 +82,12 @@ impl PullRequestDetailView {
                                 }
                                 return None;
                             };
-                            let mut applied_any = false;
-                            let mut applied_review_data = false;
-                            let mut files_for_syntax = None;
-
-                            if let Some(metadata) = cached.metadata
-                                && !view.selected.detail.details_load.is_loaded()
-                            {
-                                view.restore_cached_pull_request_metadata(metadata, cx);
-                                view.selected.detail.mark_details_available();
-                                applied_any = true;
-                            }
-
-                            if let Some((files, diffs)) = cached.files
-                                && view.selected.detail.files().is_empty()
-                            {
-                                files_for_syntax = Some(files.clone());
-                                view.selected.detail.replace_diff_files(files, diffs);
-                                view.sync_reviewed_file_paths_from_files();
-                                view.ensure_active_file_visible(cx);
-                                view.sync_diff_list_items(cx);
-                                applied_any = true;
-                            }
-
-                            if let Some(check_runs) = cached.check_runs
-                                && view.selected.detail.check_runs().is_empty()
-                            {
-                                view.apply_check_runs(check_runs, cx);
-                                applied_any = true;
-                            }
-
-                            if let Some(workflow_runs) = cached.workflow_runs
-                                && view.selected.detail.workflow_runs().is_empty()
-                            {
-                                view.selected.detail.replace_workflow_runs(workflow_runs);
-                                applied_any = true;
-                            }
-
-                            if let Some((reviews, comments, threads)) = cached.review_data
-                                && view.selected.reviews.pull_request_reviews().is_empty()
-                                && view.selected.reviews.pull_request_comments().is_empty()
-                                && view.selected.reviews.review_threads().is_empty()
-                            {
-                                view.replace_reviews_and_loaded_threads(
-                                    reviews, comments, threads, cx,
-                                );
-                                view.sync_diff_list_items(cx);
-                                view.selected.reviews.apply_reviews_success();
-                                view.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
-                                view.refresh_owned_file_filters(cx);
-                                applied_any = true;
-                                applied_review_data = true;
-                            }
-
-                            if defer_review_load_until_cache && !applied_review_data {
-                                view.selected.reviews.reset_reviews_load();
-                                view.load_active_panel_data_if_needed(cx);
-                            }
-
-                            if applied_any {
-                                view.set_status(
-                                    format!(
-                                        "Showing cached PR #{} details",
-                                        load.pull_request.number
-                                    ),
-                                    cx,
-                                );
-                            }
-
-                            files_for_syntax
+                            view.apply_stored_pull_request_detail(
+                                cached,
+                                defer_review_load_until_cache,
+                                load.pull_request.number,
+                                cx,
+                            )
                         },
                     )
                     .flatten();
@@ -168,5 +105,67 @@ impl PullRequestDetailView {
                 }
             }),
         );
+    }
+
+    /// Fills the sections that have nothing loaded yet from the stored copy. Returns the
+    /// files it installed, which still need syntax highlighting.
+    fn apply_stored_pull_request_detail(
+        &mut self,
+        cached: CachedSelectedPullRequestDetail,
+        defer_review_load_until_cache: bool,
+        number: u64,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<DiffFile>> {
+        let unfilled = self.selected.unfilled_sections();
+        let mut applied_any = false;
+        let mut applied_review_data = false;
+        let mut files_for_syntax = None;
+
+        if let Some(metadata) = cached.metadata.filter(|_| unfilled.metadata) {
+            self.restore_cached_pull_request_metadata(metadata, cx);
+            self.selected.detail.mark_details_available();
+            applied_any = true;
+        }
+
+        if let Some((files, diffs)) = cached.files.filter(|_| unfilled.files) {
+            files_for_syntax = Some(files.clone());
+            self.selected.detail.replace_diff_files(files, diffs);
+            self.sync_reviewed_file_paths_from_files();
+            self.ensure_active_file_visible(cx);
+            self.sync_diff_list_items(cx);
+            applied_any = true;
+        }
+
+        if let Some(check_runs) = cached.check_runs.filter(|_| unfilled.check_runs) {
+            self.apply_check_runs(check_runs, cx);
+            applied_any = true;
+        }
+
+        if let Some(workflow_runs) = cached.workflow_runs.filter(|_| unfilled.workflow_runs) {
+            self.selected.detail.replace_workflow_runs(workflow_runs);
+            applied_any = true;
+        }
+
+        if let Some((reviews, comments, threads)) = cached.review_data.filter(|_| unfilled.reviews)
+        {
+            self.replace_reviews_and_loaded_threads(reviews, comments, threads, cx);
+            self.sync_diff_list_items(cx);
+            self.selected.reviews.apply_reviews_success();
+            self.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
+            self.refresh_owned_file_filters(cx);
+            applied_any = true;
+            applied_review_data = true;
+        }
+
+        if defer_review_load_until_cache && !applied_review_data {
+            self.selected.reviews.reset_reviews_load();
+            self.load_active_panel_data_if_needed(cx);
+        }
+
+        if applied_any {
+            self.set_status(format!("Showing cached PR #{number} details"), cx);
+        }
+
+        files_for_syntax
     }
 }

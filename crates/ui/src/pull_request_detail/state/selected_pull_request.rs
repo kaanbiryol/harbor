@@ -17,9 +17,53 @@ pub(crate) struct SelectedPullRequestState {
     hunk_index: usize,
 }
 
+/// The sections that are loading or finished.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct StartedSections {
+    pub(crate) checks: bool,
+    pub(crate) commits: bool,
+    pub(crate) workflows: bool,
+    pub(crate) reviews: bool,
+}
+
+/// The sections with nothing loaded yet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct UnfilledSections {
+    pub(crate) metadata: bool,
+    pub(crate) files: bool,
+    pub(crate) check_runs: bool,
+    pub(crate) workflow_runs: bool,
+    pub(crate) reviews: bool,
+}
+
 impl SelectedPullRequestState {
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// A new head commit drops what these sections loaded, so they are the ones to load
+    /// again.
+    pub(crate) fn started_sections(&self) -> StartedSections {
+        StartedSections {
+            checks: !self.detail.checks_load.should_load(),
+            commits: !self.detail.commits_load.should_load(),
+            workflows: !self.detail.workflows_load.should_load(),
+            reviews: !self.reviews.should_load_reviews(),
+        }
+    }
+
+    /// Only these sections take a stored copy, so the store never replaces data that
+    /// arrived first.
+    pub(crate) fn unfilled_sections(&self) -> UnfilledSections {
+        UnfilledSections {
+            metadata: !self.detail.details_load.is_loaded(),
+            files: self.detail.files().is_empty(),
+            check_runs: self.detail.check_runs().is_empty(),
+            workflow_runs: self.detail.workflow_runs().is_empty(),
+            reviews: self.reviews.pull_request_reviews().is_empty()
+                && self.reviews.pull_request_comments().is_empty()
+                && self.reviews.review_threads().is_empty(),
+        }
     }
 
     pub(crate) fn file_index(&self) -> usize {

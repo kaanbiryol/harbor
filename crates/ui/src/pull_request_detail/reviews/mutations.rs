@@ -3,6 +3,8 @@ mod reactions;
 mod submissions;
 mod threads;
 
+use std::future::Future;
+
 use gpui::Context;
 use harbor_domain::ReviewCommentRange;
 
@@ -12,6 +14,33 @@ use crate::pull_request_detail::{
 };
 
 impl PullRequestDetailView {
+    /// Sends a review mutation for the pull request `detail_key` names. `settle` gets the
+    /// result and whether that pull request is still the open one; after a success there,
+    /// the reviews reload so GitHub's version replaces the local one.
+    fn spawn_review_mutation<T: Send + 'static>(
+        &self,
+        detail_key: PullRequestDetailCacheKey,
+        context: &'static str,
+        request: impl Future<Output = harbor_github::Result<T>> + Send + 'static,
+        settle: impl FnOnce(&mut Self, harbor_github::Result<T>, bool, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.spawn_for_pull_request(
+            detail_key,
+            context,
+            request,
+            |view, result, is_still_selected, cx| {
+                let succeeded = result.is_ok();
+                settle(view, result, is_still_selected, cx);
+                if succeeded && is_still_selected {
+                    view.load_selected_review_data(cx);
+                }
+            },
+            cx,
+        )
+        .detach();
+    }
+
     fn remove_optimistic_review_comment_for_detail(
         &mut self,
         detail_key: &PullRequestDetailCacheKey,
@@ -58,6 +87,14 @@ impl PullRequestDetailView {
         self.account
             .detail_cache
             .set_pending_review(detail_key, pending_review);
+    }
+
+    fn clear_pending_review_for_detail(&mut self, detail_key: &PullRequestDetailCacheKey) {
+        if self.selected_pull_request_matches(detail_key) {
+            self.selected.reviews.clear_pending_review();
+        }
+
+        self.account.detail_cache.clear_pending_review(detail_key);
     }
 
     fn insert_optimistic_review_thread(

@@ -320,10 +320,10 @@ impl PullRequestDetailView {
         self.set_changed_file_reviewed_by_path(&path, reviewed);
 
         let github_api = self.github_api_for_request();
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
         let pull_request_node_id = pull_request.node_id.clone();
         let sync_path = path.clone();
-        self.spawn_in_session(
+        self.spawn_for_pull_request(
+            PullRequestDetailCacheKey::for_pull_request(&pull_request),
             "failed to update pull request file viewed state",
             {
                 let sync_path = sync_path.clone();
@@ -339,11 +339,11 @@ impl PullRequestDetailView {
                     }
                 }
             },
-            move |view, result, cx| {
+            move |view, result, is_still_selected, cx| {
                 let Err(error) = result else {
                     return;
                 };
-                if !view.selected_pull_request_matches(&detail_key) {
+                if !is_still_selected {
                     return;
                 }
 

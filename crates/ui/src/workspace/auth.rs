@@ -7,7 +7,9 @@ use harbor_storage::SqliteStore;
 
 use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace::AppView};
 
-use super::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, state::AccountState};
+use super::{
+    GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, SelectionChange, state::AccountState,
+};
 
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
 pub(super) const GITHUB_OAUTH_CLIENT_ID_ENV: &str = "HARBOR_GITHUB_OAUTH_CLIENT_ID";
@@ -342,8 +344,7 @@ impl AppView {
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.clear_rows();
         self.reset_pull_request_filters();
-        self.mark_selected_pull_request(None, cx);
-        self.update_detail(cx, |detail, cx| detail.clear_account_content(cx));
+        self.change_selection(SelectionChange::ClearAccount, cx);
         self.inbox_ui.switcher_selection = 0;
         self.inbox_ui
             .list_scroll

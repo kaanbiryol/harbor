@@ -959,3 +959,92 @@ async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) 
         );
     });
 }
+
+/// The fixture's number in another repository, which only the full detail key tells apart.
+fn pull_request_in_another_repository() -> harbor_domain::PullRequest {
+    harbor_domain::PullRequest {
+        repo: harbor_domain::RepoId::new("acme", "other"),
+        ..mergeable_pull_request()
+    }
+}
+
+fn review_reloads(api: &FakeGitHubApi) -> usize {
+    api.calls()
+        .iter()
+        .filter(|call| *call == "list_review_threads")
+        .count()
+}
+
+#[gpui::test]
+async fn merge_result_for_another_selection_leaves_it_alone(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_merge_pull_request(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(mergeable_pull_request()));
+        detail.run_pull_request_action(merge_action(), window, cx);
+        detail.set_pull_request(Some(pull_request_in_another_repository()));
+        detail.selected.merge_bypass_enabled = true;
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert!(detail.selected.merge_bypass_enabled);
+    });
+    assert_eq!(api.calls(), vec!["merge_pull_request"]);
+}
+
+#[gpui::test]
+async fn resolved_thread_result_for_another_selection_does_not_reload_reviews(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_resolve_review_thread(Ok(()));
+    let reloads = review_reloads(&api);
+
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), true, cx);
+        detail.set_pull_request(Some(pull_request_in_another_repository()));
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.thread_action_running());
+    });
+    assert!(called(&api, "resolve_review_thread"));
+    assert_eq!(review_reloads(&api), reloads);
+}
+
+#[gpui::test]
+async fn submitted_pending_review_does_not_clear_another_selection(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Ok(()));
+    let other_review = PendingReviewSession {
+        node_id: "other-review".to_string(),
+        comment_count: 2,
+    };
+
+    submit_pending_review(&view, pending_review(1), "Summary", cx);
+    view.update(cx, |detail, _| {
+        detail.set_pull_request(Some(pull_request_in_another_repository()));
+        detail
+            .selected
+            .reviews
+            .set_pending_review(other_review.clone());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.is_submitting_pending_review());
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&other_review)
+        );
+    });
+    assert!(called(&api, "submit_pull_request_review"));
+}

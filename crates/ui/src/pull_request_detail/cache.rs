@@ -147,6 +147,12 @@ impl PullRequestDetailCache {
             Arc::make_mut(snapshot).pending_review = Some(pending_review);
         }
     }
+
+    pub(crate) fn clear_pending_review(&mut self, key: &PullRequestDetailCacheKey) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            Arc::make_mut(snapshot).pending_review = None;
+        }
+    }
 }
 
 impl PullRequestDetailView {

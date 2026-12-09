@@ -186,7 +186,8 @@ impl PullRequestDetailView {
         let number = pr.number;
         let range = composer.range.clone();
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            detail_key.clone(),
             "failed to update review comment submission state",
             async move {
                 match submission {
@@ -217,7 +218,7 @@ impl PullRequestDetailView {
                     }
                 }
             },
-            move |view, result, cx| {
+            move |view, result, is_still_selected, cx| {
                 if submission == ReviewCommentSubmission::StartReview {
                     view.review_state.finish_review_comment_submission();
                 }
@@ -236,10 +237,9 @@ impl PullRequestDetailView {
                             );
                         }
 
-                        if view.selected_pull_request_matches(&detail_key) {
+                        if is_still_selected {
                             view.review_state.clear_review_comment_error();
                             view.set_status(submission.success_status(number), cx);
-                            view.load_selected_review_data(cx);
                         }
                     }
                     Err(error) => view.rollback_review_comment_submission(
@@ -256,8 +256,7 @@ impl PullRequestDetailView {
                 }
             },
             cx,
-        )
-        .detach();
+        );
     }
 }
 
@@ -310,6 +309,7 @@ impl PullRequestDetailView {
             }
         };
 
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         self.review_state.start_pending_review_submission();
         self.action_runtime
             .start_pull_request_action(crate::actions::PullRequestActionKind::Review);
@@ -334,7 +334,7 @@ impl PullRequestDetailView {
                     match result {
                         Ok(()) => {
                             view.action_runtime.finish_pull_request_action();
-                            view.selected.reviews.clear_pending_review();
+                            view.clear_pending_review_for_detail(&detail_key);
                             view.review_state.clear_pending_review_error();
                             view.review_state
                                 .review_composer_state

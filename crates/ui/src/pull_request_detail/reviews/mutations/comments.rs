@@ -137,16 +137,16 @@ impl PullRequestDetailView {
         self.set_status(format!("Updating review comment on PR #{number}"), cx);
         let github_api = self.github_api_for_request();
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            detail_key,
             "failed to update review comment edit state",
             {
                 let comment_id = ReviewCommentId::from(comment_id.clone());
                 let body = body.clone();
                 async move { github_api.update_review_comment(&comment_id, &body).await }
             },
-            move |view, result, cx| {
+            move |view, result, is_still_selected, cx| {
                 view.review_state.finish_review_comment_edit_submission();
-                let is_still_selected = view.selected_pull_request_matches(&detail_key);
 
                 match result {
                     Ok(()) => {
@@ -159,7 +159,6 @@ impl PullRequestDetailView {
                             }
                             view.review_state.review_composer_state.clear();
                             view.review_state.clear_review_comment_edit_error();
-                            view.load_selected_review_data(cx);
                         }
                     }
                     Err(error) => {
@@ -173,8 +172,7 @@ impl PullRequestDetailView {
                 }
             },
             cx,
-        )
-        .detach();
+        );
     }
 
     pub(in crate::pull_request_detail) fn delete_review_comment(
@@ -209,16 +207,15 @@ impl PullRequestDetailView {
             .start_review_comment_action(comment_id.clone());
         self.set_status(format!("Deleting review comment on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            PullRequestDetailCacheKey::for_pull_request(&pr),
             "failed to update review comment action state",
             {
                 let comment_id = ReviewCommentId::from(comment_id.clone());
                 async move { github_api.delete_review_comment(&comment_id).await }
             },
-            move |view, result, cx| {
-                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+            move |view, result, is_still_selected, cx| {
                 // Selection changes already cleared the action flag, and a new action may
                 // own it now.
                 if is_still_selected {
@@ -234,7 +231,6 @@ impl PullRequestDetailView {
                                 .review_composer_state
                                 .take_active_comment_edit_if(|active_id| active_id == comment_id);
                             view.sync_unresolved_thread_count(cx);
-                            view.load_selected_review_data(cx);
                         }
                     }
                     Err(error) => {
@@ -244,8 +240,7 @@ impl PullRequestDetailView {
                 }
             },
             cx,
-        )
-        .detach();
+        );
     }
 }
 

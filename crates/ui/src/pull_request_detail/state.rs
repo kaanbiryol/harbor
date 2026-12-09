@@ -52,7 +52,65 @@ impl PanelListState {
 
 #[cfg(test)]
 mod tests {
+    use harbor_domain::{CheckStatus, ReviewThreadState};
+
+    use super::selected_pull_request::{StartedSections, UnfilledSections};
     use super::*;
+    use crate::test_fixtures::{check_run, review_thread};
+
+    #[test]
+    fn started_sections_are_the_ones_loading_or_finished() {
+        let mut state = SelectedPullRequestState::default();
+        assert_eq!(state.started_sections(), StartedSections::default());
+
+        state.detail.checks_load.start();
+        state.detail.commits_load.fail("offline");
+        state.reviews.start_reviews_load();
+
+        assert_eq!(
+            state.started_sections(),
+            StartedSections {
+                checks: true,
+                commits: true,
+                workflows: false,
+                reviews: true,
+            }
+        );
+    }
+
+    #[test]
+    fn unfilled_sections_leave_out_what_is_already_loaded() {
+        let mut state = SelectedPullRequestState::default();
+        assert_eq!(
+            state.unfilled_sections(),
+            UnfilledSections {
+                metadata: true,
+                files: true,
+                check_runs: true,
+                workflow_runs: true,
+                reviews: true,
+            }
+        );
+
+        state.detail.details_load.succeed();
+        state
+            .detail
+            .replace_check_runs(vec![check_run(CheckStatus::Completed, None)]);
+        state
+            .reviews
+            .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
+
+        assert_eq!(
+            state.unfilled_sections(),
+            UnfilledSections {
+                metadata: false,
+                files: true,
+                check_runs: false,
+                workflow_runs: true,
+                reviews: false,
+            }
+        );
+    }
 
     #[test]
     fn pull_request_detail_state_tracks_section_load_transitions() {

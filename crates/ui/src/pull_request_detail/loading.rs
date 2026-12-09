@@ -109,12 +109,7 @@ impl PullRequestDetailView {
         let head_changed = self
             .selected_pull_request()
             .is_some_and(|selected| selected.head_sha != detail.head_sha);
-        let reload_checks = !self.selected.detail.checks_load.should_load();
-        let reload_commits = self.selected.detail.commits_load.is_loading()
-            || self.selected.detail.commits_load.is_finished();
-        let reload_workflows = !self.selected.detail.workflows_load.should_load();
-        let reload_reviews =
-            self.selected.reviews.reviews_loading() || self.selected.reviews.reviews_finished();
+        let started = self.selected.started_sections();
         let load = SelectedPullRequestLoad::from_pull_request(&detail);
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
@@ -127,16 +122,16 @@ impl PullRequestDetailView {
 
         if head_changed {
             self.load_active_panel_data_if_needed(cx);
-            if reload_checks {
+            if started.checks {
                 self.spawn_pull_request_checks_loader(load.clone(), cx);
             }
-            if reload_commits {
+            if started.commits {
                 self.spawn_pull_request_commits_loader(load.clone(), cx);
             }
-            if reload_workflows {
+            if started.workflows {
                 self.spawn_pull_request_workflows_loader(load.clone(), cx);
             }
-            if reload_reviews && self.selected.reviews.should_load_reviews() {
+            if started.reviews && self.selected.reviews.should_load_reviews() {
                 self.spawn_selected_review_data_loader(load, ReviewDataLoadMode::Initial, cx);
             }
         }
@@ -305,15 +300,15 @@ impl PullRequestDetailView {
         apply: impl FnOnce(&mut PullRequestDetailView, T, &mut Context<PullRequestDetailView>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let task = self.spawn_in_session(
+        let task = self.spawn_for_pull_request(
+            detail_key,
             update_error_context,
             load,
-            move |view, result, cx| {
-                if !view.selected_pull_request_matches(&detail_key) {
-                    return;
+            move |view, result, is_still_selected, cx| {
+                if is_still_selected {
+                    apply(view, result, cx);
+                    view.cache_current_pull_request_detail_snapshot(cx);
                 }
-                apply(view, result, cx);
-                view.cache_current_pull_request_detail_snapshot(cx);
             },
             cx,
         );

@@ -441,6 +441,17 @@ impl PullRequestInboxState {
         self.pagination.page_info()
     }
 
+    /// Replaces the rows with an inbox's first page. The page index is built from the
+    /// rows, so the two change together.
+    pub(crate) fn install_first_page(
+        &mut self,
+        pull_requests: Vec<PullRequest>,
+        page_info: PullRequestInboxPageInfo,
+    ) {
+        self.pull_requests = pull_requests;
+        self.set_page_info(page_info);
+    }
+
     pub(crate) fn set_page_info(&mut self, page_info: PullRequestInboxPageInfo) {
         self.pagination = PullRequestInboxPagination {
             info: page_info,

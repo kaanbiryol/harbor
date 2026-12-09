@@ -57,9 +57,9 @@ impl PullRequestDetailView {
         self.set_status(format!("Updating reaction on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
         let overview_comment_id = comment_id.clone();
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            PullRequestDetailCacheKey::for_pull_request(&pr),
             "failed to update review reaction state",
             {
                 let comment_id = ReviewCommentId::from(comment_id.clone());
@@ -75,8 +75,7 @@ impl PullRequestDetailView {
                     }
                 }
             },
-            move |view, result, cx| {
-                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+            move |view, result, is_still_selected, cx| {
                 // Selection changes already cleared the action flag, and a new action may
                 // own it now.
                 if is_still_selected {
@@ -86,9 +85,6 @@ impl PullRequestDetailView {
                 match result {
                     Ok(()) => {
                         view.set_status(format!("Updated reaction on PR #{}", pr.number), cx);
-                        if is_still_selected {
-                            view.load_selected_review_data(cx);
-                        }
                     }
                     Err(error) => {
                         view.review_state
@@ -110,7 +106,6 @@ impl PullRequestDetailView {
                 }
             },
             cx,
-        )
-        .detach();
+        );
     }
 }

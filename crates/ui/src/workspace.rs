@@ -10,6 +10,7 @@ mod notifications;
 mod overlay;
 mod render;
 mod repository;
+mod selection;
 mod settings;
 mod state;
 mod switchers;
@@ -20,8 +21,8 @@ pub(crate) mod test_support;
 use std::{future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::command::CommandState;
-use gpui::{App, Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription, Task};
-use harbor_domain::{PullRequest, PullRequestRef, RepoId};
+use gpui::{Context, Entity, FocusHandle, SharedString, Subscription, Task};
+use harbor_domain::{PullRequestRef, RepoId};
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
 pub(crate) use harbor_sync::PullRequestInboxMode;
@@ -42,6 +43,7 @@ use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
 use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
 
 pub(crate) use overlay::Overlay;
+use selection::SelectionChange;
 
 pub use auth::state::GitHubAuthSource;
 pub(crate) use auth::state::{
@@ -203,155 +205,12 @@ impl AppView {
         }
     }
 
-    pub(crate) fn selected_pull_request<'a>(&self, cx: &'a App) -> Option<&'a PullRequest> {
-        self.detail.read(cx).selected_pull_request()
-    }
-
-    pub(in crate::workspace) fn has_selected_pull_request(&self) -> bool {
-        self.selected_pull_request.is_some()
-    }
-
-    fn is_selected_pull_request(&self, pull_request: &PullRequest) -> bool {
-        self.selected_pull_request.as_ref().is_some_and(|selected| {
-            selected.repo == pull_request.repo && selected.number == pull_request.number
-        })
-    }
-
-    #[cfg(test)]
-    fn selected_pull_request_number(&self) -> Option<u64> {
-        self.selected_pull_request
-            .as_ref()
-            .map(|selected| selected.number)
-    }
-
-    /// The inbox row of the selected pull request, if it is one of the loaded rows.
-    pub(in crate::workspace) fn selected_pull_request_index(&self) -> Option<usize> {
-        let selected = self.selected_pull_request.as_ref()?;
-        self.pull_request_inbox
-            .row_index(&selected.repo, selected.number)
-    }
-
-    /// Records which pull request the detail view is about to hold.
-    fn mark_selected_pull_request(
-        &mut self,
-        pull_request: Option<&PullRequest>,
-        cx: &mut Context<Self>,
-    ) {
-        self.selected_pull_request = pull_request.map(PullRequest::reference);
-        self.sync_detail_context(cx);
-    }
-
-    /// Selects an inbox row without loading its details.
-    pub(crate) fn select_pull_request_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        let pull_request = self.pull_request_inbox.pull_requests.get(index).cloned();
-        self.set_selected_pull_request(pull_request, cx);
-    }
-
-    /// Points the selection at `pull_request` without loading or clearing its details.
-    fn set_selected_pull_request(
-        &mut self,
-        pull_request: Option<PullRequest>,
-        cx: &mut Context<Self>,
-    ) {
-        self.mark_selected_pull_request(pull_request.as_ref(), cx);
-        self.update_detail(cx, |detail, _| detail.set_pull_request(pull_request));
-    }
-
-    /// Caches the open pull request's detail, and the inbox with it, before the selection
-    /// moves away.
-    fn cache_selected_pull_request_detail(&mut self, cx: &mut Context<Self>) {
-        if let Some(snapshot) = self.detail.update(cx, |detail, _| {
-            detail.store_current_pull_request_detail_snapshot()
-        }) {
-            self.cache_current_pull_request_inbox_snapshot_with_detail(Some(snapshot), cx);
-        }
-    }
-
-    /// Clears what the detail view loaded for the selection but keeps the selection.
-    pub(crate) fn clear_selected_pull_request_detail_state(&mut self, cx: &mut Context<Self>) {
-        self.sync_runtime.clear_selected_pull_request();
-        self.update_detail(cx, |detail, cx| {
-            detail.clear_selected_pull_request_detail_state(cx)
-        });
-    }
-
-    pub(in crate::workspace) fn load_selected_pull_request(&mut self, cx: &mut Context<Self>) {
-        self.update_detail(cx, |detail, cx| detail.load_selected_pull_request(cx));
-    }
-
     pub(in crate::workspace) fn select_panel_tab(
         &mut self,
         tab: crate::actions::PanelTab,
         cx: &mut Context<Self>,
     ) {
         self.update_detail(cx, |detail, cx| detail.select_panel_tab(tab, cx));
-    }
-
-    /// Drops the selection and everything loaded for it.
-    pub(in crate::workspace) fn clear_selected_pull_request(&mut self, cx: &mut Context<Self>) {
-        self.mark_selected_pull_request(None, cx);
-        self.sync_runtime.clear_selected_pull_request();
-        self.update_detail(cx, |detail, cx| detail.clear(cx));
-    }
-
-    /// Whether an opened pull request fills the window instead of the list.
-    pub(in crate::workspace) fn is_pull_request_open(&self) -> bool {
-        !self.pull_request_inbox.is_visible() && self.has_selected_pull_request()
-    }
-
-    /// Selects the pull request and swaps the list for its full-window detail view.
-    pub(in crate::workspace) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() {
-            self.open_pull_request_value(pull_request, cx);
-        }
-    }
-
-    /// Opens a pull request whether or not it is one of the inbox rows.
-    pub(in crate::workspace) fn open_pull_request_value(
-        &mut self,
-        pull_request: PullRequest,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.is_selected_pull_request(&pull_request) {
-            self.select_pull_request_value(pull_request, cx);
-        } else {
-            self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
-        }
-        if self.has_selected_pull_request() {
-            self.pull_request_inbox.set_visible(false);
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() else {
-            self.set_status("No pull requests to select".to_string(), cx);
-            return;
-        };
-        self.select_pull_request_value(pull_request, cx);
-    }
-
-    /// Selects a pull request whether or not it is one of the inbox rows.
-    pub(in crate::workspace) fn select_pull_request_value(
-        &mut self,
-        pull_request: PullRequest,
-        cx: &mut Context<Self>,
-    ) {
-        self.cache_selected_pull_request_detail(cx);
-        self.mark_selected_pull_request(Some(&pull_request), cx);
-        self.sync_runtime.clear_selected_pull_request();
-        if let Some(page) = self
-            .selected_pull_request_index()
-            .and_then(|index| self.pull_request_inbox.pagination.page_containing(index))
-        {
-            self.pull_request_inbox.pagination.select_page(page);
-        }
-        self.inbox_ui.list_scroll.scroll_to_item(
-            self.selected_pull_request_list_position(),
-            ScrollStrategy::Center,
-        );
-        self.update_detail(cx, |detail, cx| detail.show_pull_request(pull_request, cx));
-        cx.notify();
     }
 
     pub(in crate::workspace) fn select_pull_request_inbox_mode(
@@ -372,7 +231,7 @@ impl AppView {
             self.pull_request_inbox.set_mode(mode);
             self.pull_request_inbox.clear_rows();
             self.reset_pull_request_filters();
-            self.clear_selected_pull_request(cx);
+            self.change_selection(SelectionChange::Clear, cx);
             self.set_status(
                 "Select a repository from the header before loading pull requests",
                 cx,
@@ -424,29 +283,6 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         async_updates::spawn_in_session(self, context, work, apply, cx)
-    }
-
-    /// Opens a member of the open pull request's stack, keeping the stack popover as it was.
-    pub(in crate::workspace) fn select_stack_pull_request(
-        &mut self,
-        pull_request: PullRequest,
-        cx: &mut Context<Self>,
-    ) {
-        let pull_request = match self
-            .pull_request_inbox
-            .row_mut(&pull_request.repo, pull_request.number)
-        {
-            Some(row) => {
-                row.stack = pull_request.stack;
-                row.clone()
-            }
-            None => pull_request,
-        };
-        let stack_view = self.detail.read(cx).stack_view();
-        self.select_pull_request_value(pull_request, cx);
-        self.detail.update(cx, |detail, cx| {
-            detail.restore_stack_view(stack_view, cx);
-        });
     }
 }
 

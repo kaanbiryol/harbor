@@ -11,7 +11,7 @@ use super::inbox::{
 };
 use crate::{
     pull_request_detail::PullRequestDetailSnapshot,
-    workspace::{AppView, PullRequestInboxMode},
+    workspace::{AppView, PullRequestInboxMode, SelectionChange},
 };
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -215,16 +215,18 @@ impl AppView {
         self.tasks.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.pending_open_refresh = None;
-        self.sync_runtime.clear_selected_pull_request();
 
         self.pull_request_inbox.pull_requests = pull_requests;
         let visibility = self.pull_request_inbox_layout().sections;
         self.pull_request_inbox.show_open_sections(visibility);
         let selected = selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
-        self.mark_selected_pull_request(selected.as_ref(), cx);
-        self.update_detail(cx, |view, cx| {
-            view.restore_inbox_detail(selected, detail, cx)
-        });
+        self.change_selection(
+            SelectionChange::Restore {
+                pull_request: selected,
+                detail,
+            },
+            cx,
+        );
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
         self.set_status(

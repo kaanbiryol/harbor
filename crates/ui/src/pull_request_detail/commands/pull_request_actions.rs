@@ -147,12 +147,17 @@ impl PullRequestDetailView {
             }
         };
 
+        // `pull_request_action_request` already required a selected pull request.
+        let Some(detail_key) = self.selected_pull_request_detail_key() else {
+            return;
+        };
         self.action_runtime
             .start_pull_request_action(request.kind());
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
-        self.spawn_in_session(
+        self.spawn_for_pull_request(
+            detail_key,
             "failed to update pull request action state",
             async move {
                 let result = match &request {
@@ -192,12 +197,10 @@ impl PullRequestDetailView {
                 };
                 (request, result)
             },
-            |view, (request, result), cx| match result {
+            |view, (request, result), is_still_selected, cx| match result {
                 Ok(()) => {
                     let status = request.success_status();
                     view.action_runtime.finish_pull_request_action();
-                    let is_still_selected =
-                        view.selected_pull_request_number() == Some(request.number());
                     if is_still_selected
                         && matches!(
                             &request,

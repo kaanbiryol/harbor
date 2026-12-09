@@ -7,7 +7,7 @@ use harbor_domain::PullRequest;
 use crate::gpui_component::Root;
 use crate::test_support::EmptyHarness;
 pub(crate) use crate::test_support::{FakeGitHubApi, init_test_theme};
-use crate::workspace::AppView;
+use crate::workspace::{AppView, SelectionChange};
 
 impl AppView {
     /// Replaces the inbox rows and selects the first, as a freshly loaded inbox does.
@@ -29,7 +29,7 @@ impl AppView {
         update(row);
         let row = row.clone();
         if self.is_selected_pull_request(&row) {
-            self.set_selected_pull_request(Some(row), cx);
+            self.change_selection(SelectionChange::Keep(Some(row)), cx);
         }
     }
 }

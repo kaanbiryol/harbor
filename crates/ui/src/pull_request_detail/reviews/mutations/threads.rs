@@ -179,7 +179,8 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            detail_key.clone(),
             "failed to update review thread reply state",
             {
                 let thread_id = ReviewThreadId::from(thread_id.clone());
@@ -196,13 +197,12 @@ impl PullRequestDetailView {
                         .await
                 }
             },
-            move |view, result, cx| {
+            move |view, result, is_still_selected, cx| {
                 match result {
                     Ok(()) => {
-                        if view.selected_pull_request_matches(&detail_key) {
+                        if is_still_selected {
                             view.review_state.clear_review_thread_reply_error();
                             view.set_status(format!("Posted reply on PR #{number}"), cx);
-                            view.load_selected_review_data(cx);
                         }
                     }
                     Err(error) => {
@@ -219,7 +219,7 @@ impl PullRequestDetailView {
                         }
 
                         let message = format!("Failed to post reply: {error}");
-                        if view.selected_pull_request_matches(&detail_key) {
+                        if is_still_selected {
                             if view
                                 .review_state
                                 .review_composer_state
@@ -238,8 +238,7 @@ impl PullRequestDetailView {
                 view.remeasure_overview_thread_item(&overview_thread_id);
             },
             cx,
-        )
-        .detach();
+        );
     }
 }
 
@@ -287,12 +286,6 @@ impl PullRequestDetailView {
         let previous_state = self
             .selected
             .reviews
-            .review_threads()
-            .iter()
-            .find(|thread| thread.id == thread_id)
-            .map(|thread| thread.state);
-        self.selected
-            .reviews
             .set_review_thread_state(&thread_id, desired_state);
         self.review_state
             .set_review_thread_state_override(thread_id.clone(), desired_state);
@@ -313,7 +306,8 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
 
-        self.spawn_in_session(
+        self.spawn_review_mutation(
+            PullRequestDetailCacheKey::for_pull_request(&pr),
             "failed to update review thread action state",
             {
                 let thread_id = ReviewThreadId::from(thread_id.clone());
@@ -325,15 +319,11 @@ impl PullRequestDetailView {
                     }
                 }
             },
-            move |view, result, cx| {
+            move |view, result, is_still_selected, cx| {
                 view.review_state.finish_review_thread_action();
 
                 match result {
                     Ok(()) => {
-                        view.selected
-                            .reviews
-                            .set_review_thread_state(&thread_id, desired_state);
-                        view.sync_unresolved_thread_count(cx);
                         view.set_status(
                             if resolved {
                                 format!("Resolved review thread on PR #{}", pr.number)
@@ -342,19 +332,26 @@ impl PullRequestDetailView {
                             },
                             cx,
                         );
-                        view.load_selected_review_data(cx);
+                        if is_still_selected {
+                            view.selected
+                                .reviews
+                                .set_review_thread_state(&thread_id, desired_state);
+                            view.sync_unresolved_thread_count(cx);
+                        }
                     }
                     Err(error) => {
                         view.review_state
                             .remove_review_thread_state_override(&thread_id);
-                        if let Some(previous_state) = previous_state {
-                            view.selected
-                                .reviews
-                                .set_review_thread_state(&thread_id, previous_state);
-                            view.sync_unresolved_thread_count(cx);
+                        if is_still_selected {
+                            if let Some(previous_state) = previous_state {
+                                view.selected
+                                    .reviews
+                                    .set_review_thread_state(&thread_id, previous_state);
+                                view.sync_unresolved_thread_count(cx);
+                            }
+                            view.overview_state
+                                .set_thread_expansion_override(thread_id.clone(), resolved);
                         }
-                        view.overview_state
-                            .set_thread_expansion_override(thread_id.clone(), resolved);
                         let message = if resolved {
                             format!("Failed to resolve review thread: {error}")
                         } else {
@@ -364,11 +361,12 @@ impl PullRequestDetailView {
                     }
                 }
 
-                view.remeasure_overview_thread_item(&overview_thread_id);
+                if is_still_selected {
+                    view.remeasure_overview_thread_item(&overview_thread_id);
+                }
             },
             cx,
-        )
-        .detach();
+        );
     }
 }
 

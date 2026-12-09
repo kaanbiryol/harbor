@@ -20,7 +20,7 @@ use crate::{
 
 use super::{
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState,
-    cache::{PullRequestDetailCache, PullRequestDetailSnapshot},
+    cache::{PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestDetailSnapshot},
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
     render::{DetailRegions, HeaderCopyFeedback},
@@ -349,11 +349,6 @@ impl PullRequestDetailView {
         self.active_tab = PanelTab::Overview;
     }
 
-    pub(in crate::pull_request_detail) fn selected_pull_request_number(&self) -> Option<u64> {
-        self.selected_pull_request()
-            .map(|pull_request| pull_request.number)
-    }
-
     /// Applies `patch` to the pull request here, when it is still the open one, and in the
     /// workspace's inbox row.
     pub(in crate::pull_request_detail) fn update_pull_request(
@@ -577,6 +572,29 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) -> Task<()> {
         async_updates::spawn_in_session(self, context, work, apply, cx)
+    }
+
+    /// Runs `work` for the pull request `detail_key` names, then tells `apply` whether that
+    /// pull request, at that head commit, is still the open one. When it is not, `apply`
+    /// must leave `self.selected` alone, since it now holds another pull request.
+    pub(in crate::pull_request_detail) fn spawn_for_pull_request<T: Send + 'static>(
+        &self,
+        detail_key: PullRequestDetailCacheKey,
+        context: &'static str,
+        work: impl Future<Output = T> + Send + 'static,
+        apply: impl FnOnce(&mut PullRequestDetailView, T, bool, &mut Context<PullRequestDetailView>)
+        + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        self.spawn_in_session(
+            context,
+            work,
+            move |view, output, cx| {
+                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+                apply(view, output, is_still_selected, cx);
+            },
+            cx,
+        )
     }
 
     pub(crate) fn has_transient_ui(&self) -> bool {
