@@ -8,7 +8,7 @@ use crate::{actions::PanelTab, workspace::AppView};
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
 impl AppView {
-    pub(crate) fn ensure_sync_loop(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn ensure_sync_loop(&mut self, cx: &mut Context<Self>) {
         if self.tasks.sync_task_running() {
             return;
         }
@@ -37,19 +37,19 @@ impl AppView {
         }));
     }
 
-    pub(crate) fn mark_sync_attempt(&mut self, target: SyncTarget) {
+    pub(in crate::workspace) fn mark_sync_attempt(&mut self, target: SyncTarget) {
         self.sync_runtime.mark_attempt(target);
     }
 
-    pub(crate) fn mark_sync_success(&mut self, target: SyncTarget) {
+    pub(in crate::workspace) fn mark_sync_success(&mut self, target: SyncTarget) {
         self.sync_runtime.mark_success(target);
     }
 
-    pub(crate) fn mark_sync_failure(&mut self, target: SyncTarget) {
+    pub(in crate::workspace) fn mark_sync_failure(&mut self, target: SyncTarget) {
         self.sync_runtime.mark_failure(target);
     }
 
-    pub(crate) fn mark_active_inbox_stale(&mut self) {
+    pub(in crate::workspace) fn mark_active_inbox_stale(&mut self) {
         self.sync_runtime
             .mark_stale(self.pull_request_inbox.mode().active_sync_target());
     }
@@ -130,7 +130,7 @@ impl AppView {
         self.sync_runtime.decision(target, reason)
     }
 
-    pub(crate) fn active_inbox_focus_catch_up_due(&self) -> bool {
+    pub(in crate::workspace) fn active_inbox_focus_catch_up_due(&self) -> bool {
         matches!(
             self.active_inbox_sync_decision(SyncReason::FocusGained),
             SyncDecision::RunNow

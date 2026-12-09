@@ -44,7 +44,7 @@ impl DockBadge {
 impl Global for DockBadge {}
 
 impl AppView {
-    pub(crate) fn handle_pull_request_change_events(
+    pub(in crate::workspace) fn handle_pull_request_change_events(
         &mut self,
         events: Vec<PullRequestChangeEvent>,
         cx: &mut Context<Self>,
@@ -135,7 +135,7 @@ impl AppView {
 
     /// Watches pull requests in every repository, not only the open inbox, so notifications
     /// and the Dock badge cover everything the user is involved in.
-    pub(crate) fn check_involved_pull_requests(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn check_involved_pull_requests(&mut self, cx: &mut Context<Self>) {
         let github_api = self.github_api_for_request();
         let checked_at = Utc::now();
         let notifications_enabled = self.preferences.value.notifications.enabled;
@@ -197,7 +197,7 @@ impl AppView {
         self.account.notification_state.involved_check_task = Some(task);
     }
 
-    pub(crate) fn on_notification_inbox_event(
+    pub(in crate::workspace) fn on_notification_inbox_event(
         &mut self,
         _: Entity<NotificationInbox>,
         event: &NotificationInboxEvent,
@@ -218,7 +218,7 @@ impl AppView {
     }
 
     /// Off sends no notification requests to GitHub at all, to save rate limit.
-    pub(crate) fn notification_checks_enabled(&self) -> bool {
+    pub(in crate::workspace) fn notification_checks_enabled(&self) -> bool {
         self.preferences
             .value
             .notifications
@@ -229,7 +229,7 @@ impl AppView {
 
     /// Cancels requests in flight and drops what earlier checks loaded, so the bell and the
     /// Dock badge don't keep showing stale counts.
-    pub(crate) fn stop_notification_checks(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn stop_notification_checks(&mut self, cx: &mut Context<Self>) {
         self.account.notification_state.stop_checks();
         self.notification_inbox
             .update(cx, |notification_inbox, cx| notification_inbox.clear(cx));
@@ -239,7 +239,7 @@ impl AppView {
     }
 
     /// Also runs on render, so clearing the count on sign-out clears the badge.
-    pub(crate) fn sync_dock_badge(&self, cx: &App) {
+    pub(in crate::workspace) fn sync_dock_badge(&self, cx: &App) {
         if let Some(badge) = cx.try_global::<DockBadge>() {
             badge.show(
                 self.account
@@ -285,7 +285,7 @@ impl AppView {
 
     /// Posting right away makes macOS ask for permission while the user is looking at the
     /// setting, instead of on the first real change much later.
-    pub(crate) fn confirm_notifications_enabled(&self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn confirm_notifications_enabled(&self, cx: &mut Context<Self>) {
         cx.show_system_notification(SystemNotification {
             tag: "notifications-enabled".into(),
             title: "Notifications are on".into(),
@@ -295,7 +295,7 @@ impl AppView {
         });
     }
 
-    pub(crate) fn open_notification_pull_request(
+    pub(in crate::workspace) fn open_notification_pull_request(
         &mut self,
         tag: &str,
         action_id: Option<&str>,
@@ -318,7 +318,7 @@ impl AppView {
     }
 
     /// Opens the pull request in Harbor when its details are known, otherwise on GitHub.
-    pub(crate) fn open_pull_request_target(
+    pub(in crate::workspace) fn open_pull_request_target(
         &mut self,
         target: NotificationPullRequest,
         view_checks: bool,
@@ -367,7 +367,10 @@ impl AppView {
 
     /// Takes the pull request opened from another repository (by a notification or a pasted
     /// link) once that repository's inbox loads, preferring its freshly loaded row.
-    pub(crate) fn take_pending_pull_request(&mut self, repo: &RepoId) -> Option<PullRequest> {
+    pub(in crate::workspace) fn take_pending_pull_request(
+        &mut self,
+        repo: &RepoId,
+    ) -> Option<PullRequest> {
         let pending = self
             .account
             .notification_state
@@ -381,7 +384,10 @@ impl AppView {
         )
     }
 
-    pub(crate) fn catch_up_active_inbox_after_focus(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn catch_up_active_inbox_after_focus(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if self.pull_request_inbox.load.is_loading()
             || self.pull_request_inbox.page_load.is_loading()
         {

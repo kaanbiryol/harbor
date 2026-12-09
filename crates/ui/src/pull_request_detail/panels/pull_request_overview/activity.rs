@@ -50,7 +50,8 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         let Some(thread) = self
-            .review_state
+            .selected
+            .reviews
             .review_threads()
             .iter()
             .find(|thread| thread.id == thread_id)

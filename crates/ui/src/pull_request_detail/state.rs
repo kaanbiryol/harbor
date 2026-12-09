@@ -1,22 +1,54 @@
+use gpui::{Entity, ListState};
+
+use crate::{
+    gpui_component::input::{InputState, TextareaState},
+    pull_request_detail::metadata_actions::PullRequestMetadataOptionsState,
+};
+
 mod action_runtime;
 mod checks;
 mod detail;
 mod overview;
-mod panel_lists;
-mod pull_request_editor;
 mod selected_pull_request;
-mod selection;
 mod tasks;
 pub(crate) use action_runtime::ActionRuntimeState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use overview::model as overview_model;
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
-pub(crate) use panel_lists::PanelListState;
-pub(crate) use pull_request_editor::PullRequestEditorState;
 pub(crate) use selected_pull_request::SelectedPullRequestState;
-pub(crate) use selection::PullRequestSelectionState;
 pub(crate) use tasks::{DetailTasks, RepositoryActionsTaskKind, SelectedPullRequestTaskKind};
+
+pub(crate) struct PullRequestEditorState {
+    pub(crate) description_input: Entity<TextareaState>,
+    pub(crate) reviewer_input: Entity<InputState>,
+    pub(crate) assignee_input: Entity<InputState>,
+    pub(crate) label_input: Entity<InputState>,
+    pub(crate) metadata_options: PullRequestMetadataOptionsState,
+}
+
+pub(crate) struct PanelListState {
+    pub(crate) commits: ListState,
+    pub(crate) checks: ListState,
+    pub(crate) action_workflows: ListState,
+    pub(crate) action_runs: ListState,
+}
+
+impl PanelListState {
+    pub(crate) fn new(
+        commits: ListState,
+        checks: ListState,
+        action_workflows: ListState,
+        action_runs: ListState,
+    ) -> Self {
+        Self {
+            commits,
+            checks,
+            action_workflows,
+            action_runs,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -71,8 +103,8 @@ mod tests {
     }
 
     #[test]
-    fn pull_request_selection_state_restores_diff_position_with_bounds() {
-        let mut state = PullRequestSelectionState::default();
+    fn selected_pull_request_state_restores_diff_position_with_bounds() {
+        let mut state = SelectedPullRequestState::default();
 
         state.set_diff_position(2, 3);
         assert_eq!(state.file_index(), 2);
@@ -87,6 +119,6 @@ mod tests {
         assert_eq!(state.hunk_index(), 0);
 
         state.reset_diff_selection();
-        assert_eq!(state, PullRequestSelectionState::default());
+        assert_eq!((state.file_index(), state.hunk_index()), (0, 0));
     }
 }

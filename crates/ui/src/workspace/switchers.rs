@@ -21,7 +21,7 @@ pub(crate) struct PullRequestSwitcherResult {
 }
 
 impl AppView {
-    pub(crate) fn switcher_repositories(&self) -> Vec<RepoId> {
+    pub(in crate::workspace) fn switcher_repositories(&self) -> Vec<RepoId> {
         let mut repositories = self.repository_state.repositories().to_vec();
 
         if let Some(repository) = self.repository_state.configured_repo_cloned()
@@ -42,7 +42,7 @@ impl AppView {
         repositories
     }
 
-    pub(crate) fn filtered_switcher_repositories(&self, cx: &App) -> Vec<RepoId> {
+    pub(in crate::workspace) fn filtered_switcher_repositories(&self, cx: &App) -> Vec<RepoId> {
         let query = normalized_search_query(
             &self
                 .repository_state
@@ -57,7 +57,10 @@ impl AppView {
             .collect()
     }
 
-    pub(crate) fn repository_switcher_choices(&self, cx: &App) -> Vec<RepositorySwitcherChoice> {
+    pub(in crate::workspace) fn repository_switcher_choices(
+        &self,
+        cx: &App,
+    ) -> Vec<RepositorySwitcherChoice> {
         let query = self
             .repository_state
             .repository_search_input
@@ -67,7 +70,10 @@ impl AppView {
         repository_switcher_choices_for_query(self.filtered_switcher_repositories(cx), &query)
     }
 
-    pub(crate) fn pull_request_switcher_results(&self, cx: &App) -> Vec<PullRequestSwitcherResult> {
+    pub(in crate::workspace) fn pull_request_switcher_results(
+        &self,
+        cx: &App,
+    ) -> Vec<PullRequestSwitcherResult> {
         if self.inbox_ui.search_scope == PullRequestSearchScope::Loaded {
             let query = self.inbox_ui.search_input.read(cx).value();
             return self.loaded_pull_request_switcher_results(query.trim());
@@ -137,7 +143,7 @@ impl AppView {
             .collect()
     }
 
-    pub(crate) fn reset_repository_switcher_selection(&mut self, cx: &App) {
+    pub(in crate::workspace) fn reset_repository_switcher_selection(&mut self, cx: &App) {
         let current_repository = self.current_repository().cloned();
         let choices = self.repository_switcher_choices(cx);
         self.repository_state.repository_switcher_selection = current_repository
@@ -149,7 +155,7 @@ impl AppView {
             .unwrap_or(0);
     }
 
-    pub(crate) fn reset_pull_request_switcher_selection(&mut self, cx: &App) {
+    pub(in crate::workspace) fn reset_pull_request_switcher_selection(&mut self, cx: &App) {
         let pull_requests = self.pull_request_switcher_results(cx);
         let selected_pull_request = self.selected_pull_request(cx);
         self.inbox_ui.switcher_selection = pull_requests
@@ -163,7 +169,7 @@ impl AppView {
             .unwrap_or(0);
     }
 
-    pub(crate) fn move_repository_switcher_selection(
+    pub(in crate::workspace) fn move_repository_switcher_selection(
         &mut self,
         delta: isize,
         cx: &mut Context<Self>,
@@ -177,7 +183,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn move_pull_request_switcher_selection(
+    pub(in crate::workspace) fn move_pull_request_switcher_selection(
         &mut self,
         delta: isize,
         cx: &mut Context<Self>,
@@ -191,7 +197,10 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn accept_repository_switcher_selection(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn accept_repository_switcher_selection(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if self.github_auth_gate_visible() {
             self.close_overlay(Overlay::RepositorySwitcher);
             cx.notify();
@@ -219,7 +228,10 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn accept_pull_request_switcher_selection(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn accept_pull_request_switcher_selection(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         let pull_requests = self.pull_request_switcher_results(cx);
         let Some(result) = pull_requests
             .get(
@@ -243,7 +255,7 @@ impl AppView {
         self.select_pull_request_switcher_result(result, cx);
     }
 
-    pub(crate) fn select_pull_request_switcher_result(
+    pub(in crate::workspace) fn select_pull_request_switcher_result(
         &mut self,
         result: PullRequestSwitcherResult,
         cx: &mut Context<Self>,
@@ -305,7 +317,7 @@ impl AppView {
         }
     }
 
-    pub(crate) fn select_repository_choice_from_switcher(
+    pub(in crate::workspace) fn select_repository_choice_from_switcher(
         &mut self,
         choice: RepositorySwitcherChoice,
         cx: &mut Context<Self>,

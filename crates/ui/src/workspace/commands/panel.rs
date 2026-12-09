@@ -120,7 +120,7 @@ impl AppView {
         self.set_status("Closed transient UI".to_string(), cx);
     }
 
-    pub(crate) fn select_repository_from_switcher(
+    pub(in crate::workspace) fn select_repository_from_switcher(
         &mut self,
         repository: RepoId,
         cx: &mut Context<Self>,

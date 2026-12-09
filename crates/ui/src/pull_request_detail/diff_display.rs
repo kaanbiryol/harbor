@@ -22,7 +22,7 @@ pub(crate) struct DiffDisplayState {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
         if self.context.preferences.wrap_diff_lines {
             self.diff_display.width_task = None;
             self.diff_display.source = None;

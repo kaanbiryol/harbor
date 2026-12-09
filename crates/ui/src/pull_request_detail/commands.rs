@@ -9,7 +9,7 @@ use harbor_domain::short_commit_sha;
 use super::PullRequestDetailView;
 
 impl PullRequestDetailView {
-    pub(crate) fn copy_to_clipboard(
+    pub(in crate::pull_request_detail) fn copy_to_clipboard(
         &mut self,
         text: String,
         description: &str,
@@ -19,7 +19,11 @@ impl PullRequestDetailView {
         self.set_status(format!("Copied {description}"), cx);
     }
 
-    pub(crate) fn open_commit_on_github(&mut self, sha: &str, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn open_commit_on_github(
+        &mut self,
+        sha: &str,
+        cx: &mut Context<Self>,
+    ) {
         let Some(pr) = self.selected_pull_request() else {
             return;
         };
@@ -30,7 +34,11 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn copy_commit_sha(&mut self, sha: &str, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn copy_commit_sha(
+        &mut self,
+        sha: &str,
+        cx: &mut Context<Self>,
+    ) {
         let description = format!("commit {}", short_commit_sha(sha));
         self.copy_to_clipboard(sha.to_string(), &description, cx);
     }

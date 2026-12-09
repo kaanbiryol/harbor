@@ -22,7 +22,7 @@ use super::search_rows::{
 impl AppView {
     /// A centered palette over the whole window, like the command menu, so search works from
     /// the list and from an open pull request.
-    pub(crate) fn render_pull_request_search_palette(
+    pub(in crate::workspace) fn render_pull_request_search_palette(
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -255,7 +255,7 @@ impl AppView {
         )
     }
 
-    pub(crate) fn close_pull_request_search(
+    pub(in crate::workspace) fn close_pull_request_search(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

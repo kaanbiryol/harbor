@@ -13,20 +13,24 @@ use crate::{
 };
 
 impl AppView {
-    pub(crate) fn pull_request_inbox_known_total(&self) -> Option<usize> {
+    pub(in crate::workspace) fn pull_request_inbox_known_total(&self) -> Option<usize> {
         self.pull_request_inbox.total_count().or_else(|| {
             let key = self.current_pull_request_inbox_key()?;
             self.account.inbox_cache.stored_count(&key)
         })
     }
 
-    pub(crate) fn pull_request_inbox_total_pages(&self) -> usize {
+    pub(in crate::workspace) fn pull_request_inbox_total_pages(&self) -> usize {
         self.pull_request_inbox
             .pagination
             .total_pages(self.pull_request_inbox_known_total())
     }
 
-    pub(crate) fn load_pull_request_inbox_page(&mut self, page: usize, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn load_pull_request_inbox_page(
+        &mut self,
+        page: usize,
+        cx: &mut Context<Self>,
+    ) {
         if self.pull_request_inbox.load.is_loading()
             || self.pull_request_inbox.page_load.is_loading()
             || page == self.pull_request_inbox.pagination.current_page()

@@ -195,8 +195,7 @@ impl PullRequestDetailView {
         hunk_index: usize,
         cx: &mut Context<Self>,
     ) {
-        self.selection_state
-            .set_diff_position(file_index, hunk_index);
+        self.selected.set_diff_position(file_index, hunk_index);
         self.active_tab = PanelTab::Diff;
         self.sync_diff_list_items(cx);
 
@@ -281,7 +280,11 @@ impl PullRequestDetailView {
         cx.emit(PullRequestDetailEvent::OpenLink(action.url.to_string()));
     }
 
-    pub(crate) fn copy_file_path_at(&mut self, file_index: usize, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn copy_file_path_at(
+        &mut self,
+        file_index: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(path) = self
             .selected
             .detail
@@ -294,7 +297,11 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn open_file_on_github_at(&mut self, file_index: usize, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn open_file_on_github_at(
+        &mut self,
+        file_index: usize,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(pr), Some(file)) = (
             self.selected_pull_request(),
             self.selected.detail.files().get(file_index),

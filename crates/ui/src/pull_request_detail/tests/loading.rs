@@ -26,7 +26,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
     let (view_entity, cx) = open_detail_view(cx, api.clone());
 
     view_entity.update(cx, |detail, cx| {
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
@@ -44,7 +44,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
         ],
     );
     view_entity.read_with(cx, |detail, _| {
-        assert_eq!(detail.review_state.review_threads(), &[thread]);
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
     });
 
     view_entity.update(cx, |detail, cx| {
@@ -104,17 +104,17 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
     let (view_entity, cx) = open_detail_view(cx, api.clone());
 
     view_entity.update(cx, |detail, cx| {
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |detail, _| {
         assert_eq!(
-            detail.review_state.review_threads(),
+            detail.selected.reviews.review_threads(),
             std::slice::from_ref(&first)
         );
-        assert!(detail.review_state.reviews_loading());
+        assert!(detail.selected.reviews.reviews_loading());
     });
 
     remaining_threads
@@ -123,8 +123,8 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
     cx.run_until_parked();
 
     view_entity.read_with(cx, |detail, _| {
-        assert_eq!(detail.review_state.review_threads(), &[first, second]);
-        assert!(!detail.review_state.reviews_loading());
+        assert_eq!(detail.selected.reviews.review_threads(), &[first, second]);
+        assert!(!detail.selected.reviews.reviews_loading());
     });
 }
 
@@ -142,7 +142,7 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
     let (view_entity, cx) = open_detail_view(cx, api.clone());
 
     view_entity.update(cx, |detail, cx| {
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.active_tab = PanelTab::Overview;
 
         detail.load_selected_pull_request(cx);
@@ -162,7 +162,7 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
         ],
     );
     view_entity.read_with(cx, |detail, _| {
-        assert_eq!(detail.review_state.review_threads(), &[thread]);
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
     });
 }
 

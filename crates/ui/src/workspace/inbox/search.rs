@@ -10,7 +10,7 @@ const PULL_REQUEST_SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PULL_REQUEST_SEARCH_PAGE_SIZE: usize = 25;
 
 impl AppView {
-    pub(crate) fn set_pull_request_search_scope(
+    pub(in crate::workspace) fn set_pull_request_search_scope(
         &mut self,
         scope: PullRequestSearchScope,
         window: &mut Window,
@@ -36,7 +36,7 @@ impl AppView {
         self.schedule_pull_request_search(cx);
     }
 
-    pub(crate) fn github_pull_request_search_query(&self, cx: &gpui::App) -> String {
+    pub(in crate::workspace) fn github_pull_request_search_query(&self, cx: &gpui::App) -> String {
         let input_query = self.inbox_ui.search_input.read(cx).value();
         let input_query = input_query.trim();
         if input_query.is_empty() {
@@ -55,7 +55,7 @@ impl AppView {
         }
     }
 
-    pub(crate) fn schedule_pull_request_search(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn schedule_pull_request_search(&mut self, cx: &mut Context<Self>) {
         if !self.inbox_ui.github_search_active() {
             return;
         }
@@ -177,11 +177,14 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn retry_pull_request_search(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn retry_pull_request_search(&mut self, cx: &mut Context<Self>) {
         self.schedule_pull_request_search(cx);
     }
 
-    pub(crate) fn load_more_pull_request_search_results(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn load_more_pull_request_search_results(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if !self.inbox_ui.github_search_active()
             || self.inbox_ui.search.is_loading()
             || self.inbox_ui.search.is_loading_more()
@@ -240,7 +243,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn clear_pull_request_search(&mut self) {
+    pub(in crate::workspace) fn clear_pull_request_search(&mut self) {
         self.tasks.cancel_pull_request_search_task();
         self.inbox_ui.search.clear();
         self.inbox_ui.switcher_selection = 0;

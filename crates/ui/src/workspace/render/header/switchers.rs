@@ -23,7 +23,10 @@ use super::repository_switcher_rows::{
 };
 
 impl AppView {
-    pub(crate) fn render_repository_switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(in crate::workspace) fn render_repository_switcher(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let view = cx.entity().clone();
         let repository_label = self.header_repository_label();
         let repository_search_value = self

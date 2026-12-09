@@ -15,14 +15,17 @@ use crate::{
 const SYNCHRONOUS_TEXT_VIEW_PARSE_MAX_BYTES: usize = 4 * 1024;
 
 impl PullRequestDetailView {
-    pub(crate) fn prepare_pull_request_overview(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn prepare_pull_request_overview(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
             return;
         };
         let metadata_ready = self.selected.detail.details_ready();
         let initial_data_finished = metadata_ready
             && self.selected.detail.commits_load.is_finished()
-            && self.review_state.reviews_finished()
+            && self.selected.reviews.reviews_finished()
             && !self.selected.detail.files_load.is_loading()
             && !self.selected.detail.checks_load.is_loading();
         self.overview_state
@@ -37,7 +40,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn prepare_pull_request_description(
+    pub(in crate::pull_request_detail) fn prepare_pull_request_description(
         &mut self,
         detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,

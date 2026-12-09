@@ -85,7 +85,7 @@ impl AppView {
         self.set_status(format!("Opened PR #{number} in browser"), cx);
     }
 
-    pub(crate) fn copy_to_clipboard(
+    pub(in crate::workspace) fn copy_to_clipboard(
         &mut self,
         text: String,
         description: &str,
@@ -95,7 +95,11 @@ impl AppView {
         self.set_status(format!("Copied {description}"), cx);
     }
 
-    pub(crate) fn open_pull_request_at(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_pull_request_at(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
         let Some(pr) = self.pull_request_inbox.pull_requests.get(index) else {
             return;
         };
@@ -103,21 +107,29 @@ impl AppView {
         self.set_status(format!("Opened PR #{} in browser", pr.number), cx);
     }
 
-    pub(crate) fn copy_pull_request_link_at(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn copy_pull_request_link_at(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
             let description = format!("link to PR #{}", pr.number);
             self.copy_to_clipboard(pr.url.clone(), &description, cx);
         }
     }
 
-    pub(crate) fn copy_pull_request_branch_at(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn copy_pull_request_branch_at(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
             let description = format!("branch {}", pr.head_ref);
             self.copy_to_clipboard(pr.head_ref.clone(), &description, cx);
         }
     }
 
-    pub(crate) fn checkout_pull_request_at(
+    pub(in crate::workspace) fn checkout_pull_request_at(
         &mut self,
         index: usize,
         window: &mut Window,
@@ -132,7 +144,7 @@ impl AppView {
 
     /// Opens a pull request link as one of the inbox rows when it is loaded, and in the
     /// browser otherwise.
-    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
         let loaded_index = pull_request_link_base(url).and_then(|link| {
             self.pull_request_inbox
                 .pull_requests

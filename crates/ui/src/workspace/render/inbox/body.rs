@@ -37,7 +37,7 @@ fn pull_request_inbox_body_state(
 }
 
 impl AppView {
-    pub(crate) fn pull_request_workspace_loading(&self) -> bool {
+    pub(in crate::workspace) fn pull_request_workspace_loading(&self) -> bool {
         self.pull_request_inbox.load.is_loading()
             || (!self.repository_state.has_configured_repo() && self.repository_state.is_loading())
     }

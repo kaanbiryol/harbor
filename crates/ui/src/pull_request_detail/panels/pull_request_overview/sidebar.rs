@@ -25,7 +25,7 @@ impl PullRequestDetailView {
         };
         let reviewers = pull_request_reviewers(
             &pr.requested_reviewers,
-            self.review_state.pull_request_reviews(),
+            self.selected.reviews.pull_request_reviews(),
         );
         let has_reviewers = !reviewers.is_empty() || !pr.requested_teams.is_empty();
 

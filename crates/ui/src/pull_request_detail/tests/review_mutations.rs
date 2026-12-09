@@ -1,0 +1,869 @@
+use std::sync::Arc;
+
+use gpui::{App, Entity, TestAppContext, VisualTestContext, Window};
+use harbor_domain::{
+    MergeMethod, MergeQueueState, PullRequestMergeCapabilities, ReviewComment,
+    ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread, ReviewThreadState,
+    SubmitPullRequestReviewEvent,
+};
+
+use crate::{
+    actions::{PullRequestAction, WorkflowAction},
+    gpui_component::input::TextareaState,
+    pull_request_detail::{
+        PendingReviewSession, PullRequestDetailView, ReviewCommentSubmission, ReviewComposer,
+        ReviewLineSelection, ReviewLineTarget,
+    },
+    test_fixtures::{pull_request, review_comment, review_thread, workflow_run},
+    test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
+};
+
+fn enqueue_review_data(api: &FakeGitHubApi, threads: Vec<ReviewThread>) {
+    api.push_current_user(Ok("octocat".to_string()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(threads));
+}
+
+/// Opens a detail view on the fixture pull request with `threads` loaded.
+fn open_detail_with_threads<'a>(
+    cx: &'a mut TestAppContext,
+    api: &Arc<FakeGitHubApi>,
+    threads: Vec<ReviewThread>,
+) -> (Entity<PullRequestDetailView>, &'a mut VisualTestContext) {
+    enqueue_review_data(api, threads);
+    let (view, cx) = open_detail_view(cx, api.clone());
+    view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn set_text(input: &Entity<TextareaState>, text: &str, window: &mut Window, cx: &mut App) {
+    input.update(cx, |input, cx| {
+        input.set_value(text.to_string(), window, cx)
+    });
+}
+
+fn called(api: &FakeGitHubApi, name: &str) -> bool {
+    api.calls().iter().any(|call| call == name)
+}
+
+fn comment_range() -> ReviewCommentRange {
+    ReviewCommentRange {
+        path: "src/lib.rs".to_string(),
+        line: 3,
+        side: ReviewSide::Right,
+        start_line: None,
+        start_side: None,
+    }
+}
+
+/// Opens the inline composer on [`comment_range`] with `body` typed into it.
+fn compose_review_comment(
+    detail: &mut PullRequestDetailView,
+    body: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let target = ReviewLineTarget {
+        hunk_index: 0,
+        line_index: 2,
+        range: comment_range(),
+    };
+    detail.review_state.review_composer_state.open_inline(
+        ReviewComposer {
+            anchor: target.clone(),
+            range: comment_range(),
+        },
+        ReviewLineSelection {
+            anchor: target.clone(),
+            current: target,
+        },
+    );
+    let input = detail
+        .review_state
+        .review_composer_state
+        .comment_input
+        .clone();
+    set_text(&input, body, window, cx);
+}
+
+/// The thread GitHub returns once a comment on [`comment_range`] is posted.
+fn posted_thread(body: &str) -> ReviewThread {
+    let range = comment_range();
+    ReviewThread {
+        comments_complete: true,
+        id: "thread-2".to_string(),
+        path: range.path.clone(),
+        range: Some(range.clone()),
+        state: ReviewThreadState::Unresolved,
+        comments: vec![ReviewComment {
+            id: "comment-2".to_string(),
+            body: body.to_string(),
+            position: Some(ReviewCommentPosition {
+                path: range.path,
+                line: Some(range.line),
+                original_line: None,
+                side: range.side,
+            }),
+            ..review_comment()
+        }],
+    }
+}
+
+fn pending_review(comment_count: usize) -> PendingReviewSession {
+    PendingReviewSession {
+        node_id: "review-node".to_string(),
+        comment_count,
+    }
+}
+
+fn submit_thread_reply(
+    view: &Entity<PullRequestDetailView>,
+    thread_id: &str,
+    body: &str,
+    cx: &mut VisualTestContext,
+) {
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread_id.to_string(), window, cx);
+        let input = detail
+            .review_state
+            .review_composer_state
+            .thread_reply_input
+            .clone();
+        set_text(&input, body, window, cx);
+        detail.submit_review_thread_reply(thread_id.to_string(), cx);
+    });
+}
+
+#[gpui::test]
+async fn thread_reply_shows_at_once_and_settles_after_refresh(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let reports = DetailReports::record(&view, cx);
+    let mut replied_thread = thread.clone();
+    replied_thread.comments.push(ReviewComment {
+        id: "comment-2".to_string(),
+        body: "Done.".to_string(),
+        ..thread.comments[0].clone()
+    });
+    api.push_add_review_thread_reply(Ok(()));
+    enqueue_review_data(&api, vec![replied_thread.clone()]);
+
+    submit_thread_reply(&view, &thread.id, "Done.", cx);
+
+    view.read_with(cx, |detail, _| {
+        let comments = &detail.selected.reviews.review_threads()[0].comments;
+        assert_eq!(comments.len(), 2);
+        assert_eq!(comments[1].body, "Done.");
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .active_thread_reply(),
+            None
+        );
+    });
+    assert_eq!(reports.status(), "Added reply locally on PR #7; syncing");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.reviews.review_threads(), &[replied_thread]);
+        assert_eq!(detail.review_state.review_thread_reply_error(), None);
+    });
+    assert!(called(&api, "add_review_thread_reply"));
+}
+
+#[gpui::test]
+async fn failed_thread_reply_is_removed_and_reopens_the_composer(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let reports = DetailReports::record(&view, cx);
+    api.push_add_review_thread_reply(Err(github_error("reply rejected")));
+    view.update(cx, |detail, _| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+    });
+
+    submit_thread_reply(&view, &thread.id, "Done.", cx);
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(2))
+        );
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            std::slice::from_ref(&thread)
+        );
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(1))
+        );
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .active_thread_reply(),
+            Some(thread.id.as_str())
+        );
+        assert!(detail.review_state.review_thread_reply_error().is_some_and(
+            |error| error.thread_id == thread.id && error.message.contains("reply rejected")
+        ));
+    });
+    assert!(reports.status().contains("reply rejected"));
+}
+
+#[gpui::test]
+async fn empty_thread_reply_is_rejected_without_a_request(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+
+    submit_thread_reply(&view, &thread.id, "   ", cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            std::slice::from_ref(&thread)
+        );
+        assert!(
+            detail
+                .review_state
+                .review_thread_reply_error()
+                .is_some_and(|error| error.message == "Enter a reply before sending")
+        );
+    });
+    assert!(!called(&api, "add_review_thread_reply"));
+}
+
+fn submit_comment_edit(
+    view: &Entity<PullRequestDetailView>,
+    comment: &ReviewComment,
+    body: &str,
+    cx: &mut VisualTestContext,
+) {
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_comment_edit(comment.id.clone(), comment.body.clone(), window, cx);
+        let input = detail
+            .review_state
+            .review_composer_state
+            .comment_edit_input
+            .clone();
+        set_text(&input, body, window, cx);
+        detail.submit_review_comment_edit(comment.id.clone(), cx);
+    });
+}
+
+#[gpui::test]
+async fn comment_edit_saves_the_new_body_and_closes_the_editor(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let mut edited_thread = thread.clone();
+    edited_thread.comments[0].body = "Reworded.".to_string();
+    api.push_update_review_comment(Ok(()));
+    enqueue_review_data(&api, vec![edited_thread.clone()]);
+
+    submit_comment_edit(&view, &thread.comments[0], "Reworded.", cx);
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.review_state.is_submitting_review_comment_edit());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.is_submitting_review_comment_edit());
+        assert_eq!(detail.selected.reviews.review_threads(), &[edited_thread]);
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .active_comment_edit(),
+            None
+        );
+        assert_eq!(detail.review_state.review_comment_edit_error(), None);
+    });
+    assert!(called(&api, "update_review_comment"));
+}
+
+#[gpui::test]
+async fn failed_comment_edit_keeps_the_editor_open_with_the_error(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let comment = thread.comments[0].clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_update_review_comment(Err(github_error("edit rejected")));
+
+    submit_comment_edit(&view, &comment, "Reworded.", cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.is_submitting_review_comment_edit());
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            std::slice::from_ref(&thread)
+        );
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .active_comment_edit(),
+            Some(comment.id.as_str())
+        );
+        assert!(detail.review_state.review_comment_edit_error().is_some_and(
+            |error| error.comment_id == comment.id && error.message.contains("edit rejected")
+        ));
+    });
+}
+
+#[gpui::test]
+async fn comment_edit_is_rejected_when_github_forbids_it(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_update = false;
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+
+    submit_comment_edit(&view, &thread.comments[0], "Reworded.", cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(
+            detail.review_state.review_comment_edit_error().is_some_and(
+                |error| error.message == "GitHub does not allow you to edit this comment"
+            )
+        );
+    });
+    assert!(!called(&api, "update_review_comment"));
+}
+
+#[gpui::test]
+async fn deleting_the_only_comment_removes_its_thread(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_delete = true;
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread]);
+    api.push_delete_review_comment(Ok(()));
+    enqueue_review_data(&api, Vec::new());
+
+    view.update(cx, |detail, cx| {
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.unresolved_threads),
+            Some(1)
+        );
+        detail.delete_review_comment(comment_id, cx);
+        assert!(detail.review_state.comment_action_running());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.comment_action_running());
+        assert!(detail.selected.reviews.review_threads().is_empty());
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.unresolved_threads),
+            Some(0)
+        );
+    });
+    assert!(called(&api, "delete_review_comment"));
+}
+
+#[gpui::test]
+async fn failed_comment_delete_keeps_the_comment_and_reports_the_error(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_delete = true;
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let reports = DetailReports::record(&view, cx);
+    api.push_delete_review_comment(Err(github_error("delete rejected")));
+
+    view.update(cx, |detail, cx| {
+        detail.delete_review_comment(comment_id, cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.comment_action_running());
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread.clone()]);
+    });
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|message| message.contains("delete rejected"))
+    );
+}
+
+#[gpui::test]
+async fn review_comment_shows_at_once_and_settles_after_refresh(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    let reports = DetailReports::record(&view, cx);
+    api.push_create_pull_request_review_comment(Ok(()));
+    enqueue_review_data(&api, vec![posted_thread("Needs a test.")]);
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+
+        let threads = detail.selected.reviews.review_threads();
+        assert_eq!(threads.len(), 1);
+        assert_eq!(threads[0].range, Some(comment_range()));
+        assert_eq!(threads[0].comments[0].body, "Needs a test.");
+        assert_eq!(
+            detail.review_state.review_composer_state.inline_composer(),
+            None
+        );
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.unresolved_threads),
+            Some(1)
+        );
+    });
+    assert_eq!(reports.status(), "Added comment locally on PR #7; syncing");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            &[posted_thread("Needs a test.")]
+        );
+        assert_eq!(detail.review_state.review_comment_error(), None);
+    });
+    assert!(called(&api, "create_pull_request_review_comment"));
+}
+
+#[gpui::test]
+async fn failed_review_comment_is_removed_and_reopens_the_composer(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_create_pull_request_review_comment(Err(github_error("comment rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.selected.reviews.review_threads().is_empty());
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.unresolved_threads),
+            Some(0)
+        );
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .inline_composer()
+                .map(|composer| &composer.range),
+            Some(&comment_range())
+        );
+        assert!(
+            detail
+                .review_state
+                .review_comment_error()
+                .is_some_and(|error| error.contains("comment rejected"))
+        );
+    });
+}
+
+#[gpui::test]
+async fn starting_a_review_records_the_pending_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_start_pull_request_review(Ok("review-node".to_string()));
+    enqueue_review_data(&api, vec![posted_thread("Needs a test.")]);
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::StartReview, cx);
+
+        assert!(detail.review_state.is_submitting_review_comment());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.review_state.is_submitting_review_comment());
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(1))
+        );
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            &[posted_thread("Needs a test.")]
+        );
+    });
+    assert!(called(&api, "start_pull_request_review"));
+}
+
+#[gpui::test]
+async fn adding_to_a_review_needs_a_pending_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::AddToReview, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.selected.reviews.review_threads().is_empty());
+        assert_eq!(
+            detail.review_state.review_comment_error(),
+            Some("Start a review before adding a review comment")
+        );
+    });
+    assert!(!called(&api, "add_pending_review_thread"));
+}
+
+#[gpui::test]
+async fn failed_pending_review_comment_restores_the_comment_count(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_add_pending_review_thread(Err(github_error("comment rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::AddToReview, cx);
+
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(2))
+        );
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.selected.reviews.review_threads().is_empty());
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(1))
+        );
+    });
+    assert!(called(&api, "add_pending_review_thread"));
+}
+
+fn submit_pending_review(
+    view: &Entity<PullRequestDetailView>,
+    pending_review: PendingReviewSession,
+    summary: &str,
+    cx: &mut VisualTestContext,
+) {
+    view.update_in(cx, |detail, window, cx| {
+        detail.selected.reviews.set_pending_review(pending_review);
+        let input = detail
+            .review_state
+            .review_composer_state
+            .pending_review_body_input
+            .clone();
+        set_text(&input, summary, window, cx);
+        detail.submit_pending_pull_request_review(
+            SubmitPullRequestReviewEvent::Comment,
+            window,
+            cx,
+        );
+    });
+}
+
+#[gpui::test]
+async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    let reports = DetailReports::record(&view, cx);
+    api.push_submit_pull_request_review(Ok(()));
+
+    submit_pending_review(&view, pending_review(1), "Summary", cx);
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.review_state.is_submitting_pending_review());
+        assert!(detail.action_runtime.pull_request_action_running());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, cx| {
+        assert!(!detail.review_state.is_submitting_pending_review());
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert_eq!(detail.selected.reviews.pending_review(), None);
+        assert_eq!(detail.review_state.pending_review_error(), None);
+        assert!(
+            detail
+                .review_state
+                .review_composer_state
+                .pending_review_body_input
+                .read(cx)
+                .value()
+                .is_empty()
+        );
+    });
+    assert_eq!(reports.status(), "Submitted pending review on PR #7");
+    assert!(called(&api, "submit_pull_request_review"));
+}
+
+#[gpui::test]
+async fn failed_pending_review_submission_keeps_the_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Err(github_error("review rejected")));
+
+    submit_pending_review(&view, pending_review(1), "Summary", cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, cx| {
+        assert!(!detail.review_state.is_submitting_pending_review());
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(1))
+        );
+        assert!(
+            detail
+                .review_state
+                .pending_review_error()
+                .is_some_and(|error| error.contains("review rejected"))
+        );
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .pending_review_body_input
+                .read(cx)
+                .value()
+                .as_ref(),
+            "Summary"
+        );
+    });
+}
+
+#[gpui::test]
+async fn empty_pending_review_is_rejected_without_a_request(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+
+    submit_pending_review(&view, pending_review(0), "  ", cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.pending_review(),
+            Some(&pending_review(0))
+        );
+        assert_eq!(
+            detail.review_state.pending_review_error(),
+            Some("Add a review summary or at least one pending comment")
+        );
+    });
+    assert!(!called(&api, "submit_pull_request_review"));
+}
+
+#[gpui::test]
+async fn approving_with_a_pending_review_submits_that_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Ok(()));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        detail.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.reviews.pending_review(), None);
+    });
+    assert!(called(&api, "submit_pull_request_review"));
+    assert!(!called(&api, "approve_pull_request"));
+}
+
+fn mergeable_pull_request() -> harbor_domain::PullRequest {
+    let mut pull_request = pull_request();
+    pull_request.merge_capabilities = PullRequestMergeCapabilities {
+        queue_state: MergeQueueState::Disabled,
+        ..Default::default()
+    };
+    pull_request
+}
+
+fn merge_action() -> PullRequestAction {
+    PullRequestAction::Merge {
+        method: MergeMethod::Squash,
+        bypass_requirements: false,
+    }
+}
+
+#[gpui::test]
+async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
+    let success_api = Arc::new(FakeGitHubApi::default());
+    success_api.push_merge_pull_request(Ok(()));
+    let (success_view, cx) = open_detail_view(cx, success_api.clone());
+    let reports = DetailReports::record(&success_view, cx);
+
+    success_view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(mergeable_pull_request()));
+        detail.selected.merge_bypass_enabled = true;
+        detail.run_pull_request_action(merge_action(), window, cx);
+
+        assert!(detail.action_runtime.pull_request_action_running());
+    });
+    assert_eq!(reports.status(), "Merging PR #7");
+    cx.run_until_parked();
+
+    success_view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
+        assert!(!detail.selected.merge_bypass_enabled);
+    });
+    assert_eq!(reports.status(), "Merged PR #7");
+    assert_eq!(success_api.calls(), vec!["merge_pull_request"]);
+
+    let failure_api = Arc::new(FakeGitHubApi::default());
+    failure_api.push_merge_pull_request(Err(github_error("merge rejected")));
+    let (failure_view, cx) = open_detail_view(cx, failure_api);
+    let reports = DetailReports::record(&failure_view, cx);
+
+    failure_view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(mergeable_pull_request()));
+        detail.run_pull_request_action(merge_action(), window, cx);
+    });
+    cx.run_until_parked();
+
+    failure_view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert!(
+            detail
+                .action_runtime
+                .pull_request_action_error()
+                .is_some_and(|error| error.contains("Failed to merge pull request"))
+        );
+    });
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|message| message.contains("merge rejected"))
+    );
+}
+
+#[gpui::test]
+async fn merge_is_blocked_while_threads_are_unresolved(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        let mut pull_request = mergeable_pull_request();
+        pull_request.unresolved_threads = 1;
+        detail.set_pull_request(Some(pull_request));
+        detail.run_pull_request_action(merge_action(), window, cx);
+
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert!(detail.action_runtime.pull_request_action_error().is_some());
+    });
+    cx.run_until_parked();
+
+    assert!(api.calls().is_empty());
+}
+
+#[gpui::test]
+async fn request_changes_sends_the_default_body_request(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_request_pull_request_changes(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.run_pull_request_action(
+            PullRequestAction::RequestChanges { body: None },
+            window,
+            cx,
+        );
+    });
+    assert_eq!(reports.status(), "Requesting changes on PR #7");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.pull_request_action_running());
+        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
+    });
+    assert_eq!(reports.status(), "Requested changes on PR #7");
+    assert_eq!(api.calls(), vec!["request_pull_request_changes"]);
+}
+
+#[gpui::test]
+async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) {
+    let success_api = Arc::new(FakeGitHubApi::default());
+    success_api.push_rerun_failed_jobs(Ok(()));
+    let (success_view, cx) = open_detail_view(cx, success_api.clone());
+    let reports = DetailReports::record(&success_view, cx);
+
+    success_view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.run_workflow_action(WorkflowAction::RerunFailedJobs, cx);
+
+        assert!(detail.action_runtime.workflow_action_running());
+    });
+    assert_eq!(reports.status(), "Requesting failed job rerun for CI");
+    cx.run_until_parked();
+
+    success_view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.workflow_action_running());
+        assert_eq!(detail.action_runtime.workflow_action_error(), None);
+    });
+    assert!(called(&success_api, "rerun_failed_jobs"));
+
+    let failure_api = Arc::new(FakeGitHubApi::default());
+    failure_api.push_rerun_failed_jobs(Err(github_error("rerun rejected")));
+    let (failure_view, cx) = open_detail_view(cx, failure_api);
+
+    failure_view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.run_workflow_action(WorkflowAction::RerunFailedJobs, cx);
+    });
+    cx.run_until_parked();
+
+    failure_view.read_with(cx, |detail, _| {
+        assert!(!detail.action_runtime.workflow_action_running());
+        assert!(
+            detail
+                .action_runtime
+                .workflow_action_error()
+                .is_some_and(|error| error.contains("Failed to rerun failed jobs"))
+        );
+    });
+}

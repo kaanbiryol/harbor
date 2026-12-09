@@ -5,7 +5,7 @@ use gpui::{AppContext, Context, Entity, ListOffset, px};
 use crate::{
     gpui_component::text::TextViewState,
     pull_request_detail::{
-        OverviewMarkdownState, PullRequestDetailView, ReviewRuntimeState,
+        OverviewMarkdownState, PullRequestDetailView, ReviewData,
         overview_model::{
             OverviewDescriptionItems, OverviewPanelData, OverviewPanelItem,
             OverviewPanelItemsInputs,
@@ -15,7 +15,9 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn overview_description_items(&self) -> OverviewDescriptionItems {
+    pub(in crate::pull_request_detail) fn overview_description_items(
+        &self,
+    ) -> OverviewDescriptionItems {
         if self.selected.description_editing {
             return OverviewDescriptionItems::Editor;
         }
@@ -26,19 +28,20 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn overview_panel_items_cached(
+    pub(in crate::pull_request_detail) fn overview_panel_items_cached(
         &mut self,
     ) -> (Arc<[OverviewPanelItem]>, usize, OverviewPanelData) {
         let inputs = OverviewPanelItemsInputs {
             description: self.overview_description_items(),
             data: OverviewPanelData {
                 commits: self.selected.detail.shared_commits(),
-                reviews: self.review_state.shared_pull_request_reviews(),
-                comments: self.review_state.shared_pull_request_comments(),
-                threads: self.review_state.shared_review_threads(),
+                reviews: self.selected.reviews.shared_pull_request_reviews(),
+                comments: self.selected.reviews.shared_pull_request_comments(),
+                threads: self.selected.reviews.shared_review_threads(),
             },
             error: self
-                .review_state
+                .selected
+                .reviews
                 .reviews_error()
                 .or_else(|| self.selected.detail.commits_load.error())
                 .map(str::to_string),
@@ -47,7 +50,7 @@ impl PullRequestDetailView {
         self.overview_state.panel_items(inputs)
     }
 
-    pub(crate) fn ensure_overview_markdown_state(
+    pub(in crate::pull_request_detail) fn ensure_overview_markdown_state(
         &mut self,
         key: String,
         body: &str,
@@ -77,7 +80,7 @@ impl PullRequestDetailView {
         state
     }
 
-    pub(crate) fn set_overview_unresolved_threads_only(
+    pub(in crate::pull_request_detail) fn set_overview_unresolved_threads_only(
         &mut self,
         enabled: bool,
         cx: &mut Context<Self>,
@@ -98,7 +101,7 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(crate) fn remeasure_overview_thread_item(&self, thread_id: &str) {
+    pub(in crate::pull_request_detail) fn remeasure_overview_thread_item(&self, thread_id: &str) {
         let key = OverviewPanelItem::Thread {
             id: thread_id.to_string(),
         }
@@ -115,9 +118,13 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn remeasure_overview_thread_item_for_comment(&self, comment_id: &str) {
+    pub(in crate::pull_request_detail) fn remeasure_overview_thread_item_for_comment(
+        &self,
+        comment_id: &str,
+    ) {
         let Some(thread_id) = self
-            .review_state
+            .selected
+            .reviews
             .review_threads()
             .iter()
             .find(|thread| {
@@ -134,15 +141,15 @@ impl PullRequestDetailView {
         self.remeasure_overview_thread_item(thread_id);
     }
 
-    pub(crate) fn update_overview_review_data<R>(
+    pub(in crate::pull_request_detail) fn update_overview_review_data<R>(
         &mut self,
-        update: impl FnOnce(&mut ReviewRuntimeState) -> R,
+        update: impl FnOnce(&mut ReviewData) -> R,
     ) -> R {
         // Updates replace these `Arc`s or copy them on write, so the clones keep the old data.
-        let previous_reviews = self.review_state.shared_pull_request_reviews();
-        let previous_comments = self.review_state.shared_pull_request_comments();
-        let previous_threads = self.review_state.shared_review_threads();
-        let result = update(&mut self.review_state);
+        let previous_reviews = self.selected.reviews.shared_pull_request_reviews();
+        let previous_comments = self.selected.reviews.shared_pull_request_comments();
+        let previous_threads = self.selected.reviews.shared_review_threads();
+        let result = update(&mut self.selected.reviews);
         let (items, _, data) = self.overview_panel_items_cached();
 
         let previous_reviews = by_id(&previous_reviews, |review| &review.id);

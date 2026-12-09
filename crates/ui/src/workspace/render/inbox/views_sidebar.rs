@@ -17,7 +17,10 @@ fn mode_color(mode: PullRequestInboxMode) -> gpui::Rgba {
 }
 
 impl AppView {
-    pub(crate) fn render_inbox_views_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(in crate::workspace) fn render_inbox_views_sidebar(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let current_mode = self.pull_request_inbox.mode();
 
         div()

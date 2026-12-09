@@ -13,7 +13,10 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn show_full_pull_request_diff(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn show_full_pull_request_diff(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         self.selected.active_commit_sha = None;
         if self.restore_selected_pull_request_detail_snapshot(cx) {
             self.active_tab = PanelTab::Diff;
@@ -78,7 +81,7 @@ impl PullRequestDetailView {
                             Ok((files, diffs)) => {
                                 view.selected.detail.replace_diff_files(files, diffs);
                                 view.selected.detail.files_load.succeed();
-                                view.reset_diff_selection();
+                                view.selected.reset_diff_selection();
                                 view.reset_changed_file_filters();
                                 view.sync_reviewed_file_paths_from_files();
                                 view.sync_diff_list_items(cx);

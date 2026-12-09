@@ -154,7 +154,7 @@ impl PullRequestDetailView {
             Ok((files, diffs)) => {
                 let count = files.len();
                 self.selected.detail.replace_diff_files(files, diffs);
-                self.reset_diff_selection();
+                self.selected.reset_diff_selection();
                 self.selected.changed_files.expanded_diff_file_paths.clear();
                 self.selected
                     .changed_files
@@ -189,7 +189,7 @@ impl PullRequestDetailView {
                 self.selected.changed_files.reviewed_file_paths.clear();
                 self.reset_changed_file_filters();
                 self.selected.changed_files.owned_file_paths.clear();
-                self.reset_diff_selection();
+                self.selected.reset_diff_selection();
                 self.review_state.clear_composer_and_action_state();
                 self.sync_diff_list_items(cx);
                 self.file_list_scroll.scroll_to_item(0, ScrollStrategy::Top);

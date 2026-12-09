@@ -72,20 +72,24 @@ pub(crate) struct PreferencesState {
 
 impl AppView {
     #[cfg(test)]
-    pub(crate) fn settings_open(&self) -> bool {
+    pub(in crate::workspace) fn settings_open(&self) -> bool {
         self.settings.open
     }
 
     #[cfg(test)]
-    pub(crate) fn settings_section(&self) -> SettingsSection {
+    pub(in crate::workspace) fn settings_section(&self) -> SettingsSection {
         self.settings.section
     }
 
-    pub(crate) fn auth_switch_status(&self) -> Option<&AuthSwitchStatus> {
+    pub(in crate::workspace) fn auth_switch_status(&self) -> Option<&AuthSwitchStatus> {
         self.settings.auth_switch_status.as_ref()
     }
 
-    pub(crate) fn open_github_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_github_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings.open = true;
         self.settings.section = SettingsSection::GitHub;
         self.auth.popover_open = false;
@@ -122,7 +126,7 @@ impl AppView {
         self.set_status("Closed settings".to_string(), cx);
     }
 
-    pub(crate) fn update_preferences(
+    pub(in crate::workspace) fn update_preferences(
         &mut self,
         update: impl FnOnce(&mut AppPreferences),
         cx: &mut Context<Self>,
@@ -255,7 +259,7 @@ impl AppView {
         }));
     }
 
-    pub(crate) fn choose_worktree_directory(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn choose_worktree_directory(&mut self, cx: &mut Context<Self>) {
         let selected = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,

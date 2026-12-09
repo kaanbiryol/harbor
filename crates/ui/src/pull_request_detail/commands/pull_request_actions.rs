@@ -103,13 +103,13 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn run_pull_request_action(
+    pub(in crate::pull_request_detail) fn run_pull_request_action(
         &mut self,
         action: PullRequestAction,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.review_state.has_pending_review() {
+        if self.selected.reviews.has_pending_review() {
             match action {
                 PullRequestAction::Approve { .. } => {
                     self.submit_pending_pull_request_review(
@@ -268,7 +268,7 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn open_review_action_comment_dialog(
+    pub(in crate::pull_request_detail) fn open_review_action_comment_dialog(
         &mut self,
         target: ReviewActionCommentTarget,
         window: &mut Window,
@@ -287,12 +287,15 @@ impl PullRequestDetailView {
         self.set_status(format!("Opened {}", target.title().to_lowercase()), cx);
     }
 
-    pub(crate) fn close_review_action_comment_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn close_review_action_comment_dialog(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         self.review_action_comment.target = None;
         self.set_status("Closed comment dialog".to_string(), cx);
     }
 
-    pub(crate) fn submit_review_action_comment_dialog(
+    pub(in crate::pull_request_detail) fn submit_review_action_comment_dialog(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -328,7 +331,11 @@ impl PullRequestDetailView {
         self.run_pull_request_action(action, window, cx);
     }
 
-    pub(crate) fn submit_overview_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn submit_overview_comment(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let body = self
             .overview_comment_input
             .read(cx)

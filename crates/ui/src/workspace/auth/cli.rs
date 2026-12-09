@@ -174,7 +174,7 @@ impl AppView {
             .map_err(|error| error.to_string())
     }
 
-    pub(crate) fn probe_github_cli_availability(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn probe_github_cli_availability(&mut self, cx: &mut Context<Self>) {
         self.auth.cli_availability = GitHubCliAvailability::Checking;
         let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 

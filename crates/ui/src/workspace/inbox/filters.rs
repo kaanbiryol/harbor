@@ -19,19 +19,21 @@ use crate::gpui_component::input::{InputEvent, InputState};
 use crate::workspace::AppView;
 
 impl AppView {
-    pub(crate) fn has_active_pull_request_filters(&self) -> bool {
+    pub(in crate::workspace) fn has_active_pull_request_filters(&self) -> bool {
         self.inbox_ui.filters.has_active_filter()
     }
 
-    pub(crate) fn pull_request_filter_count(&self) -> usize {
+    pub(in crate::workspace) fn pull_request_filter_count(&self) -> usize {
         self.inbox_ui.filters.active_count()
     }
 
-    pub(crate) fn active_pull_request_filter_chips(&self) -> Vec<PullRequestFilterChip> {
+    pub(in crate::workspace) fn active_pull_request_filter_chips(
+        &self,
+    ) -> Vec<PullRequestFilterChip> {
         self.inbox_ui.filters.active_chips()
     }
 
-    pub(crate) fn pull_request_filter_sections(&self) -> PullRequestFilterSections {
+    pub(in crate::workspace) fn pull_request_filter_sections(&self) -> PullRequestFilterSections {
         let base_snapshot = self.current_pull_request_inbox_key().and_then(|mut key| {
             if key.filter_query.is_empty() {
                 return None;
@@ -64,7 +66,7 @@ impl AppView {
 
     /// Indices of the pull requests the list shows, in display order: grouped, and in
     /// load order within each group.
-    pub(crate) fn visible_pull_request_indices(&self) -> Vec<usize> {
+    pub(in crate::workspace) fn visible_pull_request_indices(&self) -> Vec<usize> {
         self.grouped_visible_pull_requests()
             .into_iter()
             .map(|(_, index)| index)
@@ -108,7 +110,9 @@ impl AppView {
         rows
     }
 
-    pub(crate) fn pull_request_inbox_list_rows(&self) -> Vec<PullRequestInboxListRow> {
+    pub(in crate::workspace) fn pull_request_inbox_list_rows(
+        &self,
+    ) -> Vec<PullRequestInboxListRow> {
         let grouped = self.grouped_visible_pull_requests();
         let mut rows = Vec::with_capacity(grouped.len() + 8);
         for (position, (group, index)) in grouped.iter().enumerate() {
@@ -128,7 +132,7 @@ impl AppView {
         rows
     }
 
-    pub(crate) fn selected_pull_request_list_position(&self) -> usize {
+    pub(in crate::workspace) fn selected_pull_request_list_position(&self) -> usize {
         let Some(selected) = self.selected_pull_request_index() else {
             return 0;
         };
@@ -138,14 +142,19 @@ impl AppView {
             .unwrap_or(0)
     }
 
-    pub(crate) fn scroll_selected_pull_request_into_view(&self, strategy: ScrollStrategy) {
+    pub(in crate::workspace) fn scroll_selected_pull_request_into_view(
+        &self,
+        strategy: ScrollStrategy,
+    ) {
         self.inbox_ui
             .list_scroll
             .scroll_to_item(self.selected_pull_request_list_position(), strategy);
     }
 
     /// Label colors from the loaded pull requests, for the filter menu's label dots.
-    pub(crate) fn pull_request_label_colors(&self) -> HashMap<String, Option<String>> {
+    pub(in crate::workspace) fn pull_request_label_colors(
+        &self,
+    ) -> HashMap<String, Option<String>> {
         self.pull_request_inbox
             .pull_requests
             .iter()
@@ -154,7 +163,7 @@ impl AppView {
             .collect()
     }
 
-    pub(crate) fn on_pull_request_filter_query_event(
+    pub(in crate::workspace) fn on_pull_request_filter_query_event(
         &mut self,
         _: &Entity<InputState>,
         event: &InputEvent,
@@ -166,7 +175,7 @@ impl AppView {
         }
     }
 
-    pub(crate) fn toggle_pull_request_filter(
+    pub(in crate::workspace) fn toggle_pull_request_filter(
         &mut self,
         facet: PullRequestFilterFacet,
         value: String,
@@ -177,7 +186,7 @@ impl AppView {
         self.after_pull_request_filter_change(cx);
     }
 
-    pub(crate) fn remove_pull_request_filter(
+    pub(in crate::workspace) fn remove_pull_request_filter(
         &mut self,
         facet: PullRequestFilterFacet,
         value: &str,
@@ -188,13 +197,13 @@ impl AppView {
         self.after_pull_request_filter_change(cx);
     }
 
-    pub(crate) fn clear_pull_request_filters(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn clear_pull_request_filters(&mut self, cx: &mut Context<Self>) {
         self.cache_current_pull_request_inbox_snapshot(cx);
         self.inbox_ui.filters.clear();
         self.after_pull_request_filter_change(cx);
     }
 
-    pub(crate) fn reset_pull_request_filters(&mut self) {
+    pub(in crate::workspace) fn reset_pull_request_filters(&mut self) {
         self.inbox_ui.filters.clear();
         self.close_overlay(Overlay::InboxFilters);
     }

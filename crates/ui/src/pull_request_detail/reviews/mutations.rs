@@ -19,7 +19,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         if self.selected_pull_request_matches(detail_key) {
-            self.review_state.remove_review_comment(comment_id);
+            self.selected.reviews.remove_review_comment(comment_id);
             self.sync_unresolved_thread_count(cx);
         }
 
@@ -34,7 +34,8 @@ impl PullRequestDetailView {
         previous_pending_review: Option<&PendingReviewSession>,
     ) {
         if self.selected_pull_request_matches(detail_key) {
-            self.review_state
+            self.selected
+                .reviews
                 .rollback_pending_review_comment_count(previous_pending_review);
         }
 
@@ -49,7 +50,9 @@ impl PullRequestDetailView {
         pending_review: PendingReviewSession,
     ) {
         if self.selected_pull_request_matches(detail_key) {
-            self.review_state.set_pending_review(pending_review.clone());
+            self.selected
+                .reviews
+                .set_pending_review(pending_review.clone());
         }
 
         self.account
@@ -63,7 +66,9 @@ impl PullRequestDetailView {
         body: String,
         cx: &mut Context<Self>,
     ) -> OptimisticReviewCommentHandle {
-        let handle = self.review_state.insert_optimistic_review_thread(
+        let sequence = self.review_state.next_local_review_comment_sequence();
+        let handle = self.selected.reviews.insert_optimistic_review_thread(
+            sequence,
             range,
             body,
             self.context.login.as_deref(),

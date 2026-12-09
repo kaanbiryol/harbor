@@ -45,7 +45,7 @@ impl PullRequestDetailView {
         .into_any_element()
     }
 
-    pub(crate) fn render_pull_request_overview_panel(
+    pub(in crate::pull_request_detail) fn render_pull_request_overview_panel(
         &mut self,
         pr: Option<&PullRequest>,
         cx: &mut Context<Self>,
@@ -55,7 +55,7 @@ impl PullRequestDetailView {
         };
         let overview_ready = self.overview_state.is_ready();
         let activity_body = if overview_ready {
-            let activity_loading = self.review_state.reviews_loading()
+            let activity_loading = self.selected.reviews.reviews_loading()
                 || self.selected.detail.commits_load.is_loading();
             let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
             let row_frame = ReviewRowFrameState::new(self, cx);

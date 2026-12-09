@@ -24,20 +24,18 @@ async fn incomplete_comments_remain_visible_with_a_warning_after_cache_restore(
     api.push_review_threads(Ok(vec![thread.clone()]));
     let (view, cx) = open_detail_view(cx, api);
     view.update(cx, |detail, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
     view.update(cx, |detail, cx| {
-        assert_eq!(detail.review_state.review_threads(), &[thread.clone()]);
-        assert!(detail.review_state.reviews_error().is_some());
-        assert!(!detail.review_state.reviews_loading());
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread.clone()]);
+        assert!(detail.selected.reviews.reviews_error().is_some());
+        assert!(!detail.selected.reviews.reviews_loading());
         detail.clear_selected_pull_request_detail_state(cx);
         assert!(detail.restore_selected_pull_request_detail_snapshot(cx));
-        assert_eq!(detail.review_state.review_threads(), &[thread]);
-        assert!(detail.review_state.reviews_error().is_some());
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
+        assert!(detail.selected.reviews.reviews_error().is_some());
     });
 }
 
@@ -54,17 +52,18 @@ async fn refresh_review_data_keeps_reviews_when_threads_fail(cx: &mut TestAppCon
     let reports = DetailReports::record(&view_entity, cx);
 
     view_entity.update(cx, |detail, cx| {
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |detail, _| {
-        assert_eq!(detail.review_state.pull_request_reviews(), &[review]);
-        assert!(detail.review_state.review_threads().is_empty());
+        assert_eq!(detail.selected.reviews.pull_request_reviews(), &[review]);
+        assert!(detail.selected.reviews.review_threads().is_empty());
         assert!(
             detail
-                .review_state
+                .selected
+                .reviews
                 .reviews_error()
                 .is_some_and(|error| error.contains("Failed to load review threads"))
         );
@@ -100,17 +99,18 @@ async fn refresh_review_data_keeps_threads_when_reviews_fail(cx: &mut TestAppCon
     let reports = DetailReports::record(&view_entity, cx);
 
     view_entity.update(cx, |detail, cx| {
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
     view_entity.read_with(cx, |detail, _| {
-        assert!(detail.review_state.pull_request_reviews().is_empty());
-        assert_eq!(detail.review_state.review_threads(), &[thread]);
+        assert!(detail.selected.reviews.pull_request_reviews().is_empty());
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
         assert!(
             detail
-                .review_state
+                .selected
+                .reviews
                 .reviews_error()
                 .is_some_and(|error| error.contains("Failed to load review history"))
         );
@@ -139,9 +139,7 @@ async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mu
     api.push_unresolve_review_thread(Err(github_error("permission denied")));
     let (view, cx) = open_detail_view(cx, api);
     view.update(cx, |detail, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
@@ -188,9 +186,7 @@ async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppCo
     let mut next_pull_request = pull_request();
     next_pull_request.number += 1;
     view.update(cx, |detail, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();

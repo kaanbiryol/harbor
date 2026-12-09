@@ -17,7 +17,7 @@ pub(crate) struct PullRequestMetadataOptionsState {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn load_pull_request_metadata_options(
+    pub(in crate::pull_request_detail) fn load_pull_request_metadata_options(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -96,7 +96,7 @@ impl PullRequestDetailView {
         .detach();
     }
 
-    pub(crate) fn on_pull_request_metadata_input_event(
+    pub(in crate::pull_request_detail) fn on_pull_request_metadata_input_event(
         &mut self,
         input: &Entity<InputState>,
         event: &InputEvent,
@@ -116,7 +116,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn add_pull_request_metadata(
+    pub(in crate::pull_request_detail) fn add_pull_request_metadata(
         &mut self,
         field: PullRequestMetadataField,
         window: &mut Window,
@@ -230,7 +230,7 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn pull_request_metadata_input(
+    pub(in crate::pull_request_detail) fn pull_request_metadata_input(
         &self,
         field: PullRequestMetadataField,
     ) -> Entity<InputState> {

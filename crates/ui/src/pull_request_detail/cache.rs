@@ -16,7 +16,7 @@ use harbor_logs::LogChunk;
 
 use super::{
     ChangedFilesUiState, PendingReviewSession, PullRequestDetailEvent,
-    PullRequestDetailLoadedState, PullRequestDetailView,
+    PullRequestDetailLoadedState, PullRequestDetailView, state::SelectedPullRequestState,
 };
 use crate::{actions::PanelTab, diff::ParsedDiff};
 
@@ -155,7 +155,10 @@ impl PullRequestDetailView {
             .map(PullRequestDetailCacheKey::for_pull_request)
     }
 
-    pub(crate) fn selected_pull_request_matches(&self, key: &PullRequestDetailCacheKey) -> bool {
+    pub(in crate::pull_request_detail) fn selected_pull_request_matches(
+        &self,
+        key: &PullRequestDetailCacheKey,
+    ) -> bool {
         self.selected_pull_request()
             .is_some_and(|pull_request| key.matches(pull_request))
     }
@@ -163,7 +166,7 @@ impl PullRequestDetailView {
     /// Whether anything for the open pull request is still loading, so a snapshot now
     /// would cache half-loaded state.
     pub(crate) fn is_loading(&self) -> bool {
-        self.selected.detail.is_any_loading() || self.review_state.reviews_loading()
+        self.selected.detail.is_any_loading() || self.selected.reviews.reviews_loading()
     }
 
     /// Caches the open pull request and tells the workspace, which keeps the snapshot with
@@ -193,39 +196,13 @@ impl PullRequestDetailView {
         }
         let pull_request = self.selected_pull_request().cloned()?;
 
-        Some(self.pull_request_detail_snapshot(pull_request))
+        Some(self.selected.snapshot(pull_request, self.active_tab))
     }
 
     /// A commit diff replaces the pull request's files, so it must not be cached as the
     /// pull request's detail.
     fn showing_commit_diff(&self) -> bool {
         self.selected.active_commit_sha.is_some()
-    }
-
-    fn pull_request_detail_snapshot(&self, pull_request: PullRequest) -> PullRequestDetailSnapshot {
-        PullRequestDetailSnapshot {
-            pull_request,
-            files: self.selected.detail.shared_files(),
-            diffs: self.selected.detail.shared_diffs(),
-            check_runs: self.selected.detail.shared_check_runs(),
-            commits: self.selected.detail.shared_commits(),
-            workflow_runs: self.selected.detail.shared_workflow_runs(),
-            workflow_jobs: self.selected.detail.shared_workflow_jobs(),
-            pull_request_reviews: self.review_state.shared_pull_request_reviews(),
-            pull_request_comments: self.review_state.shared_pull_request_comments(),
-            review_threads: self.review_state.shared_review_threads(),
-            detail_loaded: self
-                .selected
-                .detail
-                .loaded_sections(self.review_state.reviews_finished()),
-            pending_review: self.review_state.pending_review_cloned(),
-            log_chunk: self.selected.detail.log_chunk.clone(),
-            changed_files_state: self.selected.changed_files.clone(),
-            expanded_check_groups: self.selected.checks.expanded_groups.clone(),
-            active_file: self.active_file_index(),
-            active_hunk: self.active_hunk_index(),
-            active_tab: self.active_tab,
-        }
     }
 
     pub(crate) fn restore_selected_pull_request_detail_snapshot(
@@ -260,7 +237,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.reset_selection_scoped_state(cx);
-        self.selection_state.set_pull_request(selected);
+        self.set_pull_request(selected);
         if let Some(detail) = detail {
             self.apply_detail_snapshot(&detail, cx);
         } else {
@@ -279,41 +256,66 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.restore_cached_pull_request_metadata(snapshot.pull_request.clone(), cx);
-        self.selected
-            .detail
+        self.workflow_log_panel.close();
+        self.selected.restore(snapshot);
+        self.active_tab = snapshot.active_tab;
+        self.sync_diff_list_items(cx);
+    }
+}
+
+impl SelectedPullRequestState {
+    /// `pull_request` and `active_tab` are the two snapshot fields the view owns.
+    fn snapshot(
+        &self,
+        pull_request: PullRequest,
+        active_tab: PanelTab,
+    ) -> PullRequestDetailSnapshot {
+        PullRequestDetailSnapshot {
+            pull_request,
+            files: self.detail.shared_files(),
+            diffs: self.detail.shared_diffs(),
+            check_runs: self.detail.shared_check_runs(),
+            commits: self.detail.shared_commits(),
+            workflow_runs: self.detail.shared_workflow_runs(),
+            workflow_jobs: self.detail.shared_workflow_jobs(),
+            pull_request_reviews: self.reviews.shared_pull_request_reviews(),
+            pull_request_comments: self.reviews.shared_pull_request_comments(),
+            review_threads: self.reviews.shared_review_threads(),
+            detail_loaded: self.detail.loaded_sections(self.reviews.reviews_finished()),
+            pending_review: self.reviews.pending_review_cloned(),
+            log_chunk: self.detail.log_chunk.clone(),
+            changed_files_state: self.changed_files.clone(),
+            expanded_check_groups: self.checks.expanded_groups.clone(),
+            active_file: self.file_index(),
+            active_hunk: self.hunk_index(),
+            active_tab,
+        }
+    }
+
+    fn restore(&mut self, snapshot: &PullRequestDetailSnapshot) {
+        self.detail
             .restore_diff_files(snapshot.files.clone(), snapshot.diffs.clone());
-        self.selected
-            .detail
-            .restore_check_runs(snapshot.check_runs.clone());
-        self.selected
-            .detail
-            .restore_commits(snapshot.commits.clone());
-        self.selected
-            .detail
+        self.detail.restore_check_runs(snapshot.check_runs.clone());
+        self.detail.restore_commits(snapshot.commits.clone());
+        self.detail
             .restore_workflow_runs(snapshot.workflow_runs.clone());
-        self.selected
-            .detail
+        self.detail
             .restore_workflow_jobs(snapshot.workflow_jobs.clone());
-        self.selected
-            .detail
-            .restore_loaded_sections(snapshot.detail_loaded);
-        self.review_state.restore_review_snapshot(
+        self.detail.restore_loaded_sections(snapshot.detail_loaded);
+        self.reviews.restore_review_snapshot(
             snapshot.pull_request_reviews.clone(),
             snapshot.pull_request_comments.clone(),
             snapshot.review_threads.clone(),
             snapshot.pending_review.clone(),
             snapshot.detail_loaded.reviews,
         );
-        self.workflow_log_panel.close();
-        self.selected.detail.log_chunk = snapshot.log_chunk.clone();
-        self.selected.changed_files = snapshot.changed_files_state.clone();
-        self.selected.checks.expanded_groups = snapshot.expanded_check_groups.clone();
-        self.selection_state.restore_diff_position(
+        self.detail.log_chunk = snapshot.log_chunk.clone();
+        self.changed_files = snapshot.changed_files_state.clone();
+        self.checks.expanded_groups = snapshot.expanded_check_groups.clone();
+        self.restore_diff_position(
             snapshot.active_file,
             snapshot.active_hunk,
-            self.selected.detail.files().len(),
+            self.detail.files().len(),
         );
-        self.active_tab = snapshot.active_tab;
-        self.sync_diff_list_items(cx);
     }
 }

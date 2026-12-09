@@ -1,5 +1,6 @@
 mod action_state;
 mod composer;
+mod data;
 mod loading;
 mod mutations;
 mod overview;
@@ -13,6 +14,7 @@ pub(crate) use composer::{
     ReviewComposer, ReviewComposerState, ReviewLineSelection, ReviewLineTarget,
     review_range_from_targets,
 };
+pub(crate) use data::ReviewData;
 pub(crate) use harbor_domain::reviews::{
     LOCAL_REVIEW_COMMENT_ID_PREFIX, LOCAL_REVIEW_THREAD_ID_PREFIX, OptimisticReviewCommentHandle,
     PendingReviewSession, ReviewReactionKey, apply_review_reaction_overrides,

@@ -14,7 +14,10 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn load_repository_actions_if_needed(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn load_repository_actions_if_needed(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if !self.github_api.has_auth() {
             cx.emit(PullRequestDetailEvent::SignInRequired);
             return;
@@ -44,7 +47,7 @@ impl PullRequestDetailView {
         self.load_repository_actions_if_needed(cx);
     }
 
-    pub(crate) fn select_repository_actions_workflow(
+    pub(in crate::pull_request_detail) fn select_repository_actions_workflow(
         &mut self,
         workflow_id: Option<u64>,
         cx: &mut Context<Self>,
@@ -193,7 +196,10 @@ impl PullRequestDetailView {
             .set_repository_actions_task(RepositoryActionsTaskKind::Runs, task);
     }
 
-    pub(crate) fn load_more_repository_workflow_runs(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn load_more_repository_workflow_runs(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if self.repository_actions_state.runs_load.is_loading()
             || self.repository_actions_state.more_runs_load.is_loading()
         {

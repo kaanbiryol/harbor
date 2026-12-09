@@ -28,7 +28,7 @@ pub(crate) use harbor_domain::changed_files::{
 pub(crate) use render::HeaderCopyTarget;
 pub(crate) use reviews::{
     PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
-    ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer, ReviewComposerState,
+    ReviewCommentSubmission, ReviewCommentUiError, ReviewComposer, ReviewComposerState, ReviewData,
     ReviewLineSelection, ReviewLineTarget, ReviewReactionAction, ReviewReactionKey,
     ReviewRuntimeState, ReviewThreadUiError, review_comment_pending_sync,
     review_range_from_targets, review_reaction,

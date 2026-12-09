@@ -134,7 +134,7 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.start_reviews_load();
+                detail.selected.reviews.start_reviews_load();
             });
             view.update_detail(cx, |detail, cx| {
                 detail.replace_loaded_review_threads(
@@ -180,7 +180,8 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
         );
         view.update_detail(cx, |detail, _| {
             detail
-                .review_state
+                .selected
+                .reviews
                 .apply_reviews_failure("Failed to load review history");
         });
         cx.notify();
@@ -241,7 +242,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;
@@ -283,7 +284,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             detail.selected.detail.commits_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.review_state.apply_reviews_success();
+            detail.selected.reviews.apply_reviews_success();
         });
         cx.notify();
     });
@@ -439,7 +440,7 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;
@@ -543,7 +544,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
             resolved_thread.path = "src/resolved.rs".to_string();
             resolved_thread.comments[0].id = "comment-resolved".to_string();
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_loaded_review_data(
+                detail.selected.reviews.apply_loaded_review_data(
                     vec![
                         PullRequestReview {
                             id: "review-1".to_string(),
@@ -578,7 +579,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 );
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;
@@ -751,7 +752,7 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
                 detail.selected.detail.commits_load.succeed();
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view
         })
@@ -812,7 +813,7 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;
@@ -870,7 +871,7 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;
@@ -939,7 +940,7 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
                 detail.selected.detail.commits_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.apply_reviews_success();
+                detail.selected.reviews.apply_reviews_success();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Overview;

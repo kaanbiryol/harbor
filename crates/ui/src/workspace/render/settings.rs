@@ -18,7 +18,11 @@ mod auth_status;
 pub(super) mod preferences;
 
 impl AppView {
-    pub(crate) fn open_settings_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_settings_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if window.root::<Root>().flatten().is_none() {
             return;
         }

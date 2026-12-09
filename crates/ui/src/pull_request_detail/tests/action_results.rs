@@ -18,7 +18,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     success_view.update_in(cx, |detail, window, cx| {
         let mut pull_request = pull_request();
         pull_request.body = Some("Old description".to_string());
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.start_pull_request_description_edit(window, cx);
 
         detail
@@ -54,9 +54,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     let (failure_view, cx) = open_detail_view(cx, failure_api);
 
     failure_view.update_in(cx, |detail, window, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.start_pull_request_description_edit(window, cx);
 
         detail
@@ -99,9 +97,7 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
     let (view, cx) = open_detail_view(cx, api.clone());
 
     view.update_in(cx, |detail, window, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail
             .pull_request_editor
             .reviewer_input
@@ -181,9 +177,7 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let reports = DetailReports::record(&success_view, cx);
 
     success_view.update(cx, |detail, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail
             .selected
             .detail
@@ -195,7 +189,7 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     });
     assert_eq!(reports.status(), "Dispatching CI on feature");
     success_view.update(cx, |detail, _| {
-        detail.selection_state.clear_pull_request();
+        detail.set_pull_request(None);
     });
     cx.run_until_parked();
 
@@ -212,9 +206,7 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let reports = DetailReports::record(&failure_view, cx);
 
     failure_view.update(cx, |detail, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail
             .selected
             .detail
@@ -249,9 +241,7 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
     let reports = DetailReports::record(&view, cx);
 
     view.update_in(cx, |detail, window, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.overview_comment_input.update(cx, |input, cx| {
             input.set_value("Looks ready to me.", window, cx);
         });
@@ -290,9 +280,7 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let reports = DetailReports::record(&success_view, cx);
 
     success_view.update_in(cx, |detail, window, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
 
         assert!(detail.action_runtime.pull_request_action_running());
@@ -313,9 +301,7 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let reports = DetailReports::record(&failure_view, cx);
 
     failure_view.update_in(cx, |detail, window, cx| {
-        detail
-            .selection_state
-            .set_pull_request(Some(pull_request()));
+        detail.set_pull_request(Some(pull_request()));
         detail.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
     });
     assert_eq!(reports.status(), "Approving PR #7");
@@ -353,7 +339,7 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
             viewer_can_queue: true,
             ..Default::default()
         };
-        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.set_pull_request(Some(pull_request));
         detail.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
     });
     assert_eq!(reports.status(), "Setting PR #7 to merge when ready");

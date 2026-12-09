@@ -191,7 +191,8 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
         assert!(
             view.detail
                 .read(cx)
-                .review_state
+                .selected
+                .reviews
                 .review_threads()
                 .is_empty()
         );
@@ -272,7 +273,8 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .review_state
+                .selected
+                .reviews
                 .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
         });
         view.update_detail(cx, |detail, _| {
@@ -354,7 +356,8 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .review_state
+                .selected
+                .reviews
                 .review_threads()
                 .is_empty()
         );
@@ -459,7 +462,8 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .review_state
+                .selected
+                .reviews
                 .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
         });
         view.update_detail(cx, |detail, _| {
@@ -475,10 +479,10 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
             detail.selected.detail.workflows_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.review_state.apply_reviews_success();
+            detail.selected.reviews.apply_reviews_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(0, 3);
+            detail.selected.set_diff_position(0, 3);
         });
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Checks;
@@ -503,7 +507,10 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
             view.detail.read(cx).selected.detail.workflow_runs().len(),
             1
         );
-        assert_eq!(view.detail.read(cx).review_state.review_threads().len(), 1);
+        assert_eq!(
+            view.detail.read(cx).selected.reviews.review_threads().len(),
+            1
+        );
     });
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.status, "Showing cached PR #7 details");
@@ -894,7 +901,7 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
             "new-head.rs"
         );
         assert!(!view.detail.read(cx).selected.detail.is_any_loading());
-        assert!(!view.detail.read(cx).review_state.reviews_loading());
+        assert!(!view.detail.read(cx).selected.reviews.reviews_loading());
     });
     assert_eq!(
         api.calls()
@@ -930,7 +937,7 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
             detail.selected.detail.files_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.review_state.apply_reviews_success();
+            detail.selected.reviews.apply_reviews_success();
         });
         view.update_detail(cx, |detail, cx| {
             detail.cache_current_pull_request_detail_snapshot(cx);

@@ -24,23 +24,23 @@ use super::{
 use crate::pull_request_detail::PullRequestDetailCacheKey;
 
 impl PullRequestDetailView {
-    pub(crate) fn active_file(&self) -> Option<&DiffFile> {
+    pub(in crate::pull_request_detail) fn active_file(&self) -> Option<&DiffFile> {
         self.selected.detail.files().get(self.active_file_index())
     }
 
     pub(crate) fn active_file_index(&self) -> usize {
-        self.selection_state.file_index()
+        self.selected.file_index()
     }
 
     pub(crate) fn active_hunk_index(&self) -> usize {
-        self.selection_state.hunk_index()
+        self.selected.hunk_index()
     }
 
-    pub(crate) fn diff_files(&self) -> &[DiffFile] {
+    pub(in crate::pull_request_detail) fn diff_files(&self) -> &[DiffFile] {
         self.selected.detail.files()
     }
 
-    pub(crate) fn parsed_diffs(&self) -> &[Option<ParsedDiff>] {
+    pub(in crate::pull_request_detail) fn parsed_diffs(&self) -> &[Option<ParsedDiff>] {
         self.selected.detail.diffs()
     }
 
@@ -48,21 +48,24 @@ impl PullRequestDetailView {
         &self.selected.changed_files.reviewed_file_paths
     }
 
-    pub(crate) fn changed_file_tree_rows(&self, _cx: &App) -> Arc<[ChangedFileTreeRow]> {
+    pub(in crate::pull_request_detail) fn changed_file_tree_rows(
+        &self,
+        _cx: &App,
+    ) -> Arc<[ChangedFileTreeRow]> {
         self.account.changed_file_cache.rows(
             self.selected.detail.shared_files(),
             &self.selected.changed_files,
         )
     }
 
-    pub(crate) fn visible_file_indices(&self, _cx: &App) -> Arc<[usize]> {
+    pub(in crate::pull_request_detail) fn visible_file_indices(&self, _cx: &App) -> Arc<[usize]> {
         self.account.changed_file_cache.visible_indices(
             self.selected.detail.shared_files(),
             &self.selected.changed_files,
         )
     }
 
-    pub(crate) fn reviewed_file_count(&self) -> usize {
+    pub(in crate::pull_request_detail) fn reviewed_file_count(&self) -> usize {
         self.selected
             .detail
             .files()
@@ -76,29 +79,31 @@ impl PullRequestDetailView {
             .count()
     }
 
-    pub(crate) fn changed_file_type_filters(&self) -> Vec<ChangedFileTypeFilter> {
+    pub(in crate::pull_request_detail) fn changed_file_type_filters(
+        &self,
+    ) -> Vec<ChangedFileTypeFilter> {
         changed_file_type_filters(
             self.selected.detail.files(),
             &self.selected.changed_files.excluded_file_type_filters,
         )
     }
 
-    pub(crate) fn included_file_type_filter_count(&self) -> usize {
+    pub(in crate::pull_request_detail) fn included_file_type_filter_count(&self) -> usize {
         self.changed_file_type_filters()
             .into_iter()
             .filter(|filter| filter.included)
             .count()
     }
 
-    pub(crate) fn has_active_changed_file_filters(&self) -> bool {
+    pub(in crate::pull_request_detail) fn has_active_changed_file_filters(&self) -> bool {
         self.selected.changed_files.has_active_filters()
     }
 
-    pub(crate) fn has_owned_file_filter_data(&self) -> bool {
+    pub(in crate::pull_request_detail) fn has_owned_file_filter_data(&self) -> bool {
         !self.selected.changed_files.owned_file_paths.is_empty()
     }
 
-    pub(crate) fn file_tree_row_index_for_file(
+    pub(in crate::pull_request_detail) fn file_tree_row_index_for_file(
         &self,
         file_index: usize,
         cx: &App,
@@ -122,7 +127,7 @@ impl PullRequestDetailView {
             reviewed_file_paths: &self.selected.changed_files.reviewed_file_paths,
             expanded_diff_file_paths: &self.selected.changed_files.expanded_diff_file_paths,
             collapsed_diff_file_paths: &self.selected.changed_files.collapsed_diff_file_paths,
-            review_threads: self.review_state.review_threads(),
+            review_threads: self.selected.reviews.review_threads(),
             review_composer: self.review_state.review_composer_state.inline_composer(),
         });
         if sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, next_items) {
@@ -137,25 +142,28 @@ impl PullRequestDetailView {
         sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, Vec::new());
     }
 
-    pub(crate) fn scroll_diff_list_to_item(&mut self, item_index: usize) {
+    pub(in crate::pull_request_detail) fn scroll_diff_list_to_item(&mut self, item_index: usize) {
         self.diff_list_state.scroll_to(ListOffset {
             item_ix: item_index,
             offset_in_item: px(0.0),
         });
     }
 
-    pub(crate) fn reset_diff_list_scroll(&mut self) {
+    pub(in crate::pull_request_detail) fn reset_diff_list_scroll(&mut self) {
         self.scroll_diff_list_to_item(0);
     }
 
-    pub(crate) fn ensure_active_file_visible(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn ensure_active_file_visible(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         let visible_files = self.visible_file_indices(cx);
         if visible_files.is_empty() || visible_files.contains(&self.active_file_index()) {
             return;
         }
 
         if let Some(file_index) = visible_files.first().copied() {
-            self.select_diff_file_index(file_index);
+            self.selected.select_file_index(file_index);
             self.review_state.clear_composer_and_action_state();
             self.sync_diff_list_items(cx);
             if let Some(row_index) = self.file_tree_row_index_for_file(file_index, cx) {
@@ -205,11 +213,15 @@ impl PullRequestDetailView {
             .set_file_viewed_state(path, viewed_state);
     }
 
-    pub(crate) fn reset_changed_file_filters(&mut self) {
+    pub(in crate::pull_request_detail) fn reset_changed_file_filters(&mut self) {
         self.selected.changed_files.reset_filters();
     }
 
-    pub(crate) fn select_file(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn select_file(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(path) = self
             .selected
             .detail
@@ -217,7 +229,7 @@ impl PullRequestDetailView {
             .get(index)
             .map(|file| file.path.clone())
         {
-            self.select_diff_file_index(index);
+            self.selected.select_file_index(index);
             self.active_tab = PanelTab::Diff;
             self.review_state.clear_composer_and_action_state();
             self.sync_diff_list_items(cx);
@@ -252,7 +264,7 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(crate) fn toggle_changed_file_folder(
+    pub(in crate::pull_request_detail) fn toggle_changed_file_folder(
         &mut self,
         folder_path: String,
         cx: &mut Context<Self>,
@@ -370,7 +382,7 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn toggle_changed_file_type_filter(
+    pub(in crate::pull_request_detail) fn toggle_changed_file_type_filter(
         &mut self,
         file_type: String,
         cx: &mut Context<Self>,
@@ -393,7 +405,10 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn include_all_changed_file_types(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn include_all_changed_file_types(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         self.selected
             .changed_files
             .excluded_file_type_filters
@@ -407,7 +422,10 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn show_all_changed_files(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn show_all_changed_files(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         self.selected.changed_files.show_files_owned_by_current_user = false;
         self.ensure_active_file_visible(cx);
         self.sync_diff_list_items(cx);
@@ -418,7 +436,10 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn toggle_files_owned_by_current_user_filter(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn toggle_files_owned_by_current_user_filter(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if !self.has_owned_file_filter_data() {
             self.set_status(
                 "No owned-file metadata is available for this pull request".to_string(),

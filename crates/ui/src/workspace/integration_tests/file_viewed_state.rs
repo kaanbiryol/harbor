@@ -161,7 +161,7 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
                 .replace_diff_files(files.clone(), parse_files(&files));
         });
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(1, 0);
+            detail.selected.set_diff_position(1, 0);
         });
         view.update_detail(cx, |detail, cx| {
             detail.sync_diff_list_items(cx);

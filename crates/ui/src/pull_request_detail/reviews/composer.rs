@@ -234,7 +234,7 @@ impl ReviewComposerState {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn start_review_line_selection(
+    pub(in crate::pull_request_detail) fn start_review_line_selection(
         &mut self,
         target: ReviewLineTarget,
         cx: &mut Context<Self>,
@@ -247,7 +247,7 @@ impl PullRequestDetailView {
         self.set_status("Started review line selection".to_string(), cx);
     }
 
-    pub(crate) fn extend_review_line_selection(
+    pub(in crate::pull_request_detail) fn extend_review_line_selection(
         &mut self,
         target: ReviewLineTarget,
         cx: &mut Context<Self>,
@@ -258,7 +258,7 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(crate) fn finish_review_line_selection(
+    pub(in crate::pull_request_detail) fn finish_review_line_selection(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -290,8 +290,7 @@ impl PullRequestDetailView {
             }
             Err(message) => {
                 self.review_state.review_composer_state.clear();
-                self.review_state.set_review_comment_error(message.clone());
-                self.set_status(message, cx);
+                self.reject_review_comment(message, cx);
             }
         }
 
@@ -299,7 +298,11 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(crate) fn cancel_review_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn cancel_review_composer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.review_state.clear_composer_and_action_state();
         self.review_state
             .review_composer_state
@@ -311,7 +314,7 @@ impl PullRequestDetailView {
         self.set_status("Cancelled review comment".to_string(), cx);
     }
 
-    pub(crate) fn on_review_input_event(
+    pub(in crate::pull_request_detail) fn on_review_input_event(
         &mut self,
         _: &Entity<TextareaState>,
         event: &InputEvent,
@@ -323,7 +326,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn on_review_action_comment_input_event(
+    pub(in crate::pull_request_detail) fn on_review_action_comment_input_event(
         &mut self,
         _: &Entity<TextareaState>,
         event: &InputEvent,
@@ -339,7 +342,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn on_overview_comment_input_event(
+    pub(in crate::pull_request_detail) fn on_overview_comment_input_event(
         &mut self,
         input: &Entity<TextareaState>,
         event: &InputEvent,
@@ -359,7 +362,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn on_description_input_event(
+    pub(in crate::pull_request_detail) fn on_description_input_event(
         &mut self,
         input: &Entity<TextareaState>,
         event: &InputEvent,

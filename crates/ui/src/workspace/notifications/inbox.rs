@@ -230,9 +230,7 @@ impl NotificationInbox {
     }
 
     fn github_api_for_request(&self) -> Arc<dyn GitHubApi> {
-        self.github_api
-            .snapshot()
-            .unwrap_or_else(|| self.github_api.clone())
+        crate::async_updates::github_api_for_request(&self.github_api)
     }
 
     fn spawn_update(

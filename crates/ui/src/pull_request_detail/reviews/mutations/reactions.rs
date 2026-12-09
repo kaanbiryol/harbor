@@ -7,7 +7,7 @@ use crate::pull_request_detail::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn toggle_review_comment_reaction(
+    pub(in crate::pull_request_detail) fn toggle_review_comment_reaction(
         &mut self,
         comment_id: String,
         content: ReactionContent,
@@ -26,7 +26,7 @@ impl PullRequestDetailView {
             return;
         };
 
-        let Some(comment) = self.review_state.review_comment(&comment_id) else {
+        let Some(comment) = self.selected.reviews.review_comment(&comment_id) else {
             self.report_error("Review comment is no longer loaded".to_string(), cx);
             return;
         };
@@ -43,7 +43,8 @@ impl PullRequestDetailView {
             review_reaction(comment, content).is_some_and(|reaction| reaction.viewer_has_reacted);
         let viewer_has_reacted = !had_reacted;
         let reaction_key = ReviewReactionKey::new(comment_id.clone(), content);
-        self.review_state
+        self.selected
+            .reviews
             .set_review_comment_reaction(&comment_id, content, viewer_has_reacted);
         self.review_state
             .set_review_reaction_override(reaction_key.clone(), viewer_has_reacted);
@@ -93,7 +94,7 @@ impl PullRequestDetailView {
                         view.review_state
                             .remove_review_reaction_override(&reaction_key);
                         if is_still_selected {
-                            view.review_state.set_review_comment_reaction(
+                            view.selected.reviews.set_review_comment_reaction(
                                 &comment_id,
                                 content,
                                 had_reacted,

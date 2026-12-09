@@ -76,7 +76,7 @@ impl PullRequestDetailView {
 
                             let Ok(cached) = result else {
                                 if defer_review_load_until_cache {
-                                    view.review_state.reset_reviews_load();
+                                    view.selected.reviews.reset_reviews_load();
                                     view.load_active_panel_data_if_needed(cx);
                                     cx.notify();
                                 }
@@ -120,15 +120,15 @@ impl PullRequestDetailView {
                             }
 
                             if let Some((reviews, comments, threads)) = cached.review_data
-                                && view.review_state.pull_request_reviews().is_empty()
-                                && view.review_state.pull_request_comments().is_empty()
-                                && view.review_state.review_threads().is_empty()
+                                && view.selected.reviews.pull_request_reviews().is_empty()
+                                && view.selected.reviews.pull_request_comments().is_empty()
+                                && view.selected.reviews.review_threads().is_empty()
                             {
                                 view.replace_reviews_and_loaded_threads(
                                     reviews, comments, threads, cx,
                                 );
                                 view.sync_diff_list_items(cx);
-                                view.review_state.apply_reviews_success();
+                                view.selected.reviews.apply_reviews_success();
                                 view.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
                                 view.refresh_owned_file_filters(cx);
                                 applied_any = true;
@@ -136,7 +136,7 @@ impl PullRequestDetailView {
                             }
 
                             if defer_review_load_until_cache && !applied_review_data {
-                                view.review_state.reset_reviews_load();
+                                view.selected.reviews.reset_reviews_load();
                                 view.load_active_panel_data_if_needed(cx);
                             }
 

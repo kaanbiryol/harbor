@@ -53,16 +53,26 @@ impl PullRequestDetailView {
                 .open_inline(rollback.composer, line_selection);
         }
         self.sync_diff_list_items(cx);
+        self.reject_review_comment(message, cx);
+    }
+
+    pub(in crate::pull_request_detail::reviews) fn reject_review_comment(
+        &mut self,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let message = message.into();
         self.review_state.set_review_comment_error(message.clone());
         self.set_status(message, cx);
     }
 
-    fn reject_review_comment(&mut self, message: &'static str, cx: &mut Context<Self>) {
-        self.review_state.set_review_comment_error(message);
-        self.set_status(message.to_string(), cx);
+    fn reject_pending_review(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        let message = message.into();
+        self.review_state.set_pending_review_error(message.clone());
+        self.set_status(message, cx);
     }
 
-    pub(crate) fn submit_review_comment(
+    pub(in crate::pull_request_detail) fn submit_review_comment(
         &mut self,
         submission: ReviewCommentSubmission,
         cx: &mut Context<Self>,
@@ -109,7 +119,7 @@ impl PullRequestDetailView {
 
         let pending_review_node_id = match submission {
             ReviewCommentSubmission::AddToReview => {
-                let Some(pending_review) = self.review_state.pending_review_cloned() else {
+                let Some(pending_review) = self.selected.reviews.pending_review_cloned() else {
                     self.reject_review_comment("Start a review before adding a review comment", cx);
                     return;
                 };
@@ -134,10 +144,12 @@ impl PullRequestDetailView {
         // Only AddToReview has a pending review here; it was checked above.
         let pending_review_before_increment = pending_review_node_id
             .is_some()
-            .then(|| self.review_state.pending_review_cloned())
+            .then(|| self.selected.reviews.pending_review_cloned())
             .flatten();
         if pending_review_before_increment.is_some() {
-            self.review_state.increment_pending_review_comment_count();
+            self.selected
+                .reviews
+                .increment_pending_review_comment_count();
         }
 
         self.review_state
@@ -225,7 +237,7 @@ impl PullRequestDetailView {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn submit_pending_pull_request_review(
+    pub(in crate::pull_request_detail) fn submit_pending_pull_request_review(
         &mut self,
         event: SubmitPullRequestReviewEvent,
         window: &mut Window,
@@ -239,19 +251,12 @@ impl PullRequestDetailView {
             return;
         }
 
-        let Some(pending_review) = self.review_state.pending_review_cloned() else {
-            self.review_state
-                .set_pending_review_error("No pending review to submit");
-            self.set_status("No pending review to submit".to_string(), cx);
+        let Some(pending_review) = self.selected.reviews.pending_review_cloned() else {
+            self.reject_pending_review("No pending review to submit", cx);
             return;
         };
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state
-                .set_pending_review_error("Select a pull request before submitting a review");
-            self.set_status(
-                "Select a pull request before submitting a review".to_string(),
-                cx,
-            );
+            self.reject_pending_review("Select a pull request before submitting a review", cx);
             return;
         };
 
@@ -266,12 +271,7 @@ impl PullRequestDetailView {
             && pending_review.comment_count == 0
             && body.trim().is_empty()
         {
-            self.review_state
-                .set_pending_review_error("Add a review summary or at least one pending comment");
-            self.set_status(
-                "Add a review summary or at least one pending comment".to_string(),
-                cx,
-            );
+            self.reject_pending_review("Add a review summary or at least one pending comment", cx);
             return;
         }
 
@@ -309,7 +309,7 @@ impl PullRequestDetailView {
                     match result {
                         Ok(()) => {
                             view.action_runtime.finish_pull_request_action();
-                            view.review_state.clear_pending_review();
+                            view.selected.reviews.clear_pending_review();
                             view.review_state.clear_pending_review_error();
                             view.review_state
                                 .review_composer_state
@@ -325,9 +325,10 @@ impl PullRequestDetailView {
                         }
                         Err(error) => {
                             view.action_runtime.finish_pull_request_action();
-                            let message = format!("Failed to submit pending review: {error}");
-                            view.review_state.set_pending_review_error(message.clone());
-                            view.set_status(message, cx);
+                            view.reject_pending_review(
+                                format!("Failed to submit pending review: {error}"),
+                                cx,
+                            );
                         }
                     }
 

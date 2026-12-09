@@ -13,7 +13,7 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn open_review_action_comment_dialog_window(
+    pub(in crate::pull_request_detail) fn open_review_action_comment_dialog_window(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

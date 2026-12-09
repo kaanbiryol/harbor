@@ -14,11 +14,11 @@ pub(super) const GITHUB_OAUTH_CLIENT_ID_ENV: &str = "HARBOR_GITHUB_OAUTH_CLIENT_
 const DEFAULT_GITHUB_OAUTH_CLIENT_ID: &str = "Ov23liH046TDAFHhtJEU";
 
 impl AppView {
-    pub(crate) fn auth_status(&self) -> &GitHubAuthStatus {
+    pub(in crate::workspace) fn auth_status(&self) -> &GitHubAuthStatus {
         &self.auth.status
     }
 
-    pub(crate) fn github_auth_gate_visible(&self) -> bool {
+    pub(in crate::workspace) fn github_auth_gate_visible(&self) -> bool {
         matches!(
             self.auth_status(),
             GitHubAuthStatus::SignedOut
@@ -28,24 +28,24 @@ impl AppView {
             && !matches!(self.auth_status(), GitHubAuthStatus::SignedIn { .. }))
     }
 
-    pub(crate) fn github_cli_availability(&self) -> &GitHubCliAvailability {
+    pub(in crate::workspace) fn github_cli_availability(&self) -> &GitHubCliAvailability {
         &self.auth.cli_availability
     }
 
-    pub(crate) fn current_github_auth_source(&self) -> Option<GitHubAuthSource> {
+    pub(in crate::workspace) fn current_github_auth_source(&self) -> Option<GitHubAuthSource> {
         match self.auth_status() {
             GitHubAuthStatus::SignedIn { source, .. } => Some(*source),
             _ => None,
         }
     }
 
-    pub(crate) fn github_oauth_unavailable_reason(&self) -> Option<&'static str> {
+    pub(in crate::workspace) fn github_oauth_unavailable_reason(&self) -> Option<&'static str> {
         github_oauth_client_id()
             .is_none()
             .then_some("Set HARBOR_GITHUB_OAUTH_CLIENT_ID to enable device login.")
     }
 
-    pub(crate) fn github_auth_popover_open(&self) -> bool {
+    pub(in crate::workspace) fn github_auth_popover_open(&self) -> bool {
         self.auth.popover_open
             && matches!(
                 self.auth.status,
@@ -65,12 +65,12 @@ impl AppView {
         self.status = "Failed to load GitHub credentials".to_string();
     }
 
-    pub(crate) fn open_github_auth_popover(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_github_auth_popover(&mut self, cx: &mut Context<Self>) {
         self.auth.popover_open = true;
         cx.notify();
     }
 
-    pub(crate) fn dismiss_github_auth_popover(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn dismiss_github_auth_popover(&mut self, cx: &mut Context<Self>) {
         self.auth.popover_open = false;
         if self.github_api.has_auth() {
             cx.notify();
@@ -276,9 +276,7 @@ impl AppView {
     }
 
     pub(super) fn github_api_for_request(&self) -> std::sync::Arc<dyn harbor_github::GitHubApi> {
-        self.github_api
-            .snapshot()
-            .unwrap_or_else(|| self.github_api.clone())
+        crate::async_updates::github_api_for_request(&self.github_api)
     }
 
     pub(super) fn cache_store(&self) -> Option<SqliteStore> {

@@ -9,7 +9,7 @@ use crate::{
 };
 
 impl AppView {
-    pub(crate) fn prefetch_visible_pull_request_row_enrichments(
+    pub(in crate::workspace) fn prefetch_visible_pull_request_row_enrichments(
         &mut self,
         indices: impl IntoIterator<Item = usize>,
         cx: &mut Context<Self>,

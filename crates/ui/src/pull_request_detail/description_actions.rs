@@ -9,7 +9,7 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn start_pull_request_description_edit(
+    pub(in crate::pull_request_detail) fn start_pull_request_description_edit(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -35,7 +35,7 @@ impl PullRequestDetailView {
         self.set_status("Editing pull request description".to_string(), cx);
     }
 
-    pub(crate) fn cancel_pull_request_description_edit(
+    pub(in crate::pull_request_detail) fn cancel_pull_request_description_edit(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -56,7 +56,7 @@ impl PullRequestDetailView {
         self.set_status("Cancelled pull request description edit".to_string(), cx);
     }
 
-    pub(crate) fn save_pull_request_description(
+    pub(in crate::pull_request_detail) fn save_pull_request_description(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -73,7 +73,7 @@ impl PullRequestDetailView {
 
     /// Sets a description task list item to `checked`, showing the change
     /// before GitHub confirms it.
-    pub(crate) fn toggle_pull_request_description_task(
+    pub(in crate::pull_request_detail) fn toggle_pull_request_description_task(
         &mut self,
         block_index: usize,
         marker_range: Range<usize>,

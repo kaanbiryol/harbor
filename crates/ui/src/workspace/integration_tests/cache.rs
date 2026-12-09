@@ -98,7 +98,7 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
         let cached_files = view.detail.read(cx).selected.detail.shared_files();
         mark_detail_sections_loaded(view, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(1, 4);
+            detail.selected.set_diff_position(1, 4);
         });
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Diff;
@@ -114,7 +114,7 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
             );
         });
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(0, 0);
+            detail.selected.set_diff_position(0, 0);
         });
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Checks;
@@ -357,7 +357,7 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
         });
         mark_detail_sections_loaded(view, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(7, 2);
+            detail.selected.set_diff_position(7, 2);
         });
 
         let key = view
@@ -372,7 +372,7 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
         });
         view.select_pull_request_row(3, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selection_state.set_diff_position(3, 0);
+            detail.selected.set_diff_position(3, 0);
         });
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
@@ -528,7 +528,7 @@ fn mark_detail_sections_loaded(view: &mut AppView, cx: &mut Context<AppView>) {
         detail.selected.detail.files_load.succeed();
         detail.selected.detail.checks_load.succeed();
         detail.selected.detail.workflows_load.succeed();
-        detail.review_state.apply_reviews_success();
+        detail.selected.reviews.apply_reviews_success();
     });
 }
 

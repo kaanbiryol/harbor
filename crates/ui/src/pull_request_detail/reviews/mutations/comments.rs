@@ -5,7 +5,7 @@ use harbor_domain::ReviewCommentId;
 use crate::pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView};
 
 impl PullRequestDetailView {
-    pub(crate) fn open_review_comment_edit(
+    pub(in crate::pull_request_detail) fn open_review_comment_edit(
         &mut self,
         comment_id: String,
         body: String,
@@ -29,7 +29,7 @@ impl PullRequestDetailView {
         self.set_status("Opened review comment editor".to_string(), cx);
     }
 
-    pub(crate) fn cancel_review_comment_edit(
+    pub(in crate::pull_request_detail) fn cancel_review_comment_edit(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -54,7 +54,18 @@ impl PullRequestDetailView {
         self.set_status("Cancelled review comment edit".to_string(), cx);
     }
 
-    pub(crate) fn submit_review_comment_edit(
+    fn reject_review_comment_edit(
+        &mut self,
+        comment_id: String,
+        message: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        self.review_state
+            .set_review_comment_edit_error(comment_id, message);
+        self.set_status(message.to_string(), cx);
+    }
+
+    pub(in crate::pull_request_detail) fn submit_review_comment_edit(
         &mut self,
         comment_id: String,
         cx: &mut Context<Self>,
@@ -68,26 +79,19 @@ impl PullRequestDetailView {
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state
-                .set_review_comment_edit_error(comment_id, "Select a pull request before editing");
-            self.set_status("Select a pull request before editing".to_string(), cx);
+            self.reject_review_comment_edit(comment_id, "Select a pull request before editing", cx);
             return;
         };
 
-        let Some(comment) = self.review_state.review_comment(&comment_id) else {
-            self.review_state
-                .set_review_comment_edit_error(comment_id, "Review comment is no longer loaded");
-            self.set_status("Review comment is no longer loaded".to_string(), cx);
+        let Some(comment) = self.selected.reviews.review_comment(&comment_id) else {
+            self.reject_review_comment_edit(comment_id, "Review comment is no longer loaded", cx);
             return;
         };
 
         if !comment.viewer_can_update {
-            self.review_state.set_review_comment_edit_error(
+            self.reject_review_comment_edit(
                 comment_id,
                 "GitHub does not allow you to edit this comment",
-            );
-            self.set_status(
-                "GitHub does not allow you to edit this comment".to_string(),
                 cx,
             );
             return;
@@ -102,9 +106,7 @@ impl PullRequestDetailView {
             .to_string();
         let body = body.trim().to_string();
         if body.is_empty() {
-            self.review_state
-                .set_review_comment_edit_error(comment_id, "Enter a comment before saving");
-            self.set_status("Enter a comment before saving".to_string(), cx);
+            self.reject_review_comment_edit(comment_id, "Enter a comment before saving", cx);
             return;
         }
 
@@ -129,7 +131,8 @@ impl PullRequestDetailView {
                     Ok(()) => {
                         view.set_status(format!("Updated review comment on PR #{}", pr.number), cx);
                         if is_still_selected {
-                            if let Some(comment) = view.review_state.review_comment_mut(&comment_id)
+                            if let Some(comment) =
+                                view.selected.reviews.review_comment_mut(&comment_id)
                             {
                                 comment.body = body;
                             }
@@ -153,7 +156,11 @@ impl PullRequestDetailView {
         .detach();
     }
 
-    pub(crate) fn delete_review_comment(&mut self, comment_id: String, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn delete_review_comment(
+        &mut self,
+        comment_id: String,
+        cx: &mut Context<Self>,
+    ) {
         if self.review_state.comment_action_running() {
             self.set_status("A review comment action is already running".to_string(), cx);
             return;
@@ -164,7 +171,7 @@ impl PullRequestDetailView {
             return;
         };
 
-        let Some(comment) = self.review_state.review_comment(&comment_id) else {
+        let Some(comment) = self.selected.reviews.review_comment(&comment_id) else {
             self.report_error("Review comment is no longer loaded".to_string(), cx);
             return;
         };
@@ -201,7 +208,7 @@ impl PullRequestDetailView {
                     Ok(()) => {
                         view.set_status(format!("Deleted review comment on PR #{}", pr.number), cx);
                         if is_still_selected {
-                            view.review_state.remove_review_comment(&comment_id);
+                            view.selected.reviews.remove_review_comment(&comment_id);
                             view.review_state
                                 .review_composer_state
                                 .take_active_comment_edit_if(|active_id| active_id == comment_id);

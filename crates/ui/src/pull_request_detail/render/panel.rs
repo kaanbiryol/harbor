@@ -113,7 +113,7 @@ impl PullRequestDetailView {
             )
     }
 
-    pub(crate) fn render_panel(
+    pub(in crate::pull_request_detail) fn render_panel(
         &mut self,
         pr: Option<&PullRequest>,
         cx: &mut Context<Self>,
@@ -160,7 +160,10 @@ impl PullRequestDetailView {
                                         .selected
                                         .changed_files
                                         .reviewed_file_paths,
-                                    review_thread_index: self.review_state.review_thread_index(),
+                                    review_thread_index: self
+                                        .selected
+                                        .reviews
+                                        .review_thread_index(),
                                     active_file_index: self.active_file_index(),
                                     commit_sha: self.selected.active_commit_sha.as_deref(),
                                     load: &self.selected.detail.files_load,

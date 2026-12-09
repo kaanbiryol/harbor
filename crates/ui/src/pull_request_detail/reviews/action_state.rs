@@ -233,16 +233,10 @@ impl ReviewRuntimeState {
         self.review_reaction_action = None;
     }
 
-    pub(crate) fn clear_submission_errors(&mut self) {
-        self.review_comment_error = None;
-        self.pending_review_error = None;
-    }
-
-    /// Clears load, error and composer state for a new selection. Keeps the review data
+    /// Clears error and composer state for a new selection. Keeps the review data
     /// generation and the composer entity so late results stay detectable as stale.
     pub(crate) fn reset_for_selection(&mut self) {
-        self.reset_reviews_load();
-        self.clear_submission_errors();
+        self.pending_review_error = None;
         self.clear_composer_and_action_state();
     }
 }

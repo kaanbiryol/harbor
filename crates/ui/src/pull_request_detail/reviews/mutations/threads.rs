@@ -6,7 +6,7 @@ use crate::pull_request_detail::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn open_review_thread_reply(
+    pub(in crate::pull_request_detail) fn open_review_thread_reply(
         &mut self,
         thread_id: String,
         window: &mut Window,
@@ -29,7 +29,7 @@ impl PullRequestDetailView {
         self.set_status("Opened review thread reply".to_string(), cx);
     }
 
-    pub(crate) fn open_review_thread_quote_reply(
+    pub(in crate::pull_request_detail) fn open_review_thread_quote_reply(
         &mut self,
         thread_id: String,
         comment_body: String,
@@ -48,7 +48,7 @@ impl PullRequestDetailView {
         self.set_status("Opened quoted review reply".to_string(), cx);
     }
 
-    pub(crate) fn cancel_review_thread_reply(
+    pub(in crate::pull_request_detail) fn cancel_review_thread_reply(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -73,11 +73,25 @@ impl PullRequestDetailView {
         self.set_status("Cancelled review thread reply".to_string(), cx);
     }
 
-    pub(crate) fn submit_review_thread_reply(&mut self, thread_id: String, cx: &mut Context<Self>) {
+    fn reject_review_thread_reply(
+        &mut self,
+        thread_id: String,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let message = message.into();
+        self.review_state
+            .set_review_thread_reply_error(thread_id, message.clone());
+        self.set_status(message, cx);
+    }
+
+    pub(in crate::pull_request_detail) fn submit_review_thread_reply(
+        &mut self,
+        thread_id: String,
+        cx: &mut Context<Self>,
+    ) {
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state
-                .set_review_thread_reply_error(thread_id, "Select a pull request before replying");
-            self.set_status("Select a pull request before replying".to_string(), cx);
+            self.reject_review_thread_reply(thread_id, "Select a pull request before replying", cx);
             return;
         };
 
@@ -90,19 +104,14 @@ impl PullRequestDetailView {
             .to_string();
         let body = body.trim().to_string();
         if body.is_empty() {
-            self.review_state
-                .set_review_thread_reply_error(thread_id, "Enter a reply before sending");
-            self.set_status("Enter a reply before sending".to_string(), cx);
+            self.reject_review_thread_reply(thread_id, "Enter a reply before sending", cx);
             return;
         }
 
         if is_local_review_thread_id(&thread_id) {
-            self.review_state.set_review_thread_reply_error(
+            self.reject_review_thread_reply(
                 thread_id,
                 "Wait for the review thread to finish syncing before replying",
-            );
-            self.set_status(
-                "Wait for the review thread to finish syncing before replying".to_string(),
                 cx,
             );
             cx.notify();
@@ -110,41 +119,43 @@ impl PullRequestDetailView {
         }
 
         if !self
-            .review_state
+            .selected
+            .reviews
             .review_threads()
             .iter()
             .any(|thread| thread.id == thread_id)
         {
-            self.review_state
-                .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");
-            self.set_status("Review thread is no longer loaded".to_string(), cx);
+            self.reject_review_thread_reply(thread_id, "Review thread is no longer loaded", cx);
             return;
         }
 
         let pending_review_node_id = self
-            .review_state
+            .selected
+            .reviews
             .pending_review()
             .map(|pending_review| pending_review.node_id.clone());
         let increments_pending_review_count = pending_review_node_id.is_some();
         let pending_review_before_increment = if increments_pending_review_count {
-            self.review_state.pending_review_cloned()
+            self.selected.reviews.pending_review_cloned()
         } else {
             None
         };
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
-        let Some(optimistic_comment) = self.review_state.append_optimistic_review_reply(
+        let sequence = self.review_state.next_local_review_comment_sequence();
+        let Some(optimistic_comment) = self.selected.reviews.append_optimistic_review_reply(
+            sequence,
             &thread_id,
             body.clone(),
             self.context.login.as_deref(),
         ) else {
-            self.review_state
-                .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");
-            self.set_status("Review thread is no longer loaded".to_string(), cx);
+            self.reject_review_thread_reply(thread_id, "Review thread is no longer loaded", cx);
             return;
         };
 
         if increments_pending_review_count {
-            self.review_state.increment_pending_review_comment_count();
+            self.selected
+                .reviews
+                .increment_pending_review_comment_count();
         }
 
         self.review_state.finish_review_thread_reply_submission();
@@ -207,9 +218,7 @@ impl PullRequestDetailView {
                                     .review_composer_state
                                     .open_thread_reply(thread_id.clone());
                             }
-                            view.review_state
-                                .set_review_thread_reply_error(thread_id, message.clone());
-                            view.set_status(message, cx);
+                            view.reject_review_thread_reply(thread_id, message, cx);
                         }
                     }
                 }
@@ -239,7 +248,7 @@ fn quote_review_comment_body(body: &str) -> String {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn set_review_thread_resolved(
+    pub(in crate::pull_request_detail) fn set_review_thread_resolved(
         &mut self,
         thread_id: String,
         resolved: bool,
@@ -264,12 +273,14 @@ impl PullRequestDetailView {
             ReviewThreadState::Unresolved
         };
         let previous_state = self
-            .review_state
+            .selected
+            .reviews
             .review_threads()
             .iter()
             .find(|thread| thread.id == thread_id)
             .map(|thread| thread.state);
-        self.review_state
+        self.selected
+            .reviews
             .set_review_thread_state(&thread_id, desired_state);
         self.review_state
             .set_review_thread_state_override(thread_id.clone(), desired_state);
@@ -307,7 +318,8 @@ impl PullRequestDetailView {
 
                 match result {
                     Ok(()) => {
-                        view.review_state
+                        view.selected
+                            .reviews
                             .set_review_thread_state(&thread_id, desired_state);
                         view.sync_unresolved_thread_count(cx);
                         view.set_status(
@@ -324,7 +336,8 @@ impl PullRequestDetailView {
                         view.review_state
                             .remove_review_thread_state_override(&thread_id);
                         if let Some(previous_state) = previous_state {
-                            view.review_state
+                            view.selected
+                                .reviews
                                 .set_review_thread_state(&thread_id, previous_state);
                             view.sync_unresolved_thread_count(cx);
                         }

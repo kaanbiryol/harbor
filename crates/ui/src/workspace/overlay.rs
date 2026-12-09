@@ -12,23 +12,23 @@ pub(crate) enum Overlay {
 }
 
 impl AppView {
-    pub(crate) fn is_overlay_open(&self, overlay: Overlay) -> bool {
+    pub(in crate::workspace) fn is_overlay_open(&self, overlay: Overlay) -> bool {
         self.active_overlay == Some(overlay)
     }
 
     /// Opens `overlay` after closing every other transient surface.
-    pub(crate) fn open_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
         self.close_transient_ui(cx);
         self.active_overlay = Some(overlay);
     }
 
-    pub(crate) fn close_overlay(&mut self, overlay: Overlay) {
+    pub(in crate::workspace) fn close_overlay(&mut self, overlay: Overlay) {
         if self.is_overlay_open(overlay) {
             self.active_overlay = None;
         }
     }
 
-    pub(crate) fn set_overlay_open(
+    pub(in crate::workspace) fn set_overlay_open(
         &mut self,
         overlay: Overlay,
         open: bool,
@@ -42,14 +42,18 @@ impl AppView {
     }
 
     /// Returns whether `overlay` is open after toggling.
-    pub(crate) fn toggle_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) -> bool {
+    pub(in crate::workspace) fn toggle_overlay(
+        &mut self,
+        overlay: Overlay,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let open = !self.is_overlay_open(overlay);
         self.set_overlay_open(overlay, open, cx);
         open
     }
 
     /// Closes popovers, pull request search and the review action dialog.
-    pub(crate) fn close_transient_ui(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn close_transient_ui(&mut self, cx: &mut Context<Self>) {
         self.close_workspace_transient_ui();
         self.detail
             .update(cx, |detail, cx| detail.close_transient_ui(cx));

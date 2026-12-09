@@ -60,7 +60,11 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn run_workflow_action(&mut self, action: WorkflowAction, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn run_workflow_action(
+        &mut self,
+        action: WorkflowAction,
+        cx: &mut Context<Self>,
+    ) {
         self.active_tab = PanelTab::Actions;
 
         if self.action_runtime.workflow_action_running() {

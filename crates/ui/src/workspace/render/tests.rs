@@ -190,7 +190,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
             detail.selected.detail.apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.review_state.apply_reviews_success();
+            detail.selected.reviews.apply_reviews_success();
         });
         view.update_detail(cx, |detail, _| {
             detail

@@ -150,7 +150,11 @@ impl AppView {
         }
     }
 
-    pub(crate) fn toggle_repository_pin(&mut self, repository: RepoId, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn toggle_repository_pin(
+        &mut self,
+        repository: RepoId,
+        cx: &mut Context<Self>,
+    ) {
         let pinned = !self.repository_state.is_pinned(&repository);
         self.repository_state.set_pinned(repository.clone(), pinned);
         let Some(store) = self.storage() else {
@@ -185,7 +189,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn record_selected_repository(
+    pub(in crate::workspace) fn record_selected_repository(
         &mut self,
         repository: RepoId,
         cx: &mut Context<Self>,
@@ -212,7 +216,7 @@ impl AppView {
         .detach();
     }
 
-    pub(crate) fn open_typed_repository_from_switcher(
+    pub(in crate::workspace) fn open_typed_repository_from_switcher(
         &mut self,
         repository: RepoId,
         cx: &mut Context<Self>,

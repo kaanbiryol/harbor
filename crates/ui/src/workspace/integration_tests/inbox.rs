@@ -1035,7 +1035,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
             detail.selected.detail.commits_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.review_state.apply_reviews_success();
+            detail.selected.reviews.apply_reviews_success();
         });
         view.refresh_pull_requests(pull_request.repo, cx);
     });
@@ -1058,7 +1058,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
                 .commits_load
                 .is_finished()
         );
-        assert!(view.detail.read(cx).review_state.reviews_finished());
+        assert!(view.detail.read(cx).selected.reviews.reviews_finished());
     });
 }
 

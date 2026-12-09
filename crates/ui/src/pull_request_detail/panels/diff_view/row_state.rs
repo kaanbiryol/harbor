@@ -49,11 +49,11 @@ impl<'a> DiffRowRenderState<'a> {
         review_thread_index: Arc<ReviewThreadIndex>,
     ) -> Self {
         Self {
-            review_threads: view.review_state.review_threads(),
+            review_threads: view.selected.reviews.review_threads(),
             review_thread_index,
             review_composer: view.review_state.review_composer_state.inline_composer(),
             review_line_selection: view.review_state.review_composer_state.line_selection(),
-            pending_review: view.review_state.pending_review(),
+            pending_review: view.selected.reviews.pending_review(),
             review_comment_input: view
                 .review_state
                 .review_composer_state

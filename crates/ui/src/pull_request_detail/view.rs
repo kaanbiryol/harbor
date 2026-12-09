@@ -27,7 +27,7 @@ use super::{
     repository_actions::RepositoryActionsUiState,
     state::{
         ActionRuntimeState, DetailTasks, OverviewUiState, PanelListState, PullRequestEditorState,
-        PullRequestSelectionState, SelectedPullRequestState,
+        SelectedPullRequestState,
     },
     workflow_logs::WorkflowLogPanelState,
 };
@@ -56,7 +56,9 @@ pub(crate) struct PullRequestDetailView {
     pub(super) overview_state: OverviewUiState,
     pub(super) panel_list_state: PanelListState,
     pub(super) regions: Option<DetailRegions>,
-    pub(crate) selection_state: PullRequestSelectionState,
+    // Owned rather than an inbox row index, so refreshing or paging the inbox never changes
+    // which pull request is open, and pull requests outside the inbox need no fake rows.
+    pull_request: Option<PullRequest>,
     pub(crate) active_tab: PanelTab,
     pub(crate) review_action_comment: ReviewActionCommentDialogState,
     pub(super) overview_comment_input: gpui::Entity<TextareaState>,
@@ -289,7 +291,7 @@ impl PullRequestDetailView {
                 ListState::new(0, ListAlignment::Top, px(PANEL_LIST_OVERDRAW)),
             ),
             regions: None,
-            selection_state: PullRequestSelectionState::default(),
+            pull_request: None,
             active_tab: PanelTab::Overview,
             review_action_comment: ReviewActionCommentDialogState {
                 target: None,
@@ -310,7 +312,11 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn set_status(&mut self, status: impl Into<String>, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn set_status(
+        &mut self,
+        status: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::Status(status.into()));
         cx.notify();
     }
@@ -326,12 +332,12 @@ impl PullRequestDetailView {
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
-        self.selection_state.pull_request()
+        self.pull_request.as_ref()
     }
 
     /// Points the view at `pull_request` without loading or clearing anything.
     pub(crate) fn set_pull_request(&mut self, pull_request: Option<PullRequest>) {
-        self.selection_state.set_pull_request(pull_request);
+        self.pull_request = pull_request;
     }
 
     pub(crate) fn active_tab(&self) -> PanelTab {
@@ -343,20 +349,20 @@ impl PullRequestDetailView {
         self.active_tab = PanelTab::Overview;
     }
 
-    pub(crate) fn selected_pull_request_number(&self) -> Option<u64> {
+    pub(in crate::pull_request_detail) fn selected_pull_request_number(&self) -> Option<u64> {
         self.selected_pull_request()
             .map(|pull_request| pull_request.number)
     }
 
     /// Applies `patch` to the pull request here, when it is still the open one, and in the
     /// workspace's inbox row.
-    pub(crate) fn update_pull_request(
+    pub(in crate::pull_request_detail) fn update_pull_request(
         &mut self,
         pull_request: PullRequestRef,
         patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
-        if let Some(selected) = self.selection_state.pull_request_mut().filter(|selected| {
+        if let Some(selected) = self.pull_request.as_mut().filter(|selected| {
             selected.repo == pull_request.repo && selected.number == pull_request.number
         }) {
             patch.apply(selected);
@@ -383,7 +389,7 @@ impl PullRequestDetailView {
     pub(crate) fn show_pull_request(&mut self, pull_request: PullRequest, cx: &mut Context<Self>) {
         self.overview_state.cache_current_content();
         self.selected.reset();
-        self.selection_state.set_pull_request(Some(pull_request));
+        self.set_pull_request(Some(pull_request));
         self.active_tab = PanelTab::Overview;
         if !self.restore_selected_pull_request_detail_snapshot(cx) {
             self.load_selected_pull_request(cx);
@@ -401,7 +407,7 @@ impl PullRequestDetailView {
 
     /// Drops the open pull request and everything loaded for it.
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
-        self.selection_state.clear_pull_request();
+        self.set_pull_request(None);
         self.clear_selected_pull_request_detail_state(cx);
         self.sync_diff_list_items(cx);
         cx.notify();
@@ -415,7 +421,7 @@ impl PullRequestDetailView {
         self.action_runtime = Default::default();
         self.pull_request_editor.metadata_options = Default::default();
         self.repository_actions_state.clear();
-        self.selection_state.clear_pull_request();
+        self.set_pull_request(None);
         self.clear_selected_pull_request_detail_state(cx);
         self.overview_state.clear_cached_content();
         self.clear_diff_list_items();
@@ -440,29 +446,41 @@ impl PullRequestDetailView {
 
     /// Drops loaded detail and errors while the inbox reloads from scratch.
     pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
-        self.clear_detail_errors();
+        self.selected.detail.clear_errors();
         self.action_runtime.clear_errors();
         self.tasks.cancel_selected_pull_request_tasks();
-        self.clear_review_data_state();
-        self.review_state.clear_submission_errors();
+        self.selected.reviews = Default::default();
+        self.overview_state.clear_content();
+        self.review_state.reset_for_selection();
         self.selected.changed_files.reset();
         self.clear_detail_loaded_state();
         self.sync_diff_list_items(cx);
     }
 
-    pub(crate) fn mark_sync_success(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn mark_sync_success(
+        &mut self,
+        target: SyncTarget,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::SyncSucceeded(target));
     }
 
-    pub(crate) fn mark_sync_failure(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn mark_sync_failure(
+        &mut self,
+        target: SyncTarget,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::SyncFailed(target));
     }
 
-    pub(crate) fn reload_pull_request_inbox(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn reload_pull_request_inbox(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::ReloadInbox);
     }
 
-    pub(crate) fn report_cache_error(
+    pub(in crate::pull_request_detail) fn report_cache_error(
         &mut self,
         error: Option<harbor_storage::StorageError>,
         cx: &mut Context<Self>,
@@ -472,7 +490,11 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn set_merge_bypass_enabled(
+        &mut self,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.selected.merge_bypass_enabled = enabled;
         self.set_status(
             if enabled {
@@ -484,15 +506,19 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn expanded_check_groups(&self) -> &HashSet<String> {
+    pub(in crate::pull_request_detail) fn expanded_check_groups(&self) -> &HashSet<String> {
         &self.selected.checks.expanded_groups
     }
 
-    pub(crate) fn checks_filter(&self) -> CheckRunFilter {
+    pub(in crate::pull_request_detail) fn checks_filter(&self) -> CheckRunFilter {
         self.selected.checks.filter
     }
 
-    pub(crate) fn set_checks_filter(&mut self, filter: CheckRunFilter, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn set_checks_filter(
+        &mut self,
+        filter: CheckRunFilter,
+        cx: &mut Context<Self>,
+    ) {
         let filter = self.selected.checks.toggle_filter(filter);
         self.panel_list_state
             .checks
@@ -500,7 +526,11 @@ impl PullRequestDetailView {
         self.set_status(filter.status_message(), cx);
     }
 
-    pub(crate) fn toggle_check_group(&mut self, group_name: String, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn toggle_check_group(
+        &mut self,
+        group_name: String,
+        cx: &mut Context<Self>,
+    ) {
         let status = if self.selected.checks.toggle_group(&group_name) {
             format!("Expanded {group_name} checks")
         } else {
@@ -509,24 +539,22 @@ impl PullRequestDetailView {
         self.set_status(status, cx);
     }
 
-    pub(crate) fn github_api_for_request(&self) -> Arc<dyn GitHubApi> {
-        self.github_api
-            .snapshot()
-            .unwrap_or_else(|| self.github_api.clone())
+    pub(in crate::pull_request_detail) fn github_api_for_request(&self) -> Arc<dyn GitHubApi> {
+        crate::async_updates::github_api_for_request(&self.github_api)
     }
 
-    pub(crate) fn cache_store(&self) -> Option<SqliteStore> {
+    pub(in crate::pull_request_detail) fn cache_store(&self) -> Option<SqliteStore> {
         self.context.cache_store.clone()
     }
 
-    pub(crate) fn current_repository(&self) -> Option<&RepoId> {
+    pub(in crate::pull_request_detail) fn current_repository(&self) -> Option<&RepoId> {
         self.context.configured_repo.as_ref().or_else(|| {
             self.selected_pull_request()
                 .map(|pull_request| &pull_request.repo)
         })
     }
 
-    pub(crate) fn current_repository_local_path(&self) -> Option<&PathBuf> {
+    pub(in crate::pull_request_detail) fn current_repository_local_path(&self) -> Option<&PathBuf> {
         self.context.local_path.as_ref()
     }
 
@@ -541,13 +569,13 @@ impl PullRequestDetailView {
         self.overlay = Some(overlay);
     }
 
-    pub(crate) fn close_overlay(&mut self, overlay: DetailOverlay) {
+    pub(in crate::pull_request_detail) fn close_overlay(&mut self, overlay: DetailOverlay) {
         if self.is_overlay_open(overlay) {
             self.overlay = None;
         }
     }
 
-    pub(crate) fn set_overlay_open(
+    pub(in crate::pull_request_detail) fn set_overlay_open(
         &mut self,
         overlay: DetailOverlay,
         open: bool,
@@ -561,7 +589,7 @@ impl PullRequestDetailView {
     }
 
     /// Returns whether `overlay` is open after toggling.
-    pub(crate) fn toggle_overlay(
+    pub(in crate::pull_request_detail) fn toggle_overlay(
         &mut self,
         overlay: DetailOverlay,
         cx: &mut Context<Self>,
@@ -571,11 +599,14 @@ impl PullRequestDetailView {
         open
     }
 
-    pub(crate) fn mark_active_inbox_stale(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn mark_active_inbox_stale(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::InboxStale);
     }
 
-    pub(crate) fn spawn_in_session<T: Send + 'static>(
+    pub(in crate::pull_request_detail) fn spawn_in_session<T: Send + 'static>(
         &self,
         context: &'static str,
         work: impl Future<Output = T> + Send + 'static,
@@ -598,7 +629,10 @@ impl PullRequestDetailView {
     }
 
     /// Tells the workspace to close its popovers, since only one may be open at a time.
-    pub(crate) fn close_workspace_transient_ui(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn close_workspace_transient_ui(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(PullRequestDetailEvent::TransientUiOpened);
     }
 }

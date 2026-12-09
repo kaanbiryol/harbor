@@ -110,7 +110,10 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(crate) fn reveal_selected_stack_pull_request(&self, strategy: ScrollStrategy) {
+    pub(in crate::pull_request_detail) fn reveal_selected_stack_pull_request(
+        &self,
+        strategy: ScrollStrategy,
+    ) {
         let Some(selected) = self.selected_pull_request() else {
             return;
         };
@@ -130,7 +133,11 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn select_stack_member(&mut self, number: u64, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn select_stack_member(
+        &mut self,
+        number: u64,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(member) = self
             .selected
             .detail
@@ -166,7 +173,11 @@ impl PullRequestDetailView {
         self.select_adjacent_stack_pull_request(true, cx);
     }
 
-    pub(crate) fn select_adjacent_stack_pull_request(&mut self, up: bool, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn select_adjacent_stack_pull_request(
+        &mut self,
+        up: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(selected) = self.selected_pull_request() else {
             return;
         };

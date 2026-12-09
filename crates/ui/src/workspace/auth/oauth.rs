@@ -135,7 +135,7 @@ impl AppView {
         }));
     }
 
-    pub(crate) fn open_github_device_verification(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_github_device_verification(&mut self, cx: &mut Context<Self>) {
         if let GitHubAuthStatus::SigningIn {
             verification_uri, ..
         } = &self.auth.status
@@ -145,14 +145,17 @@ impl AppView {
         }
     }
 
-    pub(crate) fn copy_github_device_code(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn copy_github_device_code(&mut self, cx: &mut Context<Self>) {
         if let GitHubAuthStatus::SigningIn { user_code, .. } = &self.auth.status {
             cx.write_to_clipboard(ClipboardItem::new_string(user_code.clone()));
             self.set_status("Copied GitHub device code".to_string(), cx);
         }
     }
 
-    pub(crate) fn open_github_auth_switch_verification(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn open_github_auth_switch_verification(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(AuthSwitchStatus::WaitingOAuth {
             verification_uri, ..
         }) = &self.settings.auth_switch_status
@@ -162,7 +165,10 @@ impl AppView {
         }
     }
 
-    pub(crate) fn copy_github_auth_switch_device_code(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn copy_github_auth_switch_device_code(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(AuthSwitchStatus::WaitingOAuth { user_code, .. }) =
             &self.settings.auth_switch_status
         {

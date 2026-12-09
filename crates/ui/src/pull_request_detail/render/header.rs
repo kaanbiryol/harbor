@@ -34,7 +34,7 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(crate) fn render_pull_request_details_header(
+    pub(in crate::pull_request_detail) fn render_pull_request_details_header(
         &self,
         pr: &PullRequest,
         cx: &mut Context<Self>,
@@ -59,7 +59,7 @@ impl PullRequestDetailView {
             .child(self.render_header_metadata(pr, cx))
             .when(!overview_loading, |element| {
                 element.when_some(
-                    self.review_state.pending_review_cloned(),
+                    self.selected.reviews.pending_review_cloned(),
                     |element, pending_review| {
                         element.child(self.render_pending_review_bar(pending_review, cx))
                     },

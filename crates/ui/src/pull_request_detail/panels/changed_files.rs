@@ -27,7 +27,10 @@ fn render_changed_files_loading() -> AnyElement {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn render_changed_files_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(in crate::pull_request_detail) fn render_changed_files_sidebar(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .debug_selector(|| "changed-files-sidebar".to_string())
             .size_full()

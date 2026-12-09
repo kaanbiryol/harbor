@@ -1,6 +1,13 @@
-use std::future::Future;
+use std::{future::Future, sync::Arc};
 
 use gpui::{AppContext, Context, Task, WeakEntity, Window};
+use harbor_github::GitHubApi;
+
+/// Pins a request to the credentials in use now, so work that makes several requests does
+/// not change accounts partway through.
+pub(crate) fn github_api_for_request(github_api: &Arc<dyn GitHubApi>) -> Arc<dyn GitHubApi> {
+    github_api.snapshot().unwrap_or_else(|| github_api.clone())
+}
 
 pub(crate) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
     tracing::warn!(%error, "{}", context);

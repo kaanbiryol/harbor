@@ -39,17 +39,18 @@ impl ReviewDataLoadTarget {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn apply_loaded_review_data(
+    pub(in crate::pull_request_detail) fn apply_loaded_review_data(
         &mut self,
         reviews: Vec<PullRequestReview>,
         pull_request_comments: Vec<PullRequestComment>,
-        review_threads: Vec<ReviewThread>,
+        mut review_threads: Vec<ReviewThread>,
         current_user_login: Option<String>,
         pending_review_comment_count: Option<usize>,
         cx: &mut Context<Self>,
     ) -> usize {
-        let unresolved_count = self.update_overview_review_data(move |review_state| {
-            review_state.apply_loaded_review_data(
+        self.review_state.settle_overrides(&mut review_threads);
+        let unresolved_count = self.update_overview_review_data(move |review_data| {
+            review_data.apply_loaded_review_data(
                 reviews,
                 pull_request_comments,
                 review_threads,
@@ -62,35 +63,37 @@ impl PullRequestDetailView {
         unresolved_count
     }
 
-    pub(crate) fn replace_pull_request_comments(
+    pub(in crate::pull_request_detail) fn replace_pull_request_comments(
         &mut self,
         pull_request_comments: Vec<PullRequestComment>,
     ) {
-        self.update_overview_review_data(move |review_state| {
-            review_state.replace_pull_request_comments(pull_request_comments);
+        self.update_overview_review_data(move |review_data| {
+            review_data.replace_pull_request_comments(pull_request_comments);
         });
     }
 
-    pub(crate) fn replace_loaded_review_threads(
+    pub(in crate::pull_request_detail) fn replace_loaded_review_threads(
         &mut self,
-        review_threads: Vec<ReviewThread>,
+        mut review_threads: Vec<ReviewThread>,
         cx: &mut Context<Self>,
     ) {
-        let unresolved_count = self.update_overview_review_data(move |review_state| {
-            review_state.replace_loaded_review_threads(review_threads)
+        self.review_state.settle_overrides(&mut review_threads);
+        let unresolved_count = self.update_overview_review_data(move |review_data| {
+            review_data.replace_loaded_review_threads(review_threads)
         });
         self.set_selected_unresolved_thread_count(unresolved_count, cx);
     }
 
-    pub(crate) fn replace_reviews_and_loaded_threads(
+    pub(in crate::pull_request_detail) fn replace_reviews_and_loaded_threads(
         &mut self,
         reviews: Vec<PullRequestReview>,
         pull_request_comments: Vec<PullRequestComment>,
-        review_threads: Vec<ReviewThread>,
+        mut review_threads: Vec<ReviewThread>,
         cx: &mut Context<Self>,
     ) {
-        let unresolved_count = self.update_overview_review_data(move |review_state| {
-            review_state.replace_reviews_and_loaded_threads(
+        self.review_state.settle_overrides(&mut review_threads);
+        let unresolved_count = self.update_overview_review_data(move |review_data| {
+            review_data.replace_reviews_and_loaded_threads(
                 reviews,
                 pull_request_comments,
                 review_threads,
@@ -103,7 +106,7 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) -> usize {
-        let unresolved_count = self.review_state.unresolved_thread_count();
+        let unresolved_count = self.selected.reviews.unresolved_thread_count();
         self.set_selected_unresolved_thread_count(unresolved_count, cx);
         unresolved_count
     }
@@ -119,14 +122,17 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn load_selected_review_data(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn load_selected_review_data(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         let Some(pull_request) = self.selected_pull_request().cloned() else {
             return;
         };
         self.mark_active_inbox_stale(cx);
         let number = pull_request.number;
 
-        self.review_state.start_reviews_load();
+        self.selected.reviews.start_reviews_load();
         self.set_status(format!("Refreshing review data for PR #{number}"), cx);
 
         let review_data_generation = self.review_state.next_review_data_generation();
@@ -145,9 +151,9 @@ impl PullRequestDetailView {
         mode: ReviewDataLoadMode,
         cx: &mut Context<Self>,
     ) {
-        self.review_state.start_reviews_load();
+        self.selected.reviews.start_reviews_load();
         let cached_current_user_login = self.context.login.clone();
-        let existing_pending_review = self.review_state.pending_review_cloned();
+        let existing_pending_review = self.selected.reviews.pending_review_cloned();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         tracing::info!(
@@ -207,9 +213,9 @@ impl PullRequestDetailView {
                     // Only fill an empty or shorter list, so a refresh never swaps a complete
                     // set of threads for a partial one.
                     if view.review_state.review_data_generation() == target.generation
-                        && view.review_state.reviews_loading()
+                        && view.selected.reviews.reviews_loading()
                         && view.selected_pull_request_matches(&detail_key)
-                        && threads.len() > view.review_state.review_threads().len()
+                        && threads.len() > view.selected.reviews.review_threads().len()
                     {
                         view.replace_loaded_review_threads(threads, cx);
                         view.sync_diff_list_items(cx);
@@ -297,7 +303,7 @@ impl PullRequestDetailView {
             (Err(reviews_error), Ok(threads)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 let thread_count = threads.len();
-                self.review_state.clear_pull_request_reviews();
+                self.selected.reviews.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
                 self.replace_loaded_review_threads(threads, cx);
                 self.sync_diff_list_items(cx);
@@ -329,7 +335,7 @@ impl PullRequestDetailView {
             }
             (Err(reviews_error), Err(threads_error)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                self.review_state.clear_pull_request_reviews();
+                self.selected.reviews.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
                 let message = format!(
                     "Failed to load review history: {reviews_error}; Failed to load review threads: {threads_error}"
@@ -339,9 +345,9 @@ impl PullRequestDetailView {
             }
         }
         if let Some(error) = review_error {
-            self.review_state.apply_reviews_failure(error);
+            self.selected.reviews.apply_reviews_failure(error);
         } else {
-            self.review_state.apply_reviews_success();
+            self.selected.reviews.apply_reviews_success();
         }
     }
 }

@@ -57,7 +57,7 @@ impl SelectedPullRequestLoad {
 }
 
 impl PullRequestDetailView {
-    pub(crate) fn restore_cached_pull_request_metadata(
+    pub(in crate::pull_request_detail) fn restore_cached_pull_request_metadata(
         &mut self,
         mut detail: PullRequest,
         cx: &mut Context<Self>,
@@ -114,7 +114,7 @@ impl PullRequestDetailView {
             || self.selected.detail.commits_load.is_finished();
         let reload_workflows = !self.selected.detail.workflows_load.should_load();
         let reload_reviews =
-            self.review_state.reviews_loading() || self.review_state.reviews_finished();
+            self.selected.reviews.reviews_loading() || self.selected.reviews.reviews_finished();
         let load = SelectedPullRequestLoad::from_pull_request(&detail);
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
@@ -136,7 +136,7 @@ impl PullRequestDetailView {
             if reload_workflows {
                 self.spawn_pull_request_workflows_loader(load.clone(), cx);
             }
-            if reload_reviews && self.review_state.should_load_reviews() {
+            if reload_reviews && self.selected.reviews.should_load_reviews() {
                 self.spawn_selected_review_data_loader(load, ReviewDataLoadMode::Initial, cx);
             }
         }
@@ -187,7 +187,7 @@ impl PullRequestDetailView {
             self.active_tab,
         );
         if defer_review_load_until_cache {
-            self.review_state.start_reviews_load();
+            self.selected.reviews.start_reviews_load();
         }
         if fetch_policy == PullRequestDetailFetchPolicy::PreferCache {
             self.spawn_cached_selected_pull_request_detail_loader(
@@ -211,7 +211,10 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(crate) fn load_active_panel_data_if_needed(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::pull_request_detail) fn load_active_panel_data_if_needed(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         if self.active_tab == PanelTab::Actions {
             self.load_repository_actions_if_needed(cx);
         }
@@ -232,7 +235,7 @@ impl PullRequestDetailView {
 
         match self.active_tab {
             PanelTab::Overview | PanelTab::Diff => {
-                if self.review_state.should_load_reviews() {
+                if self.selected.reviews.should_load_reviews() {
                     self.spawn_selected_review_data_loader(
                         load.clone(),
                         ReviewDataLoadMode::Initial,
@@ -293,7 +296,7 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(crate) fn spawn_selected_pull_request_load<T: Send + 'static>(
+    pub(in crate::pull_request_detail) fn spawn_selected_pull_request_load<T: Send + 'static>(
         &mut self,
         kind: SelectedPullRequestTaskKind,
         detail_key: PullRequestDetailCacheKey,
@@ -322,13 +325,13 @@ impl PullRequestDetailView {
             || self.selected.detail.files_load.is_loading()
             || self.selected.detail.checks_load.is_loading()
             || self.selected.detail.workflows_load.is_loading()
-            || self.review_state.reviews_loading()
+            || self.selected.reviews.reviews_loading()
     }
 
     pub(crate) fn run_scheduled_panel_sync(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
         match target {
             SyncTarget::SelectedPullRequestReviews => {
-                self.review_state.mark_reviews_stale();
+                self.selected.reviews.mark_reviews_stale();
             }
             SyncTarget::SelectedPullRequestChecks => {
                 self.selected.detail.checks_load.reset();

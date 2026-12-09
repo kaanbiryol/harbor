@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::gpui_component::{Root, WindowExt};
-use crate::pull_request_detail::ReviewRuntimeState;
+use crate::pull_request_detail::ReviewData;
 use crate::{
     actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::{pull_request, review_thread},
@@ -20,7 +20,7 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
 
     view.update(cx, |view, cx| {
         let mut detail = view.detail.as_mut(cx);
-        let state = &mut detail.review_state;
+        let state = &mut detail.selected.reviews;
         let first = review_thread(ReviewThreadState::Unresolved);
         let mut second = first.clone();
         second.id = "thread-2".to_string();
@@ -47,6 +47,7 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
         assert!(indexed_review_threads(state, 20).is_empty());
 
         let optimistic = state.insert_optimistic_review_thread(
+            1,
             harbor_domain::ReviewCommentRange {
                 path: "src/lib.rs".to_string(),
                 line: 20,
@@ -73,12 +74,12 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
 
         state.replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Resolved)]);
         assert_eq!(indexed_review_threads(state, 12), [0]);
-        state.clear_review_data();
+        *state = ReviewData::default();
         assert!(indexed_review_threads(state, 12).is_empty());
     });
 }
 
-fn indexed_review_threads(state: &ReviewRuntimeState, line: u32) -> Vec<usize> {
+fn indexed_review_threads(state: &ReviewData, line: u32) -> Vec<usize> {
     let file = crate::test_fixtures::patched_diff_file();
     let line = harbor_domain::diff::DiffLine::<()> {
         kind: harbor_domain::diff::DiffLineKind::Added,
@@ -106,7 +107,7 @@ fn benchmark_scroll_review_index(cx: &mut TestAppContext) {
         const REBUILD_ITERATIONS: u32 = 200;
         const CACHED_ITERATIONS: u32 = 200_000;
         let mut detail = view.detail.as_mut(cx);
-        let state = &mut detail.review_state;
+        let state = &mut detail.selected.reviews;
         for thread_count in [1_000, 10_000] {
             let threads = (1..=thread_count)
                 .map(|line| harbor_domain::ReviewThread {
@@ -401,7 +402,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                     });
             });
             view.update_detail(cx, |detail, _| {
-                detail.review_state.start_reviews_load();
+                detail.selected.reviews.start_reviews_load();
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Diff;

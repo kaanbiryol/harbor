@@ -132,7 +132,9 @@ impl PullRequestInboxSnapshot {
 }
 
 impl AppView {
-    pub(crate) fn current_pull_request_inbox_key(&self) -> Option<PullRequestInboxCacheKey> {
+    pub(in crate::workspace) fn current_pull_request_inbox_key(
+        &self,
+    ) -> Option<PullRequestInboxCacheKey> {
         self.repository_state
             .configured_repo_cloned()
             .map(|repository| {
@@ -143,7 +145,10 @@ impl AppView {
             })
     }
 
-    pub(crate) fn cache_current_pull_request_inbox_snapshot(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn cache_current_pull_request_inbox_snapshot(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
         let detail = self
             .detail
             .read(cx)
@@ -185,7 +190,7 @@ impl AppView {
         }
     }
 
-    pub(crate) fn restore_pull_request_inbox_snapshot(
+    pub(in crate::workspace) fn restore_pull_request_inbox_snapshot(
         &mut self,
         key: PullRequestInboxCacheKey,
         cx: &mut Context<Self>,

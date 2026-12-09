@@ -388,6 +388,46 @@ impl FakeGitHubApi {
         push_result(&self.unresolve_thread_results, result);
     }
 
+    pub(crate) fn push_add_review_thread_reply(&self, result: Result<()>) {
+        push_result(&self.reply_results, result);
+    }
+
+    pub(crate) fn push_create_pull_request_review_comment(&self, result: Result<()>) {
+        push_result(&self.create_comment_results, result);
+    }
+
+    pub(crate) fn push_start_pull_request_review(&self, result: Result<String>) {
+        push_result(&self.start_review_results, result);
+    }
+
+    pub(crate) fn push_add_pending_review_thread(&self, result: Result<()>) {
+        push_result(&self.pending_thread_results, result);
+    }
+
+    pub(crate) fn push_submit_pull_request_review(&self, result: Result<()>) {
+        push_result(&self.submit_review_results, result);
+    }
+
+    pub(crate) fn push_update_review_comment(&self, result: Result<()>) {
+        push_result(&self.update_comment_results, result);
+    }
+
+    pub(crate) fn push_delete_review_comment(&self, result: Result<()>) {
+        push_result(&self.delete_comment_results, result);
+    }
+
+    pub(crate) fn push_merge_pull_request(&self, result: Result<()>) {
+        push_result(&self.merge_results, result);
+    }
+
+    pub(crate) fn push_request_pull_request_changes(&self, result: Result<()>) {
+        push_result(&self.request_changes_results, result);
+    }
+
+    pub(crate) fn push_rerun_failed_jobs(&self, result: Result<()>) {
+        push_result(&self.rerun_failed_jobs_results, result);
+    }
+
     pub(crate) fn calls(&self) -> Vec<String> {
         self.calls
             .lock()

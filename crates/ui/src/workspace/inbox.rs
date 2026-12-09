@@ -38,7 +38,7 @@ pub(crate) use state::{
 pub(crate) use ui_state::{InboxUiState, PullRequestSearchScope};
 
 impl AppView {
-    pub(crate) fn pull_request_inbox_layout(&self) -> InboxLayout {
+    pub(in crate::workspace) fn pull_request_inbox_layout(&self) -> InboxLayout {
         self.repository_state
             .configured_repo()
             .map_or_else(InboxLayout::default, |repo| {
@@ -46,11 +46,11 @@ impl AppView {
             })
     }
 
-    pub(crate) fn pull_request_inbox_has_hidden_sections(&self) -> bool {
+    pub(in crate::workspace) fn pull_request_inbox_has_hidden_sections(&self) -> bool {
         self.pull_request_inbox_layout().sections != InboxSections::default()
     }
 
-    pub(crate) fn update_pull_request_inbox_layout(
+    pub(in crate::workspace) fn update_pull_request_inbox_layout(
         &mut self,
         update: impl FnOnce(&mut InboxLayout),
         cx: &mut Context<Self>,
@@ -164,7 +164,11 @@ impl AppView {
         );
     }
 
-    pub(crate) fn refresh_pull_requests_light(&mut self, repo: RepoId, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn refresh_pull_requests_light(
+        &mut self,
+        repo: RepoId,
+        cx: &mut Context<Self>,
+    ) {
         self.load_repository_pull_requests(
             repo,
             self.pull_request_inbox.mode(),
@@ -173,7 +177,7 @@ impl AppView {
         );
     }
 
-    pub(crate) fn reload_pull_request_inbox(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn reload_pull_request_inbox(&mut self, cx: &mut Context<Self>) {
         if let Some(repo) = self.repository_state.configured_repo_cloned() {
             self.mark_active_inbox_stale();
             self.refresh_pull_requests(repo, cx);
@@ -266,7 +270,7 @@ impl AppView {
         self.spawn_pull_request_inbox_refresh(key, refresh_intent.force_enrichment(), cx);
     }
 
-    pub(crate) fn spawn_pull_request_inbox_refresh(
+    pub(in crate::workspace) fn spawn_pull_request_inbox_refresh(
         &mut self,
         key: PullRequestInboxCacheKey,
         force_enrichment: bool,
