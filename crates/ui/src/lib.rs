@@ -14,7 +14,6 @@ mod list_sync;
 mod load_status;
 mod markdown;
 mod palette;
-mod panels;
 mod people;
 mod pull_request_detail;
 #[cfg(test)]

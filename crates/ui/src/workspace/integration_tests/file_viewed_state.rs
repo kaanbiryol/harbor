@@ -5,7 +5,7 @@ use harbor_domain::FileViewedState;
 
 use crate::{
     diff::parse_files,
-    panels::DiffListItem,
+    pull_request_detail::panels::DiffListItem,
     test_fixtures::{patched_diff_file, pull_request},
     workspace::test_support::FakeGitHubApi,
 };

@@ -8,8 +8,9 @@ use harbor_domain::{DiffFile, preferences::AppPreferences};
 use crate::{
     async_updates::SessionUpdateExt,
     diff::{ParsedDiff, parse_unified_diff_with_syntax},
-    panels::hint_diff_row_heights,
-    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
+    pull_request_detail::{
+        PullRequestDetailCacheKey, PullRequestDetailView, panels::hint_diff_row_heights,
+    },
 };
 
 #[derive(Default)]
@@ -245,7 +246,7 @@ mod tests {
     async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::TestAppContext) {
         use crate::{
             actions::{CloseSettings, OpenSettings, PanelTab},
-            panels::diff_line_height,
+            pull_request_detail::panels::diff_line_height,
             test_fixtures::{diff_file, pull_request},
             workspace::test_support::{FakeGitHubApi, open_workspace_window},
         };

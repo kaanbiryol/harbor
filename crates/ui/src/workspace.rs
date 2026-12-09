@@ -38,7 +38,6 @@ pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
 use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
-pub(crate) use render::render_check_indicator;
 use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
 
 pub(crate) use overlay::Overlay;

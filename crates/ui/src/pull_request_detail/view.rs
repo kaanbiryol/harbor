@@ -12,7 +12,7 @@ use harbor_sync::SyncTarget;
 
 use crate::{
     actions::{PanelTab, PullRequestMetadataField},
-    panels::{CheckRunFilter, DiffListItem},
+    pull_request_detail::panels::{CheckRunFilter, DiffListItem},
 };
 
 use super::{

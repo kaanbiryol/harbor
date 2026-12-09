@@ -12,7 +12,7 @@ use harbor_domain::{DiffFile, FileViewedState};
 use crate::{
     actions::PanelTab,
     diff::ParsedDiff,
-    panels::{
+    pull_request_detail::panels::{
         ContinuousDiffLayoutInput, continuous_diff_items, diff_file_item_index,
         hint_diff_row_heights, sync_diff_list_state,
     },

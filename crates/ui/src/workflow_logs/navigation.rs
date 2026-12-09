@@ -3,7 +3,7 @@ use crate::gpui_component::{
     list::ListItem,
     scroll::{Scrollbar, ScrollbarMode},
 };
-use crate::panels::{ci_status_icon, ci_status_tone};
+use crate::widgets::{ci_status_icon, ci_status_tone};
 use crate::{
     icons::Octicon,
     visual::{Tone, color, tone_text},

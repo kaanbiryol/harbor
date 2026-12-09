@@ -10,9 +10,8 @@ use harbor_domain::pull_request_signals::PullRequestInboxGroup;
 use super::pull_request_row::{render_pull_request_group_row, render_pull_request_row};
 use crate::{
     icons::Octicon,
-    panels::render_empty_state,
     visual::{color, layout},
-    widgets::region::WorkspaceRegion,
+    widgets::{region::WorkspaceRegion, render_empty_state},
     workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
 };
 

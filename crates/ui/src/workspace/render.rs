@@ -23,7 +23,6 @@ mod status_bar;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use inbox::pull_request_row::render_check_indicator;
 pub(crate) use region::WorkspaceRegions;
 
 struct ErrorToast;

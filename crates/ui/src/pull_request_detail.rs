@@ -6,6 +6,7 @@ mod description_actions;
 pub(crate) mod diff_display;
 mod loading;
 pub(crate) mod metadata_actions;
+pub(crate) mod panels;
 mod render;
 mod repository_actions;
 mod reviews;

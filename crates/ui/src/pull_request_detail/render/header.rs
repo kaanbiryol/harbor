@@ -25,9 +25,11 @@ use crate::{
     async_updates::{SessionUpdateExt, log_entity_update_error},
     icons::Octicon,
     palette::render_key_hint,
-    panels::{merge_blocker_summary, review_action_blocker},
     people::{link_to_profile, render_avatar},
-    pull_request_detail::PullRequestDetailView,
+    pull_request_detail::{
+        PullRequestDetailView,
+        panels::{merge_blocker_summary, review_action_blocker},
+    },
     visual::{color, layout},
 };
 

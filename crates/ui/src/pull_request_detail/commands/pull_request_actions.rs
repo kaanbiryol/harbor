@@ -10,11 +10,13 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    panels::{
-        MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
-        review_action_blocker,
+    pull_request_detail::{
+        PullRequestDetailView, ReviewActionCommentTarget,
+        panels::{
+            MergeBlocker, merge_blocker, merge_when_ready_blocker,
+            merge_without_requirements_blocker, review_action_blocker,
+        },
     },
-    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
 };
 
 impl PullRequestDetailView {

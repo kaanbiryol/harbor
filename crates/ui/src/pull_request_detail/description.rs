@@ -5,9 +5,9 @@ use harbor_domain::PullRequest;
 
 use crate::{
     gpui_component::text::TextViewState,
-    panels::overview_markdown_blocks,
     pull_request_detail::{
         OverviewMarkdownState, PullRequestDetailCacheKey, PullRequestDetailView,
+        panels::overview_markdown_blocks,
     },
 };
 

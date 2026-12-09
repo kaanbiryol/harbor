@@ -6,7 +6,6 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{
     PullRequest, PullRequestState, ReviewDecision,
-    checks::ChecksOutcome,
     pull_request_signals::{PullRequestInboxGroup, PullRequestRowSignal, pull_request_row_signal},
 };
 
@@ -17,6 +16,7 @@ use crate::{
     labels::count_label,
     people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
+    widgets::{render_check_indicator, render_status_indicator},
     workspace::AppView,
 };
 
@@ -32,37 +32,6 @@ fn render_row_signal(signal: PullRequestRowSignal) -> impl IntoElement {
     };
 
     render_status_indicator("pr-row-signal", icon, tone, tooltip)
-}
-
-fn render_status_indicator(
-    id: &'static str,
-    icon: Octicon,
-    tone: Tone,
-    tooltip: &'static str,
-) -> impl IntoElement {
-    let text_color = tone_colors(tone).text;
-
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(16.))
-        .w(px(16.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(text_color)
-        .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
-        .child(Icon::new(icon).xsmall().text_color(text_color))
-}
-
-pub(crate) fn render_check_indicator(outcome: ChecksOutcome) -> impl IntoElement {
-    let (icon, tone, tooltip) = match outcome {
-        ChecksOutcome::Failed => (Octicon::XCircle, Tone::Danger, "CI failed"),
-        ChecksOutcome::Pending => (Octicon::Clock, Tone::Warning, "CI pending"),
-        ChecksOutcome::Passed => (Octicon::Check, Tone::Neutral, "CI passed"),
-    };
-
-    render_status_indicator("pr-ci-status", icon, tone, tooltip)
 }
 
 fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {

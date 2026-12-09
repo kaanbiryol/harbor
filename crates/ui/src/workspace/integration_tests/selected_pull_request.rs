@@ -8,7 +8,7 @@ use harbor_logs::parse_workflow_log;
 
 use crate::{
     actions::PanelTab,
-    panels::CheckRunFilter,
+    pull_request_detail::panels::CheckRunFilter,
     test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
     workspace::test_support::FakeGitHubApi,
 };

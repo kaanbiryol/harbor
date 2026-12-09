@@ -4,13 +4,13 @@ use gpui::{AppContext, Context, Entity, ListOffset, px};
 
 use crate::{
     gpui_component::text::TextViewState,
-    panels::review_markdown_body,
     pull_request_detail::{
         OverviewMarkdownState, PullRequestDetailView, ReviewRuntimeState,
         overview_model::{
             OverviewDescriptionItems, OverviewPanelData, OverviewPanelItem,
             OverviewPanelItemsInputs,
         },
+        panels::review_markdown_body,
     },
 };
 

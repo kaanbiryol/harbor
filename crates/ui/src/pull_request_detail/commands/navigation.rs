@@ -2,7 +2,7 @@ use gpui::{App, ClipboardItem, Context, ScrollStrategy, Window};
 use harbor_domain::{DiffFile, FileStatus, PullRequest};
 
 use crate::actions::*;
-use crate::panels::diff_hunk_item_index;
+use crate::pull_request_detail::panels::diff_hunk_item_index;
 use crate::pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView};
 
 impl PullRequestDetailView {

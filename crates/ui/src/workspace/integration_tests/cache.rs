@@ -7,8 +7,7 @@ use harbor_sync::SyncTarget;
 use crate::{
     actions::PanelTab,
     diff::parse_files,
-    panels::DiffListItem,
-    pull_request_detail::ReviewActionCommentTarget,
+    pull_request_detail::{ReviewActionCommentTarget, panels::DiffListItem},
     test_fixtures::{diff_file, patched_diff_file, pull_request},
     workspace::{AppView, PullRequestInboxMode, test_support::FakeGitHubApi},
 };

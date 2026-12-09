@@ -1,0 +1,254 @@
+use crate::gpui_component::input::TextareaState;
+use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
+use harbor_domain::ReviewComment;
+
+use crate::{
+    people::{render_author_link, render_avatar, render_time_metadata},
+    pull_request_detail::{
+        PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction,
+        panels::review_markdown::{
+            ReviewSuggestionContext, render_review_markdown_body_with_context,
+        },
+        review_comment_pending_sync,
+    },
+    visual::color,
+};
+
+use crate::pull_request_detail::panels::{
+    ReviewCommentActionsMenuState, render_review_comment_actions_menu,
+    render_review_comment_edit_composer, render_review_reactions,
+    review::thread_chrome::{
+        ReviewCommentListRenderState, ReviewCommentUiState, review_comment_ui_state,
+    },
+};
+
+pub(super) struct ReviewCommentRenderState<'a> {
+    comment: &'a ReviewComment,
+    thread_id: &'a str,
+    is_reply: bool,
+    show_thread_rail: bool,
+    thread_resolved: bool,
+    suggestion_context: Option<ReviewSuggestionContext>,
+    ui_state: ReviewCommentUiState,
+    review_comment_edit_input: Entity<TextareaState>,
+    edit_body_empty: bool,
+    edit_error: Option<String>,
+    reaction_action: Option<&'a ReviewReactionAction>,
+    view_entity: Entity<PullRequestDetailView>,
+}
+
+impl<'a> ReviewCommentRenderState<'a> {
+    pub(super) fn new(
+        comment: &'a ReviewComment,
+        thread_id: &'a str,
+        is_reply: bool,
+        show_thread_rail: bool,
+        thread_resolved: bool,
+        suggestion_context: Option<ReviewSuggestionContext>,
+        list_state: &ReviewCommentListRenderState<'a>,
+    ) -> Self {
+        let ui_state = review_comment_ui_state(
+            comment,
+            list_state.active_review_comment_edit,
+            list_state.is_submitting_edit,
+            list_state.action_comment_id,
+        );
+        let edit_error = ReviewCommentUiError::message_for(list_state.edit_error, &comment.id);
+
+        Self {
+            comment,
+            thread_id,
+            is_reply,
+            show_thread_rail,
+            thread_resolved,
+            suggestion_context,
+            ui_state,
+            review_comment_edit_input: list_state.review_comment_edit_input.clone(),
+            edit_body_empty: list_state.edit_body_empty,
+            edit_error,
+            reaction_action: list_state.reaction_action,
+            view_entity: list_state.view_entity.clone(),
+        }
+    }
+}
+
+pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) -> AnyElement {
+    let ReviewCommentRenderState {
+        comment,
+        thread_id,
+        is_reply,
+        show_thread_rail,
+        thread_resolved,
+        suggestion_context,
+        ui_state,
+        review_comment_edit_input,
+        edit_body_empty,
+        edit_error,
+        reaction_action,
+        view_entity,
+    } = state;
+    let comment_id = comment.id.clone();
+    let comment_body = comment.body.clone();
+    let author = comment.author.clone();
+    let author_color = if thread_resolved {
+        color::text_muted()
+    } else {
+        color::text_primary()
+    };
+    let metadata_color = if thread_resolved {
+        color::text_disabled()
+    } else {
+        color::text_muted()
+    };
+    let body_color = if thread_resolved {
+        color::text_disabled()
+    } else {
+        color::text_secondary()
+    };
+    let thread_rail_color = if thread_resolved {
+        color::border_subtle()
+    } else {
+        color::border()
+    };
+
+    div()
+        .pt_2()
+        .when(is_reply, |element| element.mt_1())
+        .flex()
+        .gap_2()
+        .child(render_review_comment_gutter(
+            comment,
+            show_thread_rail,
+            thread_rail_color,
+        ))
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_xs()
+                                .child(render_author_link(
+                                    format!("review-comment-author-link-{comment_id}"),
+                                    author,
+                                    author_color,
+                                ))
+                                .child(render_time_metadata(
+                                    format!("review-comment-time-{comment_id}"),
+                                    comment.created_at,
+                                    comment.updated_at,
+                                    metadata_color,
+                                ))
+                                .when(review_comment_pending_sync(comment), |element| {
+                                    element.child(
+                                        div()
+                                            .rounded_xs()
+                                            .border_1()
+                                            .border_color(color::border_strong())
+                                            .bg(color::row_selected_subtle())
+                                            .px_1()
+                                            .text_color(color::accent())
+                                            .child("Syncing…"),
+                                    )
+                                }),
+                        )
+                        .child(render_review_comment_actions_menu(
+                            ReviewCommentActionsMenuState {
+                                comment_id: comment_id.clone(),
+                                thread_id: thread_id.to_string(),
+                                comment_body: comment_body.clone(),
+                                comment_url: comment.url.clone(),
+                                can_update: ui_state.can_update,
+                                can_delete: ui_state.can_delete,
+                                active_edit: ui_state.active_edit,
+                                edit_submitting: ui_state.edit_submitting,
+                                action_running: ui_state.action_running,
+                                view_entity: view_entity.clone(),
+                            },
+                        )),
+                )
+                .when(!ui_state.active_edit, |element| {
+                    element.child(render_review_comment_body(
+                        &comment.id,
+                        &comment.body,
+                        body_color,
+                        suggestion_context.as_ref(),
+                    ))
+                })
+                .when(ui_state.active_edit, {
+                    let view_entity = view_entity.clone();
+                    let comment_id = comment_id.clone();
+                    move |element| {
+                        element.child(render_review_comment_edit_composer(
+                            comment_id.clone(),
+                            review_comment_edit_input.clone(),
+                            edit_body_empty,
+                            ui_state.edit_submitting,
+                            edit_error.clone(),
+                            view_entity.clone(),
+                        ))
+                    }
+                })
+                .child(render_review_reactions(
+                    comment,
+                    reaction_action,
+                    view_entity.clone(),
+                )),
+        )
+        .into_any_element()
+}
+
+fn render_review_comment_gutter(
+    comment: &ReviewComment,
+    show_thread_rail: bool,
+    rail_color: gpui::Rgba,
+) -> impl IntoElement {
+    div()
+        .relative()
+        .min_h(px(28.0))
+        .w(px(20.0))
+        .flex_none()
+        .child(div().mt(px(1.0)).flex_none().child(render_avatar(
+            &comment.author,
+            comment.author_avatar_url.as_deref(),
+            20.0,
+        )))
+        .when(show_thread_rail, |element| {
+            element.child(
+                div()
+                    .absolute()
+                    .top(px(24.0))
+                    .bottom(px(-8.0))
+                    .left(px(9.0))
+                    .w(px(2.0))
+                    .bg(rail_color),
+            )
+        })
+}
+
+fn render_review_comment_body(
+    comment_id: &str,
+    body: &str,
+    color: gpui::Rgba,
+    suggestion_context: Option<&ReviewSuggestionContext>,
+) -> impl IntoElement {
+    div()
+        .pt_2()
+        .text_sm()
+        .text_color(color)
+        .child(render_review_markdown_body_with_context(
+            format!("review-comment-body-{comment_id}"),
+            body,
+            suggestion_context,
+        ))
+}

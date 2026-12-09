@@ -8,8 +8,8 @@ use crate::gpui_component::{
 use gpui::{Anchor, Context, IntoElement, div, prelude::*, px};
 
 use crate::{
-    date_time::natural_time_label, dropdown::dropdown_menu_surface, icons::Octicon,
-    panels::ImmediateTooltip, visual::color, workspace::AppView,
+    date_time::natural_time_label, dropdown::dropdown_menu_surface, icons::Octicon, visual::color,
+    widgets::ImmediateTooltip, workspace::AppView,
 };
 
 impl AppView {

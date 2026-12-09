@@ -4,16 +4,19 @@ use harbor_domain::PullRequest;
 
 use crate::{
     actions::{KEY_CONTEXT, PanelTab},
-    panels::{
-        ActionsPanelRenderInput, CheckPanelRenderInput, CommitsPanelRenderInput,
-        DiffPanelRenderInput, ReviewRowFrameState, navigation_tab, render_actions_panel,
-        render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
+    pull_request_detail::{
+        PullRequestDetailView,
+        panels::{
+            ActionsPanelRenderInput, CheckPanelRenderInput, CommitsPanelRenderInput,
+            DiffPanelRenderInput, ReviewRowFrameState, render_actions_panel, render_checks_panel,
+            render_commits_panel, render_diff_panel,
+        },
     },
-    pull_request_detail::PullRequestDetailView,
     visual::{Tone, color},
+    widgets::{navigation_tab, render_tab_count},
 };
 
-use crate::workspace::render_check_indicator;
+use crate::widgets::render_check_indicator;
 
 impl PullRequestDetailView {
     pub(super) fn render_panel_tabs(

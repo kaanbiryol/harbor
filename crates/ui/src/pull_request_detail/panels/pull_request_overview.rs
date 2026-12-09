@@ -1,0 +1,412 @@
+use crate::gpui_component::{
+    Disableable, Sizable, StyledExt,
+    button::{Button, ButtonVariants},
+    skeleton::Skeleton,
+    spinner::Spinner,
+};
+
+use gpui::{AnyElement, Context, IntoElement, div, list, prelude::*, px};
+use harbor_domain::PullRequest;
+
+use crate::{
+    icons::Octicon,
+    pull_request_detail::{PullRequestDetailView, panels::ReviewRowFrameState},
+    visual::{Tone, color, layout, tone_colors},
+    widgets::render_empty_state,
+};
+
+const OVERVIEW_SIDEBAR_WIDTH: f32 = 320.0;
+
+mod activity;
+mod description;
+mod events;
+mod metadata_picker;
+mod readiness;
+mod sidebar;
+mod thread;
+mod timeline;
+
+use crate::pull_request_detail::overview_model::*;
+use events::*;
+pub(crate) use readiness::merge_blocker_summary;
+use thread::overview_thread_expanded;
+use timeline::*;
+
+impl PullRequestDetailView {
+    // The workspace only shows the detail view with a pull request open, so this is the
+    // brief moment between a selection clearing and the inbox coming back.
+    fn render_overview_without_selection(&self) -> AnyElement {
+        render_empty_state(
+            Octicon::GitPullRequest,
+            "No pull request selected",
+            "Select a pull request from the list to view its overview, changes, reviews, and checks.",
+        )
+        .debug_selector(|| "pull-request-empty-state".to_string())
+        .into_any_element()
+    }
+
+    pub(crate) fn render_pull_request_overview_panel(
+        &mut self,
+        pr: Option<&PullRequest>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(pr) = pr else {
+            return self.render_overview_without_selection();
+        };
+        let overview_ready = self.overview_state.is_ready();
+        let activity_body = if overview_ready {
+            let activity_loading = self.review_state.reviews_loading()
+                || self.selected.detail.commits_load.is_loading();
+            let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
+            let row_frame = ReviewRowFrameState::new(self, cx);
+            list(
+                self.overview_state.list_state.clone(),
+                cx.processor(move |view, index: usize, _window, cx| {
+                    let Some(item) = panel_items.get(index) else {
+                        return div().into_any_element();
+                    };
+
+                    match item {
+                        OverviewPanelItem::DescriptionHeader => view.render_description_header(cx),
+                        OverviewPanelItem::DescriptionBlock { index: block_index } => {
+                            let is_last =
+                                *block_index + 1 == view.overview_state.description_block_count();
+                            view.render_description_block(*block_index, is_last, cx)
+                        }
+                        OverviewPanelItem::DescriptionEmpty => view.render_empty_description(),
+                        OverviewPanelItem::DescriptionEditor => view.render_description_editor(cx),
+                        // A list row measures its root without margins, so the header's
+                        // top margin needs a wrapper.
+                        OverviewPanelItem::ActivityHeader => div()
+                            .child(render_overview_activity_header(
+                                activity_loading,
+                                unresolved_thread_count,
+                                view.overview_state.unresolved_threads_only(),
+                                cx,
+                            ))
+                            .into_any_element(),
+                        OverviewPanelItem::Commit { sha } => data
+                            .commits
+                            .iter()
+                            .find(|commit| commit.sha == *sha)
+                            .map(|commit| render_overview_commit_event(commit, index, cx))
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Comment { id } => data
+                            .comments
+                            .iter()
+                            .find(|comment| comment.id == *id)
+                            .map(|comment| {
+                                let markdown = view.render_overview_markdown(
+                                    format!("overview-comment-body-{}", comment.id),
+                                    &comment.body,
+                                    cx,
+                                );
+                                render_overview_comment_event(comment, index, markdown)
+                            })
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Review { id } => data
+                            .reviews
+                            .iter()
+                            .find(|review| review.id == *id)
+                            .map(|review| {
+                                let markdown = review
+                                    .body
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|body| !body.is_empty())
+                                    .map(|body| {
+                                        view.render_overview_markdown(
+                                            format!("overview-review-body-{}", review.id),
+                                            body,
+                                            cx,
+                                        )
+                                    });
+                                render_overview_review_event(review, index, markdown)
+                            })
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Thread { id } => data
+                            .threads
+                            .iter()
+                            .find(|thread| thread.id == *id)
+                            .map(|thread| {
+                                let expanded = overview_thread_expanded(
+                                    thread.state,
+                                    view.overview_state.thread_expansion_override(&thread.id),
+                                );
+                                view.render_overview_thread_event(
+                                    thread, index, expanded, &row_frame, cx,
+                                )
+                            })
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Message(message) => render_timeline_message(message),
+                        OverviewPanelItem::Composer => view
+                            .selected_pull_request()
+                            .cloned()
+                            .map(|pr| {
+                                div()
+                                    .child(view.render_overview_comment_composer(&pr, cx))
+                                    .children(render_overview_checks_event(&pr))
+                                    .into_any_element()
+                            })
+                            .unwrap_or_else(|| div().into_any_element()),
+                        OverviewPanelItem::Opened => view
+                            .selected_pull_request()
+                            .and_then(render_overview_opened_event)
+                            .unwrap_or_else(|| div().into_any_element()),
+                    }
+                }),
+            )
+            .size_full()
+            .into_any_element()
+        } else {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex_none()
+                        .mb_3()
+                        .child(render_overview_skeleton_card(
+                            "pull-request-overview-description-loading",
+                            56.0,
+                        )),
+                )
+                .child(render_overview_activity_loading())
+                .into_any_element()
+        };
+        div()
+            .debug_selector(|| "pull-request-overview-panel".to_string())
+            .image_cache(gpui::retain_all("pull-request-overview-avatar-cache"))
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .child(
+                div()
+                    .h_full()
+                    .min_h_0()
+                    .flex()
+                    .items_stretch()
+                    .w_full()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .debug_selector(|| "pull-request-overview-timeline".to_string())
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .pl_5()
+                            .pr_8()
+                            .pt_4()
+                            .child(
+                                div()
+                                    .debug_selector(|| "pull-request-overview-activity".to_string())
+                                    .size_full()
+                                    .child(activity_body),
+                            ),
+                    )
+                    .child(self.render_overview_sidebar(pr, overview_ready, cx)),
+            )
+            .into_any_element()
+    }
+
+    fn render_overview_sidebar(
+        &self,
+        pr: &PullRequest,
+        overview_ready: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .id("pull-request-overview-sidebar-scroll")
+            .debug_selector(|| "pull-request-overview-sidebar".to_string())
+            .w(layout::scaled(OVERVIEW_SIDEBAR_WIDTH))
+            .h_full()
+            .min_h_0()
+            .flex_none()
+            .px_5()
+            .py_5()
+            .bg(color::content_background())
+            .border_l_1()
+            .border_color(color::border())
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .when(overview_ready, |sidebar| {
+                sidebar
+                    .child(self.render_merge_readiness_card(pr, cx))
+                    .child(self.render_pull_request_properties(pr, cx))
+            })
+            .when(!overview_ready, |sidebar| {
+                sidebar.child(render_overview_sidebar_loading())
+            })
+            .into_any_element()
+    }
+}
+
+fn render_overview_sidebar_loading() -> AnyElement {
+    div()
+        .debug_selector(|| "pull-request-overview-sidebar-loading".to_string())
+        .flex()
+        .flex_col()
+        .gap_3()
+        .overflow_hidden()
+        .child(render_overview_skeleton_card(
+            "pull-request-overview-status-loading",
+            210.0,
+        ))
+        .child(render_overview_skeleton_card(
+            "pull-request-overview-people-loading",
+            88.0,
+        ))
+        .child(render_overview_skeleton_card(
+            "pull-request-overview-labels-loading",
+            44.0,
+        ))
+        .into_any_element()
+}
+
+fn render_overview_skeleton_card(selector: &'static str, body_height: f32) -> AnyElement {
+    div()
+        .debug_selector(move || selector.to_string())
+        .w_full()
+        .rounded_sm()
+        .border_1()
+        .border_color(color::border())
+        .bg(color::content_background())
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(Skeleton::new().w_1_3().h(px(14.0)).rounded_sm())
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w_full()
+                .h(px(body_height))
+                .rounded_sm(),
+        )
+        .into_any_element()
+}
+
+fn render_overview_activity_loading() -> AnyElement {
+    div()
+        .debug_selector(|| "pull-request-overview-activity-loading".to_string())
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(render_overview_activity_skeleton_row(
+            "pull-request-overview-activity-loading-row-1",
+            false,
+        ))
+        .child(render_overview_activity_skeleton_row(
+            "pull-request-overview-activity-loading-row-2",
+            true,
+        ))
+        .into_any_element()
+}
+
+fn render_overview_activity_skeleton_row(selector: &'static str, compact: bool) -> AnyElement {
+    let body = Skeleton::new().secondary().h(px(10.0)).rounded_sm();
+    let body = if compact { body.w_1_2() } else { body.w_2_3() };
+
+    div()
+        .debug_selector(move || selector.to_string())
+        .w_full()
+        .h(px(52.0))
+        .rounded_sm()
+        .border_1()
+        .border_color(color::border_subtle())
+        .bg(color::content_background())
+        .p_3()
+        .flex()
+        .items_center()
+        .gap_3()
+        .child(Skeleton::new().size(px(24.0)).rounded_full())
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Skeleton::new().w_1_3().h(px(10.0)).rounded_sm())
+                .child(body),
+        )
+        .into_any_element()
+}
+
+fn render_overview_activity_header(
+    loading: bool,
+    unresolved_thread_count: usize,
+    unresolved_threads_only: bool,
+    cx: &mut Context<PullRequestDetailView>,
+) -> impl IntoElement {
+    let colors = tone_colors(Tone::Neutral);
+
+    div()
+        .debug_selector(|| "pull-request-overview-activity-header".to_string())
+        .w_full()
+        .mt_4()
+        .pt_5()
+        .pb_3()
+        .border_t_1()
+        .border_color(color::border())
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_medium()
+                        .text_color(color::text_primary())
+                        .child("Activity"),
+                )
+                .when(unresolved_thread_count > 0, |element| {
+                    element.child(
+                        div()
+                            .id("overview-unresolved-filter")
+                            .debug_selector(|| "overview-unresolved-filter".to_string())
+                            .flex_none()
+                            .rounded_md()
+                            .when(unresolved_threads_only, |element| {
+                                element.bg(color::row_selected())
+                            })
+                            .px_1p5()
+                            .py_0p5()
+                            .text_xs()
+                            .text_color(if unresolved_threads_only {
+                                color::text_primary()
+                            } else {
+                                colors.text
+                            })
+                            .cursor_pointer()
+                            .hover(move |style| {
+                                style.bg(if unresolved_threads_only {
+                                    color::row_selected_active()
+                                } else {
+                                    color::row_hover()
+                                })
+                            })
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                view.set_overview_unresolved_threads_only(
+                                    !unresolved_threads_only,
+                                    cx,
+                                );
+                            }))
+                            .child(format!("{unresolved_thread_count} unresolved")),
+                    )
+                }),
+        )
+        .when(loading, |element| element.child(Spinner::new().small()))
+}
+
+#[cfg(test)]
+mod tests;
