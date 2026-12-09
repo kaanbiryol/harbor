@@ -10,7 +10,7 @@ use crate::{
     diff::{DiffLine, ParsedDiff},
     panels::review_thread_suggestion_context,
     visual::color,
-    workspace::{AppView, ReviewLineTarget},
+    workspace::{PullRequestDetailView, ReviewLineTarget},
 };
 
 use super::{
@@ -271,7 +271,7 @@ struct DiffLineRenderInput<'a> {
     review_line_target: Option<ReviewLineTarget>,
     line_number_width: f32,
     review_marker_width: f32,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
     mono_font_family: &'a SharedString,
     code_font_size: f32,
     wrap_lines: bool,

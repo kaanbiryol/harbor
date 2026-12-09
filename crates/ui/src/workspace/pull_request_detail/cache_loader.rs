@@ -9,7 +9,7 @@ use harbor_sync::SyncTarget;
 use crate::{
     diff::{ParsedDiff, parse_files},
     workspace::{
-        AppView, SelectedPullRequestTaskKind, async_updates::AppViewAsyncUpdateExt,
+        PullRequestDetailView, SelectedPullRequestTaskKind, async_updates::SessionUpdateExt,
         pull_request_detail::SelectedPullRequestLoad,
     },
 };
@@ -27,7 +27,7 @@ struct CachedSelectedPullRequestDetail {
     )>,
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(in crate::workspace) fn spawn_cached_selected_pull_request_detail_loader(
         &mut self,
         load: SelectedPullRequestLoad,
@@ -93,7 +93,7 @@ impl AppView {
                             if let Some(metadata) = cached.metadata
                                 && !view.selected.detail.details_load.is_loaded()
                             {
-                                view.restore_cached_pull_request_metadata(metadata);
+                                view.restore_cached_pull_request_metadata(metadata, cx);
                                 view.selected.detail.mark_details_available();
                                 applied_any = true;
                             }
@@ -112,7 +112,7 @@ impl AppView {
                             if let Some(check_runs) = cached.check_runs
                                 && view.selected.detail.check_runs().is_empty()
                             {
-                                view.apply_check_runs(check_runs);
+                                view.apply_check_runs(check_runs, cx);
                                 applied_any = true;
                             }
 
@@ -128,10 +128,12 @@ impl AppView {
                                 && view.review_state.pull_request_comments().is_empty()
                                 && view.review_state.review_threads().is_empty()
                             {
-                                view.replace_reviews_and_loaded_threads(reviews, comments, threads);
+                                view.replace_reviews_and_loaded_threads(
+                                    reviews, comments, threads, cx,
+                                );
                                 view.sync_diff_list_items(cx);
                                 view.review_state.apply_reviews_success();
-                                view.mark_sync_success(SyncTarget::SelectedPullRequestReviews);
+                                view.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
                                 view.refresh_owned_file_filters(cx);
                                 applied_any = true;
                                 applied_review_data = true;

@@ -11,7 +11,7 @@ use crate::{
     icons::Octicon,
     panels::chrome::render_status_pill,
     visual::{Tone, color},
-    workspace::{AppView, ReviewCommentUiError, ReviewReactionAction},
+    workspace::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
 };
 
 use super::review_comment_action_visibility;
@@ -45,7 +45,7 @@ pub(crate) struct ReviewCommentListRenderState<'a> {
     pub(crate) edit_error: Option<&'a ReviewCommentUiError>,
     pub(crate) action_comment_id: Option<&'a str>,
     pub(crate) reaction_action: Option<&'a ReviewReactionAction>,
-    pub(crate) view_entity: Entity<AppView>,
+    pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
 #[derive(Clone)]
@@ -78,7 +78,7 @@ pub(crate) struct ReviewThreadActionsState {
     pub(crate) is_resolved: bool,
     pub(crate) action_running: bool,
     pub(crate) can_toggle_resolution: bool,
-    pub(crate) view_entity: Entity<AppView>,
+    pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(crate) struct ReviewThreadReplyComposerState {
@@ -90,7 +90,7 @@ pub(crate) struct ReviewThreadReplyComposerState {
     pub(crate) submitting: bool,
     pub(crate) error: Option<String>,
     pub(crate) chrome: ReviewThreadReplyComposerChrome,
-    pub(crate) view_entity: Entity<AppView>,
+    pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
 impl ReviewThreadActionIds {

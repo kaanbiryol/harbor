@@ -6,8 +6,8 @@ use harbor_domain::ReviewThread;
 
 use crate::panels::ReviewRowFrameState;
 use crate::workspace::{
-    AppView, PendingReviewSession, ReviewCommentUiError, ReviewComposer, ReviewLineSelection,
-    ReviewReactionAction, ReviewThreadUiError,
+    PendingReviewSession, PullRequestDetailView, ReviewCommentUiError, ReviewComposer,
+    ReviewLineSelection, ReviewReactionAction, ReviewThreadUiError,
 };
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
@@ -35,7 +35,7 @@ pub(super) struct DiffRowRenderState<'a> {
     pub(super) review_comment_action_comment_id: Option<&'a str>,
     pub(super) review_reaction_action: Option<&'a ReviewReactionAction>,
     pub(super) active_file: usize,
-    pub(super) view_entity: Entity<AppView>,
+    pub(super) view_entity: Entity<PullRequestDetailView>,
     pub(super) mono_font_family: SharedString,
     pub(super) code_font_size: f32,
     pub(super) wrap_lines: bool,
@@ -43,9 +43,9 @@ pub(super) struct DiffRowRenderState<'a> {
 
 impl<'a> DiffRowRenderState<'a> {
     pub(super) fn from_view(
-        view: &'a AppView,
+        view: &'a PullRequestDetailView,
         frame: &ReviewRowFrameState,
-        view_entity: Entity<AppView>,
+        view_entity: Entity<PullRequestDetailView>,
         review_thread_index: Arc<ReviewThreadIndex>,
     ) -> Self {
         Self {

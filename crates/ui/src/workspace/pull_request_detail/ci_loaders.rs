@@ -7,15 +7,20 @@ use harbor_sync::{
 use crate::{
     actions::PanelTab,
     workspace::{
-        AppView, SelectedPullRequestTaskKind, pull_request_detail::SelectedPullRequestLoad,
+        PullRequestDetailView, SelectedPullRequestTaskKind,
+        pull_request_detail::SelectedPullRequestLoad,
     },
 };
 
-impl AppView {
-    pub(in crate::workspace) fn apply_check_runs(&mut self, check_runs: Vec<CheckRun>) {
+impl PullRequestDetailView {
+    pub(in crate::workspace) fn apply_check_runs(
+        &mut self,
+        check_runs: Vec<CheckRun>,
+        cx: &mut Context<Self>,
+    ) {
         let summary = checks_summary_from_runs(&check_runs);
         self.selected.detail.replace_check_runs(check_runs);
-        self.update_selected_pull_request(|selected| selected.checks_summary = summary);
+        self.update_selected_pull_request(move |selected| selected.checks_summary = summary, cx);
     }
 
     pub(in crate::workspace) fn spawn_pull_request_checks_loader(
@@ -51,22 +56,22 @@ impl AppView {
                 )
                 .await
             },
-            move |view, refresh, _| {
-                view.report_cache_error(refresh.cache_error);
+            move |view, refresh, cx| {
+                view.report_cache_error(refresh.cache_error, cx);
                 match refresh.result {
                     Ok(check_runs) => {
-                        view.mark_sync_success(SyncTarget::SelectedPullRequestChecks);
+                        view.mark_sync_success(SyncTarget::SelectedPullRequestChecks, cx);
                         let count = check_runs.len();
-                        view.apply_check_runs(check_runs);
+                        view.apply_check_runs(check_runs, cx);
                         view.selected.detail.checks_load.succeed();
 
-                        view.status = format!("Loaded {count} check runs for PR #{number}");
+                        view.set_status(format!("Loaded {count} check runs for PR #{number}"), cx);
                     }
                     Err(error) => {
-                        view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks);
+                        view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks, cx);
                         view.selected.detail.clear_check_runs();
                         view.selected.detail.checks_load.fail(error.to_string());
-                        view.status = format!("Failed to load checks for PR #{number}");
+                        view.set_status(format!("Failed to load checks for PR #{number}"), cx);
                     }
                 }
             },
@@ -108,14 +113,17 @@ impl AppView {
                 .await
             },
             move |view, refresh, cx| {
-                view.report_cache_error(refresh.cache_error);
+                view.report_cache_error(refresh.cache_error, cx);
                 match refresh.result {
                     Ok(workflow_runs) => {
-                        view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows);
+                        view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows, cx);
                         let count = workflow_runs.len();
                         view.selected.detail.replace_workflow_runs(workflow_runs);
                         view.selected.detail.workflows_load.succeed();
-                        view.status = format!("Loaded {count} workflow runs for PR #{number}");
+                        view.set_status(
+                            format!("Loaded {count} workflow runs for PR #{number}"),
+                            cx,
+                        );
 
                         if view.active_tab == PanelTab::Logs
                             && (!view.selected.detail.workflow_runs().is_empty()
@@ -128,7 +136,7 @@ impl AppView {
                         }
                     }
                     Err(error) => {
-                        view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows);
+                        view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows, cx);
                         view.selected.detail.clear_workflow_runs();
                         view.selected.detail.workflows_load.fail(error.to_string());
                         if view.active_tab == PanelTab::Logs
@@ -141,7 +149,10 @@ impl AppView {
                                 cx.notify();
                             });
                         }
-                        view.status = format!("Failed to load workflow runs for PR #{number}");
+                        view.set_status(
+                            format!("Failed to load workflow runs for PR #{number}"),
+                            cx,
+                        );
                     }
                 }
             },

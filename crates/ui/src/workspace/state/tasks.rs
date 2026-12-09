@@ -24,19 +24,21 @@ pub(crate) enum RepositoryActionsTaskKind {
 pub(crate) struct WorkspaceTasks {
     pull_request_list_task: Option<Task<()>>,
     pull_request_search_task: Option<Task<()>>,
-    selected_pull_request_tasks: HashMap<SelectedPullRequestTaskKind, Task<()>>,
-    repository_actions_tasks: HashMap<RepositoryActionsTaskKind, Task<()>>,
     repository_task: Option<Task<()>>,
     local_task: Option<Task<()>>,
     sync_task: Option<Task<()>>,
     auth_task: Option<Task<()>>,
 }
 
-impl WorkspaceTasks {
-    /// Cancels every task that loads data for the signed-in account.
-    pub(crate) fn cancel_account_tasks(&mut self) {
-        self.repository_task = None;
-        self.pull_request_list_task = None;
+/// Tasks that load data for the open pull request and the repository's Actions tab.
+#[derive(Default)]
+pub(crate) struct DetailTasks {
+    selected_pull_request_tasks: HashMap<SelectedPullRequestTaskKind, Task<()>>,
+    repository_actions_tasks: HashMap<RepositoryActionsTaskKind, Task<()>>,
+}
+
+impl DetailTasks {
+    pub(crate) fn cancel_all(&mut self) {
         self.selected_pull_request_tasks.clear();
         self.repository_actions_tasks.clear();
     }
@@ -47,14 +49,6 @@ impl WorkspaceTasks {
 
     pub(crate) fn cancel_repository_actions_tasks(&mut self) {
         self.repository_actions_tasks.clear();
-    }
-
-    pub(crate) fn set_pull_request_list_task(&mut self, task: Task<()>) {
-        self.pull_request_list_task = Some(task);
-    }
-
-    pub(crate) fn set_pull_request_search_task(&mut self, task: Task<()>) {
-        self.pull_request_search_task = Some(task);
     }
 
     pub(crate) fn set_selected_pull_request_task(
@@ -71,6 +65,22 @@ impl WorkspaceTasks {
         task: Task<()>,
     ) {
         self.repository_actions_tasks.insert(kind, task);
+    }
+}
+
+impl WorkspaceTasks {
+    /// Cancels every task that loads data for the signed-in account.
+    pub(crate) fn cancel_account_tasks(&mut self) {
+        self.repository_task = None;
+        self.pull_request_list_task = None;
+    }
+
+    pub(crate) fn set_pull_request_list_task(&mut self, task: Task<()>) {
+        self.pull_request_list_task = Some(task);
+    }
+
+    pub(crate) fn set_pull_request_search_task(&mut self, task: Task<()>) {
+        self.pull_request_search_task = Some(task);
     }
 
     pub(crate) fn cancel_pull_request_list_task(&mut self) {

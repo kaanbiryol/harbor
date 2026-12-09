@@ -9,7 +9,7 @@ use crate::{
     icons::Octicon,
     palette::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
-    workspace::AppView,
+    workspace::{AppView, PullRequestDetailView},
 };
 
 impl AppView {
@@ -25,7 +25,9 @@ impl AppView {
             self.open_pull_request_value(pull_request, cx);
         }
     }
+}
 
+impl PullRequestDetailView {
     pub(in crate::workspace) fn confirm_merge_pull_request(
         &mut self,
         _: &ConfirmMergePullRequest,

@@ -1,9 +1,9 @@
 use crate::gpui_component::input::Position;
 use gpui::{Context, Window};
 
-use crate::workspace::{AppView, PullRequestDetailCacheKey};
+use crate::workspace::{PullRequestDetailCacheKey, PullRequestDetailView};
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn open_review_comment_edit(
         &mut self,
         comment_id: String,
@@ -126,7 +126,7 @@ impl AppView {
 
                 match result {
                     Ok(()) => {
-                        view.status = format!("Updated review comment on PR #{}", pr.number);
+                        view.set_status(format!("Updated review comment on PR #{}", pr.number), cx);
                         if is_still_selected {
                             if let Some(comment) = view.review_state.review_comment_mut(&comment_id)
                             {
@@ -143,7 +143,7 @@ impl AppView {
                             view.review_state
                                 .set_review_comment_edit_error(comment_id, message.clone());
                         }
-                        view.status = message;
+                        view.set_status(message, cx);
                     }
                 }
             },
@@ -198,13 +198,13 @@ impl AppView {
 
                 match result {
                     Ok(()) => {
-                        view.status = format!("Deleted review comment on PR #{}", pr.number);
+                        view.set_status(format!("Deleted review comment on PR #{}", pr.number), cx);
                         if is_still_selected {
                             view.review_state.remove_review_comment(&comment_id);
                             view.review_state
                                 .review_composer_state
                                 .take_active_comment_edit_if(|active_id| active_id == comment_id);
-                            view.sync_unresolved_thread_count();
+                            view.sync_unresolved_thread_count(cx);
                             view.load_selected_review_data(cx);
                         }
                     }

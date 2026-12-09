@@ -22,7 +22,9 @@ pub(crate) use repository::RepositoryUiState;
 pub(crate) use selected_pull_request::SelectedPullRequestState;
 pub(crate) use selection::PullRequestSelectionState;
 pub(crate) use sync_runtime::SyncRuntimeState;
-pub(crate) use tasks::{RepositoryActionsTaskKind, SelectedPullRequestTaskKind, WorkspaceTasks};
+pub(crate) use tasks::{
+    DetailTasks, RepositoryActionsTaskKind, SelectedPullRequestTaskKind, WorkspaceTasks,
+};
 
 #[cfg(test)]
 mod tests {

@@ -4,14 +4,13 @@ use harbor_github::{GitHubApi, WorkflowRunPage};
 
 use crate::{
     actions::PanelTab,
-    workspace::{AppView, RepositoryActionsTaskKind},
+    workspace::{PullRequestDetailEvent, PullRequestDetailView, RepositoryActionsTaskKind},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn load_repository_actions_if_needed(&mut self, cx: &mut Context<Self>) {
         if !self.github_api.has_auth() {
-            self.show_github_sign_in_required(cx);
-            cx.notify();
+            cx.emit(PullRequestDetailEvent::SignInRequired);
             return;
         }
 
@@ -51,17 +50,23 @@ impl AppView {
         self.panel_list_state
             .action_runs
             .scroll_to(ListOffset::default());
-        self.status = match self.repository_actions_state.selected_workflow() {
-            Some(workflow) => format!("Showing runs for {}", workflow.name),
-            None => "Showing runs from all workflows".to_string(),
-        };
+        self.set_status(
+            match self.repository_actions_state.selected_workflow() {
+                Some(workflow) => format!("Showing runs for {}", workflow.name),
+                None => "Showing runs from all workflows".to_string(),
+            },
+            cx,
+        );
         self.load_repository_actions_if_needed(cx);
         cx.notify();
     }
 
     fn spawn_repository_workflows_loader(&mut self, repository: RepoId, cx: &mut Context<Self>) {
         self.repository_actions_state.workflows_load.start();
-        self.status = format!("Loading workflows for {}", repository.full_name());
+        self.set_status(
+            format!("Loading workflows for {}", repository.full_name()),
+            cx,
+        );
         let github_api = self.github_api_for_request();
 
         let task = self.spawn_in_session(
@@ -70,7 +75,7 @@ impl AppView {
                 let repository = repository.clone();
                 async move { github_api.list_workflows(&repository).await }
             },
-            move |view, result, _| {
+            move |view, result, cx| {
                 if view.current_repository() != Some(&repository) {
                     return;
                 }
@@ -81,8 +86,10 @@ impl AppView {
                         view.repository_actions_state.replace_workflows(workflows);
                         view.repository_actions_state.workflows_load.succeed();
                         if view.active_tab == PanelTab::Actions {
-                            view.status =
-                                format!("Loaded {count} workflows for {}", repository.full_name());
+                            view.set_status(
+                                format!("Loaded {count} workflows for {}", repository.full_name()),
+                                cx,
+                            );
                         }
                     }
                     Err(error) => {
@@ -90,8 +97,10 @@ impl AppView {
                             .workflows_load
                             .fail(error.to_string());
                         if view.active_tab == PanelTab::Actions {
-                            view.status =
-                                format!("Failed to load workflows for {}", repository.full_name());
+                            view.set_status(
+                                format!("Failed to load workflows for {}", repository.full_name()),
+                                cx,
+                            );
                         }
                     }
                 }
@@ -109,10 +118,13 @@ impl AppView {
     ) {
         self.repository_actions_state.runs_load.start();
         let workflow_id = self.repository_actions_state.selected_workflow_id();
-        self.status = match self.repository_actions_state.selected_workflow() {
-            Some(workflow) => format!("Loading runs for {}", workflow.name),
-            None => format!("Loading workflow runs for {}", repository.full_name()),
-        };
+        self.set_status(
+            match self.repository_actions_state.selected_workflow() {
+                Some(workflow) => format!("Loading runs for {}", workflow.name),
+                None => format!("Loading workflow runs for {}", repository.full_name()),
+            },
+            cx,
+        );
         let github_api = self.github_api_for_request();
 
         let task = self.spawn_in_session(
@@ -123,7 +135,7 @@ impl AppView {
                     fetch_workflow_run_page(github_api.as_ref(), &repository, workflow_id, 1).await
                 }
             },
-            move |view, result, _| {
+            move |view, result, cx| {
                 if view.current_repository() != Some(&repository)
                     || view.repository_actions_state.selected_workflow_id() != workflow_id
                 {
@@ -144,9 +156,12 @@ impl AppView {
                         );
                         view.repository_actions_state.runs_load.succeed();
                         if view.active_tab == PanelTab::Actions {
-                            view.status = first_run.map_or_else(
-                                || format!("Loaded {count} workflow runs"),
-                                |run| format!("Loaded {count} workflow runs; latest: {run}"),
+                            view.set_status(
+                                first_run.map_or_else(
+                                    || format!("Loaded {count} workflow runs"),
+                                    |run| format!("Loaded {count} workflow runs; latest: {run}"),
+                                ),
+                                cx,
                             );
                         }
                     }
@@ -155,9 +170,12 @@ impl AppView {
                             .runs_load
                             .fail(error.to_string());
                         if view.active_tab == PanelTab::Actions {
-                            view.status = format!(
-                                "Failed to load workflow runs for {}",
-                                repository.full_name()
+                            view.set_status(
+                                format!(
+                                    "Failed to load workflow runs for {}",
+                                    repository.full_name()
+                                ),
+                                cx,
                             );
                         }
                     }
@@ -191,10 +209,13 @@ impl AppView {
         let workflow_id = self.repository_actions_state.selected_workflow_id();
         let github_api = self.github_api_for_request();
         self.repository_actions_state.more_runs_load.start();
-        self.status = match self.repository_actions_state.selected_workflow() {
-            Some(workflow) => format!("Loading more runs for {}", workflow.name),
-            None => format!("Loading more workflow runs for {}", repository.full_name()),
-        };
+        self.set_status(
+            match self.repository_actions_state.selected_workflow() {
+                Some(workflow) => format!("Loading more runs for {}", workflow.name),
+                None => format!("Loading more workflow runs for {}", repository.full_name()),
+            },
+            cx,
+        );
 
         let task = self.spawn_in_session(
             "failed to append repository workflow runs",
@@ -205,7 +226,7 @@ impl AppView {
                         .await
                 }
             },
-            move |view, result, _| {
+            move |view, result, cx| {
                 if view.current_repository() != Some(&repository)
                     || view.repository_actions_state.selected_workflow_id() != workflow_id
                     || view.repository_actions_state.next_workflow_run_page() != Some(page)
@@ -221,18 +242,24 @@ impl AppView {
                             result_page.next_page,
                         );
                         view.repository_actions_state.more_runs_load.succeed();
-                        view.status = format!(
-                            "Loaded {appended_count} more workflow runs; {} loaded",
-                            view.repository_actions_state.workflow_runs().len()
+                        view.set_status(
+                            format!(
+                                "Loaded {appended_count} more workflow runs; {} loaded",
+                                view.repository_actions_state.workflow_runs().len()
+                            ),
+                            cx,
                         );
                     }
                     Err(error) => {
                         view.repository_actions_state
                             .more_runs_load
                             .fail(error.to_string());
-                        view.status = format!(
-                            "Failed to load more workflow runs for {}",
-                            repository.full_name()
+                        view.set_status(
+                            format!(
+                                "Failed to load more workflow runs for {}",
+                                repository.full_name()
+                            ),
+                            cx,
                         );
                     }
                 }

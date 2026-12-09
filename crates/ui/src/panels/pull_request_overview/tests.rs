@@ -23,17 +23,23 @@ async fn overview_markdown_state_survives_virtual_row_recreation(cx: &mut TestAp
     let (_, _) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
         view.update(cx, |view, cx| {
-            let first =
-                view.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx);
-            let reused =
-                view.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx);
-            let updated =
-                view.ensure_overview_markdown_state("comment:1".to_string(), "updated body", cx);
+            let first = view.update_detail(cx, |detail, cx| {
+                detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx)
+            });
+            let reused = view.update_detail(cx, |detail, cx| {
+                detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx)
+            });
+            let updated = view.update_detail(cx, |detail, cx| {
+                detail.ensure_overview_markdown_state("comment:1".to_string(), "updated body", cx)
+            });
 
             assert_eq!(first.entity_id(), reused.entity_id());
             assert_eq!(first.entity_id(), updated.entity_id());
             assert_eq!(
-                view.overview_state.markdown_state_source("comment:1"),
+                view.detail
+                    .read(cx)
+                    .overview_state
+                    .markdown_state_source("comment:1"),
                 Some("updated body")
             );
         });
@@ -49,10 +55,14 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -115,13 +125,26 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.start_reviews_load();
-            view.replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.start_reviews_load();
+            });
+            view.update_detail(cx, |detail, cx| {
+                detail.replace_loaded_review_threads(
+                    vec![review_thread(ReviewThreadState::Unresolved)],
+                    cx,
+                );
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -147,12 +170,19 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
     view_entity.update(cx, |view, cx| {
-        view.update_inbox_row(0, |row| {
-            row.merge_capabilities.queue_state = MergeQueueState::Enabled;
-            row.merge_capabilities.viewer_can_queue = true;
+        view.update_inbox_row(
+            0,
+            |row| {
+                row.merge_capabilities.queue_state = MergeQueueState::Enabled;
+                row.merge_capabilities.viewer_can_queue = true;
+            },
+            cx,
+        );
+        view.update_detail(cx, |detail, _| {
+            detail
+                .review_state
+                .apply_reviews_failure("Failed to load review history");
         });
-        view.review_state
-            .apply_reviews_failure("Failed to load review history");
         cx.notify();
     });
     cx.refresh()
@@ -199,13 +229,23 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             let mut second_pull_request = pull_request();
             second_pull_request.number = 8;
             second_pull_request.head_sha = "def456".to_string();
-            view.set_inbox_rows(vec![first_pull_request, second_pull_request]);
+            view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.files_load.succeed();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.files_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -225,14 +265,26 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     );
 
     view_entity.update(cx, |view, cx| {
-        view.cache_current_pull_request_detail_snapshot();
-        view.overview_state.cache_current_content();
-        view.select_pull_request_row(1);
-        view.clear_selected_pull_request_detail_state();
-        view.selected.detail.details_load.start();
-        view.selected.detail.files_load.start();
-        view.selected.detail.commits_load.succeed();
-        view.review_state.apply_reviews_success();
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.overview_state.cache_current_content();
+        });
+        view.select_pull_request_row(1, cx);
+        view.clear_selected_pull_request_detail_state(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.details_load.start();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.files_load.start();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.commits_load.succeed();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.review_state.apply_reviews_success();
+        });
         cx.notify();
     });
 
@@ -258,13 +310,19 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_none());
 
     view_entity.update(cx, |view, cx| {
-        view.update_inbox_row(1, |row| {
-            row.body = Some(
-                "## Second description\n\nThis content arrives with pull request metadata."
-                    .to_string(),
-            );
+        view.update_inbox_row(
+            1,
+            |row| {
+                row.body = Some(
+                    "## Second description\n\nThis content arrives with pull request metadata."
+                        .to_string(),
+                );
+            },
+            cx,
+        );
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.apply_details_success();
         });
-        view.selected.detail.apply_details_success();
         cx.notify();
     });
 
@@ -292,7 +350,9 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     );
 
     view_entity.update(cx, |view, cx| {
-        view.selected.detail.files_load.succeed();
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.files_load.succeed();
+        });
         cx.notify();
     });
     cx.refresh()
@@ -370,12 +430,20 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.body = Some("description paragraph\n\n".repeat(400));
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -403,10 +471,21 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
     );
 
     view_entity.update(cx, |view, cx| {
-        assert!(view.overview_state.description_block_count() > 100);
-        view.overview_state.list_state.scroll_to(gpui::ListOffset {
-            item_ix: 101,
-            offset_in_item: px(0.0),
+        assert!(
+            view.detail
+                .read(cx)
+                .overview_state
+                .description_block_count()
+                > 100
+        );
+        view.update_detail(cx, |detail, _| {
+            detail
+                .overview_state
+                .list_state
+                .scroll_to(gpui::ListOffset {
+                    item_ix: 101,
+                    offset_in_item: px(0.0),
+                });
         });
         cx.notify();
     });
@@ -438,59 +517,72 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 name: "needs-review".to_string(),
                 color: Some("34d399".to_string()),
             }];
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected
-                .detail
-                .replace_commits(vec![PullRequestCommit {
-                    sha: "abc123".to_string(),
-                    message: "Add commit count".to_string(),
-                    author: "octocat".to_string(),
-                    author_avatar_url: None,
-                    authored_at: Some(test_time()),
-                }]);
-            view.selected.detail.commits_load.succeed();
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail
+                    .selected
+                    .detail
+                    .replace_commits(vec![PullRequestCommit {
+                        sha: "abc123".to_string(),
+                        message: "Add commit count".to_string(),
+                        author: "octocat".to_string(),
+                        author_avatar_url: None,
+                        authored_at: Some(test_time()),
+                    }]);
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
             let unresolved_thread = review_thread(ReviewThreadState::Unresolved);
             let mut resolved_thread = review_thread(ReviewThreadState::Resolved);
             resolved_thread.id = "thread-resolved".to_string();
             resolved_thread.path = "src/resolved.rs".to_string();
             resolved_thread.comments[0].id = "comment-resolved".to_string();
-            view.review_state.apply_loaded_review_data(
-                vec![
-                    PullRequestReview {
-                        id: "review-1".to_string(),
-                        node_id: Some("review-node-1".to_string()),
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_loaded_review_data(
+                    vec![
+                        PullRequestReview {
+                            id: "review-1".to_string(),
+                            node_id: Some("review-node-1".to_string()),
+                            author: "reviewer".to_string(),
+                            author_avatar_url: None,
+                            state: PullRequestReviewState::Approved,
+                            body: None,
+                            submitted_at: Some(test_time()),
+                        },
+                        PullRequestReview {
+                            id: "review-empty".to_string(),
+                            node_id: Some("review-node-empty".to_string()),
+                            author: "reviewer".to_string(),
+                            author_avatar_url: None,
+                            state: PullRequestReviewState::Commented,
+                            body: None,
+                            submitted_at: Some(test_time()),
+                        },
+                    ],
+                    vec![PullRequestComment {
+                        id: "comment-1".to_string(),
                         author: "reviewer".to_string(),
                         author_avatar_url: None,
-                        state: PullRequestReviewState::Approved,
-                        body: None,
-                        submitted_at: Some(test_time()),
-                    },
-                    PullRequestReview {
-                        id: "review-empty".to_string(),
-                        node_id: Some("review-node-empty".to_string()),
-                        author: "reviewer".to_string(),
-                        author_avatar_url: None,
-                        state: PullRequestReviewState::Commented,
-                        body: None,
-                        submitted_at: Some(test_time()),
-                    },
-                ],
-                vec![PullRequestComment {
-                    id: "comment-1".to_string(),
-                    author: "reviewer".to_string(),
-                    author_avatar_url: None,
-                    body: "Looks good".to_string(),
-                    created_at: test_time(),
-                    updated_at: None,
-                }],
-                vec![unresolved_thread, resolved_thread],
-                Some("octocat"),
-                None,
-            );
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+                        body: "Looks good".to_string(),
+                        created_at: test_time(),
+                        updated_at: None,
+                    }],
+                    vec![unresolved_thread, resolved_thread],
+                    Some("octocat"),
+                    None,
+                );
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -591,8 +683,8 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
         cx.debug_bounds("overview-thread-comment-thread-resolved-0")
             .is_some()
     );
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.active_tab, PanelTab::Overview);
+    view_entity.read_with(cx, |view, cx| {
+        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Overview);
     });
     assert!(
         cx.debug_bounds("pull-request-overview-comment-composer")
@@ -654,11 +746,13 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
                 login: "very-long-github-assignee-name-with-hyphens".into(),
                 avatar_url: None,
             }];
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+                detail.selected.detail.commits_load.succeed();
+                detail.review_state.apply_reviews_success();
+            });
             view
         })
     });
@@ -696,23 +790,33 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.replace_commits(
-                (0..24)
-                    .map(|index| PullRequestCommit {
-                        sha: format!("commit-{index}"),
-                        message: format!("Timeline commit {index}"),
-                        author: "octocat".to_string(),
-                        author_avatar_url: None,
-                        authored_at: Some(test_time()),
-                    })
-                    .collect(),
-            );
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.replace_commits(
+                    (0..24)
+                        .map(|index| PullRequestCommit {
+                            sha: format!("commit-{index}"),
+                            message: format!("Timeline commit {index}"),
+                            author: "octocat".to_string(),
+                            author_avatar_url: None,
+                            authored_at: Some(test_time()),
+                        })
+                        .collect(),
+                );
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -757,12 +861,20 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                     color: None,
                 })
                 .collect();
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -818,12 +930,20 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
         view.update(cx, |view, cx| {
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.apply_details_success();
-            view.selected.detail.commits_load.succeed();
-            view.review_state.apply_reviews_success();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.apply_reviews_success();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -834,15 +954,26 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
     let second_marker = "- [ ] first\n- ".len();
     let toggle = |checked: bool, cx: &mut gpui::VisualTestContext| {
         view_entity.update_in(cx, |view, window, cx| {
-            assert_eq!(view.overview_state.description_block_count(), 2);
-            view.toggle_pull_request_description_task(
-                1,
-                second_marker..second_marker + 3,
-                checked,
-                window,
-                cx,
+            assert_eq!(
+                view.detail
+                    .read(cx)
+                    .overview_state
+                    .description_block_count(),
+                2
             );
-            view.pull_request_inbox.pull_requests[0].body.clone()
+            view.update_detail(cx, |detail, cx| {
+                detail.toggle_pull_request_description_task(
+                    1,
+                    second_marker..second_marker + 3,
+                    checked,
+                    window,
+                    cx,
+                );
+            });
+            view.detail
+                .read(cx)
+                .selected_pull_request()
+                .and_then(|pull_request| pull_request.body.clone())
         })
     };
 

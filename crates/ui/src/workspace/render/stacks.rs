@@ -6,7 +6,7 @@ use crate::gpui_component::{
     spinner::Spinner,
     tooltip::Tooltip,
 };
-use crate::workspace::Overlay;
+use crate::workspace::DetailOverlay;
 
 use gpui::{
     AnyElement, Context, IntoElement, Rgba, ScrollStrategy, WeakEntity, div, prelude::*, px,
@@ -22,12 +22,12 @@ use super::pull_request_details_header::header_chip;
 use crate::{
     icons::Octicon,
     visual::color,
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{PullRequestDetailView, async_updates::SessionUpdateExt},
 };
 
 const STACK_ROW_HEIGHT: f32 = 38.;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_stack_badge(
         &self,
         pull_request: &PullRequest,
@@ -40,12 +40,12 @@ impl AppView {
         Popover::new("pull-request-stack-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopLeft)
-            .open(self.is_overlay_open(Overlay::Stack))
+            .open(self.is_overlay_open(DetailOverlay::Stack))
             .on_open_change({
                 let view = view.clone();
                 move |open, _, cx| {
                     view.update_or_log(cx, "failed to open pull request stack", |view, cx| {
-                        view.set_overlay_open(Overlay::Stack, *open);
+                        view.set_overlay_open(DetailOverlay::Stack, *open, cx);
                         if *open {
                             view.reveal_selected_stack_pull_request(ScrollStrategy::Center);
                             if !view.selected.detail.stack_load.is_loading() {
@@ -288,7 +288,7 @@ impl AppView {
                             .ghost()
                             .tooltip("Close stack")
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.close_overlay(Overlay::Stack);
+                                view.close_overlay(DetailOverlay::Stack);
                                 cx.notify();
                             })),
                     ),
@@ -487,7 +487,7 @@ fn render_stack_row(
     pull_request: &PullRequest,
     selected: bool,
     has_above: bool,
-    view: WeakEntity<AppView>,
+    view: WeakEntity<PullRequestDetailView>,
 ) -> AnyElement {
     let (status, icon, tone) = stack_row_status(pull_request);
     let member_number = pull_request.number;

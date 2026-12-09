@@ -2,11 +2,11 @@ use gpui::Context;
 use harbor_domain::ReactionContent;
 
 use crate::workspace::{
-    AppView, PullRequestDetailCacheKey, ReviewReactionAction,
+    PullRequestDetailCacheKey, PullRequestDetailView, ReviewReactionAction,
     reviews::{ReviewReactionKey, review_reaction},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn toggle_review_comment_reaction(
         &mut self,
         comment_id: String,
@@ -84,7 +84,7 @@ impl AppView {
 
                 match result {
                     Ok(()) => {
-                        view.status = format!("Updated reaction on PR #{}", pr.number);
+                        view.set_status(format!("Updated reaction on PR #{}", pr.number), cx);
                         if is_still_selected {
                             view.load_selected_review_data(cx);
                         }

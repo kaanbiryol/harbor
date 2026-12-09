@@ -10,7 +10,7 @@ use crate::{
     icons::Octicon,
     panels::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows},
     visual::{Tone, color, layout, tone_colors},
-    workspace::{AppView, ChangedFileTreeRow},
+    workspace::{ChangedFileTreeRow, PullRequestDetailView},
 };
 
 fn render_changed_files_loading() -> AnyElement {
@@ -26,7 +26,7 @@ fn render_changed_files_loading() -> AnyElement {
         .into_any_element()
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn render_changed_files_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .debug_selector(|| "changed-files-sidebar".to_string())

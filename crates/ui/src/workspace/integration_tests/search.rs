@@ -22,10 +22,10 @@ async fn empty_pull_request_search_lists_the_open_view_without_searching(cx: &mu
     let pull_request = pull_request();
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.set_inbox_rows(vec![pull_request.clone()]);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
     });
 
     view.read_with(cx, |view, cx| {
@@ -60,7 +60,7 @@ async fn loaded_pull_request_search_sends_requests_only_when_github_is_selected(
     });
     view.update(cx, |view, cx| {
         view.repository_state.select_repository(first.repo.clone());
-        view.set_inbox_rows(vec![first.clone()]);
+        view.set_inbox_rows(vec![first.clone()], cx);
         view.pull_request_inbox
             .set_page_info(PullRequestInboxPageInfo::default());
         view.pull_request_inbox.record_page(
@@ -164,7 +164,7 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
     view.update_in(cx, |view, window, cx| {
         view.repository_state
             .select_repository(loaded_pull_request.repo.clone());
-        view.set_inbox_rows(vec![loaded_pull_request.clone()]);
+        view.set_inbox_rows(vec![loaded_pull_request.clone()], cx);
         view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
         view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
@@ -321,7 +321,7 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
     view.update_in(cx, |view, window, cx| {
         view.repository_state
             .select_repository(current.repo.clone());
-        view.set_inbox_rows(vec![current.clone()]);
+        view.set_inbox_rows(vec![current.clone()], cx);
         view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
         view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {
@@ -368,7 +368,7 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
     view.update_in(cx, |view, window, cx| {
         view.repository_state
             .select_repository(current.repo.clone());
-        view.set_inbox_rows(vec![current.clone()]);
+        view.set_inbox_rows(vec![current.clone()], cx);
         view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
         view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
         view.inbox_ui.search_input.update(cx, |input, cx| {

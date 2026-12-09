@@ -3,72 +3,11 @@ use gpui::{Context, Window};
 use harbor_domain::RepoId;
 
 use crate::actions::*;
-use crate::workspace::{AppView, inbox::PullRequestSearchScope};
+use crate::workspace::{
+    AppView, DetailOverlay, PullRequestDetailView, inbox::PullRequestSearchScope,
+};
 
 impl AppView {
-    pub(in crate::workspace) fn cycle_panel_tab(
-        &mut self,
-        _: &CyclePanelTab,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(self.active_tab.next(), cx);
-    }
-
-    pub(in crate::workspace) fn select_overview_panel(
-        &mut self,
-        _: &SelectOverviewPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Overview, cx);
-    }
-
-    pub(in crate::workspace) fn select_diff_panel(
-        &mut self,
-        _: &SelectDiffPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Diff, cx);
-    }
-
-    pub(in crate::workspace) fn select_checks_panel(
-        &mut self,
-        _: &SelectChecksPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Checks, cx);
-    }
-
-    pub(in crate::workspace) fn select_commits_panel(
-        &mut self,
-        _: &SelectCommitsPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Commits, cx);
-    }
-
-    pub(in crate::workspace) fn select_actions_panel(
-        &mut self,
-        _: &SelectActionsPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Actions, cx);
-    }
-
-    pub(in crate::workspace) fn select_logs_panel(
-        &mut self,
-        _: &SelectLogsPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Logs, cx);
-    }
-
     pub(in crate::workspace) fn toggle_pull_request_inbox(
         &mut self,
         _: &TogglePullRequestInbox,
@@ -76,7 +15,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.pull_request_inbox.toggle_visible();
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         cx.notify();
     }
 
@@ -87,17 +26,6 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.inbox_ui.sidebar_visible = !self.inbox_ui.sidebar_visible;
-        cx.notify();
-    }
-
-    pub(crate) fn select_panel_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
-        if self.active_tab == tab {
-            return;
-        }
-
-        self.active_tab = tab;
-        self.status = format!("Switched to {} panel", tab.label());
-        self.load_active_panel_data_if_needed(cx);
         cx.notify();
     }
 
@@ -113,7 +41,7 @@ impl AppView {
             return;
         }
 
-        let is_open = self.toggle_overlay(Overlay::RepositorySwitcher);
+        let is_open = self.toggle_overlay(Overlay::RepositorySwitcher, cx);
         if is_open {
             // The switcher lives in the list sidebar, so it needs the list on screen.
             self.pull_request_inbox.set_visible(true);
@@ -149,7 +77,7 @@ impl AppView {
             return;
         }
 
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         self.inbox_ui.search_open = true;
         self.clear_pull_request_search();
         self.inbox_ui.search_scope = PullRequestSearchScope::default();
@@ -175,7 +103,7 @@ impl AppView {
 
         let transient_ui_open = self.active_overlay.is_some()
             || self.inbox_ui.search_open
-            || self.review_action_comment.target.is_some();
+            || self.detail.read(cx).has_transient_ui();
         // Escape inside a text field (a comment draft, a search box) belongs to that field.
         let workspace_has_focus = self.focus_handle.is_focused(window);
         if !transient_ui_open
@@ -190,7 +118,7 @@ impl AppView {
         }
 
         self.settings.open = false;
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         self.set_status("Closed transient UI".to_string(), cx);
     }
 
@@ -207,14 +135,89 @@ impl AppView {
 
         self.load_pull_requests(repository, cx);
     }
+}
 
-    pub(in crate::workspace) fn filter_current_list(
+impl PullRequestDetailView {
+    pub(crate) fn cycle_panel_tab(
+        &mut self,
+        _: &CyclePanelTab,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(self.active_tab.next(), cx);
+    }
+
+    pub(crate) fn select_overview_panel(
+        &mut self,
+        _: &SelectOverviewPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Overview, cx);
+    }
+
+    pub(crate) fn select_diff_panel(
+        &mut self,
+        _: &SelectDiffPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Diff, cx);
+    }
+
+    pub(crate) fn select_checks_panel(
+        &mut self,
+        _: &SelectChecksPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Checks, cx);
+    }
+
+    pub(crate) fn select_commits_panel(
+        &mut self,
+        _: &SelectCommitsPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Commits, cx);
+    }
+
+    pub(crate) fn select_actions_panel(
+        &mut self,
+        _: &SelectActionsPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Actions, cx);
+    }
+
+    pub(crate) fn select_logs_panel(
+        &mut self,
+        _: &SelectLogsPanel,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_panel_tab(PanelTab::Logs, cx);
+    }
+
+    pub(crate) fn select_panel_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
+        if self.active_tab == tab {
+            return;
+        }
+
+        self.active_tab = tab;
+        self.load_active_panel_data_if_needed(cx);
+        self.set_status(format!("Switched to {} panel", tab.label()), cx);
+    }
+
+    pub(crate) fn filter_current_list(
         &mut self,
         _: &FilterCurrentList,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_open = self.toggle_overlay(Overlay::FileFilters);
+        let is_open = self.toggle_overlay(DetailOverlay::FileFilters, cx);
         self.set_status(
             if is_open {
                 "Opened changed-file filters".to_string()

@@ -10,7 +10,7 @@ use crate::{
     date_time::short_duration_label,
     icons::Octicon,
     visual::{Tone, color, tone_colors},
-    workspace::{AppView, LoadStatus},
+    workspace::{LoadStatus, PullRequestDetailView},
 };
 
 use super::{
@@ -38,7 +38,7 @@ pub(crate) struct CheckPanelRenderInput<'a> {
 
 pub(crate) fn render_checks_panel(
     input: CheckPanelRenderInput<'_>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let CheckPanelRenderInput {
         summary,
@@ -193,7 +193,7 @@ fn render_check_filter_pill(
     value: usize,
     tone: Tone,
     active_filter: CheckRunFilter,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let is_active = filter == active_filter;
     // Color only signals something when there is something to count.
@@ -251,7 +251,10 @@ fn check_progress_label(summary: ChecksSummary) -> String {
     format!("{completed} of {} complete", summary.total)
 }
 
-fn render_check_group_header(group: CheckRunGroup, cx: &mut Context<AppView>) -> impl IntoElement {
+fn render_check_group_header(
+    group: CheckRunGroup,
+    cx: &mut Context<PullRequestDetailView>,
+) -> impl IntoElement {
     let chevron = if group.expanded {
         Octicon::ChevronDown
     } else {
@@ -335,7 +338,7 @@ fn check_group_summary(summary: ChecksSummary) -> (String, Tone, Octicon) {
 fn render_check_run(
     check_index: usize,
     check_run: &CheckRun,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let check_url = check_run
         .html_url

@@ -27,10 +27,10 @@ use crate::{
     panels::{merge_blocker_summary, review_action_blocker},
     people::{link_to_profile, render_avatar},
     visual::{color, layout},
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt, log_entity_update_error},
+    workspace::{PullRequestDetailView, async_updates::SessionUpdateExt, log_entity_update_error},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_pull_request_details_header(
         &self,
         pr: &PullRequest,
@@ -97,7 +97,7 @@ impl AppView {
                     .hover(|element| element.text_color(color::accent_hover()))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         cx.open_url(&pull_request_url);
-                        view.status = format!("Opened PR #{pull_request_number} in browser");
+                        view.set_status(format!("Opened PR #{pull_request_number} in browser"), cx);
                         cx.notify();
                     }))
                     .child(pr.title.clone()),
@@ -448,7 +448,7 @@ pub(crate) struct HeaderCopyFeedback {
 
 const COPY_FEEDBACK_DURATION: Duration = Duration::from_millis(1500);
 
-impl AppView {
+impl PullRequestDetailView {
     fn render_copyable_chip(
         &self,
         target: HeaderCopyTarget,
@@ -508,7 +508,7 @@ fn render_copy_button(
     tooltip: &'static str,
     clipboard_value: String,
     status: String,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let view = cx.weak_entity();
 

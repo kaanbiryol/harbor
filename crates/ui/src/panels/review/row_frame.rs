@@ -1,7 +1,7 @@
 use crate::gpui_component::{ActiveTheme, input::TextareaState};
 use gpui::{App, Entity, SharedString};
 
-use crate::workspace::AppView;
+use crate::workspace::PullRequestDetailView;
 
 /// Values that are identical for every review row in a frame, computed once per render
 /// instead of once per row because reading the textarea values walks their buffers.
@@ -14,7 +14,7 @@ pub(crate) struct ReviewRowFrameState {
 }
 
 impl ReviewRowFrameState {
-    pub(crate) fn new(view: &AppView, cx: &App) -> Self {
+    pub(crate) fn new(view: &PullRequestDetailView, cx: &App) -> Self {
         let composer = &view.review_state.review_composer_state;
         let is_empty = |input: &Entity<TextareaState>| input.read(cx).value().trim().is_empty();
         Self {

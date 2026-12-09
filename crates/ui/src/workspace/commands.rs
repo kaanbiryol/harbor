@@ -7,7 +7,7 @@ use gpui::{ClipboardItem, Context, Window};
 use harbor_domain::short_commit_sha;
 
 use crate::actions::*;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, PullRequestDetailView};
 
 impl AppView {
     pub(super) fn select_next(
@@ -60,10 +60,12 @@ impl AppView {
 
     pub(super) fn refresh_view(&mut self, _: &RefreshView, _: &mut Window, cx: &mut Context<Self>) {
         if self.is_pull_request_open() {
-            if self.active_tab == PanelTab::Actions {
-                self.refresh_repository_actions(cx);
-            }
-            self.refresh_selected_pull_request(cx);
+            self.update_detail(cx, |detail, cx| {
+                if detail.active_tab == PanelTab::Actions {
+                    detail.refresh_repository_actions(cx);
+                }
+                detail.refresh_selected_pull_request(cx);
+            });
         } else if !self.pull_request_inbox.load.is_loading() {
             self.reload_pull_request_inbox(cx);
         }
@@ -129,6 +131,18 @@ impl AppView {
         }
         self.select_pull_request(index, cx);
         self.checkout_pr(&CheckoutPullRequest, window, cx);
+    }
+}
+
+impl PullRequestDetailView {
+    pub(crate) fn copy_to_clipboard(
+        &mut self,
+        text: String,
+        description: &str,
+        cx: &mut Context<Self>,
+    ) {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.set_status(format!("Copied {description}"), cx);
     }
 
     pub(crate) fn open_commit_on_github(&mut self, sha: &str, cx: &mut Context<Self>) {

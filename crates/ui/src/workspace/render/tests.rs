@@ -1,4 +1,4 @@
-use crate::workspace::Overlay;
+use crate::workspace::DetailOverlay;
 use std::sync::Arc;
 
 use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
@@ -35,8 +35,10 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
                 size: 4,
                 base_ref: "main".into(),
             });
-            view.set_inbox_rows(vec![pull_request]);
-            view.active_tab = PanelTab::Diff;
+            view.set_inbox_rows(vec![pull_request], cx);
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Diff;
+            });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
         });
@@ -121,8 +123,10 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
             pull_request.review_decision = Some(ReviewDecision::Approved);
             pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
             pull_request.merge_capabilities.viewer_can_merge_as_admin = true;
-            view.set_inbox_rows(vec![pull_request]);
-            view.active_tab = PanelTab::Diff;
+            view.set_inbox_rows(vec![pull_request], cx);
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Diff;
+            });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
         });
@@ -145,7 +149,9 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
         }
         window.press("enter", cx);
     });
-    entity.read_with(cx, |view, _| assert!(view.selected.merge_bypass_enabled));
+    entity.read_with(cx, |view, cx| {
+        assert!(view.detail.read(cx).selected.merge_bypass_enabled)
+    });
     cx.refresh().expect("bypass merge action should render");
     assert!(cx.debug_bounds("pull-request-merge-status").is_none());
     cx.update(|window, _| {
@@ -159,9 +165,11 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -175,19 +183,28 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
         .height;
 
     view_entity.update(cx, |view, cx| {
-        view.update_inbox_row(0, |row| row.unresolved_threads = 1);
-        view.selected.detail.apply_details_success();
-        view.review_state.apply_reviews_success();
-        view.selected
-            .detail
-            .replace_commits(vec![PullRequestCommit {
-                sha: "abc123".to_string(),
-                message: "Add stable tab count layout".to_string(),
-                author: "octocat".to_string(),
-                author_avatar_url: None,
-                authored_at: Some(test_time()),
-            }]);
-        view.selected.detail.commits_load.succeed();
+        view.update_inbox_row(0, |row| row.unresolved_threads = 1, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.apply_details_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.review_state.apply_reviews_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_commits(vec![PullRequestCommit {
+                    sha: "abc123".to_string(),
+                    message: "Add stable tab count layout".to_string(),
+                    author: "octocat".to_string(),
+                    author_avatar_url: None,
+                    authored_at: Some(test_time()),
+                }]);
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.commits_load.succeed();
+        });
         cx.notify();
     });
     cx.refresh()
@@ -208,8 +225,10 @@ async fn changed_files_column_resizes_horizontally(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
-            view.active_tab = PanelTab::Diff;
+            view.set_inbox_rows(vec![pull_request()], cx);
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Diff;
+            });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
         });
@@ -266,9 +285,11 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.active_tab = PanelTab::Checks;
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Checks;
+            });
             cx.notify();
         });
         view
@@ -352,15 +373,21 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
                     member
                 })
                 .collect::<Vec<_>>();
-            view.set_inbox_rows(vec![members[49].clone()]);
+            view.set_inbox_rows(vec![members[49].clone()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.stack = Some(Arc::new(PullRequestStack {
-                number: 101,
-                base_ref: "main".into(),
-                pull_requests: members,
-            }));
-            view.selected.detail.stack_load.succeed();
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.stack = Some(Arc::new(PullRequestStack {
+                    number: 101,
+                    base_ref: "main".into(),
+                    pull_requests: members,
+                }));
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.stack_load.succeed();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -384,23 +411,23 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
     );
 
     cx.update(|window, cx| window.click("stack-navigate-up", cx));
-    entity.read_with(cx, |view, _| {
+    entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request_number(), Some(51));
-        assert!(view.is_overlay_open(Overlay::Stack));
+        assert!(view.detail.read(cx).is_overlay_open(DetailOverlay::Stack));
     });
     cx.update(|window, cx| window.press("shift-j", cx));
-    entity.read_with(cx, |view, _| {
+    entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request_number(), Some(50));
-        assert!(view.is_overlay_open(Overlay::Stack));
+        assert!(view.detail.read(cx).is_overlay_open(DetailOverlay::Stack));
     });
 
     cx.update(|window, cx| window.click("stack-blocker", cx));
     cx.refresh()
         .expect("stack popover should keep the blocker in view");
     assert!(cx.debug_bounds("stack-pr-row-1").is_some());
-    entity.read_with(cx, |view, _| {
+    entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request_number(), Some(1));
-        assert!(view.is_overlay_open(Overlay::Stack));
+        assert!(view.detail.read(cx).is_overlay_open(DetailOverlay::Stack));
     });
 }
 
@@ -421,12 +448,18 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
                 member.checks_summary.failed = 1;
                 member
             }).collect::<Vec<_>>();
-            view.set_inbox_rows(vec![members[1].clone()]);
-            view.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
-            view.selected.detail.stack_load.succeed();
-            view.open_overlay(Overlay::Stack);
+            view.set_inbox_rows(vec![members[1].clone()], cx);
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.stack_load.succeed();
+            });
+            view.update_detail(cx, |detail, cx| detail.open_overlay(DetailOverlay::Stack, cx));
             view.pull_request_inbox.set_visible(false);
-            view.active_tab = PanelTab::Overview;
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Overview;
+            });
             cx.notify();
         });
         view
@@ -474,7 +507,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
         let view = cx
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
             cx.notify();
         });
@@ -497,9 +530,9 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
         .and_then(|item| item.text())
         .expect("clipboard text");
     assert_eq!(copied, head_sha);
-    entity.read_with(cx, |view, _| {
+    entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.header_copy.copied,
+            view.detail.read(cx).header_copy.copied,
             Some(super::pull_request_details_header::HeaderCopyTarget::Commit)
         )
     });

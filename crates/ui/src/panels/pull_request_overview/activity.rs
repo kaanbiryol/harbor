@@ -11,13 +11,13 @@ use crate::{
         review_thread_diff_preview,
     },
     visual::color,
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 use super::{thread::*, timeline::*};
 use crate::people::render_avatar;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_overview_markdown(
         &mut self,
         key: String,

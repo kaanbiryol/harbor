@@ -9,7 +9,9 @@ use harbor_sync::{
     refresh_pull_request_reviews,
 };
 
-use crate::workspace::{AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind};
+use crate::workspace::{
+    PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+};
 
 #[derive(Clone, Debug)]
 pub(in crate::workspace) struct ReviewDataLoadTarget {
@@ -39,7 +41,7 @@ impl ReviewDataLoadTarget {
     }
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn apply_loaded_review_data(
         &mut self,
         reviews: Vec<PullRequestReview>,
@@ -47,6 +49,7 @@ impl AppView {
         review_threads: Vec<ReviewThread>,
         current_user_login: Option<String>,
         pending_review_comment_count: Option<usize>,
+        cx: &mut Context<Self>,
     ) -> usize {
         let unresolved_count = self.update_overview_review_data(move |review_state| {
             review_state.apply_loaded_review_data(
@@ -58,7 +61,7 @@ impl AppView {
             )
         });
 
-        self.set_selected_unresolved_thread_count(unresolved_count);
+        self.set_selected_unresolved_thread_count(unresolved_count, cx);
         unresolved_count
     }
 
@@ -71,11 +74,15 @@ impl AppView {
         });
     }
 
-    pub(crate) fn replace_loaded_review_threads(&mut self, review_threads: Vec<ReviewThread>) {
+    pub(crate) fn replace_loaded_review_threads(
+        &mut self,
+        review_threads: Vec<ReviewThread>,
+        cx: &mut Context<Self>,
+    ) {
         let unresolved_count = self.update_overview_review_data(move |review_state| {
             review_state.replace_loaded_review_threads(review_threads)
         });
-        self.set_selected_unresolved_thread_count(unresolved_count);
+        self.set_selected_unresolved_thread_count(unresolved_count, cx);
     }
 
     pub(crate) fn replace_reviews_and_loaded_threads(
@@ -83,6 +90,7 @@ impl AppView {
         reviews: Vec<PullRequestReview>,
         pull_request_comments: Vec<PullRequestComment>,
         review_threads: Vec<ReviewThread>,
+        cx: &mut Context<Self>,
     ) {
         let unresolved_count = self.update_overview_review_data(move |review_state| {
             review_state.replace_reviews_and_loaded_threads(
@@ -91,26 +99,34 @@ impl AppView {
                 review_threads,
             )
         });
-        self.set_selected_unresolved_thread_count(unresolved_count);
+        self.set_selected_unresolved_thread_count(unresolved_count, cx);
     }
 
-    pub(in crate::workspace) fn sync_unresolved_thread_count(&mut self) -> usize {
+    pub(in crate::workspace) fn sync_unresolved_thread_count(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> usize {
         let unresolved_count = self.review_state.unresolved_thread_count();
-        self.set_selected_unresolved_thread_count(unresolved_count);
+        self.set_selected_unresolved_thread_count(unresolved_count, cx);
         unresolved_count
     }
 
-    fn set_selected_unresolved_thread_count(&mut self, unresolved_count: usize) {
-        self.update_selected_pull_request(|selected| {
-            selected.unresolved_threads = unresolved_count;
-        });
+    fn set_selected_unresolved_thread_count(
+        &mut self,
+        unresolved_count: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_selected_pull_request(
+            move |selected| selected.unresolved_threads = unresolved_count,
+            cx,
+        );
     }
 
     pub(crate) fn load_selected_review_data(&mut self, cx: &mut Context<Self>) {
         let Some(pull_request) = self.selected_pull_request().cloned() else {
             return;
         };
-        self.mark_active_inbox_stale();
+        self.mark_active_inbox_stale(cx);
         let repo = pull_request.repo;
         let number = pull_request.number;
 
@@ -197,7 +213,7 @@ impl AppView {
                         && view.selected_pull_request_matches(&detail_key)
                         && threads.len() > view.review_state.review_threads().len()
                     {
-                        view.replace_loaded_review_threads(threads);
+                        view.replace_loaded_review_threads(threads, cx);
                         view.sync_diff_list_items(cx);
                         cx.notify();
                     }
@@ -217,7 +233,7 @@ impl AppView {
         mode: ReviewDataLoadMode,
         cx: &mut Context<Self>,
     ) {
-        self.report_cache_error(refresh.cache_error);
+        self.report_cache_error(refresh.cache_error, cx);
         let incomplete_comments = refresh
             .threads
             .as_ref()
@@ -256,9 +272,9 @@ impl AppView {
         match (refresh.reviews, refresh.threads) {
             (Ok(reviews), Ok(threads)) => {
                 if incomplete_comments {
-                    self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews);
+                    self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 } else {
-                    self.mark_sync_success(SyncTarget::SelectedPullRequestReviews);
+                    self.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
                 }
                 let thread_count = threads.len();
                 self.apply_loaded_review_data(
@@ -267,50 +283,58 @@ impl AppView {
                     threads,
                     current_user_login,
                     pending_review_comment_count,
+                    cx,
                 );
                 self.sync_diff_list_items(cx);
                 self.refresh_owned_file_filters(cx);
-                self.status = mode.loaded_review_data_status(
-                    target.number,
-                    thread_count,
-                    review_error.is_some(),
+                self.set_status(
+                    mode.loaded_review_data_status(
+                        target.number,
+                        thread_count,
+                        review_error.is_some(),
+                    ),
+                    cx,
                 );
             }
             (Err(reviews_error), Ok(threads)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews);
+                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 let thread_count = threads.len();
                 self.review_state.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
-                self.replace_loaded_review_threads(threads);
+                self.replace_loaded_review_threads(threads, cx);
                 self.sync_diff_list_items(cx);
                 let message = format!("Failed to load review history: {reviews_error}");
                 append_review_error(&mut review_error, message);
-                self.status = mode.loaded_threads_only_status(target.number, thread_count);
+                self.set_status(
+                    mode.loaded_threads_only_status(target.number, thread_count),
+                    cx,
+                );
             }
             (Ok(reviews), Err(threads_error)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews);
+                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 self.apply_loaded_review_data(
                     reviews,
                     pull_request_comments,
                     Vec::new(),
                     current_user_login,
                     pending_review_comment_count,
+                    cx,
                 );
                 self.sync_diff_list_items(cx);
                 self.refresh_owned_file_filters(cx);
                 let message = format!("Failed to load review threads: {threads_error}");
                 append_review_error(&mut review_error, message);
-                self.status = mode.loaded_reviews_only_status(target.number);
+                self.set_status(mode.loaded_reviews_only_status(target.number), cx);
             }
             (Err(reviews_error), Err(threads_error)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews);
+                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 self.review_state.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
                 let message = format!(
                     "Failed to load review history: {reviews_error}; Failed to load review threads: {threads_error}"
                 );
                 append_review_error(&mut review_error, message);
-                self.status = mode.failed_status(target.number);
+                self.set_status(mode.failed_status(target.number), cx);
             }
         }
         if let Some(error) = review_error {

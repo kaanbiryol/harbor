@@ -12,13 +12,14 @@ use crate::{
     panels::{render_diff_stats, render_file_review_button},
     visual::{color, layout},
     workspace::{
-        AppView, ChangedFileFolderRow, ChangedFileRow, async_updates::AppViewAsyncUpdateExt,
+        ChangedFileFolderRow, ChangedFileRow, PullRequestDetailView,
+        async_updates::SessionUpdateExt,
     },
 };
 
 pub(super) fn render_changed_folder_row(
     folder: &ChangedFileFolderRow,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> AnyElement {
     let folder_path = folder.path.clone();
     let chevron = if folder.expanded {
@@ -72,7 +73,7 @@ pub(super) fn render_changed_file_row(
     file: &DiffFile,
     selected: bool,
     reviewed: bool,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> AnyElement {
     let index = row.file_index;
     let review_button = render_file_review_button(format!("file-reviewed-{index}"), reviewed);

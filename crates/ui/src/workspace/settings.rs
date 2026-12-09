@@ -8,7 +8,7 @@ use crate::{
     actions::{CloseSettings, OpenSettings},
     icons::Octicon,
     panels::hint_diff_row_heights,
-    workspace::{AppView, GitHubAuthSource},
+    workspace::{AppView, GitHubAuthSource, PullRequestDetailView},
 };
 
 pub(crate) struct SettingsUiState {
@@ -90,7 +90,7 @@ impl AppView {
         self.settings.open = true;
         self.settings.section = SettingsSection::GitHub;
         self.auth.popover_open = false;
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         if self.current_github_auth_source() == Some(GitHubAuthSource::OAuth) {
             self.probe_github_cli_availability(cx);
         }
@@ -144,22 +144,13 @@ impl AppView {
     }
 
     fn apply_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
-        if previous.wrap_diff_lines != self.preferences.value.wrap_diff_lines {
-            self.prepare_diff_display(cx);
-        }
+        self.update_detail(cx, |detail, cx| {
+            detail.apply_display_preferences(previous, cx)
+        });
         if !self.notification_checks_enabled() {
             self.stop_notification_checks(cx);
         }
         let preferences = &self.preferences.value;
-        if previous.code_font_size != preferences.code_font_size
-            || previous.wrap_diff_lines != preferences.wrap_diff_lines
-        {
-            let scroll = self.diff_list_state.logical_scroll_top();
-            self.diff_list_state
-                .splice(0..self.diff_list_items.len(), self.diff_list_items.len());
-            hint_diff_row_heights(&self.diff_list_state, preferences.code_font_size);
-            self.diff_list_state.scroll_to(scroll);
-        }
         self.sync_runtime.set_policy(SyncPolicy {
             focused_interval: preferences.focused_refresh.duration().unwrap_or_default(),
             background_interval: preferences
@@ -299,6 +290,24 @@ impl AppView {
             }
         })
         .detach();
+    }
+}
+
+impl PullRequestDetailView {
+    fn apply_display_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
+        let preferences = &self.preferences.value;
+        let wrap_changed = previous.wrap_diff_lines != preferences.wrap_diff_lines;
+        let font_changed = previous.code_font_size != preferences.code_font_size;
+        if wrap_changed {
+            self.prepare_diff_display(cx);
+        }
+        if wrap_changed || font_changed {
+            let scroll = self.diff_list_state.logical_scroll_top();
+            self.diff_list_state
+                .splice(0..self.diff_list_items.len(), self.diff_list_items.len());
+            hint_diff_row_heights(&self.diff_list_state, self.preferences.value.code_font_size);
+            self.diff_list_state.scroll_to(scroll);
+        }
     }
 }
 

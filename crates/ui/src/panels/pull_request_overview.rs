@@ -12,7 +12,7 @@ use crate::{
     icons::Octicon,
     panels::{ReviewRowFrameState, render_empty_state},
     visual::{Tone, color, layout, tone_colors},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 const OVERVIEW_SIDEBAR_WIDTH: f32 = 320.0;
@@ -33,68 +33,17 @@ pub(crate) use sidebar::parse_label_color;
 use thread::overview_thread_expanded;
 use timeline::*;
 
-impl AppView {
+impl PullRequestDetailView {
+    // The workspace only shows the detail view with a pull request open, so this is the
+    // brief moment between a selection clearing and the inbox coming back.
     fn render_overview_without_selection(&self) -> AnyElement {
-        if self.pull_request_workspace_loading() {
-            let message = if self.pull_request_inbox.load.is_loading() {
-                "Loading pull requests…"
-            } else {
-                "Opening workspace…"
-            };
-            return div()
-                .debug_selector(|| "pull-request-workspace-loading".to_string())
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .child(Spinner::new().large())
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(color::text_secondary())
-                        .child(message),
-                )
-                .into_any_element();
-        }
-
-        let has_repository = self.repository_state.has_configured_repo();
-        let (icon, title, description) = if !has_repository {
-            (
-                Octicon::FileDirectory,
-                "No repository selected",
-                "Choose a repository from the title bar to load its pull requests.",
-            )
-        } else if let Some(error) = self.pull_request_inbox.load.error() {
-            (Octicon::Alert, "Could not load pull requests", error)
-        } else if self.pull_request_inbox.pull_requests.is_empty() {
-            let mode = self.pull_request_inbox.mode();
-            let title = if mode == crate::workspace::PullRequestInboxMode::Open
-                && self.pull_request_inbox_has_hidden_sections()
-            {
-                "No pull requests in your inbox"
-            } else {
-                mode.empty_message()
-            };
-            (
-                Octicon::GitPullRequest,
-                title,
-                "Refresh to check again, or choose another repository from the title bar.",
-            )
-        } else {
-            (
-                Octicon::GitPullRequest,
-                "No pull request selected",
-                "Select a pull request from the list to view its overview, changes, reviews, and checks.",
-            )
-        };
-
-        render_empty_state(icon, title, description)
-            .debug_selector(|| "pull-request-empty-state".to_string())
-            .into_any_element()
+        render_empty_state(
+            Octicon::GitPullRequest,
+            "No pull request selected",
+            "Select a pull request from the list to view its overview, changes, reviews, and checks.",
+        )
+        .debug_selector(|| "pull-request-empty-state".to_string())
+        .into_any_element()
     }
 
     pub(crate) fn render_pull_request_overview_panel(
@@ -394,7 +343,7 @@ fn render_overview_activity_header(
     loading: bool,
     unresolved_thread_count: usize,
     unresolved_threads_only: bool,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let colors = tone_colors(Tone::Neutral);
 

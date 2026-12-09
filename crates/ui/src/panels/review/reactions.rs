@@ -11,13 +11,13 @@ use crate::{
     icons::Octicon,
     panels::ImmediateTooltip,
     visual::color,
-    workspace::{AppView, ReviewReactionAction, review_reaction},
+    workspace::{PullRequestDetailView, ReviewReactionAction, review_reaction},
 };
 
 pub(crate) fn render_review_reactions(
     comment: &ReviewComment,
     reaction_action: Option<&ReviewReactionAction>,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> impl IntoElement {
     let visible_reactions = visible_review_reaction_contents(comment);
     let has_visible_reactions = !visible_reactions.is_empty();
@@ -47,7 +47,7 @@ fn render_review_reaction_button(
     comment: &ReviewComment,
     content: ReactionContent,
     reaction_action: Option<&ReviewReactionAction>,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> AnyElement {
     let reaction = review_reaction(comment, content);
     let count = reaction.map_or(0, |reaction| reaction.count);
@@ -120,7 +120,7 @@ fn render_review_reaction_button(
 
 fn render_add_reaction_popover(
     comment: &ReviewComment,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> impl IntoElement {
     let comment_id = comment.id.clone();
 
@@ -184,7 +184,7 @@ fn render_review_reaction_picker_button(
     content: ReactionContent,
     reaction_action: Option<&ReviewReactionAction>,
     popover: Entity<PopoverState>,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> AnyElement {
     let reaction = review_reaction(comment, content);
     let viewer_has_reacted = reaction.is_some_and(|reaction| reaction.viewer_has_reacted);

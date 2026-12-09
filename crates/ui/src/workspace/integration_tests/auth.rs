@@ -38,21 +38,38 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.auth.status = GitHubAuthStatus::SignedOut;
         view.repository_state
             .select_repository(pull_request.repo.clone());
-        view.set_inbox_rows(vec![pull_request]);
-        view.selected
-            .detail
-            .replace_diff_files(vec![patched_diff_file()], Vec::new());
-        view.selected
-            .detail
-            .replace_workflow_runs(vec![workflow_run()]);
-        view.cache_current_pull_request_detail_snapshot();
-        view.cache_current_pull_request_inbox_snapshot();
-        let detail_key = view.selected_pull_request_detail_key().unwrap();
+        view.set_inbox_rows(vec![pull_request], cx);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(vec![patched_diff_file()], Vec::new());
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_workflow_runs(vec![workflow_run()]);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
+        view.cache_current_pull_request_inbox_snapshot(cx);
+        let detail_key = view
+            .update_detail(cx, |detail, _| detail.selected_pull_request_detail_key())
+            .unwrap();
         let inbox_key = PullRequestInboxCacheKey::new(
             view.pull_request_inbox.pull_requests[0].repo.clone(),
             view.pull_request_inbox.mode(),
         );
-        assert!(view.account.detail_cache.get(&detail_key).is_some());
+        assert!(
+            view.detail
+                .read(cx)
+                .account
+                .detail_cache
+                .get(&detail_key)
+                .is_some()
+        );
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
         view.account.login = Some("octocat".to_string());
@@ -63,10 +80,24 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
 
         assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(view.current_repository().is_none());
-        assert!(view.selected.detail.files().is_empty());
-        assert!(view.selected.detail.workflow_runs().is_empty());
+        assert!(view.detail.read(cx).selected.detail.files().is_empty());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected
+                .detail
+                .workflow_runs()
+                .is_empty()
+        );
         assert!(!view.pull_request_inbox.load.is_loading());
-        assert!(view.account.detail_cache.get(&detail_key).is_none());
+        assert!(
+            view.detail
+                .read(cx)
+                .account
+                .detail_cache
+                .get(&detail_key)
+                .is_none()
+        );
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_none());
         assert!(view.account.login.is_none());
         assert!(

@@ -3,22 +3,24 @@ mod reactions;
 mod submissions;
 mod threads;
 
+use gpui::Context;
 use harbor_domain::ReviewCommentRange;
 
 use crate::workspace::{
-    AppView, PendingReviewSession, PullRequestDetailCacheKey,
+    PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
     reviews::OptimisticReviewCommentHandle,
 };
 
-impl AppView {
+impl PullRequestDetailView {
     fn remove_optimistic_review_comment_for_detail(
         &mut self,
         detail_key: &PullRequestDetailCacheKey,
         comment_id: &str,
+        cx: &mut Context<Self>,
     ) {
         if self.selected_pull_request_matches(detail_key) {
             self.review_state.remove_review_comment(comment_id);
-            self.sync_unresolved_thread_count();
+            self.sync_unresolved_thread_count(cx);
         }
 
         self.account
@@ -59,13 +61,14 @@ impl AppView {
         &mut self,
         range: ReviewCommentRange,
         body: String,
+        cx: &mut Context<Self>,
     ) -> OptimisticReviewCommentHandle {
         let handle = self.review_state.insert_optimistic_review_thread(
             range,
             body,
             self.account.login.as_deref(),
         );
-        self.sync_unresolved_thread_count();
+        self.sync_unresolved_thread_count(cx);
         handle
     }
 }

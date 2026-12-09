@@ -7,7 +7,7 @@ use harbor_storage::SqliteStore;
 
 use crate::{
     actions::SignOutOfGitHub,
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, async_updates::SessionUpdateExt},
 };
 
 use super::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability};

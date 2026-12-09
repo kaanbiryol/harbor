@@ -123,7 +123,7 @@ impl AppView {
         }
 
         self.clear_pull_request_search();
-        self.open_overlay(Overlay::CommandPalette);
+        self.open_overlay(Overlay::CommandPalette, cx);
         self.command_palette.update(cx, |palette, cx| {
             palette.set_query("", window, cx);
             palette.focus_handle(cx).focus(window, cx);

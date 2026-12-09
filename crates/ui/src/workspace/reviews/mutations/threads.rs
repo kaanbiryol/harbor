@@ -1,9 +1,11 @@
 use gpui::{Context, Window};
 use harbor_domain::ReviewThreadState;
 
-use crate::workspace::{AppView, PullRequestDetailCacheKey, reviews::is_local_review_thread_id};
+use crate::workspace::{
+    PullRequestDetailCacheKey, PullRequestDetailView, reviews::is_local_review_thread_id,
+};
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn open_review_thread_reply(
         &mut self,
         thread_id: String,
@@ -99,8 +101,10 @@ impl AppView {
                 thread_id,
                 "Wait for the review thread to finish syncing before replying",
             );
-            self.status =
-                "Wait for the review thread to finish syncing before replying".to_string();
+            self.set_status(
+                "Wait for the review thread to finish syncing before replying".to_string(),
+                cx,
+            );
             cx.notify();
             return;
         }
@@ -147,7 +151,10 @@ impl AppView {
         self.review_state.review_composer_state.clear();
         self.review_state.clear_review_thread_reply_error();
         self.remeasure_overview_thread_item(&thread_id);
-        self.status = format!("Added reply locally on PR #{}; syncing", pr.number);
+        self.set_status(
+            format!("Added reply locally on PR #{}; syncing", pr.number),
+            cx,
+        );
         cx.notify();
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
@@ -171,7 +178,7 @@ impl AppView {
                     Ok(()) => {
                         if view.selected_pull_request_matches(&detail_key) {
                             view.review_state.clear_review_thread_reply_error();
-                            view.status = format!("Posted reply on PR #{}", pr.number);
+                            view.set_status(format!("Posted reply on PR #{}", pr.number), cx);
                             view.load_selected_review_data(cx);
                         }
                     }
@@ -179,6 +186,7 @@ impl AppView {
                         view.remove_optimistic_review_comment_for_detail(
                             &detail_key,
                             &optimistic_comment.comment_id,
+                            cx,
                         );
                         if increments_pending_review_count {
                             view.rollback_pending_review_comment_count_for_detail(
@@ -201,7 +209,7 @@ impl AppView {
                             }
                             view.review_state
                                 .set_review_thread_reply_error(thread_id, message.clone());
-                            view.status = message;
+                            view.set_status(message, cx);
                         }
                     }
                 }
@@ -230,7 +238,7 @@ fn quote_review_comment_body(body: &str) -> String {
     quoted
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn set_review_thread_resolved(
         &mut self,
         thread_id: String,
@@ -267,7 +275,7 @@ impl AppView {
             .set_review_thread_state_override(thread_id.clone(), desired_state);
         self.overview_state
             .set_thread_expansion_override(thread_id.clone(), !resolved);
-        self.sync_unresolved_thread_count();
+        self.sync_unresolved_thread_count(cx);
         self.review_state
             .start_review_thread_action(thread_id.clone());
         self.remeasure_overview_thread_item(&thread_id);
@@ -301,12 +309,15 @@ impl AppView {
                     Ok(()) => {
                         view.review_state
                             .set_review_thread_state(&thread_id, desired_state);
-                        view.sync_unresolved_thread_count();
-                        view.status = if resolved {
-                            format!("Resolved review thread on PR #{}", pr.number)
-                        } else {
-                            format!("Reopened review thread on PR #{}", pr.number)
-                        };
+                        view.sync_unresolved_thread_count(cx);
+                        view.set_status(
+                            if resolved {
+                                format!("Resolved review thread on PR #{}", pr.number)
+                            } else {
+                                format!("Reopened review thread on PR #{}", pr.number)
+                            },
+                            cx,
+                        );
                         view.load_selected_review_data(cx);
                     }
                     Err(error) => {
@@ -315,7 +326,7 @@ impl AppView {
                         if let Some(previous_state) = previous_state {
                             view.review_state
                                 .set_review_thread_state(&thread_id, previous_state);
-                            view.sync_unresolved_thread_count();
+                            view.sync_unresolved_thread_count(cx);
                         }
                         view.overview_state
                             .set_thread_expansion_override(thread_id.clone(), resolved);

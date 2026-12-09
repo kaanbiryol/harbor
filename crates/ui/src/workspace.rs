@@ -4,6 +4,7 @@ mod cache;
 mod changed_files;
 mod command_palette;
 mod commands;
+mod detail_view;
 pub(crate) mod diff_display;
 mod inbox;
 mod initialization;
@@ -26,20 +27,16 @@ mod sync_loop;
 pub(crate) mod test_support;
 mod workflow_logs;
 
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
-use crate::gpui_component::{command::CommandState, input::TextareaState};
-use gpui::{
-    Context, Entity, FocusHandle, ListOffset, ListState, ScrollStrategy, SharedString,
-    Subscription, UniformListScrollHandle,
-};
+pub(crate) use detail_view::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};
+
+use crate::gpui_component::command::CommandState;
+use gpui::{Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription};
 use harbor_domain::{PullRequest, RepoId};
 use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
 pub(crate) use inbox::PullRequestInboxListRow;
-
-use crate::actions::PanelTab;
-use crate::panels::{CheckRunFilter, DiffListItem};
 
 pub(crate) use cache::{
     PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestInboxCache,
@@ -56,7 +53,6 @@ pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
 use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
-use repository::RepositoryActionsUiState;
 use reviews::ReviewReactionKey;
 pub(crate) use reviews::{
     PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
@@ -65,14 +61,12 @@ pub(crate) use reviews::{
     ReviewThreadUiError, review_comment_pending_sync, review_range_from_targets, review_reaction,
 };
 use state::{
-    AccountState, ErrorLog, OverviewUiState, PanelListState, PullRequestEditorState,
-    PullRequestSelectionState, RepositoryActionsTaskKind, RepositoryUiState,
-    SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkspaceTasks,
+    AccountState, ErrorLog, RepositoryActionsTaskKind, RepositoryUiState,
+    SelectedPullRequestTaskKind, SyncRuntimeState, WorkspaceTasks,
 };
 pub(crate) use state::{OverviewMarkdownState, overview_model};
 use status::ActionRuntimeState;
 pub(crate) use status::LoadStatus;
-use workflow_logs::WorkflowLogPanelState;
 
 pub(crate) use overlay::Overlay;
 
@@ -95,36 +89,23 @@ pub struct AppView {
     focus_handle: FocusHandle,
     github_api: Arc<dyn GitHubApi>,
     notification_inbox: Entity<notifications::NotificationInbox>,
-    workflow_log_panel: WorkflowLogPanelState,
+    pub(crate) detail: Entity<PullRequestDetailView>,
     auth_generation: u64,
     pub(crate) account: AccountState,
     auth: AuthUiState,
     settings: SettingsUiState,
     pub(crate) preferences: settings::PreferencesState,
-    diff_display: diff_display::DiffDisplayState,
     tasks: WorkspaceTasks,
     pub(crate) repository_state: RepositoryUiState,
-    pub(crate) repository_actions_state: RepositoryActionsUiState,
-    pub(crate) review_state: ReviewRuntimeState,
     sync_runtime: SyncRuntimeState,
-    pub(crate) file_list_scroll: UniformListScrollHandle,
-    diff_list_state: ListState,
-    diff_list_items: Arc<[DiffListItem]>,
-    pub(crate) selected: SelectedPullRequestState,
-    pub(crate) overview_state: OverviewUiState,
-    panel_list_state: PanelListState,
     regions: Option<render::WorkspaceRegions>,
-    selection_state: PullRequestSelectionState,
-    pub(crate) active_tab: PanelTab,
+    /// A copy of the detail view's pull request, kept so inbox code can tell which row is
+    /// open without reading the detail entity.
+    selected_pull_request: Option<PullRequest>,
     pub(crate) pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
-    review_action_comment: ReviewActionCommentDialogState,
     active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
-    pub(crate) overview_comment_input: Entity<TextareaState>,
-    pub(crate) pull_request_editor: PullRequestEditorState,
-    pub(crate) action_runtime: ActionRuntimeState,
-    header_copy: render::HeaderCopyFeedback,
     status: String,
     pending_error_toasts: Vec<SharedString>,
     error_log: ErrorLog,
@@ -146,63 +127,85 @@ impl AppView {
         self.set_status(message, cx);
     }
 
-    fn report_cache_error(&mut self, error: Option<harbor_storage::StorageError>) {
-        if let Some(error) = error {
-            self.repository_state.set_error(error.to_string());
-        }
+    /// Runs `update` on the detail view after giving it the current session, account and
+    /// repository, so work it starts never sees an older sign-in or repository. The detail
+    /// view rerenders afterwards, since its panels are cached on its own notifications.
+    pub(crate) fn update_detail<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        update: impl FnOnce(&mut PullRequestDetailView, &mut Context<PullRequestDetailView>) -> R,
+    ) -> R {
+        let configured_repo = self.repository_state.configured_repo_cloned();
+        let local_path = self.current_repository_local_path().cloned();
+        let cache_store = self.repository_state.store();
+        let login = self.account.login.clone();
+        let auth_generation = self.auth_generation;
+        let preferences = self.preferences.value.clone();
+        self.detail.update(cx, |detail, cx| {
+            detail.set_context(
+                auth_generation,
+                login,
+                preferences,
+                configured_repo,
+                local_path,
+                cache_store,
+                cx,
+            );
+            let result = update(detail, cx);
+            cx.notify();
+            result
+        })
     }
 
-    pub(crate) fn set_merge_bypass_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.selected.merge_bypass_enabled = enabled;
-        self.set_status(
-            if enabled {
-                "Merge requirement bypass enabled".to_string()
-            } else {
-                "Merge requirement bypass disabled".to_string()
-            },
-            cx,
-        );
+    fn on_detail_event(
+        &mut self,
+        _: Entity<PullRequestDetailView>,
+        event: &PullRequestDetailEvent,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            PullRequestDetailEvent::Status(status) => self.set_status(status.clone(), cx),
+            PullRequestDetailEvent::Error(message) => self.report_error(message.clone(), cx),
+            PullRequestDetailEvent::CacheFailed(error) => {
+                self.repository_state.set_error(error.clone());
+                cx.notify();
+            }
+            PullRequestDetailEvent::PullRequestUpdated(matches, update) => {
+                for pull_request in self
+                    .pull_request_inbox
+                    .pull_requests
+                    .iter_mut()
+                    .chain(self.selected_pull_request.as_mut())
+                    .filter(|pull_request| matches(pull_request))
+                {
+                    update(pull_request);
+                }
+                cx.notify();
+            }
+            PullRequestDetailEvent::DetailCached(snapshot) => {
+                self.on_detail_snapshot_cached(snapshot.clone(), cx);
+            }
+            PullRequestDetailEvent::SyncSucceeded(target) => self.mark_sync_success(*target),
+            PullRequestDetailEvent::SyncFailed(target) => self.mark_sync_failure(*target),
+            PullRequestDetailEvent::InboxStale => self.mark_active_inbox_stale(),
+            PullRequestDetailEvent::ReloadInbox => self.reload_pull_request_inbox(cx),
+            PullRequestDetailEvent::SelectStackPullRequest(pull_request) => {
+                self.select_stack_pull_request(pull_request.as_ref().clone(), cx);
+            }
+            PullRequestDetailEvent::OpenLink(url) => self.open_link(url, cx),
+            PullRequestDetailEvent::SelectionReset => {
+                self.sync_runtime.clear_selected_pull_request();
+            }
+            PullRequestDetailEvent::SignInRequired => self.show_github_sign_in_required(cx),
+            PullRequestDetailEvent::TransientUiOpened => {
+                self.close_workspace_transient_ui();
+                cx.notify();
+            }
+        }
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
-        self.selection_state.pull_request()
-    }
-
-    /// Applies `update` to every copy of the matching pull request, its inbox row and the
-    /// selection, so the list and the detail view never disagree.
-    fn update_pull_request(
-        &mut self,
-        matches: impl Fn(&PullRequest) -> bool,
-        update: impl Fn(&mut PullRequest),
-    ) {
-        if let Some(row) = self
-            .pull_request_inbox
-            .pull_requests
-            .iter_mut()
-            .find(|pull_request| matches(pull_request))
-        {
-            update(row);
-        }
-        if let Some(selected) = self
-            .selection_state
-            .pull_request_mut()
-            .filter(|pull_request| matches(pull_request))
-        {
-            update(selected);
-        }
-    }
-
-    fn update_selected_pull_request(&mut self, update: impl Fn(&mut PullRequest)) {
-        let Some((repo, number)) = self
-            .selected_pull_request()
-            .map(|pull_request| (pull_request.repo.clone(), pull_request.number))
-        else {
-            return;
-        };
-        self.update_pull_request(
-            |pull_request| pull_request.repo == repo && pull_request.number == number,
-            update,
-        );
+        self.selected_pull_request.as_ref()
     }
 
     fn is_selected_pull_request(&self, pull_request: &PullRequest) -> bool {
@@ -211,6 +214,7 @@ impl AppView {
         })
     }
 
+    #[cfg(test)]
     fn selected_pull_request_number(&self) -> Option<u64> {
         self.selected_pull_request().map(|pr| pr.number)
     }
@@ -223,34 +227,58 @@ impl AppView {
     }
 
     /// Selects an inbox row without loading its details.
-    pub(crate) fn select_pull_request_row(&mut self, index: usize) {
-        self.selection_state
-            .set_pull_request(self.pull_request_inbox.pull_requests.get(index).cloned());
+    pub(crate) fn select_pull_request_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        let pull_request = self.pull_request_inbox.pull_requests.get(index).cloned();
+        self.set_selected_pull_request(pull_request, cx);
     }
 
-    pub(crate) fn expanded_check_groups(&self) -> &HashSet<String> {
-        &self.selected.checks.expanded_groups
+    /// Points the selection at `pull_request` without loading or clearing its details.
+    fn set_selected_pull_request(
+        &mut self,
+        pull_request: Option<PullRequest>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected_pull_request = pull_request.clone();
+        self.update_detail(cx, |detail, _| {
+            detail.selection_state.set_pull_request(pull_request);
+        });
     }
 
-    pub(crate) fn checks_filter(&self) -> CheckRunFilter {
-        self.selected.checks.filter
+    /// Caches the open pull request's detail, and the inbox with it, before the selection
+    /// moves away.
+    fn cache_selected_pull_request_detail(&mut self, cx: &mut Context<Self>) {
+        if let Some(snapshot) = self.detail.update(cx, |detail, _| {
+            detail.store_current_pull_request_detail_snapshot()
+        }) {
+            self.cache_current_pull_request_inbox_snapshot_with_detail(Some(snapshot), cx);
+        }
     }
 
-    pub(crate) fn set_checks_filter(&mut self, filter: CheckRunFilter, cx: &mut Context<Self>) {
-        let filter = self.selected.checks.toggle_filter(filter);
-        self.panel_list_state
-            .checks
-            .scroll_to(ListOffset::default());
-        self.set_status(filter.status_message().to_string(), cx);
+    /// Clears what the detail view loaded for the selection but keeps the selection.
+    pub(crate) fn clear_selected_pull_request_detail_state(&mut self, cx: &mut Context<Self>) {
+        self.sync_runtime.clear_selected_pull_request();
+        self.update_detail(cx, |detail, cx| {
+            detail.clear_selected_pull_request_detail_state(cx)
+        });
     }
 
-    pub(crate) fn toggle_check_group(&mut self, group_name: String, cx: &mut Context<Self>) {
-        self.status = if self.selected.checks.toggle_group(&group_name) {
-            format!("Expanded {group_name} checks")
-        } else {
-            format!("Collapsed {group_name} checks")
-        };
-        cx.notify();
+    pub(crate) fn load_selected_pull_request(&mut self, cx: &mut Context<Self>) {
+        self.update_detail(cx, |detail, cx| detail.load_selected_pull_request(cx));
+    }
+
+    pub(crate) fn select_panel_tab(
+        &mut self,
+        tab: crate::actions::PanelTab,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_detail(cx, |detail, cx| detail.select_panel_tab(tab, cx));
+    }
+
+    /// Drops the selection and everything loaded for it.
+    pub(crate) fn clear_selected_pull_request(&mut self, cx: &mut Context<Self>) {
+        self.selected_pull_request = None;
+        self.sync_runtime.clear_selected_pull_request();
+        self.update_detail(cx, |detail, cx| detail.clear(cx));
     }
 
     /// Whether an opened pull request fills the window instead of the list.
@@ -273,10 +301,8 @@ impl AppView {
     ) {
         if !self.is_selected_pull_request(&pull_request) {
             self.select_pull_request_value(pull_request, cx);
-        } else if self.selected.detail.details_load.should_load()
-            || self.selected.detail.files_load.should_load()
-        {
-            self.load_selected_pull_request(cx);
+        } else {
+            self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
         }
         if self.selected_pull_request().is_some() {
             self.pull_request_inbox.set_visible(false);
@@ -298,27 +324,20 @@ impl AppView {
         pull_request: PullRequest,
         cx: &mut Context<Self>,
     ) {
-        self.cache_current_pull_request_detail_snapshot();
-        self.overview_state.cache_current_content();
-        self.selected.reset();
-        self.selection_state.set_pull_request(Some(pull_request));
+        self.cache_selected_pull_request_detail(cx);
+        self.selected_pull_request = Some(pull_request.clone());
+        self.sync_runtime.clear_selected_pull_request();
         if let Some(page) = self
             .selected_pull_request_index()
             .and_then(|index| self.pull_request_inbox.pagination.page_containing(index))
         {
             self.pull_request_inbox.pagination.select_page(page);
         }
-        self.active_tab = PanelTab::Overview;
-
-        if self.restore_selected_pull_request_detail_snapshot(cx) {
-            return;
-        }
-
         self.inbox_ui.list_scroll.scroll_to_item(
             self.selected_pull_request_list_position(),
             ScrollStrategy::Center,
         );
-        self.load_selected_pull_request(cx);
+        self.update_detail(cx, |detail, cx| detail.show_pull_request(pull_request, cx));
         cx.notify();
     }
 
@@ -340,11 +359,11 @@ impl AppView {
             self.pull_request_inbox.set_mode(mode);
             self.pull_request_inbox.clear_rows();
             self.reset_pull_request_filters();
-            self.selection_state.clear_pull_request();
-            self.clear_selected_pull_request_detail_state();
-            self.status =
-                "Select a repository from the header before loading pull requests".to_string();
-            cx.notify();
+            self.clear_selected_pull_request(cx);
+            self.set_status(
+                "Select a repository from the header before loading pull requests",
+                cx,
+            );
         }
     }
 

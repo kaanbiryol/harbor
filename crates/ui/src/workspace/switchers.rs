@@ -215,7 +215,7 @@ impl AppView {
         };
 
         self.select_repository_choice_from_switcher(choice, cx);
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         cx.notify();
     }
 

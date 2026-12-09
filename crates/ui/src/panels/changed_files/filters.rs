@@ -3,7 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
     popover::Popover,
 };
-use crate::workspace::Overlay;
+use crate::workspace::DetailOverlay;
 use gpui::{Context, IntoElement, div, prelude::*, px, uniform_list};
 
 use crate::{
@@ -14,10 +14,10 @@ use crate::{
     icons::Octicon,
     panels::ImmediateTooltip,
     visual::color,
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_changed_files_filter_control(
         &self,
         cx: &mut Context<Self>,
@@ -34,12 +34,12 @@ impl AppView {
         Popover::new("changed-file-filters-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopRight)
-            .open(self.is_overlay_open(Overlay::FileFilters))
+            .open(self.is_overlay_open(DetailOverlay::FileFilters))
             .on_open_change({
                 let view = view.clone();
                 move |open, _, cx| {
                     view.update(cx, |view, cx| {
-                        view.set_overlay_open(Overlay::FileFilters, *open);
+                        view.set_overlay_open(DetailOverlay::FileFilters, *open, cx);
                         cx.notify();
                     });
                 }

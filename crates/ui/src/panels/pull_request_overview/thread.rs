@@ -24,7 +24,7 @@ use crate::{
     },
     people::{render_avatar, render_profile_name, render_time_metadata},
     visual::{Tone, color, tone_colors},
-    workspace::{AppView, ReviewCommentUiError, ReviewThreadUiError},
+    workspace::{PullRequestDetailView, ReviewCommentUiError, ReviewThreadUiError},
 };
 
 use super::timeline::{render_timeline_icon, render_timeline_row_with_node_offset};
@@ -42,7 +42,7 @@ pub(super) struct OverviewThreadRenderState<'a> {
     pub(super) diff_preview: Option<ReviewDiffPreview>,
     pub(super) mono_font_family: SharedString,
     pub(super) comments: Vec<AnyElement>,
-    pub(super) view_entity: Entity<AppView>,
+    pub(super) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> AnyElement {

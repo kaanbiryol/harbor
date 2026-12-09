@@ -5,11 +5,11 @@ use harbor_domain::short_commit_sha;
 use crate::{actions::PanelTab, diff::parse_files, labels::count_label};
 
 use crate::workspace::{
-    AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
-    async_updates::AppViewAsyncUpdateExt, pull_request_detail::SelectedPullRequestLoad,
+    PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+    async_updates::SessionUpdateExt, pull_request_detail::SelectedPullRequestLoad,
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn show_full_pull_request_diff(&mut self, cx: &mut Context<Self>) {
         self.selected.active_commit_sha = None;
         if self.restore_selected_pull_request_detail_snapshot(cx) {
@@ -38,7 +38,7 @@ impl AppView {
         self.active_tab = PanelTab::Diff;
         self.selected.active_commit_sha = Some(sha.clone());
         self.selected.detail.files_load.start();
-        self.status = format!("Loading commit {short_sha}");
+        self.set_status(format!("Loading commit {short_sha}"), cx);
         self.tasks.set_selected_pull_request_task(
             SelectedPullRequestTaskKind::Files,
             cx.spawn(async move |this, cx| {
@@ -128,20 +128,23 @@ impl AppView {
             detail_key,
             "failed to update pull request commits",
             async move { github_api.list_pull_request_commits(&repo, number).await },
-            move |view, result, _| match result {
+            move |view, result, cx| match result {
                 Ok(commits) => {
                     let count = commits.len();
                     view.selected.detail.replace_commits(commits);
                     view.selected.detail.commits_load.succeed();
-                    view.status = format!(
-                        "Loaded {} for PR #{number}",
-                        count_label(count, "commit", "commits")
+                    view.set_status(
+                        format!(
+                            "Loaded {} for PR #{number}",
+                            count_label(count, "commit", "commits")
+                        ),
+                        cx,
                     );
                 }
                 Err(error) => {
                     view.selected.detail.clear_commits();
                     view.selected.detail.commits_load.fail(error.to_string());
-                    view.status = format!("Failed to load commits for PR #{number}");
+                    view.set_status(format!("Failed to load commits for PR #{number}"), cx);
                 }
             },
             cx,

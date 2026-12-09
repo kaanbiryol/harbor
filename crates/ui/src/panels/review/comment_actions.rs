@@ -11,7 +11,7 @@ use harbor_domain::ReviewComment;
 use crate::panels::render_inline_error;
 use crate::{
     dropdown::dropdown_menu_surface, icons::Octicon, panels::ImmediateTooltip, visual::color,
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 pub(crate) struct ReviewCommentActionsMenuState {
@@ -24,7 +24,7 @@ pub(crate) struct ReviewCommentActionsMenuState {
     pub(crate) active_edit: bool,
     pub(crate) edit_submitting: bool,
     pub(crate) action_running: bool,
-    pub(crate) view_entity: Entity<AppView>,
+    pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(crate) fn render_review_comment_actions_menu(
@@ -254,7 +254,7 @@ pub(crate) fn render_review_comment_edit_composer(
     edit_body_empty: bool,
     edit_submitting: bool,
     edit_error: Option<String>,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> impl IntoElement {
     div()
         .child(

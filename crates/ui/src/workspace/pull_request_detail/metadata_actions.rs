@@ -4,7 +4,7 @@ use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson, RepoId
 
 use crate::{
     actions::PullRequestMetadataField,
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{PullRequestDetailView, async_updates::SessionUpdateExt},
 };
 
 #[derive(Default)]
@@ -15,7 +15,7 @@ pub(crate) struct PullRequestMetadataOptionsState {
     pub(crate) error: Option<String>,
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn load_pull_request_metadata_options(
         &mut self,
         window: &mut Window,
@@ -178,10 +178,10 @@ impl AppView {
                     match result {
                         Ok(()) => {
                             view.action_runtime.finish_pull_request_metadata_action();
-                            view.apply_pull_request_metadata_addition(&request);
+                            view.apply_pull_request_metadata_addition(&request, cx);
                             view.pull_request_metadata_input(request.field)
                                 .update(cx, |input, cx| input.set_value("", window, cx));
-                            view.status = request.success_status();
+                            view.set_status(request.success_status(), cx);
                         }
                         Err(error) => {
                             let message = format!("Failed to {}: {error}", request.failure_label());
@@ -223,12 +223,16 @@ impl AppView {
         })
     }
 
-    fn apply_pull_request_metadata_addition(&mut self, request: &PullRequestMetadataRequest) {
+    fn apply_pull_request_metadata_addition(
+        &mut self,
+        request: &PullRequestMetadataRequest,
+        cx: &mut Context<Self>,
+    ) {
+        let (repository, number) = (request.repository.clone(), request.number);
+        let request = request.clone();
         self.update_pull_request(
-            |pull_request| {
-                pull_request.repo == request.repository && pull_request.number == request.number
-            },
-            |pull_request| match request.field {
+            move |pull_request| pull_request.repo == repository && pull_request.number == number,
+            move |pull_request| match request.field {
                 PullRequestMetadataField::Reviewer => {
                     pull_request.requested_reviewers.push(PullRequestPerson {
                         login: request.value.clone(),
@@ -248,6 +252,7 @@ impl AppView {
                     });
                 }
             },
+            cx,
         );
     }
 

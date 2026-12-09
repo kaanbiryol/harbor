@@ -5,8 +5,9 @@ use harbor_github::GitHubError;
 use crate::{
     actions::DEFAULT_REQUEST_CHANGES_BODY,
     workspace::{
-        AppView, PendingReviewSession, PullRequestDetailCacheKey, ReviewCommentSubmission,
-        ReviewComposer, ReviewLineSelection, async_updates::AppViewAsyncUpdateExt,
+        PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
+        ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
+        async_updates::SessionUpdateExt,
     },
 };
 
@@ -19,7 +20,7 @@ struct ReviewCommentRollback {
     line_selection: Option<ReviewLineSelection>,
 }
 
-impl AppView {
+impl PullRequestDetailView {
     fn rollback_review_comment_submission(
         &mut self,
         rollback: ReviewCommentRollback,
@@ -30,6 +31,7 @@ impl AppView {
         self.remove_optimistic_review_comment_for_detail(
             detail_key,
             &rollback.optimistic_comment_id,
+            cx,
         );
         if let Some(pending_review) = rollback.pending_review_before_increment.as_ref() {
             self.rollback_pending_review_comment_count_for_detail(detail_key, Some(pending_review));
@@ -52,7 +54,7 @@ impl AppView {
         }
         self.sync_diff_list_items(cx);
         self.review_state.set_review_comment_error(message.clone());
-        self.status = message;
+        self.set_status(message, cx);
     }
 
     fn reject_review_comment(&mut self, message: &'static str, cx: &mut Context<Self>) {
@@ -128,7 +130,7 @@ impl AppView {
 
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         let optimistic_comment =
-            self.insert_optimistic_review_thread(composer.range.clone(), body.clone());
+            self.insert_optimistic_review_thread(composer.range.clone(), body.clone(), cx);
         // Only AddToReview has a pending review here; it was checked above.
         let pending_review_before_increment = pending_review_node_id
             .is_some()
@@ -200,7 +202,7 @@ impl AppView {
 
                         if view.selected_pull_request_matches(&detail_key) {
                             view.review_state.clear_review_comment_error();
-                            view.status = submission.success_status(number);
+                            view.set_status(submission.success_status(number), cx);
                             view.load_selected_review_data(cx);
                         }
                     }
@@ -223,7 +225,7 @@ impl AppView {
     }
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn submit_pending_pull_request_review(
         &mut self,
         event: SubmitPullRequestReviewEvent,
@@ -316,14 +318,17 @@ impl AppView {
                                 .update(cx, |input, cx| {
                                     input.set_value("", window, cx);
                                 });
-                            view.status = format!("Submitted pending review on PR #{}", pr.number);
+                            view.set_status(
+                                format!("Submitted pending review on PR #{}", pr.number),
+                                cx,
+                            );
                             view.reload_pull_request_inbox(cx);
                         }
                         Err(error) => {
                             view.action_runtime.finish_pull_request_action();
                             let message = format!("Failed to submit pending review: {error}");
                             view.review_state.set_pending_review_error(message.clone());
-                            view.status = message;
+                            view.set_status(message, cx);
                         }
                     }
 

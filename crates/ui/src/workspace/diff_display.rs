@@ -7,7 +7,9 @@ use harbor_domain::DiffFile;
 
 use crate::{
     diff::{ParsedDiff, parse_unified_diff_with_syntax},
-    workspace::{AppView, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt},
+    workspace::{
+        PullRequestDetailCacheKey, PullRequestDetailView, async_updates::SessionUpdateExt,
+    },
 };
 
 #[derive(Default)]
@@ -18,7 +20,7 @@ pub(crate) struct DiffDisplayState {
     pub(crate) horizontal_scroll: ScrollHandle,
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
         if self.preferences.value.wrap_diff_lines {
             self.diff_display.width_task = None;
@@ -82,7 +84,7 @@ struct DiffSyntaxUpdate {
     highlighted_diff: ParsedDiff,
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) async fn highlight_diff_files_progressively(
         this: &WeakEntity<Self>,
         cx: &mut AsyncApp,
@@ -145,9 +147,9 @@ impl AppView {
             this.update_or_log(
                 cx,
                 "failed to cache pull request syntax highlight state",
-                move |view, _| {
+                move |view, cx| {
                     if view.diff_syntax_target_matches(&detail_key, None) {
-                        view.cache_current_pull_request_detail_snapshot();
+                        view.cache_current_pull_request_detail_snapshot(cx);
                     }
                 },
             );
@@ -219,6 +221,7 @@ fn spawn_diff_syntax_task(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::AppView;
 
     #[gpui::test]
     async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::TestAppContext) {
@@ -242,21 +245,30 @@ mod tests {
         let parsed = crate::diff::parse_unified_diff(&patch);
         let started = std::time::Instant::now();
         let width_task = view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.active_tab = PanelTab::Diff;
-            view.selected.detail.replace_diff_files(
-                vec![diff_file("src/lib.rs", FileStatus::Added)],
-                vec![Some(parsed)],
-            );
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Diff;
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.replace_diff_files(
+                    vec![diff_file("src/lib.rs", FileStatus::Added)],
+                    vec![Some(parsed)],
+                );
+            });
             assert!(view.preferences.value.wrap_diff_lines);
             view.preferences.value.wrap_diff_lines = false;
-            view.sync_diff_list_items(cx);
+            view.update_detail(cx, |detail, cx| {
+                detail.sync_diff_list_items(cx);
+            });
             cx.notify();
-            view.diff_display
-                .width_task
-                .take()
-                .expect("background width task")
+            view.update_detail(cx, |detail, _| {
+                detail
+                    .diff_display
+                    .width_task
+                    .take()
+                    .expect("background width task")
+            })
         });
         width_task.await;
         eprintln!(
@@ -267,8 +279,16 @@ mod tests {
         let viewport = cx
             .debug_bounds("diff-horizontal-viewport")
             .expect("diff viewport");
-        view.read_with(cx, |view, _| {
-            assert!(view.diff_display.horizontal_scroll.max_offset().x > gpui::px(0.0))
+        view.read_with(cx, |view, cx| {
+            assert!(
+                view.detail
+                    .read(cx)
+                    .diff_display
+                    .horizontal_scroll
+                    .max_offset()
+                    .x
+                    > gpui::px(0.0)
+            )
         });
         for horizontal_delta in [0.0, -8.0] {
             cx.simulate_event(gpui::ScrollEvent {
@@ -281,10 +301,22 @@ mod tests {
                 ..Default::default()
             });
             cx.refresh().expect("scroll vertically");
-            view.read_with(cx, |view, _| {
-                assert!(view.diff_list_state.logical_scroll_top().item_ix > 0);
+            view.read_with(cx, |view, cx| {
+                assert!(
+                    view.detail
+                        .read(cx)
+                        .diff_list_state
+                        .logical_scroll_top()
+                        .item_ix
+                        > 0
+                );
                 assert_eq!(
-                    view.diff_display.horizontal_scroll.offset().x,
+                    view.detail
+                        .read(cx)
+                        .diff_display
+                        .horizontal_scroll
+                        .offset()
+                        .x,
                     gpui::px(0.0)
                 );
             });
@@ -297,13 +329,23 @@ mod tests {
             ..Default::default()
         });
         cx.refresh().expect("scroll horizontal diff");
-        view.read_with(cx, |view, _| {
-            assert!(view.diff_display.horizontal_scroll.offset().x < gpui::px(0.0))
+        view.read_with(cx, |view, cx| {
+            assert!(
+                view.detail
+                    .read(cx)
+                    .diff_display
+                    .horizontal_scroll
+                    .offset()
+                    .x
+                    < gpui::px(0.0)
+            )
         });
         view.update(cx, |view, cx| {
-            view.diff_list_state.scroll_to(gpui::ListOffset {
-                item_ix: 500,
-                offset_in_item: gpui::px(0.0),
+            view.update_detail(cx, |detail, _| {
+                detail.diff_list_state.scroll_to(gpui::ListOffset {
+                    item_ix: 500,
+                    offset_in_item: gpui::px(0.0),
+                });
             });
             cx.notify();
         });
@@ -312,8 +354,15 @@ mod tests {
             view.update_preferences(|preferences| preferences.code_font_size = 18.0, cx)
         });
         cx.refresh().expect("resize code font");
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500)
+        view.read_with(cx, |view, cx| {
+            assert_eq!(
+                view.detail
+                    .read(cx)
+                    .diff_list_state
+                    .logical_scroll_top()
+                    .item_ix,
+                500
+            )
         });
 
         cx.update(|window, cx| {
@@ -330,18 +379,37 @@ mod tests {
             });
         });
         cx.refresh().expect("render wrapped diff");
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert!(view.preferences.value.wrap_diff_lines);
-            assert_eq!(view.diff_list_state.logical_scroll_top().item_ix, 500);
             assert_eq!(
-                view.diff_display.horizontal_scroll.offset().x,
+                view.detail
+                    .read(cx)
+                    .diff_list_state
+                    .logical_scroll_top()
+                    .item_ix,
+                500
+            );
+            assert_eq!(
+                view.detail
+                    .read(cx)
+                    .diff_display
+                    .horizontal_scroll
+                    .offset()
+                    .x,
                 gpui::px(0.0)
             );
             assert_eq!(
-                view.diff_display.horizontal_scroll.max_offset().x,
+                view.detail
+                    .read(cx)
+                    .diff_display
+                    .horizontal_scroll
+                    .max_offset()
+                    .x,
                 gpui::px(0.0)
             );
             let line = view
+                .detail
+                .read(cx)
                 .diff_list_state
                 .bounds_for_item(500)
                 .expect("wrapped line");

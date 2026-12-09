@@ -6,13 +6,13 @@ use harbor_domain::PullRequest;
 use crate::{
     gpui_component::text::TextViewState,
     panels::overview_markdown_blocks,
-    workspace::{AppView, OverviewMarkdownState, PullRequestDetailCacheKey},
+    workspace::{OverviewMarkdownState, PullRequestDetailCacheKey, PullRequestDetailView},
 };
 
 // TextViewState parses full replacements up to this size before observers can subscribe.
 const SYNCHRONOUS_TEXT_VIEW_PARSE_MAX_BYTES: usize = 4 * 1024;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn prepare_pull_request_overview(&mut self, cx: &mut Context<Self>) {
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
             return;

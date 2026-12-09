@@ -3,9 +3,9 @@ use harbor_domain::{DiffFile, FileStatus, PullRequest};
 
 use crate::actions::*;
 use crate::panels::diff_hunk_item_index;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, PullRequestDetailEvent, PullRequestDetailView};
 
-impl AppView {
+impl PullRequestDetailView {
     pub(in crate::workspace) fn select_next_file(
         &mut self,
         _: &SelectNextFile,
@@ -218,7 +218,10 @@ impl AppView {
             .get(file_index)
             .map(|file| file.path.as_str())
             .unwrap_or("selected file");
-        self.status = format!("Selected diff section {} in {path}", hunk_index + 1);
+        self.set_status(
+            format!("Selected diff section {} in {path}", hunk_index + 1),
+            cx,
+        );
     }
 
     pub(in crate::workspace) fn copy_active_file_path(
@@ -270,26 +273,14 @@ impl AppView {
     }
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(in crate::workspace) fn open_markdown_link(
         &mut self,
         action: &OpenMarkdownLink,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let loaded_index = pull_request_link_base(&action.url).and_then(|link| {
-            self.pull_request_inbox
-                .pull_requests
-                .iter()
-                .position(|pull_request| {
-                    pull_request_link_base(&pull_request.url)
-                        .is_some_and(|url| url.eq_ignore_ascii_case(link))
-                })
-        });
-        match loaded_index {
-            Some(index) => self.select_pull_request(index, cx),
-            None => cx.open_url(&action.url),
-        }
+        cx.emit(PullRequestDetailEvent::OpenLink(action.url.to_string()));
     }
 
     pub(crate) fn copy_file_path_at(&mut self, file_index: usize, cx: &mut Context<Self>) {
@@ -320,6 +311,26 @@ impl AppView {
 
 /// The `.../pull/<number>` prefix of a pull request URL, without the tab,
 /// query or fragment that may follow it.
+impl AppView {
+    /// Opens a pull request link as one of the inbox rows when it is loaded, and in the
+    /// browser otherwise.
+    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
+        let loaded_index = pull_request_link_base(url).and_then(|link| {
+            self.pull_request_inbox
+                .pull_requests
+                .iter()
+                .position(|pull_request| {
+                    pull_request_link_base(&pull_request.url)
+                        .is_some_and(|url| url.eq_ignore_ascii_case(link))
+                })
+        });
+        match loaded_index {
+            Some(index) => self.select_pull_request(index, cx),
+            None => cx.open_url(url),
+        }
+    }
+}
+
 fn pull_request_link_base(url: &str) -> Option<&str> {
     let number_start = url.find("/pull/")? + "/pull/".len();
     let digits = url[number_start..]

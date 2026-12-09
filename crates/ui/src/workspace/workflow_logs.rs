@@ -4,13 +4,13 @@ pub(crate) use panel::WorkflowLogPanelState;
 
 use gpui::{AppContext, Context, Entity};
 
-use super::AppView;
+use super::PullRequestDetailView;
 use crate::{
     actions::PanelTab,
     workflow_logs::{WorkflowLogUpdate, WorkflowLogView},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn ensure_workflow_log_view(
         &mut self,
         cx: &mut Context<Self>,
@@ -57,9 +57,9 @@ impl AppView {
                     .restore_workflow_jobs(update.jobs.clone());
                 match &update.error {
                     Some(error) => view.report_error(error.clone(), cx),
-                    None => view.status = update.status.clone(),
+                    None => view.set_status(update.status.clone(), cx),
                 }
-                view.cache_current_pull_request_detail_snapshot();
+                view.cache_current_pull_request_detail_snapshot(cx);
                 cx.notify();
             },
         ));

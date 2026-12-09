@@ -28,7 +28,7 @@ async fn inbox_refresh_works_from_the_shortcut_status_bar_and_palette(cx: &mut T
             let mut view = AppView::new_with_github_api(api.clone(), window, cx);
             view.repository_state
                 .select_repository(pull_request.repo.clone());
-            view.set_inbox_rows(vec![pull_request.clone()]);
+            view.set_inbox_rows(vec![pull_request.clone()], cx);
             view
         })
     });
@@ -88,7 +88,7 @@ async fn refresh_shortcut_refreshes_the_open_pull_request(cx: &mut TestAppContex
             let mut view = AppView::new_with_github_api(api.clone(), window, cx);
             view.repository_state
                 .select_repository(pull_request.repo.clone());
-            view.set_inbox_rows(vec![pull_request]);
+            view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
             view
         })
@@ -393,10 +393,17 @@ async fn showing_an_uncached_section_fetches_only_it_and_keeps_the_open_pr(
         )
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.visible_pull_request_indices(), vec![0]);
         assert!(view.is_pull_request_open());
-        assert!(view.selected.detail.details_load.is_loaded());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected
+                .detail
+                .details_load
+                .is_loaded()
+        );
     });
     view.update(cx, |view, cx| {
         view.update_pull_request_inbox_layout(
@@ -422,11 +429,18 @@ async fn showing_an_uncached_section_fetches_only_it_and_keeps_the_open_pr(
         &api.calls()[before.len()..],
         ["list_repository_pull_requests"]
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.visible_pull_request_indices(), vec![1]);
         assert_eq!(view.pull_request_inbox.total_count(), Some(1));
         assert_eq!(view.selected_pull_request_number(), Some(review.number));
-        assert!(view.selected.detail.details_load.is_loaded());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected
+                .detail
+                .details_load
+                .is_loaded()
+        );
     });
 }
 
@@ -515,7 +529,7 @@ async fn closed_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &m
             .select_repository(pull_requests[0].repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.set_inbox_rows(pull_requests.clone());
+        view.set_inbox_rows(pull_requests.clone(), cx);
         view.refresh_pull_requests_light(pull_requests[0].repo.clone(), cx);
     });
     cx.run_until_parked();
@@ -561,18 +575,20 @@ async fn markdown_links_to_loaded_pull_requests_select_them(cx: &mut TestAppCont
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![
-            first_pull_request.clone(),
-            second_pull_request.clone(),
-        ]);
-        view.select_pull_request_row(0);
-        view.open_markdown_link(
-            &OpenMarkdownLink {
-                url: "https://github.com/Acme/App/pull/8/files#diff-1".into(),
-            },
-            window,
+        view.set_inbox_rows(
+            vec![first_pull_request.clone(), second_pull_request.clone()],
             cx,
         );
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.open_markdown_link(
+                &OpenMarkdownLink {
+                    url: "https://github.com/Acme/App/pull/8/files#diff-1".into(),
+                },
+                window,
+                cx,
+            );
+        });
     });
     cx.run_until_parked();
 
@@ -685,7 +701,7 @@ async fn jumping_to_a_graphql_page_resumes_from_the_last_successful_cursor(
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
         view.repository_state.select_repository(first.repo.clone());
-        view.set_inbox_rows(vec![first]);
+        view.set_inbox_rows(vec![first], cx);
         view.pull_request_inbox
             .set_page_info(PullRequestInboxPageInfo {
                 total_count: Some(51),
@@ -742,7 +758,7 @@ async fn jumping_to_a_closed_page_requests_its_rest_page_directly(cx: &mut TestA
         view.repository_state.select_repository(first.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.set_inbox_rows(vec![first.clone()]);
+        view.set_inbox_rows(vec![first.clone()], cx);
         view.pull_request_inbox
             .set_page_info(PullRequestInboxPageInfo {
                 next_cursor: Some(PullRequestPageCursor::RestPage(2)),
@@ -799,10 +815,10 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
         view.repository_state
             .select_repository(open_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![
-            open_pull_request.clone(),
-            second_open_pull_request.clone(),
-        ]);
+        view.set_inbox_rows(
+            vec![open_pull_request.clone(), second_open_pull_request.clone()],
+            cx,
+        );
         view.account.inbox_cache.insert_count(
             PullRequestInboxCacheKey::new(
                 open_pull_request.repo.clone(),
@@ -854,10 +870,10 @@ async fn switching_inbox_mode_with_snapshot_does_not_refetch(cx: &mut TestAppCon
             .select_repository(open_pull_request.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.set_inbox_rows(vec![closed_pull_request.clone()]);
-        view.cache_current_pull_request_inbox_snapshot();
+        view.set_inbox_rows(vec![closed_pull_request.clone()], cx);
+        view.cache_current_pull_request_inbox_snapshot(cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![open_pull_request.clone()]);
+        view.set_inbox_rows(vec![open_pull_request.clone()], cx);
 
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
@@ -975,7 +991,7 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![pull_request.clone()]);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.refresh_pull_requests(pull_request.repo.clone(), cx);
     });
     cx.run_until_parked();
@@ -1018,11 +1034,17 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.set_inbox_rows(vec![pull_request.clone()]);
-        view.select_pull_request_row(0);
-        view.selected.detail.apply_details_success();
-        view.selected.detail.commits_load.succeed();
-        view.review_state.apply_reviews_success();
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.apply_details_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.commits_load.succeed();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.review_state.apply_reviews_success();
+        });
         view.refresh_pull_requests(pull_request.repo, cx);
     });
     cx.run_until_parked();
@@ -1034,10 +1056,17 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
             "enrich_pull_requests_by_node_ids"
         ]
     );
-    view_entity.read_with(cx, |view, _| {
-        assert!(view.selected.detail.details_ready());
-        assert!(view.selected.detail.commits_load.is_finished());
-        assert!(view.review_state.reviews_finished());
+    view_entity.read_with(cx, |view, cx| {
+        assert!(view.detail.read(cx).selected.detail.details_ready());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected
+                .detail
+                .commits_load
+                .is_finished()
+        );
+        assert!(view.detail.read(cx).review_state.reviews_finished());
     });
 }
 
@@ -1065,12 +1094,12 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![pull_request.clone()]);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
+    view_entity.read_with(cx, |view, cx| {
         assert_eq!(
             view.pull_request_inbox.pull_requests[0].merge_state,
             Some(MergeState::Dirty)
@@ -1081,7 +1110,7 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
                 .failed,
             1
         );
-        assert!(view.selected.detail.files().is_empty());
+        assert!(view.detail.read(cx).selected.detail.files().is_empty());
     });
     assert_eq!(api.calls(), vec!["enrich_pull_requests_by_node_ids"]);
 }
@@ -1098,7 +1127,7 @@ async fn visible_pull_request_row_prefetch_only_attempts_each_head_once(cx: &mut
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![pull_request.clone()]);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
     });
@@ -1126,10 +1155,10 @@ async fn inbox_refresh_that_reorders_rows_keeps_the_selected_pull_request(cx: &m
     second.node_id = "pr-node-8".to_string();
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.repository_state.select_repository(first.repo.clone());
-        view.set_inbox_rows(vec![first.clone(), second.clone()]);
-        view.select_pull_request_row(1);
+        view.set_inbox_rows(vec![first.clone(), second.clone()], cx);
+        view.select_pull_request_row(1, cx);
     });
     api.push_open_pull_requests(Ok(vec![second.clone(), first.clone()]));
     view.update(cx, |view, cx| view.reload_pull_request_inbox(cx));

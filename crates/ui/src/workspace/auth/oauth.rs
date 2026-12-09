@@ -5,7 +5,7 @@ use crate::{
     actions::{SignInToGitHub, SwitchGitHubAuthToOAuth},
     workspace::{
         AppView, AuthSwitchStatus,
-        async_updates::AppViewAsyncUpdateExt,
+        async_updates::SessionUpdateExt,
         auth::{
             GITHUB_CREDENTIAL_URL, GITHUB_OAUTH_CLIENT_ID_ENV, github_oauth_client_id,
             save_github_auth_source,

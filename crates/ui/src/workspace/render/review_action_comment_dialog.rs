@@ -9,10 +9,10 @@ use crate::{
     icons::Octicon,
     palette::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
-    workspace::{AppView, ReviewActionCommentTarget},
+    workspace::{PullRequestDetailView, ReviewActionCommentTarget},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn open_review_action_comment_dialog_window(
         &mut self,
         window: &mut Window,

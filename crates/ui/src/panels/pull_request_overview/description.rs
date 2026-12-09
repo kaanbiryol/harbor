@@ -4,9 +4,9 @@ use super::*;
 use crate::icons::Octicon;
 use crate::palette::render_key_hint;
 use crate::panels::render_review_markdown_state;
-use crate::workspace::async_updates::AppViewAsyncUpdateExt;
+use crate::workspace::async_updates::SessionUpdateExt;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let editing = self.selected.description_editing;
 

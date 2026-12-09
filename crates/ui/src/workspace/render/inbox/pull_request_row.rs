@@ -16,7 +16,7 @@ use crate::{
     labels::count_label,
     people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, async_updates::SessionUpdateExt},
 };
 
 fn render_row_signal(signal: PullRequestRowSignal) -> impl IntoElement {

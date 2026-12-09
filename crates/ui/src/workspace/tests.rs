@@ -1,3 +1,4 @@
+use crate::actions::PanelTab;
 use crate::workspace::Overlay;
 use std::sync::Arc;
 
@@ -16,8 +17,9 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
     cx.update(crate::gpui_component::init);
     let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
 
-    view.update(cx, |view, _| {
-        let state = &mut view.review_state;
+    view.update(cx, |view, cx| {
+        let mut detail = view.detail.as_mut(cx);
+        let state = &mut detail.review_state;
         let first = review_thread(ReviewThreadState::Unresolved);
         let mut second = first.clone();
         second.id = "thread-2".to_string();
@@ -99,10 +101,11 @@ fn benchmark_scroll_review_index(cx: &mut TestAppContext) {
 
     cx.update(crate::gpui_component::init);
     let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         const REBUILD_ITERATIONS: u32 = 200;
         const CACHED_ITERATIONS: u32 = 200_000;
-        let state = &mut view.review_state;
+        let mut detail = view.detail.as_mut(cx);
+        let state = &mut detail.review_state;
         for thread_count in [1_000, 10_000] {
             let threads = (1..=thread_count)
                 .map(|line| harbor_domain::ReviewThread {
@@ -173,6 +176,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
                     pull_request
                 })
                 .collect(),
+            cx,
         );
         let patch = std::iter::once("@@ -1,200 +1,200 @@".to_string())
             .chain((0..200).map(|line| format!("+let value_{line} = compute({line});")))
@@ -189,10 +193,18 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
             })
             .collect::<Vec<_>>();
         let diffs = crate::diff::parse_files(&files);
-        view.selected.detail.replace_diff_files(files, diffs);
-        view.selected.detail.apply_details_success();
-        view.selected.detail.files_load.succeed();
-        view.sync_diff_list_items(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.replace_diff_files(files, diffs);
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.apply_details_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.files_load.succeed();
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.sync_diff_list_items(cx);
+        });
     });
 
     let frames = std::env::var("HARBOR_BENCH_FRAMES")
@@ -201,7 +213,9 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
         .unwrap_or(FRAMES);
     for tab in [PanelTab::Overview, PanelTab::Diff, PanelTab::Checks] {
         view_entity.update(cx, |view, cx| {
-            view.active_tab = tab;
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = tab;
+            });
             cx.notify();
         });
         cx.refresh().expect("workspace should render");
@@ -351,24 +365,46 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                 source: GitHubAuthSource::GhCli,
             };
             view.repository_state.select_repository(repository.clone());
-            view.repository_actions_state
-                .reset_for_repository(repository);
-            view.repository_actions_state.workflows_load.start();
-            view.repository_actions_state.runs_load.start();
-            view.set_inbox_rows(vec![pull_request()]);
+            view.update_detail(cx, |detail, _| {
+                detail
+                    .repository_actions_state
+                    .reset_for_repository(repository);
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.repository_actions_state.workflows_load.start();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.repository_actions_state.runs_load.start();
+            });
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected.detail.files_load.start();
-            view.selected.detail.checks_load.start();
-            view.selected.detail.commits_load.start();
-            view.selected.detail.workflows_load.start();
-            view.ensure_workflow_log_view(cx)
-                .unwrap()
-                .update(cx, |logs, cx| {
-                    logs.state.start_loading();
-                    cx.notify();
-                });
-            view.review_state.start_reviews_load();
-            view.active_tab = PanelTab::Diff;
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.files_load.start();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.checks_load.start();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.commits_load.start();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.workflows_load.start();
+            });
+            view.update_detail(cx, |detail, cx| {
+                detail
+                    .ensure_workflow_log_view(cx)
+                    .unwrap()
+                    .update(cx, |logs, cx| {
+                        logs.state.start_loading();
+                        cx.notify();
+                    });
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.review_state.start_reviews_load();
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Diff;
+            });
             cx.notify();
         });
         Root::new(view, window, cx)
@@ -385,7 +421,9 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
         (PanelTab::Logs, "logs-loading"),
     ] {
         view_entity.update(cx, |view, cx| {
-            view.active_tab = tab;
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = tab;
+            });
             cx.notify();
         });
         cx.refresh().expect("panel loading state should render");
@@ -396,7 +434,9 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     }
 
     view_entity.update(cx, |view, cx| {
-        view.active_tab = PanelTab::Actions;
+        view.update_detail(cx, |detail, _| {
+            detail.active_tab = PanelTab::Actions;
+        });
         cx.notify();
     });
     cx.refresh().expect("Actions loading state should render");
@@ -492,19 +532,28 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 login: Some("octocat".into()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
-            view.selected
-                .detail
-                .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
+            view.update_detail(cx, |detail, _| {
+                detail
+                    .selected
+                    .detail
+                    .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
+            });
             let output = format!(
                 "short\n{}",
                 format!("{}\n", "wide output ".repeat(100)).repeat(500)
             );
-            view.selected.detail.log_chunk =
-                Some(Arc::new(harbor_logs::parse_workflow_log(42, &output)));
-            view.active_tab = PanelTab::Logs;
-            view.ensure_workflow_log_view(cx);
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.log_chunk =
+                    Some(Arc::new(harbor_logs::parse_workflow_log(42, &output)));
+            });
+            view.update_detail(cx, |detail, _| {
+                detail.active_tab = PanelTab::Logs;
+            });
+            view.update_detail(cx, |detail, cx| {
+                detail.ensure_workflow_log_view(cx);
+            });
         });
         Root::new(view, window, cx)
     });
@@ -517,6 +566,8 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     assert!(viewport.size.height > px(0.));
     view.read_with(cx, |view, cx| {
         let scroll = &view
+            .detail
+            .read(cx)
             .workflow_log_panel
             .view
             .as_ref()
@@ -549,7 +600,9 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     });
     cx.refresh().unwrap();
     let offset = view.read_with(cx, |view, cx| {
-        view.workflow_log_panel
+        view.detail
+            .read(cx)
+            .workflow_log_panel
             .view
             .as_ref()
             .unwrap()
@@ -564,19 +617,24 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     assert!(offset.x < px(0.), "horizontal wheel input scrolls output");
     assert!(offset.y < px(0.), "vertical wheel input scrolls output");
     view.update(cx, |view, cx| {
-        view.ensure_workflow_log_view(cx)
-            .unwrap()
-            .update(cx, |logs, cx| {
-                logs.state.start_loading();
-                cx.notify();
-            });
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .ensure_workflow_log_view(cx)
+                .unwrap()
+                .update(cx, |logs, cx| {
+                    logs.state.start_loading();
+                    cx.notify();
+                });
+        });
         cx.notify();
     });
     cx.refresh().unwrap();
     assert_eq!(cx.debug_bounds("workflow-log-viewport"), Some(viewport));
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.workflow_log_panel
+            view.detail
+                .read(cx)
+                .workflow_log_panel
                 .view
                 .as_ref()
                 .unwrap()
@@ -590,7 +648,9 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
             offset
         );
         assert_eq!(
-            view.workflow_log_panel
+            view.detail
+                .read(cx)
+                .workflow_log_panel
                 .view
                 .as_ref()
                 .unwrap()
@@ -610,7 +670,7 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
         crate::actions::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_without_startup_tasks(window, cx);
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view
         })
     });
@@ -626,7 +686,9 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
     cx.run_until_parked();
 
     assert!(!view.read_with(cx, |view, _| view.is_overlay_open(Overlay::CommandPalette)));
-    view.read_with(cx, |view, _| assert_eq!(view.active_tab, PanelTab::Checks));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Checks)
+    });
 }
 
 #[gpui::test]
@@ -659,7 +721,7 @@ async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mu
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.open_overlay(Overlay::RepositorySwitcher);
+            view.open_overlay(Overlay::RepositorySwitcher, cx);
             view.repository_state
                 .repository_search_input
                 .update(cx, |input, cx| input.focus(window, cx));
@@ -687,12 +749,12 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
     cx.update(crate::gpui_component::init);
     let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         let in_review = pull_request();
         let mut failing = pull_request();
         failing.number = 2;
         failing.checks_summary.failed = 1;
-        view.set_inbox_rows(vec![in_review, failing]);
+        view.set_inbox_rows(vec![in_review, failing], cx);
         view.pull_request_inbox.set_visible(true);
 
         assert_eq!(

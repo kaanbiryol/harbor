@@ -3,7 +3,7 @@ use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
 use harbor_domain::{Workflow, WorkflowState};
 
 use crate::visual::color;
-use crate::workspace::{AppView, LoadStatus};
+use crate::workspace::{LoadStatus, PullRequestDetailView};
 
 use super::super::{render_error_panel_card, render_loading_skeleton_rows};
 
@@ -11,7 +11,7 @@ pub(super) fn render_workflow_sidebar(
     workflows: &[Workflow],
     load: &LoadStatus,
     list_state: ListState,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let is_loading = load.is_loading();
     let error = load.error();
@@ -100,7 +100,7 @@ fn render_workflow_filter_row(
     title: String,
     subtitle: String,
     active: bool,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let text_color = if active {
         color::text_primary()

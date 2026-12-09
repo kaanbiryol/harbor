@@ -1,15 +1,17 @@
-use crate::workspace::Overlay;
+use crate::workspace::DetailOverlay;
 use std::sync::Arc;
 
-use gpui::{Context, ScrollStrategy};
-use harbor_domain::{PullRequest, StackMergeAction, StackMergeOutcome};
+use gpui::{Context, ScrollStrategy, UniformListScrollHandle};
+use harbor_domain::{PullRequest, PullRequestStack, StackMergeAction, StackMergeOutcome};
 
 use crate::{
     actions::PullRequestActionKind,
-    workspace::{AppView, SelectedPullRequestTaskKind},
+    workspace::{
+        AppView, PullRequestDetailEvent, PullRequestDetailView, SelectedPullRequestTaskKind,
+    },
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn load_selected_pull_request_stack(&mut self, cx: &mut Context<Self>) {
         let Some(pull_request) = self.selected_pull_request() else {
             return;
@@ -17,7 +19,7 @@ impl AppView {
         let Some(membership) = pull_request.stack.as_ref() else {
             self.selected.detail.stack = None;
             self.selected.detail.stack_load.reset();
-            self.close_overlay(Overlay::Stack);
+            self.close_overlay(DetailOverlay::Stack);
             return;
         };
         let number = membership.number;
@@ -50,7 +52,7 @@ impl AppView {
                     Ok(stack) => {
                         view.selected.detail.stack = Some(Arc::new(stack));
                         view.selected.detail.stack_load.succeed();
-                        if view.is_overlay_open(Overlay::Stack) {
+                        if view.is_overlay_open(DetailOverlay::Stack) {
                             view.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
                         }
                     }
@@ -76,23 +78,23 @@ impl AppView {
             cx.notify();
             return;
         }
-        let stack = self.selected.detail.stack.clone();
-        let expanded = self.is_overlay_open(Overlay::Stack);
-        let scroll = self.selected.detail.stack_scroll.clone();
-        let pull_request = match self
-            .pull_request_inbox
-            .row_mut(&pull_request.repo, pull_request.number)
-        {
-            Some(row) => {
-                row.stack = pull_request.stack;
-                row.clone()
-            }
-            None => pull_request,
-        };
-        self.select_pull_request_value(pull_request, cx);
+        cx.emit(PullRequestDetailEvent::SelectStackPullRequest(Box::new(
+            pull_request,
+        )));
+    }
+
+    /// Carries the stack and its popover over to the newly selected member, which belongs to
+    /// the same stack.
+    fn restore_stack_view(
+        &mut self,
+        stack: Option<Arc<PullRequestStack>>,
+        expanded: bool,
+        scroll: UniformListScrollHandle,
+        cx: &mut Context<Self>,
+    ) {
         self.selected.detail.stack = stack;
         if expanded {
-            self.open_overlay(Overlay::Stack);
+            self.open_overlay(DetailOverlay::Stack, cx);
             self.selected.detail.stack_scroll = scroll;
             self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
         }
@@ -232,14 +234,19 @@ impl AppView {
                 match result {
                     Ok(outcome) => {
                         view.action_runtime.finish_pull_request_action();
-                        view.close_overlay(Overlay::Stack);
+                        view.close_overlay(DetailOverlay::Stack);
                         view.reload_pull_request_inbox(cx);
-                        view.status = match outcome {
-                            StackMergeOutcome::Merged => format!("Merged stack #{stack_number}"),
-                            StackMergeOutcome::Enqueued => {
-                                format!("Stack #{stack_number} entered the merge queue")
-                            }
-                        };
+                        view.set_status(
+                            match outcome {
+                                StackMergeOutcome::Merged => {
+                                    format!("Merged stack #{stack_number}")
+                                }
+                                StackMergeOutcome::Enqueued => {
+                                    format!("Stack #{stack_number} entered the merge queue")
+                                }
+                            },
+                            cx,
+                        );
                     }
                     Err(error) => {
                         let message = format!("Stack #{stack_number}: {error}");
@@ -253,5 +260,37 @@ impl AppView {
             cx,
         )
         .detach();
+    }
+}
+
+impl AppView {
+    /// Opens a member of the open pull request's stack, keeping the stack popover as it was.
+    pub(crate) fn select_stack_pull_request(
+        &mut self,
+        pull_request: PullRequest,
+        cx: &mut Context<Self>,
+    ) {
+        let pull_request = match self
+            .pull_request_inbox
+            .row_mut(&pull_request.repo, pull_request.number)
+        {
+            Some(row) => {
+                row.stack = pull_request.stack;
+                row.clone()
+            }
+            None => pull_request,
+        };
+        let (stack, expanded, scroll) = {
+            let detail = self.detail.read(cx);
+            (
+                detail.selected.detail.stack.clone(),
+                detail.is_overlay_open(DetailOverlay::Stack),
+                detail.selected.detail.stack_scroll.clone(),
+            )
+        };
+        self.select_pull_request_value(pull_request, cx);
+        self.detail.update(cx, |detail, cx| {
+            detail.restore_stack_view(stack, expanded, scroll, cx);
+        });
     }
 }

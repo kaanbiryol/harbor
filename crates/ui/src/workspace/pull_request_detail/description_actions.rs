@@ -4,10 +4,12 @@ use gpui::{Context, Window};
 
 use crate::{
     markdown::tasks::set_task_checked,
-    workspace::{AppView, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt},
+    workspace::{
+        PullRequestDetailCacheKey, PullRequestDetailView, async_updates::SessionUpdateExt,
+    },
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn start_pull_request_description_edit(
         &mut self,
         window: &mut Window,
@@ -111,7 +113,7 @@ impl AppView {
         };
 
         let detail_key = self.selected_pull_request_detail_key();
-        self.set_pull_request_body(&node_id, detail_key.as_ref(), Some(body.clone()));
+        self.set_pull_request_body(&node_id, detail_key.as_ref(), Some(body.clone()), cx);
         self.submit_pull_request_description(body, Some(previous_body), window, cx);
     }
 
@@ -120,10 +122,13 @@ impl AppView {
         node_id: &str,
         detail_key: Option<&PullRequestDetailCacheKey>,
         body: Option<String>,
+        cx: &mut Context<Self>,
     ) {
+        let node_id = node_id.to_string();
         self.update_pull_request(
-            |pull_request| pull_request.node_id == node_id,
-            |pull_request| pull_request.body = body.clone(),
+            move |pull_request| pull_request.node_id == node_id,
+            move |pull_request| pull_request.body = body.clone(),
+            cx,
         );
         if let Some(detail_key) = detail_key {
             self.overview_state.invalidate_description(detail_key);
@@ -187,6 +192,7 @@ impl AppView {
                                     &pull_request_node_id,
                                     detail_key.as_ref(),
                                     (!body.is_empty()).then_some(body),
+                                    cx,
                                 );
                                 view.selected.description_editing = false;
                                 view.pull_request_editor.description_input.update(
@@ -196,8 +202,10 @@ impl AppView {
                                     },
                                 );
                             }
-                            view.status =
-                                format!("Saved description for PR #{pull_request_number}");
+                            view.set_status(
+                                format!("Saved description for PR #{pull_request_number}"),
+                                cx,
+                            );
                         }
                         Err(error) => {
                             let message = format!(
@@ -210,6 +218,7 @@ impl AppView {
                                     &pull_request_node_id,
                                     detail_key.as_ref(),
                                     restore_body,
+                                    cx,
                                 );
                             }
                             view.report_error(message, cx);

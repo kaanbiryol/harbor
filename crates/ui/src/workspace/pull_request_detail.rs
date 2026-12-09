@@ -12,7 +12,7 @@ use harbor_domain::{MergeState, PullRequest, RepoId};
 use crate::{
     actions::PanelTab,
     workspace::{
-        AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
         reviews::{ReviewDataLoadMode, ReviewDataLoadTarget},
     },
 };
@@ -59,18 +59,23 @@ impl SelectedPullRequestLoad {
     }
 }
 
-impl AppView {
-    pub(super) fn restore_cached_pull_request_metadata(&mut self, mut detail: PullRequest) {
+impl PullRequestDetailView {
+    pub(super) fn restore_cached_pull_request_metadata(
+        &mut self,
+        mut detail: PullRequest,
+        cx: &mut Context<Self>,
+    ) {
         // A cached detail can predate the inbox's stack membership.
         detail.stack = self
             .selected_pull_request()
             .and_then(|selected| selected.stack.clone());
-        self.replace_selected_pull_request_preserving_row_fields(detail);
+        self.replace_selected_pull_request_preserving_row_fields(detail, cx);
     }
 
     pub(crate) fn replace_selected_pull_request_preserving_row_fields(
         &mut self,
         mut detail: PullRequest,
+        cx: &mut Context<Self>,
     ) {
         let Some(selected) = self.selected_pull_request() else {
             return;
@@ -93,7 +98,8 @@ impl AppView {
             detail.created_at = selected.created_at;
         }
 
-        self.update_selected_pull_request(|selected| *selected = detail.clone());
+        let replacement = detail.clone();
+        self.update_selected_pull_request(move |selected| *selected = replacement.clone(), cx);
         if description_changed {
             self.overview_state.invalidate_description(&detail_key);
         }
@@ -114,14 +120,14 @@ impl AppView {
         let reload_reviews =
             self.review_state.reviews_loading() || self.review_state.reviews_finished();
         let load = SelectedPullRequestLoad::from_pull_request(&detail);
-        self.replace_selected_pull_request_preserving_row_fields(detail);
+        self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
         if head_changed {
             self.reset_selected_pull_request_detail_state(load.number, cx);
         }
         self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
-        self.mark_sync_success(harbor_sync::SyncTarget::SelectedPullRequestMetadata);
+        self.mark_sync_success(harbor_sync::SyncTarget::SelectedPullRequestMetadata, cx);
 
         if head_changed {
             self.load_active_panel_data_if_needed(cx);
@@ -269,9 +275,12 @@ impl AppView {
     }
 
     fn reset_selected_pull_request_detail_state(&mut self, number: u64, cx: &mut Context<Self>) {
-        self.clear_selected_pull_request_detail_state();
+        self.clear_selected_pull_request_detail_state(cx);
         self.sync_diff_list_items(cx);
-        self.status = format!("Loading PR #{number} details and changed files");
+        self.set_status(
+            format!("Loading PR #{number} details and changed files"),
+            cx,
+        );
     }
 
     fn spawn_selected_review_data_loader(
@@ -299,7 +308,7 @@ impl AppView {
         detail_key: PullRequestDetailCacheKey,
         update_error_context: &'static str,
         load: impl Future<Output = T> + Send + 'static,
-        apply: impl FnOnce(&mut AppView, T, &mut Context<AppView>) + 'static,
+        apply: impl FnOnce(&mut PullRequestDetailView, T, &mut Context<PullRequestDetailView>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let task = self.spawn_in_session(
@@ -310,7 +319,7 @@ impl AppView {
                     return;
                 }
                 apply(view, result, cx);
-                view.cache_current_pull_request_detail_snapshot();
+                view.cache_current_pull_request_detail_snapshot(cx);
             },
             cx,
         );

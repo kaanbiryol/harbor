@@ -172,7 +172,7 @@ impl AppView {
         value: String,
         cx: &mut Context<Self>,
     ) {
-        self.cache_current_pull_request_inbox_snapshot();
+        self.cache_current_pull_request_inbox_snapshot(cx);
         self.inbox_ui.filters.toggle(facet, value);
         self.after_pull_request_filter_change(cx);
     }
@@ -183,13 +183,13 @@ impl AppView {
         value: &str,
         cx: &mut Context<Self>,
     ) {
-        self.cache_current_pull_request_inbox_snapshot();
+        self.cache_current_pull_request_inbox_snapshot(cx);
         self.inbox_ui.filters.remove(facet, value);
         self.after_pull_request_filter_change(cx);
     }
 
     pub(crate) fn clear_pull_request_filters(&mut self, cx: &mut Context<Self>) {
-        self.cache_current_pull_request_inbox_snapshot();
+        self.cache_current_pull_request_inbox_snapshot(cx);
         self.inbox_ui.filters.clear();
         self.after_pull_request_filter_change(cx);
     }
@@ -207,10 +207,9 @@ impl AppView {
 
     pub(super) fn refresh_changed_pull_request_inbox(&mut self, cx: &mut Context<Self>) {
         if let Some(key) = self.current_pull_request_inbox_key() {
-            self.tasks.cancel_selected_pull_request_tasks();
             self.pull_request_inbox.clear_rows();
-            self.clear_selected_pull_request_detail_state();
-            self.selection_state.clear_pull_request();
+            self.clear_selected_pull_request_detail_state(cx);
+            self.set_selected_pull_request(None, cx);
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);

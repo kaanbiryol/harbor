@@ -16,8 +16,8 @@ use super::region::WorkspaceRegion;
 impl AppView {
     pub(super) fn render_inbox(
         &self,
-        header: Entity<WorkspaceRegion>,
-        rows: Entity<WorkspaceRegion>,
+        header: Entity<WorkspaceRegion<AppView>>,
+        rows: Entity<WorkspaceRegion<AppView>>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let current_mode = self.pull_request_inbox.mode();

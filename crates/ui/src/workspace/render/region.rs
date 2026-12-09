@@ -3,32 +3,34 @@ use gpui::{
     prelude::*,
 };
 
-use crate::workspace::{AppView, log_entity_update_error};
+use crate::workspace::{AppView, PullRequestDetailView, log_entity_update_error};
 
-type RenderRegion = fn(&mut AppView, &mut Context<AppView>) -> AnyElement;
-
-/// A cached slice of the workspace rendered as its own view. Scrolling a list notifies
-/// the view that renders it, so keeping each scrollable area in its own view means a
-/// scroll frame only rebuilds that area instead of the whole workspace.
-pub(crate) struct WorkspaceRegion {
-    workspace: WeakEntity<AppView>,
-    render: RenderRegion,
+/// A cached slice of a view rendered as its own view. Scrolling a list notifies the view
+/// that renders it, so keeping each scrollable area in its own view means a scroll frame
+/// only rebuilds that area instead of the whole window.
+pub(crate) struct WorkspaceRegion<V: 'static> {
+    source: WeakEntity<V>,
+    render: fn(&mut V, &mut Context<V>) -> AnyElement,
     _subscription: Subscription,
 }
 
-impl WorkspaceRegion {
-    fn new(workspace: &Entity<AppView>, render: RenderRegion, cx: &mut Context<Self>) -> Self {
+impl<V: 'static> WorkspaceRegion<V> {
+    fn new(
+        source: &Entity<V>,
+        render: fn(&mut V, &mut Context<V>) -> AnyElement,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
-            workspace: workspace.downgrade(),
+            source: source.downgrade(),
             render,
-            _subscription: cx.observe(workspace, |_, _, cx| cx.notify()),
+            _subscription: cx.observe(source, |_, _, cx| cx.notify()),
         }
     }
 }
 
-impl Render for WorkspaceRegion {
+impl<V: 'static> Render for WorkspaceRegion<V> {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.workspace.update(cx, self.render) {
+        let content = match self.source.update(cx, self.render) {
             Ok(content) => Some(content),
             Err(error) => {
                 log_entity_update_error("failed to render workspace region", error);
@@ -41,12 +43,10 @@ impl Render for WorkspaceRegion {
 }
 
 pub(crate) struct WorkspaceRegions {
-    pub(super) inbox_sidebar: Entity<WorkspaceRegion>,
+    pub(super) inbox_sidebar: Entity<WorkspaceRegion<AppView>>,
     // The refresh spinner requests animation frames without invalidating the rows.
-    pub(super) inbox_header: Entity<WorkspaceRegion>,
-    pub(super) inbox_rows: Entity<WorkspaceRegion>,
-    pub(super) changed_files: Entity<WorkspaceRegion>,
-    pub(super) panel: Entity<WorkspaceRegion>,
+    pub(super) inbox_header: Entity<WorkspaceRegion<AppView>>,
+    pub(super) inbox_rows: Entity<WorkspaceRegion<AppView>>,
 }
 
 impl WorkspaceRegions {
@@ -77,16 +77,29 @@ impl WorkspaceRegions {
                     cx,
                 )
             }),
+        }
+    }
+}
+
+pub(crate) struct DetailRegions {
+    pub(super) changed_files: Entity<WorkspaceRegion<PullRequestDetailView>>,
+    pub(super) panel: Entity<WorkspaceRegion<PullRequestDetailView>>,
+}
+
+impl DetailRegions {
+    pub(super) fn new(cx: &mut Context<PullRequestDetailView>) -> Self {
+        let detail = cx.entity();
+        Self {
             changed_files: cx.new(|cx| {
                 WorkspaceRegion::new(
-                    &workspace,
+                    &detail,
                     |view, cx| view.render_changed_files_sidebar(cx).into_any_element(),
                     cx,
                 )
             }),
             panel: cx.new(|cx| {
                 WorkspaceRegion::new(
-                    &workspace,
+                    &detail,
                     |view, cx| {
                         let pull_request = view.selected_pull_request().cloned();
                         view.render_panel(pull_request.as_ref(), cx)

@@ -7,7 +7,7 @@ use crate::{
         render_review_thread_status_pill,
     },
     visual::color,
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 pub(crate) use crate::panels::review::thread_chrome::review_thread_ui_state;
@@ -19,7 +19,7 @@ pub(super) struct ReviewThreadHeaderState {
     pub(super) reply_button_disabled: bool,
     pub(super) action_running: bool,
     pub(super) can_toggle_resolution: bool,
-    pub(super) view_entity: Entity<AppView>,
+    pub(super) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(super) fn render_review_thread_header(state: ReviewThreadHeaderState) -> impl IntoElement {

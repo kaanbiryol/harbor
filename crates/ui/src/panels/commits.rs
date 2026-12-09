@@ -11,7 +11,7 @@ use crate::{
     date_time::natural_time_label,
     icons::Octicon,
     visual::{color, font},
-    workspace::{AppView, LoadStatus, async_updates::AppViewAsyncUpdateExt},
+    workspace::{LoadStatus, PullRequestDetailView, async_updates::SessionUpdateExt},
 };
 
 use super::{
@@ -27,7 +27,7 @@ pub(crate) struct CommitsPanelRenderInput<'a> {
 
 pub(crate) fn render_commits_panel(
     input: CommitsPanelRenderInput<'_>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let CommitsPanelRenderInput {
         commits,
@@ -95,7 +95,10 @@ pub(crate) fn render_commits_panel(
         })
 }
 
-fn render_commit_row(commit: &PullRequestCommit, cx: &mut Context<AppView>) -> gpui::AnyElement {
+fn render_commit_row(
+    commit: &PullRequestCommit,
+    cx: &mut Context<PullRequestDetailView>,
+) -> gpui::AnyElement {
     let subject = commit.subject().to_string();
     let short_sha = short_commit_sha(&commit.sha).to_string();
     let time = commit.authored_at.map(natural_time_label);

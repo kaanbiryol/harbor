@@ -5,7 +5,7 @@ use harbor_domain::RepoId;
 
 use crate::{
     actions::{CheckoutPullRequest, ChooseLocalCheckout},
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, async_updates::SessionUpdateExt},
 };
 
 impl AppView {
@@ -103,7 +103,9 @@ impl AppView {
                                 repository.full_name(),
                                 repo_path.display()
                             );
-                            view.refresh_owned_file_filters(cx);
+                            view.update_detail(cx, |detail, cx| {
+                                detail.refresh_owned_file_filters(cx)
+                            });
                         }
                         Err(error) => {
                             view.repository_state.set_error(error.clone());

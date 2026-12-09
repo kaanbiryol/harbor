@@ -2,7 +2,7 @@ use crate::gpui_component::input::{InputEvent, TextareaState};
 use gpui::{Context, Entity, Window};
 use harbor_domain::{ReviewCommentRange, ReviewSide};
 
-use crate::{actions::PanelTab, workspace::AppView};
+use crate::{actions::PanelTab, workspace::PullRequestDetailView};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewLineTarget {
@@ -233,7 +233,7 @@ impl ReviewComposerState {
     }
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn start_review_line_selection(
         &mut self,
         target: ReviewLineTarget,
@@ -286,12 +286,12 @@ impl AppView {
                     .review_composer_state
                     .open_inline(composer, selection);
                 self.review_state.clear_review_comment_error();
-                self.status = format!("Opened review composer for {label}");
+                self.set_status(format!("Opened review composer for {label}"), cx);
             }
             Err(message) => {
                 self.review_state.review_composer_state.clear();
                 self.review_state.set_review_comment_error(message.clone());
-                self.status = message;
+                self.set_status(message, cx);
             }
         }
 

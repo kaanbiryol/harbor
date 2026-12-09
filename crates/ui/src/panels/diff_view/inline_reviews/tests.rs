@@ -5,7 +5,7 @@ use gpui::{
 
 use crate::test_fixtures::review_thread as test_review_thread;
 use crate::workspace::{
-    AppView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+    PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
     test_support::init_test_theme,
 };
 
@@ -85,7 +85,7 @@ async fn comment_edit_cancel_exits_edit_mode(cx: &mut TestAppContext) {
 fn init_visual_review_test(
     cx: &mut TestAppContext,
 ) -> (
-    Entity<AppView>,
+    Entity<PullRequestDetailView>,
     Entity<InlineReviewThreadHarness>,
     &mut VisualTestContext,
 ) {
@@ -94,7 +94,13 @@ fn init_visual_review_test(
     let mut view_entity = None;
     let mut harness_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
+        let view = cx.new(|cx| {
+            PullRequestDetailView::new(
+                std::sync::Arc::new(crate::workspace::test_support::FakeGitHubApi::signed_out()),
+                window,
+                cx,
+            )
+        });
         let harness = cx.new(|_| InlineReviewThreadHarness {
             view_entity: view.clone(),
             thread: review_thread(),
@@ -105,7 +111,7 @@ fn init_visual_review_test(
     });
 
     (
-        view_entity.expect("test AppView should be created"),
+        view_entity.expect("test detail view should be created"),
         harness_entity.expect("test inline review harness should be created"),
         cx,
     )
@@ -117,7 +123,7 @@ fn render_inline_review_harness(cx: &mut VisualTestContext) {
 }
 
 struct InlineReviewThreadHarness {
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
     thread: ReviewThread,
 }
 

@@ -10,12 +10,12 @@ use crate::{
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
     visual::{Tone, color},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 use super::inbox::pull_request_row::render_check_indicator;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_panel_tabs(
         &self,
         show_counts: bool,

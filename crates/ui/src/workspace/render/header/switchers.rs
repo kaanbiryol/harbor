@@ -83,7 +83,7 @@ impl AppView {
                             return;
                         }
 
-                        view.set_overlay_open(Overlay::RepositorySwitcher, *open);
+                        view.set_overlay_open(Overlay::RepositorySwitcher, *open, cx);
                         if *open {
                             view.status = "Repository search opened".to_string();
                             view.repository_state.repository_search_input.update(
@@ -202,7 +202,7 @@ impl AppView {
                                                 choice.clone(),
                                                 cx,
                                             );
-                                            view.close_transient_ui();
+                                            view.close_transient_ui(cx);
                                             cx.notify();
                                         });
                                         popover.update(cx, |popover, cx| {

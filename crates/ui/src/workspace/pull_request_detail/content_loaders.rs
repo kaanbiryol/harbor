@@ -7,14 +7,14 @@ use harbor_sync::{SyncTarget, refresh_pull_request_files, refresh_pull_request_m
 use crate::{
     diff::{ParsedDiff, parse_files},
     workspace::{
-        AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
-        async_updates::AppViewAsyncUpdateExt, pull_request_detail::SelectedPullRequestLoad,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+        async_updates::SessionUpdateExt, pull_request_detail::SelectedPullRequestLoad,
     },
 };
 
 type PullRequestFilesResult = harbor_github::Result<(Vec<DiffFile>, Vec<Option<ParsedDiff>>)>;
 
-impl AppView {
+impl PullRequestDetailView {
     pub(in crate::workspace) fn spawn_pull_request_metadata_loader(
         &mut self,
         load: SelectedPullRequestLoad,
@@ -38,16 +38,16 @@ impl AppView {
                     .await
             },
             move |view, refresh, cx| {
-                view.report_cache_error(refresh.cache_error);
+                view.report_cache_error(refresh.cache_error, cx);
                 match refresh.result {
                     Ok(detail) => {
                         view.apply_pull_request_metadata(detail, cx);
-                        view.status = format!("Loaded PR #{number} details");
+                        view.set_status(format!("Loaded PR #{number} details"), cx);
                     }
                     Err(error) => {
-                        view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata);
+                        view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata, cx);
                         view.selected.detail.details_load.fail(error.to_string());
-                        view.status = format!("Failed to load PR #{number} details");
+                        view.set_status(format!("Failed to load PR #{number} details"), cx);
                     }
                 }
             },
@@ -148,7 +148,7 @@ impl AppView {
         }
         let number = detail_key.number();
 
-        self.report_cache_error(cache_error);
+        self.report_cache_error(cache_error, cx);
         let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());
         match result {
             Ok((files, diffs)) => {
@@ -173,7 +173,7 @@ impl AppView {
                     .scroll_to_item(row_index, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
                 self.selected.detail.files_load.succeed();
-                self.status = format!("Loaded {count} changed files for PR #{number}");
+                self.set_status(format!("Loaded {count} changed files for PR #{number}"), cx);
             }
             Err(error) => {
                 self.selected.detail.clear_diff_files();
@@ -195,11 +195,11 @@ impl AppView {
                 self.file_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
                 self.selected.detail.files_load.fail(error.to_string());
-                self.status = format!("Failed to load changed files for PR #{number}");
+                self.set_status(format!("Failed to load changed files for PR #{number}"), cx);
             }
         }
 
-        self.cache_current_pull_request_detail_snapshot();
+        self.cache_current_pull_request_detail_snapshot(cx);
         cx.notify();
         files_for_syntax
     }

@@ -212,24 +212,10 @@ impl AppView {
             self.clear_pull_request_search();
         }
 
-        self.cache_current_pull_request_inbox_snapshot();
-        self.repository_actions_state
-            .reset_for_repository(repo.clone());
-        if !same_repository {
-            self.tasks.cancel_repository_actions_tasks();
-            self.panel_list_state
-                .action_workflows
-                .scroll_to(gpui::ListOffset {
-                    item_ix: 0,
-                    offset_in_item: gpui::px(0.0),
-                });
-            self.panel_list_state
-                .action_runs
-                .scroll_to(gpui::ListOffset {
-                    item_ix: 0,
-                    offset_in_item: gpui::px(0.0),
-                });
-        }
+        self.cache_current_pull_request_inbox_snapshot(cx);
+        self.update_detail(cx, |detail, _| {
+            detail.reset_repository_actions(repo.clone(), same_repository);
+        });
 
         if !same_inbox {
             self.reset_pull_request_filters();
@@ -260,7 +246,7 @@ impl AppView {
         self.pull_request_inbox.set_mode(mode);
         if !same_inbox {
             self.pull_request_inbox.clear_rows();
-            self.selection_state.clear_pull_request();
+            self.set_selected_pull_request(None, cx);
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);
@@ -272,16 +258,7 @@ impl AppView {
         self.pull_request_inbox.start_loading();
 
         if refresh_intent.resets_detail_state() {
-            self.clear_detail_errors();
-
-            self.action_runtime.clear_errors();
-            self.tasks.cancel_selected_pull_request_tasks();
-            self.clear_review_data_state();
-            self.review_state.clear_submission_errors();
-            self.selected.changed_files.reset();
-            self.clear_detail_loaded_state();
-
-            self.sync_diff_list_items(cx);
+            self.update_detail(cx, |detail, cx| detail.reset_for_inbox_reload(cx));
         }
 
         self.status = pull_request_inbox_loading_status(&repo, mode);
@@ -440,15 +417,14 @@ impl AppView {
             Err(error) => {
                 let mut status = pull_request_inbox_failed_status(&repo, mode);
                 if mode != PullRequestInboxMode::Open || self.selected_pull_request().is_none() {
-                    self.clear_detail_loaded_state();
+                    self.update_detail(cx, |detail, _| detail.clear_detail_loaded_state());
                 }
 
                 self.pull_request_inbox.load.fail(error.to_string());
                 if !self.pull_request_inbox.pull_requests.is_empty() {
                     status = format!("{status}; showing existing data");
                 } else {
-                    self.clear_selected_pull_request_detail_state();
-                    self.selection_state.clear_pull_request();
+                    self.clear_selected_pull_request(cx);
                     self.inbox_ui
                         .list_scroll
                         .scroll_to_item(0, ScrollStrategy::Top);
@@ -485,7 +461,7 @@ impl AppView {
                 let first = *self.visible_pull_request_indices().first()?;
                 self.pull_request_inbox.pull_requests.get(first).cloned()
             });
-        self.selection_state.set_pull_request(selected);
+        self.set_selected_pull_request(selected, cx);
         self.account
             .inbox_cache
             .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
@@ -495,10 +471,10 @@ impl AppView {
                     .is_some_and(|pull_request| &pull_request.head_sha == head)
             });
         if !same_head && self.selected_pull_request().is_some() {
-            self.clear_selected_pull_request_detail_state();
+            self.clear_selected_pull_request_detail_state(cx);
             self.load_selected_pull_request(cx);
         } else {
-            self.cache_current_pull_request_inbox_snapshot();
+            self.cache_current_pull_request_inbox_snapshot(cx);
         }
         let info = self.pull_request_inbox.page_info();
         self.status = pull_request_inbox_loaded_status(
@@ -550,7 +526,7 @@ impl AppView {
                 })
             })
             .or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
-        self.selection_state.set_pull_request(selected);
+        self.set_selected_pull_request(selected, cx);
 
         let selected_head_unchanged =
             previous_selected
@@ -563,7 +539,7 @@ impl AppView {
                 });
 
         if !same_inbox || !selected_head_unchanged {
-            self.clear_selected_pull_request_detail_state();
+            self.clear_selected_pull_request_detail_state(cx);
         }
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
@@ -571,7 +547,7 @@ impl AppView {
         if load_selected_detail && (!same_inbox || !selected_head_unchanged) {
             self.load_selected_pull_request(cx);
         } else {
-            self.cache_current_pull_request_inbox_snapshot();
+            self.cache_current_pull_request_inbox_snapshot(cx);
         }
     }
 

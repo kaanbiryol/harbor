@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use crate::diff::{DiffHunk, DiffLineKind};
-use crate::workspace::{AppView, test_support::init_test_theme};
+use crate::workspace::{PullRequestDetailView, test_support::init_test_theme};
 
 use super::super::DIFF_ROW_HEIGHT;
 
@@ -43,7 +43,13 @@ fn init_visual_diff_line_test(
     init_test_theme(cx);
 
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
+        let view = cx.new(|cx| {
+            PullRequestDetailView::new(
+                std::sync::Arc::new(crate::workspace::test_support::FakeGitHubApi::signed_out()),
+                window,
+                cx,
+            )
+        });
         let harness = cx.new(|_| DiffLineHarness {
             view_entity: view,
             code_font_size,
@@ -55,7 +61,7 @@ fn init_visual_diff_line_test(
 }
 
 struct DiffLineHarness {
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
     code_font_size: f32,
 }
 

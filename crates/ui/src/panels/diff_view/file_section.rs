@@ -6,7 +6,7 @@ use crate::{
     file_icons::render_file_icon,
     icons::Octicon,
     visual::{color, font},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 use super::super::{render_diff_stats, render_file_review_button};
@@ -20,7 +20,7 @@ pub(super) fn render_diff_file_section_header(
     reviewed: bool,
     expanded: bool,
     sticky: bool,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 ) -> AnyElement {
     let header_id = if sticky {
         format!("sticky-diff-file-header-{file_index}")

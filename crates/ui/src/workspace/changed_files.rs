@@ -19,11 +19,11 @@ use crate::{
 };
 
 use super::{
-    AppView, ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailCacheKey,
+    ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailCacheKey, PullRequestDetailView,
     changed_file_type_filters,
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn active_file(&self) -> Option<&DiffFile> {
         self.selected.detail.files().get(self.active_file_index())
     }
@@ -225,7 +225,7 @@ impl AppView {
             if let Some(item_index) = self.diff_item_index_for_file(index) {
                 self.scroll_diff_list_to_item(item_index);
             }
-            self.status = format!("Selected {path}");
+            self.set_status(format!("Selected {path}"), cx);
         }
 
         cx.notify();
@@ -238,11 +238,12 @@ impl AppView {
         };
 
         let path = file.path.clone();
-        self.status = if self.selected.changed_files.toggle_diff_section(&path) {
+        let status = if self.selected.changed_files.toggle_diff_section(&path) {
             format!("Expanded {path}")
         } else {
             format!("Collapsed {path}")
         };
+        self.set_status(status, cx);
 
         self.sync_diff_list_items(cx);
         cx.notify();
@@ -288,8 +289,10 @@ impl AppView {
             return;
         };
         if pull_request.node_id.is_empty() {
-            self.status =
-                "Cannot sync file viewed state without a pull request node ID".to_string();
+            self.set_status(
+                "Cannot sync file viewed state without a pull request node ID".to_string(),
+                cx,
+            );
             cx.notify();
             return;
         }

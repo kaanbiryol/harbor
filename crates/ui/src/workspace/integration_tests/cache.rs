@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{Context, TestAppContext};
 use harbor_domain::{FileStatus, PullRequestStackMembership, RepoId};
 use harbor_sync::SyncTarget;
 
@@ -20,9 +20,11 @@ use super::init_workspace_service_test;
 async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext) {
     let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        mark_detail_sections_loaded(view);
-        view.cache_current_pull_request_detail_snapshot();
+        view.set_inbox_rows(vec![pull_request()], cx);
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
 
         let membership = PullRequestStackMembership {
             number: 41,
@@ -30,8 +32,10 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
             size: 4,
             base_ref: "main".into(),
         };
-        view.update_inbox_row(0, |row| row.stack = Some(membership.clone()));
-        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        view.update_inbox_row(0, |row| row.stack = Some(membership.clone()), cx);
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
         assert_eq!(
             view.selected_pull_request()
                 .and_then(|pr| pr.stack.as_ref()),
@@ -44,16 +48,24 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
 async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppContext) {
     let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
     view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        mark_detail_sections_loaded(view);
-        view.cache_current_pull_request_detail_snapshot();
+        view.set_inbox_rows(vec![pull_request()], cx);
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
 
         view.sync_runtime
             .mark_success(SyncTarget::SelectedPullRequestChecks);
         view.sync_runtime.mark_success(SyncTarget::ActiveInbox);
-        view.review_action_comment.target = Some(ReviewActionCommentTarget::Approve);
+        view.update_detail(cx, |detail, _| {
+            detail.review_action_comment.target = Some(ReviewActionCommentTarget::Approve);
+        });
 
-        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
+    });
+    view.read_with(cx, |view, cx| {
         assert!(
             view.sync_runtime
                 .sync_state(SyncTarget::SelectedPullRequestChecks)
@@ -64,7 +76,7 @@ async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppC
                 .sync_state(SyncTarget::ActiveInbox)
                 .is_some()
         );
-        assert_eq!(view.review_action_comment.target, None);
+        assert_eq!(view.detail.read(cx).review_action_comment.target, None);
     });
 }
 
@@ -74,35 +86,53 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.selected.detail.replace_diff_files(
-            vec![
-                diff_file("src/a.rs", FileStatus::Modified),
-                diff_file("src/b.rs", FileStatus::Modified),
-            ],
-            vec![None, None],
-        );
-        let cached_files = view.selected.detail.shared_files();
-        mark_detail_sections_loaded(view);
-        view.selection_state.set_diff_position(1, 4);
-        view.active_tab = PanelTab::Diff;
-        view.cache_current_pull_request_detail_snapshot();
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.replace_diff_files(
+                vec![
+                    diff_file("src/a.rs", FileStatus::Modified),
+                    diff_file("src/b.rs", FileStatus::Modified),
+                ],
+                vec![None, None],
+            );
+        });
+        let cached_files = view.detail.read(cx).selected.detail.shared_files();
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.set_diff_position(1, 4);
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.active_tab = PanelTab::Diff;
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
 
-        view.selected.detail.replace_diff_files(
-            vec![diff_file("src/other.rs", FileStatus::Modified)],
-            vec![None],
-        );
-        view.selection_state.set_diff_position(0, 0);
-        view.active_tab = PanelTab::Checks;
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.replace_diff_files(
+                vec![diff_file("src/other.rs", FileStatus::Modified)],
+                vec![None],
+            );
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.set_diff_position(0, 0);
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.active_tab = PanelTab::Checks;
+        });
 
-        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
         assert!(Arc::ptr_eq(
             &cached_files,
-            &view.selected.detail.shared_files()
+            &view.detail.read(cx).selected.detail.shared_files()
         ));
         assert_eq!(
-            view.selected
+            view.detail
+                .read(cx)
+                .selected
                 .detail
                 .files()
                 .iter()
@@ -110,9 +140,17 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
                 .collect::<Vec<_>>(),
             vec!["src/a.rs", "src/b.rs"]
         );
-        assert_eq!(view.active_file_index(), 1);
-        assert_eq!(view.active_hunk_index(), 4);
-        assert_eq!(view.active_tab, PanelTab::Diff);
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_file_index()),
+            1
+        );
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_hunk_index()),
+            4
+        );
+        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Diff);
+    });
+    view_entity.read_with(cx, |view, _| {
         assert_eq!(view.status, "Showing cached PR #7 details");
     });
     cx.run_until_parked();
@@ -126,38 +164,64 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
-        view.selected
-            .changed_files
-            .reviewed_file_paths
-            .insert("src/a.rs".to_string());
-        mark_detail_sections_loaded(view);
-        view.active_tab = PanelTab::Diff;
-        view.cache_current_pull_request_detail_snapshot();
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .reviewed_file_paths
+                .insert("src/a.rs".to_string());
+        });
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.active_tab = PanelTab::Diff;
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
 
         let stale_files = vec![patched_file("src/other.rs")];
-        view.selected
-            .detail
-            .replace_diff_files(stale_files.clone(), parse_files(&stale_files));
-        view.selected.changed_files.reviewed_file_paths.clear();
-        view.sync_diff_list_items(cx);
-        assert_eq!(file_headers(&view.diff_list_items), vec![0]);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(stale_files.clone(), parse_files(&stale_files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.changed_files.reviewed_file_paths.clear();
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.sync_diff_list_items(cx);
+        });
+        assert_eq!(file_headers(&view.detail.read(cx).diff_list_items), vec![0]);
 
-        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
-        assert_eq!(file_headers(&view.diff_list_items), vec![0, 1]);
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
+        assert_eq!(
+            file_headers(&view.detail.read(cx).diff_list_items),
+            vec![0, 1]
+        );
         assert!(
             !view
+                .detail
+                .read(cx)
                 .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );
         assert!(
-            view.diff_list_items
+            view.detail
+                .read(cx)
+                .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 1, .. }))
         );
@@ -173,61 +237,100 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
-        view.selected
-            .changed_files
-            .reviewed_file_paths
-            .insert("src/a.rs".to_string());
-        view.selected
-            .changed_files
-            .expanded_diff_file_paths
-            .insert("src/a.rs".to_string());
-        view.selected
-            .changed_files
-            .collapsed_diff_file_paths
-            .insert("src/b.rs".to_string());
-        mark_detail_sections_loaded(view);
-        view.cache_current_pull_request_detail_snapshot();
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .reviewed_file_paths
+                .insert("src/a.rs".to_string());
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .expanded_diff_file_paths
+                .insert("src/a.rs".to_string());
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .collapsed_diff_file_paths
+                .insert("src/b.rs".to_string());
+        });
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot(cx);
+        });
 
-        view.selected.changed_files.reviewed_file_paths.clear();
-        view.selected.changed_files.expanded_diff_file_paths.clear();
-        view.selected
-            .changed_files
-            .collapsed_diff_file_paths
-            .clear();
-        view.sync_diff_list_items(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.changed_files.reviewed_file_paths.clear();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .expanded_diff_file_paths
+                .clear();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .collapsed_diff_file_paths
+                .clear();
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.sync_diff_list_items(cx);
+        });
 
-        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
         assert!(
-            view.selected
+            view.detail
+                .read(cx)
+                .selected
                 .changed_files
                 .reviewed_file_paths
                 .contains("src/a.rs")
         );
         assert!(
-            view.selected
+            view.detail
+                .read(cx)
+                .selected
                 .changed_files
                 .expanded_diff_file_paths
                 .contains("src/a.rs")
         );
         assert!(
-            view.selected
+            view.detail
+                .read(cx)
+                .selected
                 .changed_files
                 .collapsed_diff_file_paths
                 .contains("src/b.rs")
         );
         assert!(
-            view.diff_list_items
+            view.detail
+                .read(cx)
+                .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );
         assert!(
             !view
+                .detail
+                .read(cx)
                 .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 1, .. }))
@@ -248,30 +351,45 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![pull_request.clone()]);
-        view.selected
-            .detail
-            .replace_diff_files(vec![patched_diff_file()], vec![None]);
-        mark_detail_sections_loaded(view);
-        view.selection_state.set_diff_position(7, 2);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(vec![patched_diff_file()], vec![None]);
+        });
+        mark_detail_sections_loaded(view, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.set_diff_position(7, 2);
+        });
 
         let key = view
             .current_pull_request_inbox_key()
             .expect("configured repository should produce inbox cache key");
-        view.cache_current_pull_request_inbox_snapshot();
+        view.cache_current_pull_request_inbox_snapshot(cx);
         assert_eq!(view.account.inbox_cache.snapshot_count(&key), Some(1));
 
         view.pull_request_inbox.pull_requests.clear();
-        view.selected.detail.clear_diff_files();
-        view.select_pull_request_row(3);
-        view.selection_state.set_diff_position(3, 0);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.clear_diff_files();
+        });
+        view.select_pull_request_row(3, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.set_diff_position(3, 0);
+        });
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert_eq!(view.selected_pull_request_index(), Some(0));
         assert_eq!(view.selected_pull_request_number(), Some(7));
-        assert_eq!(view.active_file_index(), 0);
-        assert_eq!(view.active_hunk_index(), 2);
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_file_index()),
+            0
+        );
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_hunk_index()),
+            2
+        );
         assert_eq!(
             view.status,
             "Showing cached open pull requests from acme/app"
@@ -292,38 +410,57 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
         view.repository_state
             .select_repository(pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![pull_request.clone()]);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
-        view.selected
-            .changed_files
-            .reviewed_file_paths
-            .insert("src/a.rs".to_string());
-        mark_detail_sections_loaded(view);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .changed_files
+                .reviewed_file_paths
+                .insert("src/a.rs".to_string());
+        });
+        mark_detail_sections_loaded(view, cx);
 
         let key = view
             .current_pull_request_inbox_key()
             .expect("configured repository should produce inbox cache key");
-        view.cache_current_pull_request_inbox_snapshot();
+        view.cache_current_pull_request_inbox_snapshot(cx);
 
         view.pull_request_inbox.pull_requests.clear();
-        view.selected.detail.clear_diff_files();
-        view.selected.changed_files.reviewed_file_paths.clear();
-        view.sync_diff_list_items(cx);
-        assert!(view.diff_list_items.is_empty());
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.clear_diff_files();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.changed_files.reviewed_file_paths.clear();
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.sync_diff_list_items(cx);
+        });
+        assert!(view.detail.read(cx).diff_list_items.is_empty());
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
-        assert_eq!(file_headers(&view.diff_list_items), vec![0, 1]);
+        assert_eq!(
+            file_headers(&view.detail.read(cx).diff_list_items),
+            vec![0, 1]
+        );
         assert!(
             !view
+                .detail
+                .read(cx)
                 .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );
         assert!(
-            view.diff_list_items
+            view.detail
+                .read(cx)
+                .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 1, .. }))
         );
@@ -346,9 +483,9 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         view.repository_state
             .select_repository(cached_pull_request.repo.clone());
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
-        view.set_inbox_rows(vec![cached_pull_request.clone()]);
-        mark_detail_sections_loaded(view);
-        view.cache_current_pull_request_inbox_snapshot();
+        view.set_inbox_rows(vec![cached_pull_request.clone()], cx);
+        mark_detail_sections_loaded(view, cx);
+        view.cache_current_pull_request_inbox_snapshot(cx);
 
         view.repository_state
             .select_repository(RepoId::new("acme", "other"));
@@ -391,12 +528,14 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
     );
 }
 
-fn mark_detail_sections_loaded(view: &mut AppView) {
-    view.selected.detail.apply_details_success();
-    view.selected.detail.files_load.succeed();
-    view.selected.detail.checks_load.succeed();
-    view.selected.detail.workflows_load.succeed();
-    view.review_state.apply_reviews_success();
+fn mark_detail_sections_loaded(view: &mut AppView, cx: &mut Context<AppView>) {
+    view.update_detail(cx, |detail, _| {
+        detail.selected.detail.apply_details_success();
+        detail.selected.detail.files_load.succeed();
+        detail.selected.detail.checks_load.succeed();
+        detail.selected.detail.workflows_load.succeed();
+        detail.review_state.apply_reviews_success();
+    });
 }
 
 fn patched_file(path: &str) -> harbor_domain::DiffFile {

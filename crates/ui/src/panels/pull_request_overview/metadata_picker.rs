@@ -16,12 +16,12 @@ use crate::{
     dropdown::dropdown_menu_surface,
     icons::Octicon,
     visual::{Tone, color, layout, tone_colors},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
 use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};
 
-impl AppView {
+impl PullRequestDetailView {
     /// With `empty_label` the trigger reads as inline text ("Add reviewer…") in place of an
     /// empty value; without it the trigger is a small plus button beside existing values.
     pub(super) fn render_metadata_add_control(

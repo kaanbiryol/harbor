@@ -6,7 +6,10 @@ use crate::{
     panels::review_markdown::{ReviewSuggestionContext, render_review_markdown_body_with_context},
     people::{render_author_link, render_avatar, render_time_metadata},
     visual::color,
-    workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, review_comment_pending_sync},
+    workspace::{
+        PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction,
+        review_comment_pending_sync,
+    },
 };
 
 use crate::panels::{
@@ -29,7 +32,7 @@ pub(super) struct ReviewCommentRenderState<'a> {
     edit_body_empty: bool,
     edit_error: Option<String>,
     reaction_action: Option<&'a ReviewReactionAction>,
-    view_entity: Entity<AppView>,
+    view_entity: Entity<PullRequestDetailView>,
 }
 
 impl<'a> ReviewCommentRenderState<'a> {

@@ -14,10 +14,10 @@ use crate::{
         MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
         review_action_blocker,
     },
-    workspace::{AppView, ReviewActionCommentTarget},
+    workspace::{PullRequestDetailView, ReviewActionCommentTarget},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(in crate::workspace) fn workflow_action_request(
         &self,
         action: WorkflowAction,
@@ -123,7 +123,7 @@ impl AppView {
                     {
                         view.refresh_selected_pull_request(cx);
                     }
-                    view.status = request.success_status();
+                    view.set_status(request.success_status(), cx);
                 }
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
@@ -354,7 +354,7 @@ impl AppView {
                     } else {
                         view.reload_pull_request_inbox(cx);
                     }
-                    view.status = status;
+                    view.set_status(status, cx);
                 }
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
@@ -414,7 +414,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_transient_ui();
+        self.close_transient_ui(cx);
         self.review_action_comment.target = Some(target);
         self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);

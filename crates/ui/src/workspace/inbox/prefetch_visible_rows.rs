@@ -4,8 +4,7 @@ use gpui::{AppContext, Context};
 use harbor_domain::PullRequestEnrichment;
 
 use crate::workspace::{
-    AppView, PullRequestInboxCacheKey, PullRequestRowEnrichmentKey,
-    async_updates::AppViewAsyncUpdateExt,
+    AppView, PullRequestInboxCacheKey, PullRequestRowEnrichmentKey, async_updates::SessionUpdateExt,
 };
 
 impl AppView {
@@ -57,7 +56,7 @@ impl AppView {
                                 &row_enrichment_requests,
                                 enrichments,
                             ) {
-                                view.cache_current_pull_request_inbox_snapshot();
+                                view.cache_current_pull_request_inbox_snapshot(cx);
                                 cx.notify();
                             }
                         }

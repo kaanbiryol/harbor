@@ -20,26 +20,36 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     success_view.update_in(cx, |view, window, cx| {
         let mut pull_request = pull_request();
         pull_request.body = Some("Old description".to_string());
-        view.set_inbox_rows(vec![pull_request]);
-        view.select_pull_request_row(0);
-        view.start_pull_request_description_edit(window, cx);
-        view.pull_request_editor
-            .description_input
-            .update(cx, |input, cx| {
-                input.set_value("Updated description", window, cx);
-            });
-        view.save_pull_request_description(window, cx);
+        view.set_inbox_rows(vec![pull_request], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.start_pull_request_description_edit(window, cx);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .pull_request_editor
+                .description_input
+                .update(cx, |input, cx| {
+                    input.set_value("Updated description", window, cx);
+                });
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.save_pull_request_description(window, cx);
+        });
     });
     cx.run_until_parked();
 
-    success_view.read_with(cx, |view, _| {
+    success_view.read_with(cx, |view, cx| {
         assert_eq!(
             view.pull_request_inbox.pull_requests[0].body.as_deref(),
             Some("Updated description")
         );
-        assert!(!view.selected.description_editing);
+        assert!(!view.detail.read(cx).selected.description_editing);
         assert_eq!(
-            view.action_runtime.pull_request_description_action_error(),
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_description_action_error(),
             None
         );
     });
@@ -50,22 +60,31 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.start_pull_request_description_edit(window, cx);
-        view.pull_request_editor
-            .description_input
-            .update(cx, |input, cx| {
-                input.set_value("Keep this draft", window, cx);
-            });
-        view.save_pull_request_description(window, cx);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.start_pull_request_description_edit(window, cx);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .pull_request_editor
+                .description_input
+                .update(cx, |input, cx| {
+                    input.set_value("Keep this draft", window, cx);
+                });
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.save_pull_request_description(window, cx);
+        });
     });
     cx.run_until_parked();
 
     failure_view.read_with(cx, |view, cx| {
-        assert!(view.selected.description_editing);
+        assert!(view.detail.read(cx).selected.description_editing);
         assert_eq!(
-            view.pull_request_editor
+            view.detail
+                .read(cx)
+                .pull_request_editor
                 .description_input
                 .read(cx)
                 .value()
@@ -73,7 +92,9 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
             "Keep this draft"
         );
         assert!(
-            view.action_runtime
+            view.detail
+                .read(cx)
+                .action_runtime
                 .pull_request_description_action_error()
                 .is_some_and(|error| error.contains("permission denied"))
         );
@@ -89,28 +110,43 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
     view.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.pull_request_editor
-            .reviewer_input
-            .update(cx, |input, cx| input.set_value("reviewer", window, cx));
-        view.add_pull_request_metadata(PullRequestMetadataField::Reviewer, window, cx);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .pull_request_editor
+                .reviewer_input
+                .update(cx, |input, cx| input.set_value("reviewer", window, cx));
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.add_pull_request_metadata(PullRequestMetadataField::Reviewer, window, cx);
+        });
     });
     cx.run_until_parked();
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_editor
-            .assignee_input
-            .update(cx, |input, cx| input.set_value("assignee", window, cx));
-        view.add_pull_request_metadata(PullRequestMetadataField::Assignee, window, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .pull_request_editor
+                .assignee_input
+                .update(cx, |input, cx| input.set_value("assignee", window, cx));
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.add_pull_request_metadata(PullRequestMetadataField::Assignee, window, cx);
+        });
     });
     cx.run_until_parked();
 
     view.update_in(cx, |view, window, cx| {
-        view.pull_request_editor
-            .label_input
-            .update(cx, |input, cx| input.set_value("needs review", window, cx));
-        view.add_pull_request_metadata(PullRequestMetadataField::Label, window, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .pull_request_editor
+                .label_input
+                .update(cx, |input, cx| input.set_value("needs review", window, cx));
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.add_pull_request_metadata(PullRequestMetadataField::Label, window, cx);
+        });
     });
     cx.run_until_parked();
 
@@ -120,21 +156,27 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
         assert_eq!(pull_request.assignees[0].login, "assignee");
         assert_eq!(pull_request.labels[0].name, "needs review");
         assert!(
-            view.pull_request_editor
+            view.detail
+                .read(cx)
+                .pull_request_editor
                 .reviewer_input
                 .read(cx)
                 .value()
                 .is_empty()
         );
         assert!(
-            view.pull_request_editor
+            view.detail
+                .read(cx)
+                .pull_request_editor
                 .assignee_input
                 .read(cx)
                 .value()
                 .is_empty()
         );
         assert!(
-            view.pull_request_editor
+            view.detail
+                .read(cx)
+                .pull_request_editor
                 .label_input
                 .read(cx)
                 .value()
@@ -158,22 +200,47 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let (success_view, cx) = init_workspace_service_test(cx, success_api.clone());
 
     success_view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.selected
-            .detail
-            .replace_workflow_runs(vec![workflow_run()]);
-        view.run_workflow_action(WorkflowAction::DispatchBuild, cx);
-        assert!(view.action_runtime.workflow_action_running());
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_workflow_runs(vec![workflow_run()]);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.run_workflow_action(WorkflowAction::DispatchBuild, cx);
+        });
+        assert!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .workflow_action_running()
+        );
+    });
+    success_view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Dispatching CI on feature");
+    });
+    success_view.update(cx, |view, cx| {
         view.pull_request_inbox.pull_requests.clear();
-        view.selection_state.clear_pull_request();
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.clear_pull_request();
+        });
     });
     cx.run_until_parked();
 
-    success_view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.workflow_action_running());
-        assert_eq!(view.action_runtime.workflow_action_error(), None);
+    success_view.read_with(cx, |view, cx| {
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .workflow_action_running()
+        );
+        assert_eq!(
+            view.detail.read(cx).action_runtime.workflow_action_error(),
+            None
+        );
         assert_eq!(view.status, "Dispatched CI on feature");
     });
     assert_eq!(success_api.calls(), vec!["dispatch_workflow"]);
@@ -183,20 +250,35 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.selected
-            .detail
-            .replace_workflow_runs(vec![workflow_run()]);
-        view.run_workflow_action(WorkflowAction::DispatchBuild, cx);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_workflow_runs(vec![workflow_run()]);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.run_workflow_action(WorkflowAction::DispatchBuild, cx);
+        });
+    });
+    failure_view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Dispatching CI on feature");
     });
     cx.run_until_parked();
 
-    failure_view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.workflow_action_running());
+    failure_view.read_with(cx, |view, cx| {
         assert!(
-            view.action_runtime
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .workflow_action_running()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .action_runtime
                 .workflow_action_error()
                 .is_some_and(|error| error.contains("Failed to dispatch workflow"))
         );
@@ -215,21 +297,53 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
     view.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.overview_comment_input.update(cx, |input, cx| {
-            input.set_value("Looks ready to me.", window, cx);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.overview_comment_input.update(cx, |input, cx| {
+                input.set_value("Looks ready to me.", window, cx);
+            });
         });
-        view.submit_overview_comment(window, cx);
-        assert!(view.action_runtime.pull_request_action_running());
+        view.update_detail(cx, |detail, cx| {
+            detail.submit_overview_comment(window, cx);
+        });
+        assert!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+    });
+    view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Posting comment on PR #7");
-        assert!(view.overview_comment_input.read(cx).value().is_empty());
+    });
+    view.update(cx, |view, cx| {
+        assert!(
+            view.detail
+                .read(cx)
+                .overview_comment_input
+                .read(cx)
+                .value()
+                .is_empty()
+        );
     });
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.pull_request_action_running());
-        assert_eq!(view.action_runtime.pull_request_action_error(), None);
+    view.read_with(cx, |view, cx| {
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_error(),
+            None
+        );
     });
     assert_eq!(
         api.calls(),
@@ -250,17 +364,38 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let (success_view, cx) = init_workspace_service_test(cx, success_api.clone());
 
     success_view.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
-        assert!(view.action_runtime.pull_request_action_running());
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
+        });
+        assert!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+    });
+    success_view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Approving PR #7");
     });
     cx.run_until_parked();
 
-    success_view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.pull_request_action_running());
-        assert_eq!(view.action_runtime.pull_request_action_error(), None);
+    success_view.read_with(cx, |view, cx| {
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_error(),
+            None
+        );
         assert_eq!(view.status, "Approved PR #7");
     });
     assert_eq!(success_api.calls(), vec!["approve_pull_request"]);
@@ -270,17 +405,29 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     let (failure_view, cx) = init_workspace_service_test(cx, failure_api);
 
     failure_view.update_in(cx, |view, window, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
-        view.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
+        });
+    });
+    failure_view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Approving PR #7");
     });
     cx.run_until_parked();
 
-    failure_view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.pull_request_action_running());
+    failure_view.read_with(cx, |view, cx| {
         assert!(
-            view.action_runtime
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .action_runtime
                 .pull_request_action_error()
                 .is_some_and(|error| error.contains("Failed to approve pull request"))
         );
@@ -307,16 +454,32 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
             viewer_can_queue: true,
             ..Default::default()
         };
-        view.set_inbox_rows(vec![pull_request]);
-        view.select_pull_request_row(0);
-        view.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
+        view.set_inbox_rows(vec![pull_request], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.run_pull_request_action(PullRequestAction::MergeWhenReady, window, cx);
+        });
+    });
+    view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Setting PR #7 to merge when ready");
     });
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
-        assert!(!view.action_runtime.pull_request_action_running());
-        assert_eq!(view.action_runtime.pull_request_action_error(), None);
+    view.read_with(cx, |view, cx| {
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_running()
+        );
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .action_runtime
+                .pull_request_action_error(),
+            None
+        );
         assert_eq!(view.status, "PR #7 will merge when ready");
     });
     assert_eq!(api.calls(), vec!["merge_pull_request_when_ready"]);

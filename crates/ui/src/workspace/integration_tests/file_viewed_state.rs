@@ -19,18 +19,28 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
         let files = vec![patched_diff_file()];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
 
-        view.toggle_changed_file_reviewed(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.toggle_changed_file_reviewed(0, cx);
+        });
 
-        assert!(view.reviewed_file_paths().contains("src/lib.rs"));
+        assert!(
+            view.detail
+                .read(cx)
+                .reviewed_file_paths()
+                .contains("src/lib.rs")
+        );
         assert_eq!(
-            view.selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected.detail.files()[0].viewed_state,
             FileViewedState::Viewed
         );
     });
@@ -46,21 +56,34 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
         let mut file = patched_diff_file();
         file.viewed_state = FileViewedState::Viewed;
         let files = vec![file];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
-        view.sync_reviewed_file_paths_from_files();
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.sync_reviewed_file_paths_from_files();
+        });
 
-        view.toggle_changed_file_reviewed(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.toggle_changed_file_reviewed(0, cx);
+        });
 
-        assert!(!view.reviewed_file_paths().contains("src/lib.rs"));
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .reviewed_file_paths()
+                .contains("src/lib.rs")
+        );
         assert_eq!(
-            view.selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected.detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
     });
@@ -76,22 +99,38 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()]);
-        view.select_pull_request_row(0);
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.select_pull_request_row(0, cx);
         let files = vec![patched_diff_file()];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
 
-        view.toggle_changed_file_reviewed(0, cx);
-        assert!(view.reviewed_file_paths().contains("src/lib.rs"));
+        view.update_detail(cx, |detail, cx| {
+            detail.toggle_changed_file_reviewed(0, cx);
+        });
+        assert!(
+            view.detail
+                .read(cx)
+                .reviewed_file_paths()
+                .contains("src/lib.rs")
+        );
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
-        assert!(!view.reviewed_file_paths().contains("src/lib.rs"));
+    view_entity.read_with(cx, |view, cx| {
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .reviewed_file_paths()
+                .contains("src/lib.rs")
+        );
         assert_eq!(
-            view.selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected.detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
         assert!(
@@ -115,28 +154,52 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
         let mut second_file = patched_diff_file();
         second_file.path = "src/b.rs".to_string();
         let files = vec![first_file, second_file];
-        view.selected
-            .detail
-            .replace_diff_files(files.clone(), parse_files(&files));
-        view.selection_state.set_diff_position(1, 0);
-        view.sync_diff_list_items(cx);
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selection_state.set_diff_position(1, 0);
+        });
+        view.update_detail(cx, |detail, cx| {
+            detail.sync_diff_list_items(cx);
+        });
 
-        view.toggle_diff_file_section(0, cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.toggle_diff_file_section(0, cx);
+        });
 
-        assert_eq!(view.active_file_index(), 1);
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_file_index()),
+            1
+        );
         assert!(
-            view.selected
+            view.detail
+                .read(cx)
+                .selected
                 .changed_files
                 .collapsed_diff_file_paths
                 .contains("src/a.rs")
         );
-        assert!(!view.reviewed_file_paths().contains("src/a.rs"));
         assert!(
             !view
+                .detail
+                .read(cx)
+                .reviewed_file_paths()
+                .contains("src/a.rs")
+        );
+        assert!(
+            !view
+                .detail
+                .read(cx)
                 .diff_list_items
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );
+    });
+    view_entity.read_with(cx, |view, _| {
         assert_eq!(view.status, "Collapsed src/a.rs");
     });
     cx.run_until_parked();

@@ -7,7 +7,7 @@ use crate::{
     actions::PanelTab,
     icons::Octicon,
     visual::{Tone, color, tone_colors},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 use crate::panels::{
@@ -86,7 +86,7 @@ pub(crate) fn merge_blocker_summary(pr: &PullRequest) -> Option<String> {
     (!blockers.is_empty()).then(|| blockers.join(" · "))
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_merge_readiness_card(
         &self,
         pr: &PullRequest,

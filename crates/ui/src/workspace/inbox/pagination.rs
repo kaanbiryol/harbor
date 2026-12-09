@@ -9,7 +9,7 @@ use harbor_sync::{
 
 use crate::{
     actions::PanelTab,
-    workspace::{AppView, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, PullRequestInboxMode, async_updates::SessionUpdateExt},
 };
 
 impl AppView {
@@ -135,7 +135,7 @@ impl AppView {
 
                                 if !view.show_pull_request_inbox_page(page, cx) {
                                     view.pull_request_inbox.page_load.succeed();
-                                    view.cache_current_pull_request_inbox_snapshot();
+                                    view.cache_current_pull_request_inbox_snapshot(cx);
                                     view.set_status(format!("Page {page} has no pull requests"), cx);
                                 }
                                 if let Some(error) = enrichment_error {
@@ -309,16 +309,15 @@ impl AppView {
                 .selected_pull_request_index()
                 .is_none_or(|selected| !visible.contains(&selected))
         {
-            self.cache_current_pull_request_detail_snapshot();
-            self.tasks.cancel_selected_pull_request_tasks();
-            self.clear_selected_pull_request_detail_state();
-            self.select_pull_request_row(*first);
-            self.active_tab = PanelTab::Overview;
+            self.cache_selected_pull_request_detail(cx);
+            self.clear_selected_pull_request_detail_state(cx);
+            self.select_pull_request_row(*first, cx);
+            self.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Overview);
         }
         self.inbox_ui
             .list_scroll
             .scroll_to_item(0, ScrollStrategy::Top);
-        self.cache_current_pull_request_inbox_snapshot();
+        self.cache_current_pull_request_inbox_snapshot(cx);
         self.set_status(format!("Showing page {page}"), cx);
         true
     }

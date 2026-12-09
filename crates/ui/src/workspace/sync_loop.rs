@@ -1,9 +1,12 @@
 use std::time::Duration;
 
-use gpui::Context;
+use gpui::{App, Context};
 use harbor_sync::{SyncDecision, SyncReason, SyncTarget};
 
-use crate::{actions::PanelTab, workspace::AppView};
+use crate::{
+    actions::PanelTab,
+    workspace::{AppView, PullRequestDetailView},
+};
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
@@ -15,7 +18,7 @@ impl AppView {
 
         self.tasks.set_sync_task(cx.spawn(async move |this, cx| {
             loop {
-                let delay = match this.update(cx, |view, _| view.next_sync_delay()) {
+                let delay = match this.update(cx, |view, cx| view.next_sync_delay(cx)) {
                     Ok(delay) => delay,
                     Err(error) => {
                         tracing::warn!(%error, "failed to read next sync delay");
@@ -94,7 +97,7 @@ impl AppView {
         self.sync_decision(SyncTarget::InvolvedPullRequests, SyncReason::Scheduled)
     }
 
-    fn next_sync_delay(&self) -> Duration {
+    fn next_sync_delay(&self, cx: &App) -> Duration {
         let involved_delay = self.involved_pull_request_check_decision().loop_delay();
         if !self.repository_state.has_configured_repo() {
             return IDLE_SYNC_LOOP_DELAY.min(involved_delay);
@@ -103,7 +106,7 @@ impl AppView {
         let active_inbox_delay = self
             .active_inbox_sync_decision(SyncReason::Scheduled)
             .loop_delay();
-        let selected_delay = self.next_selected_pull_request_sync_delay();
+        let selected_delay = self.next_selected_pull_request_sync_delay(cx);
 
         active_inbox_delay.min(selected_delay).min(involved_delay)
     }
@@ -138,13 +141,11 @@ impl AppView {
     }
 
     fn run_scheduled_selected_pull_request_sync(&mut self, cx: &mut Context<Self>) {
-        if self.selected_pull_request().is_none()
-            || self.selected.detail.details_load.is_loading()
-            || self.selected.detail.files_load.is_loading()
-            || self.selected.detail.checks_load.is_loading()
-            || self.selected.detail.workflows_load.is_loading()
-            || self.review_state.reviews_loading()
-        {
+        let (busy, active_tab) = {
+            let detail = self.detail.read(cx);
+            (detail.is_sync_busy(), detail.active_tab)
+        };
+        if self.selected_pull_request().is_none() || busy {
             return;
         }
 
@@ -154,11 +155,13 @@ impl AppView {
         ) == SyncDecision::RunNow
         {
             self.mark_sync_attempt(SyncTarget::SelectedPullRequestMetadata);
-            self.refresh_selected_pull_request_metadata_only(cx);
+            self.update_detail(cx, |detail, cx| {
+                detail.refresh_selected_pull_request_metadata_only(cx)
+            });
             return;
         }
 
-        let target = active_panel_sync_target(self.active_tab);
+        let target = active_panel_sync_target(active_tab);
 
         let Some(target) = target else {
             return;
@@ -169,25 +172,10 @@ impl AppView {
         }
 
         self.mark_sync_attempt(target);
-        match target {
-            SyncTarget::SelectedPullRequestReviews => {
-                self.review_state.mark_reviews_stale();
-            }
-            SyncTarget::SelectedPullRequestChecks => {
-                self.selected.detail.checks_load.reset();
-            }
-            SyncTarget::SelectedPullRequestWorkflows => {
-                self.selected.detail.workflows_load.reset();
-            }
-            SyncTarget::ActiveInbox
-            | SyncTarget::ActiveInboxLight
-            | SyncTarget::SelectedPullRequestMetadata
-            | SyncTarget::InvolvedPullRequests => {}
-        }
-        self.load_active_panel_data_if_needed(cx);
+        self.update_detail(cx, |detail, cx| detail.run_scheduled_panel_sync(target, cx));
     }
 
-    fn next_selected_pull_request_sync_delay(&self) -> Duration {
+    fn next_selected_pull_request_sync_delay(&self, cx: &App) -> Duration {
         if self.selected_pull_request().is_none() {
             return IDLE_SYNC_LOOP_DELAY;
         }
@@ -199,7 +187,7 @@ impl AppView {
             )
             .loop_delay();
 
-        let active_panel_target = active_panel_sync_target(self.active_tab);
+        let active_panel_target = active_panel_sync_target(self.detail.read(cx).active_tab);
 
         if let Some(target) = active_panel_target {
             delay = delay.min(
@@ -218,6 +206,35 @@ fn active_panel_sync_target(tab: PanelTab) -> Option<SyncTarget> {
         PanelTab::Checks => Some(SyncTarget::SelectedPullRequestChecks),
         PanelTab::Actions | PanelTab::Logs => Some(SyncTarget::SelectedPullRequestWorkflows),
         PanelTab::Diff | PanelTab::Commits => None,
+    }
+}
+
+impl PullRequestDetailView {
+    fn is_sync_busy(&self) -> bool {
+        self.selected.detail.details_load.is_loading()
+            || self.selected.detail.files_load.is_loading()
+            || self.selected.detail.checks_load.is_loading()
+            || self.selected.detail.workflows_load.is_loading()
+            || self.review_state.reviews_loading()
+    }
+
+    fn run_scheduled_panel_sync(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
+        match target {
+            SyncTarget::SelectedPullRequestReviews => {
+                self.review_state.mark_reviews_stale();
+            }
+            SyncTarget::SelectedPullRequestChecks => {
+                self.selected.detail.checks_load.reset();
+            }
+            SyncTarget::SelectedPullRequestWorkflows => {
+                self.selected.detail.workflows_load.reset();
+            }
+            SyncTarget::ActiveInbox
+            | SyncTarget::ActiveInboxLight
+            | SyncTarget::SelectedPullRequestMetadata
+            | SyncTarget::InvolvedPullRequests => {}
+        }
+        self.load_active_panel_data_if_needed(cx);
     }
 }
 

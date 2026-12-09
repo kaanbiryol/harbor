@@ -6,7 +6,7 @@ use crate::{
     gpui_component::text::TextViewState,
     panels::review_markdown_body,
     workspace::{
-        AppView, OverviewMarkdownState, ReviewRuntimeState,
+        OverviewMarkdownState, PullRequestDetailView, ReviewRuntimeState,
         overview_model::{
             OverviewDescriptionItems, OverviewPanelData, OverviewPanelItem,
             OverviewPanelItemsInputs,
@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(crate) fn overview_description_items(&self) -> OverviewDescriptionItems {
         if self.selected.description_editing {
             return OverviewDescriptionItems::Editor;

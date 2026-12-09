@@ -18,7 +18,9 @@ use crate::{
         },
     },
     visual::{color, font, layout, opacity},
-    workspace::{AppView, ReviewCommentSubmission, ReviewComposer, ReviewThreadUiError},
+    workspace::{
+        PullRequestDetailView, ReviewCommentSubmission, ReviewComposer, ReviewThreadUiError,
+    },
 };
 
 use super::{
@@ -42,7 +44,7 @@ pub(super) struct ReviewComposerRenderState {
     pub(super) error: Option<String>,
     pub(super) line_number_width: f32,
     pub(super) review_marker_width: f32,
-    pub(super) view_entity: Entity<AppView>,
+    pub(super) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(super) struct ReviewThreadRenderState<'a> {
@@ -56,7 +58,7 @@ pub(super) struct ReviewThreadRenderState<'a> {
     pub(super) reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) action_thread_id: Option<&'a str>,
     pub(super) comments: ReviewCommentListRenderState<'a>,
-    pub(super) view_entity: Entity<AppView>,
+    pub(super) view_entity: Entity<PullRequestDetailView>,
 }
 
 pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) -> impl IntoElement {

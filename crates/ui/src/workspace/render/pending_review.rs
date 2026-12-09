@@ -8,7 +8,7 @@ use harbor_domain::SubmitPullRequestReviewEvent;
 
 use crate::{
     visual::color,
-    workspace::{AppView, PendingReviewSession},
+    workspace::{PendingReviewSession, PullRequestDetailView},
 };
 
 fn pending_review_comment_count_label(comment_count: usize) -> String {
@@ -19,7 +19,7 @@ fn pending_review_comment_count_label(comment_count: usize) -> String {
     }
 }
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_pending_review_bar(
         &self,
         pending_review: PendingReviewSession,

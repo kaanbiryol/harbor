@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::actions::*;
 use crate::visual::{color, font, layout};
-use crate::workspace::AppView;
+use crate::workspace::{AppView, PullRequestDetailView};
 
 mod auth_gate;
 mod auth_gate_signed_out;
@@ -34,7 +34,7 @@ mod status_bar;
 mod tests;
 
 pub(crate) use pull_request_details_header::HeaderCopyFeedback;
-pub(crate) use region::WorkspaceRegions;
+pub(crate) use region::{DetailRegions, WorkspaceRegions};
 
 struct ErrorToast;
 
@@ -79,8 +79,6 @@ impl Render for AppView {
         let inbox_sidebar = regions.inbox_sidebar.clone();
         let inbox_header = regions.inbox_header.clone();
         let inbox_rows = regions.inbox_rows.clone();
-        let changed_files_region = regions.changed_files.clone();
-        let panel_region = regions.panel.clone();
 
         let show_auth_gate = self.github_auth_gate_visible();
         let content = if show_auth_gate {
@@ -112,59 +110,13 @@ impl Render for AppView {
                 )
                 .into_any_element()
         } else {
-            let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
-            if self.active_tab == PanelTab::Overview {
-                self.prepare_pull_request_overview(cx);
-            }
-            let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
-
-            let selected_pr = self.selected_pull_request();
-            if let Some(pr) = selected_pr {
-                pull_request_workspace =
-                    pull_request_workspace.child(self.render_pull_request_details_header(pr, cx));
-            }
-
-            let panel_workspace = if self.active_tab == PanelTab::Diff && selected_pr.is_some() {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(
-                        h_resizable("changed-files-diff-resizable")
-                            .child(
-                                resizable_panel()
-                                    .size(px(layout::PULL_REQUEST_DETAILS_WIDTH))
-                                    .size_range(
-                                        px(layout::PULL_REQUEST_DETAILS_MIN_WIDTH)..Pixels::MAX,
-                                    )
-                                    .flex_none()
-                                    .child(
-                                        changed_files_region
-                                            .cached(StyleRefinement::default().size_full()),
-                                    ),
-                            )
-                            .child(
-                                resizable_panel()
-                                    .size_range(
-                                        px(layout::PULL_REQUEST_DIFF_MIN_WIDTH)..Pixels::MAX,
-                                    )
-                                    .child(panel_region.cached(panel_style)),
-                            ),
-                    )
-                    .into_any_element()
-            } else {
-                panel_region.cached(panel_style).into_any_element()
-            };
-            pull_request_workspace = pull_request_workspace.child(panel_workspace);
-
             div()
                 .flex()
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .child(pull_request_workspace)
+                .child(self.detail.clone())
                 .into_any_element()
         };
 
@@ -173,17 +125,27 @@ impl Render for AppView {
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::open_selected_pull_request))
-            .on_action(cx.listener(Self::confirm_merge_pull_request))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::confirm_merge_pull_request,
+            )))
             .on_action(cx.listener(Self::select_previous))
-            .on_action(cx.listener(Self::select_stack_down))
-            .on_action(cx.listener(Self::select_stack_up))
-            .on_action(cx.listener(Self::cycle_panel_tab))
-            .on_action(cx.listener(Self::select_overview_panel))
-            .on_action(cx.listener(Self::select_diff_panel))
-            .on_action(cx.listener(Self::select_commits_panel))
-            .on_action(cx.listener(Self::select_checks_panel))
-            .on_action(cx.listener(Self::select_actions_panel))
-            .on_action(cx.listener(Self::select_logs_panel))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_stack_down)))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_stack_up)))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::cycle_panel_tab)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_overview_panel,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_diff_panel)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_commits_panel,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_checks_panel,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_actions_panel,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_logs_panel)))
             .on_action(cx.listener(Self::toggle_pull_request_inbox))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_repository_switcher))
@@ -193,22 +155,40 @@ impl Render for AppView {
             .on_action(cx.listener(Self::refresh_view))
             .on_action(cx.listener(Self::checkout_pr))
             .on_action(cx.listener(Self::open_in_browser))
-            .on_action(cx.listener(Self::approve_pr))
-            .on_action(cx.listener(Self::request_changes))
-            .on_action(cx.listener(Self::open_approve_comment_dialog))
-            .on_action(cx.listener(Self::open_request_changes_comment_dialog))
-            .on_action(cx.listener(Self::merge_pr))
-            .on_action(cx.listener(Self::merge_pr_with_merge_commit))
-            .on_action(cx.listener(Self::rebase_pr))
-            .on_action(cx.listener(Self::toggle_merge_requirements_bypass))
-            .on_action(cx.listener(Self::filter_current_list))
-            .on_action(cx.listener(Self::select_next_file))
-            .on_action(cx.listener(Self::select_previous_file))
-            .on_action(cx.listener(Self::select_next_hunk))
-            .on_action(cx.listener(Self::select_previous_hunk))
-            .on_action(cx.listener(Self::copy_active_file_path))
-            .on_action(cx.listener(Self::open_active_file_on_github))
-            .on_action(cx.listener(Self::open_markdown_link))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::approve_pr)))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::request_changes)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::open_approve_comment_dialog,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::open_request_changes_comment_dialog,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::merge_pr)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::merge_pr_with_merge_commit,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::rebase_pr)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::toggle_merge_requirements_bypass,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::filter_current_list,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_next_file)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_previous_file,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_next_hunk)))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::select_previous_hunk,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::copy_active_file_path,
+            )))
+            .on_action(cx.listener(forward_to_detail(
+                PullRequestDetailView::open_active_file_on_github,
+            )))
+            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::open_markdown_link)))
             .on_action(cx.listener(Self::choose_local_checkout))
             .on_action(cx.listener(Self::sign_in_to_github))
             .on_action(cx.listener(Self::use_github_cli))
@@ -235,5 +215,73 @@ impl Render for AppView {
             .when(self.is_overlay_open(Overlay::CommandPalette), |element| {
                 element.child(self.render_command_palette(cx))
             })
+    }
+}
+
+/// Detail actions dispatch to the workspace, which holds focus, and run on the detail view.
+fn forward_to_detail<A: gpui::Action>(
+    handler: fn(&mut PullRequestDetailView, &A, &mut Window, &mut Context<PullRequestDetailView>),
+) -> impl Fn(&mut AppView, &A, &mut Window, &mut Context<AppView>) {
+    move |view, action, window, cx| {
+        view.update_detail(cx, |detail, cx| handler(detail, action, window, cx));
+    }
+}
+
+impl Render for PullRequestDetailView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let regions = self.regions.get_or_insert_with(|| DetailRegions::new(cx));
+        let changed_files_region = regions.changed_files.clone();
+        let panel_region = regions.panel.clone();
+
+        let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
+        if self.active_tab == PanelTab::Overview {
+            self.prepare_pull_request_overview(cx);
+        }
+        let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
+
+        let selected_pr = self.selected_pull_request();
+        if let Some(pr) = selected_pr {
+            pull_request_workspace =
+                pull_request_workspace.child(self.render_pull_request_details_header(pr, cx));
+        }
+
+        let panel_workspace = if self.active_tab == PanelTab::Diff && selected_pr.is_some() {
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(
+                    h_resizable("changed-files-diff-resizable")
+                        .child(
+                            resizable_panel()
+                                .size(px(layout::PULL_REQUEST_DETAILS_WIDTH))
+                                .size_range(px(layout::PULL_REQUEST_DETAILS_MIN_WIDTH)..Pixels::MAX)
+                                .flex_none()
+                                .child(
+                                    changed_files_region
+                                        .cached(StyleRefinement::default().size_full()),
+                                ),
+                        )
+                        .child(
+                            resizable_panel()
+                                .size_range(px(layout::PULL_REQUEST_DIFF_MIN_WIDTH)..Pixels::MAX)
+                                .child(panel_region.cached(panel_style)),
+                        ),
+                )
+                .into_any_element()
+        } else {
+            panel_region.cached(panel_style).into_any_element()
+        };
+        pull_request_workspace = pull_request_workspace.child(panel_workspace);
+
+        div()
+            .flex()
+            .flex_1()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .child(pull_request_workspace)
     }
 }

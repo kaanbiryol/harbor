@@ -5,7 +5,7 @@ use crate::{
     panels::ImmediateTooltip,
     people::{link_to_profile, render_avatar, render_initial_avatar},
     visual::{Tone, color, layout, tone_colors},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 use gpui::{
     AnyElement, Context, Div, IntoElement, Rgba, SharedString, Stateful, div, prelude::*, px, rgb,
@@ -15,7 +15,7 @@ use harbor_domain::{
     reviews::{PullRequestReviewer, ReviewerStatus, pull_request_reviewers},
 };
 
-impl AppView {
+impl PullRequestDetailView {
     pub(super) fn render_pull_request_properties(
         &self,
         pr: &PullRequest,

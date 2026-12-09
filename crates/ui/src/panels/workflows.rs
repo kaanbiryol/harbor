@@ -9,7 +9,7 @@ use harbor_domain::{PullRequest, RepoId, Workflow, WorkflowRun};
 use crate::actions::WorkflowAction;
 use crate::icons::Octicon;
 use crate::visual::color;
-use crate::workspace::{AppView, LoadStatus};
+use crate::workspace::{LoadStatus, PullRequestDetailView};
 
 use super::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows};
 
@@ -39,7 +39,7 @@ pub(crate) struct ActionsPanelRenderInput<'a> {
 
 pub(crate) fn render_actions_panel(
     input: ActionsPanelRenderInput<'_>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let ActionsPanelRenderInput {
         repository,
@@ -124,7 +124,7 @@ fn render_selected_pull_request_workflow_actions(
     workflow_runs: &[WorkflowRun],
     load: &LoadStatus,
     running_action: Option<WorkflowAction>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let is_loading = load.is_loading();
     let error = load.error();

@@ -10,13 +10,13 @@ use crate::{
     panels::render_status_pill,
     people::{render_avatar, render_profile_name, render_time_metadata},
     visual::{Tone, color, font, tone_colors},
-    workspace::AppView,
+    workspace::PullRequestDetailView,
 };
 
 pub(super) fn render_overview_commit_event(
     commit: &PullRequestCommit,
     index: usize,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> AnyElement {
     let subject = commit.subject().to_string();
     let short_sha = short_commit_sha(&commit.sha).to_string();

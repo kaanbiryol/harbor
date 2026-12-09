@@ -46,7 +46,7 @@ impl AppView {
     pub(super) fn render_pull_request_inbox_body(
         &self,
         current_mode: PullRequestInboxMode,
-        rows: Entity<WorkspaceRegion>,
+        rows: Entity<WorkspaceRegion<AppView>>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let has_active_filters = self.has_active_pull_request_filters();
@@ -475,6 +475,7 @@ mod tests {
                             pull_request
                         })
                         .collect(),
+                    cx,
                 );
                 view.pull_request_inbox
                     .set_page_info(PullRequestInboxPageInfo {
@@ -507,7 +508,7 @@ mod tests {
             cx.new(|cx| {
                 let mut view =
                     AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
-                view.set_inbox_rows(vec![pull_request()]);
+                view.set_inbox_rows(vec![pull_request()], cx);
                 view
             })
         });
@@ -549,7 +550,7 @@ mod tests {
         assert_eq!(loading_row.size.height, px(layout::PULL_REQUEST_ROW_HEIGHT));
 
         view_entity.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()]);
+            view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.load.succeed();
             cx.notify();
         });

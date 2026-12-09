@@ -18,7 +18,7 @@ use harbor_domain::{DiffFile, PullRequest, short_commit_sha};
 
 use crate::icons::Octicon;
 use crate::visual::{color, font};
-use crate::workspace::{AppView, LoadStatus};
+use crate::workspace::{LoadStatus, PullRequestDetailView};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
 use crate::panels::{ReviewRowFrameState, render_error_panel_card};
@@ -63,7 +63,7 @@ pub(crate) struct DiffPanelRenderInput<'a> {
 
 pub(crate) fn render_diff_panel(
     input: DiffPanelRenderInput<'_>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     if input.load.is_loading() && input.files.is_empty() {
         return div()
@@ -246,7 +246,7 @@ pub(crate) fn render_diff_panel(
 fn render_commit_scope_banner(
     sha: &str,
     pull_request: Option<&PullRequest>,
-    cx: &mut Context<AppView>,
+    cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let short_sha = short_commit_sha(sha).to_string();
     div()
