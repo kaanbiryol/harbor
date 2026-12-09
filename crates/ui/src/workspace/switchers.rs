@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{App, Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{
-    PullRequest, RepoId,
+    PullRequest, PullRequestRef, RepoId,
     repository_switcher::{
         RepositorySwitcherChoice, next_switcher_index, normalized_search_query,
         repository_matches_query, repository_switcher_accepted_choice,
@@ -115,7 +115,7 @@ impl AppView {
         let number_query = query.strip_prefix('#').unwrap_or(query);
         let search_by_number =
             !number_query.is_empty() && number_query.bytes().all(|byte| byte.is_ascii_digit());
-        let linked_pull_request = RepoId::parse_pull_request_link(query);
+        let linked_pull_request = PullRequestRef::parse_link(query);
         let mut matched = HashSet::new();
         self.pull_request_inbox
             .loaded_row_indices()
@@ -124,9 +124,9 @@ impl AppView {
                 if !self.inbox_ui.filters.matches(pull_request) {
                     return None;
                 }
-                let matches_query = if let Some((repository, number)) = &linked_pull_request {
-                    pull_request.number == *number
-                        && pull_request.repo.matches_ignore_ascii_case(repository)
+                let matches_query = if let Some(linked) = &linked_pull_request {
+                    pull_request.number == linked.number
+                        && pull_request.repo.matches_ignore_ascii_case(&linked.repo)
                 } else {
                     (search_by_number && pull_request.number.to_string().starts_with(number_query))
                         || pull_request.title.to_lowercase().contains(&title_query)

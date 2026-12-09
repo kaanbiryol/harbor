@@ -6,7 +6,8 @@ use gpui::{
     UniformListScrollHandle, Window, px,
 };
 use harbor_domain::{
-    ChecksSummary, Label, PullRequest, PullRequestPerson, RepoId, preferences::AppPreferences,
+    ChecksSummary, Label, PullRequest, PullRequestPerson, PullRequestRef, RepoId,
+    preferences::AppPreferences,
 };
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
@@ -141,8 +142,7 @@ pub(crate) enum PullRequestDetailEvent {
     CacheFailed(String),
     /// A pull request changed; the workspace applies the same change to its inbox row.
     PullRequestUpdated {
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         patch: PullRequestPatch,
     },
     /// The open pull request was cached; the workspace keeps it with its inbox snapshot.
@@ -329,6 +329,20 @@ impl PullRequestDetailView {
         self.selection_state.pull_request()
     }
 
+    /// Points the view at `pull_request` without loading or clearing anything.
+    pub(crate) fn set_pull_request(&mut self, pull_request: Option<PullRequest>) {
+        self.selection_state.set_pull_request(pull_request);
+    }
+
+    pub(crate) fn active_tab(&self) -> PanelTab {
+        self.active_tab
+    }
+
+    /// Returns to the overview tab without loading its data.
+    pub(crate) fn show_overview_tab(&mut self) {
+        self.active_tab = PanelTab::Overview;
+    }
+
     pub(crate) fn selected_pull_request_number(&self) -> Option<u64> {
         self.selected_pull_request()
             .map(|pull_request| pull_request.number)
@@ -338,21 +352,17 @@ impl PullRequestDetailView {
     /// workspace's inbox row.
     pub(crate) fn update_pull_request(
         &mut self,
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
-        if let Some(selected) = self
-            .selection_state
-            .pull_request_mut()
-            .filter(|selected| selected.repo == repository && selected.number == number)
-        {
+        if let Some(selected) = self.selection_state.pull_request_mut().filter(|selected| {
+            selected.repo == pull_request.repo && selected.number == pull_request.number
+        }) {
             patch.apply(selected);
         }
         cx.emit(PullRequestDetailEvent::PullRequestUpdated {
-            repository,
-            number,
+            pull_request,
             patch,
         });
     }
@@ -362,13 +372,10 @@ impl PullRequestDetailView {
         patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
-        let Some((repository, number)) = self
-            .selected_pull_request()
-            .map(|pull_request| (pull_request.repo.clone(), pull_request.number))
-        else {
+        let Some(pull_request) = self.selected_pull_request().map(PullRequest::reference) else {
             return;
         };
-        self.update_pull_request(repository, number, patch, cx);
+        self.update_pull_request(pull_request, patch, cx);
     }
 
     /// Shows `pull_request`, from the detail cache when it has it and loaded fresh

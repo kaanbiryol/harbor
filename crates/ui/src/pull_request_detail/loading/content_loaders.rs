@@ -29,13 +29,14 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let detail_key = load.detail_key();
-        let SelectedPullRequestLoad { repo, number, .. } = load;
+        let pull_request = load.pull_request;
+        let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Metadata,
             detail_key,
             "failed to update pull request detail state",
             async move {
-                refresh_pull_request_metadata(github_api.as_ref(), store.as_ref(), &repo, number)
+                refresh_pull_request_metadata(github_api.as_ref(), store.as_ref(), &pull_request)
                     .await
             },
             move |view, refresh, cx| {
@@ -73,8 +74,7 @@ impl PullRequestDetailView {
         self.tasks.set_selected_pull_request_task(
             SelectedPullRequestTaskKind::Files,
             cx.spawn({
-                let repo = load.repo;
-                let number = load.number;
+                let pull_request = load.pull_request;
                 let head_sha = load.head_sha;
                 let highlight_theme = cx.theme().highlight_theme.clone();
 
@@ -85,8 +85,7 @@ impl PullRequestDetailView {
                                 refresh_pull_request_files(
                                     github_api.as_ref(),
                                     store.as_ref(),
-                                    &repo,
-                                    number,
+                                    &pull_request,
                                     &head_sha,
                                 )
                                 .await
@@ -147,7 +146,7 @@ impl PullRequestDetailView {
         if !self.selected_pull_request_matches(detail_key) {
             return None;
         }
-        let number = detail_key.number();
+        let number = detail_key.pull_request().number;
 
         self.report_cache_error(cache_error, cx);
         let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());

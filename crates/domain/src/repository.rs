@@ -38,9 +38,25 @@ impl RepoId {
         format!("{}/{}", self.owner, self.name)
     }
 
+    pub fn pull_request(&self, number: u64) -> PullRequestRef {
+        PullRequestRef {
+            repo: self.clone(),
+            number,
+        }
+    }
+}
+
+/// Where a pull request lives on GitHub: its repository and its number there.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct PullRequestRef {
+    pub repo: RepoId,
+    pub number: u64,
+}
+
+impl PullRequestRef {
     /// Reads a pasted `github.com/<owner>/<repo>/pull/<number>` link, with or without a scheme
     /// and with any trailing tab, query or fragment.
-    pub fn parse_pull_request_link(value: &str) -> Option<(Self, u64)> {
+    pub fn parse_link(value: &str) -> Option<Self> {
         let value = value.trim();
         let value = value
             .strip_prefix("https://")
@@ -60,7 +76,7 @@ impl RepoId {
         if pull != "pull" || owner.is_empty() || name.is_empty() {
             return None;
         }
-        Some((Self::new(owner, name), number))
+        Some(RepoId::new(owner, name).pull_request(number))
     }
 }
 
@@ -77,14 +93,14 @@ mod tests {
 
     #[test]
     fn parses_pull_request_links() {
-        let expected = Some((RepoId::new("acme", "app"), 42));
+        let expected = Some(RepoId::new("acme", "app").pull_request(42));
         for link in [
             "https://github.com/acme/app/pull/42",
             "  github.com/acme/app/pull/42/files ",
             "http://www.github.com/acme/app/pull/42?w=1",
             "https://github.com/acme/app/pull/42#discussion_r1",
         ] {
-            assert_eq!(RepoId::parse_pull_request_link(link), expected, "{link}");
+            assert_eq!(PullRequestRef::parse_link(link), expected, "{link}");
         }
         for text in [
             "acme/app#42",
@@ -93,7 +109,7 @@ mod tests {
             "https://gitlab.com/acme/app/pull/42",
             "fix login bug",
         ] {
-            assert_eq!(RepoId::parse_pull_request_link(text), None, "{text}");
+            assert_eq!(PullRequestRef::parse_link(text), None, "{text}");
         }
     }
 }

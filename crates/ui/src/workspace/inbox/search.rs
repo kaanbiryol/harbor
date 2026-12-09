@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::{Context, ScrollStrategy, Window};
-use harbor_domain::RepoId;
+use harbor_domain::PullRequestRef;
 use harbor_github::PullRequestPage;
 
 use crate::workspace::{AppView, inbox::PullRequestSearchScope};
@@ -43,7 +43,7 @@ impl AppView {
             return String::new();
         }
         // A pasted link names one pull request, so list filters do not apply to it.
-        if RepoId::parse_pull_request_link(input_query).is_some() {
+        if PullRequestRef::parse_link(input_query).is_some() {
             return input_query.to_string();
         }
 
@@ -60,8 +60,8 @@ impl AppView {
             return;
         }
         let query = self.github_pull_request_search_query(cx);
-        if let Some((repository, number)) = RepoId::parse_pull_request_link(&query) {
-            self.look_up_linked_pull_request(repository, number, query, cx);
+        if let Some(pull_request) = PullRequestRef::parse_link(&query) {
+            self.look_up_linked_pull_request(pull_request, query, cx);
             return;
         }
         let Some(repository) = self.current_repository().cloned() else {
@@ -138,22 +138,19 @@ impl AppView {
     /// only the one whose inbox is open.
     fn look_up_linked_pull_request(
         &mut self,
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         query: String,
         cx: &mut Context<Self>,
     ) {
+        let label = format!("{}#{}", pull_request.repo.full_name(), pull_request.number);
         let request_id = self.inbox_ui.search.start(query.clone());
         let github_api = self.github_api_for_request();
         self.inbox_ui.switcher_selection = 0;
-        self.status = format!("Looking up {}#{number}…", repository.full_name());
+        self.status = format!("Looking up {label}…");
 
         let task = self.spawn_in_session(
             "failed to update linked pull request lookup",
-            {
-                let repository = repository.clone();
-                async move { github_api.get_pull_request(&repository, number).await }
-            },
+            async move { github_api.get_pull_request(&pull_request).await },
             move |view, result, _| {
                 if !view.inbox_ui.search.matches(request_id, &query) {
                     return;
@@ -166,7 +163,7 @@ impl AppView {
                             total_count: Some(1),
                             next_cursor: None,
                         });
-                        view.status = format!("Found {}#{number}", repository.full_name());
+                        view.status = format!("Found {label}");
                     }
                     Err(error) => {
                         view.inbox_ui.search.apply_failure(error.to_string());

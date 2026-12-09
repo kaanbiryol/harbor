@@ -3,7 +3,7 @@ use futures::{
     channel::mpsc::{UnboundedReceiver, unbounded},
 };
 use gpui::Context;
-use harbor_domain::{PullRequestComment, PullRequestReview, RepoId, ReviewThread};
+use harbor_domain::{PullRequestComment, PullRequestRef, PullRequestReview, ReviewThread};
 use harbor_sync::{
     PullRequestReviewRefresh, PullRequestReviewRefreshRequest, SyncTarget,
     refresh_pull_request_reviews,
@@ -15,29 +15,26 @@ use crate::pull_request_detail::{
 
 #[derive(Clone, Debug)]
 pub(in crate::pull_request_detail) struct ReviewDataLoadTarget {
-    repo: RepoId,
-    number: u64,
+    pull_request: PullRequestRef,
     head_sha: String,
     generation: u64,
 }
 
 impl ReviewDataLoadTarget {
     pub(in crate::pull_request_detail) fn new(
-        repo: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         head_sha: impl Into<String>,
         generation: u64,
     ) -> Self {
         Self {
-            repo,
-            number,
+            pull_request,
             head_sha: head_sha.into(),
             generation,
         }
     }
 
     fn detail_key(&self) -> PullRequestDetailCacheKey {
-        PullRequestDetailCacheKey::new(self.repo.clone(), self.number, self.head_sha.clone())
+        PullRequestDetailCacheKey::new(self.pull_request.clone(), self.head_sha.clone())
     }
 }
 
@@ -127,15 +124,17 @@ impl PullRequestDetailView {
             return;
         };
         self.mark_active_inbox_stale(cx);
-        let repo = pull_request.repo;
         let number = pull_request.number;
 
         self.review_state.start_reviews_load();
         self.set_status(format!("Refreshing review data for PR #{number}"), cx);
 
         let review_data_generation = self.review_state.next_review_data_generation();
-        let target =
-            ReviewDataLoadTarget::new(repo, number, pull_request.head_sha, review_data_generation);
+        let target = ReviewDataLoadTarget::new(
+            pull_request.reference(),
+            pull_request.head_sha,
+            review_data_generation,
+        );
 
         self.spawn_review_data_loader(target, ReviewDataLoadMode::Refresh, cx);
     }
@@ -152,8 +151,8 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         tracing::info!(
-            repository = %target.repo.full_name(),
-            pull_request = target.number,
+            repository = %target.pull_request.repo.full_name(),
+            pull_request = target.pull_request.number,
             mode = ?mode,
             "github graphql source: selected pull request review threads"
         );
@@ -171,8 +170,7 @@ impl PullRequestDetailView {
                     github_api.as_ref(),
                     PullRequestReviewRefreshRequest {
                         store: store.as_ref(),
-                        repository: &target.repo,
-                        number: target.number,
+                        pull_request: &target.pull_request,
                         head_sha: &target.head_sha,
                         cached_current_user: cached_current_user_login,
                         existing_pending_review: existing_pending_review.as_ref(),
@@ -289,7 +287,7 @@ impl PullRequestDetailView {
                 self.refresh_owned_file_filters(cx);
                 self.set_status(
                     mode.loaded_review_data_status(
-                        target.number,
+                        target.pull_request.number,
                         thread_count,
                         review_error.is_some(),
                     ),
@@ -306,7 +304,7 @@ impl PullRequestDetailView {
                 let message = format!("Failed to load review history: {reviews_error}");
                 append_review_error(&mut review_error, message);
                 self.set_status(
-                    mode.loaded_threads_only_status(target.number, thread_count),
+                    mode.loaded_threads_only_status(target.pull_request.number, thread_count),
                     cx,
                 );
             }
@@ -324,7 +322,10 @@ impl PullRequestDetailView {
                 self.refresh_owned_file_filters(cx);
                 let message = format!("Failed to load review threads: {threads_error}");
                 append_review_error(&mut review_error, message);
-                self.set_status(mode.loaded_reviews_only_status(target.number), cx);
+                self.set_status(
+                    mode.loaded_reviews_only_status(target.pull_request.number),
+                    cx,
+                );
             }
             (Err(reviews_error), Err(threads_error)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
@@ -334,7 +335,7 @@ impl PullRequestDetailView {
                     "Failed to load review history: {reviews_error}; Failed to load review threads: {threads_error}"
                 );
                 append_review_error(&mut review_error, message);
-                self.set_status(mode.failed_status(target.number), cx);
+                self.set_status(mode.failed_status(target.pull_request.number), cx);
             }
         }
         if let Some(error) = review_error {

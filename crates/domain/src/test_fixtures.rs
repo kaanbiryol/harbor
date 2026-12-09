@@ -5,13 +5,13 @@ use crate::{
     ReviewCommentPosition, ReviewSide, ReviewThread, ReviewThreadState,
 };
 
-pub(crate) fn test_time() -> DateTime<Utc> {
+pub fn test_time() -> DateTime<Utc> {
     DateTime::parse_from_rfc3339("2026-05-01T10:00:00Z")
         .expect("valid test timestamp")
         .to_utc()
 }
 
-pub(crate) fn pull_request() -> PullRequest {
+pub fn pull_request() -> PullRequest {
     PullRequest {
         repo: RepoId::new("acme", "app"),
         node_id: "pr-node".to_string(),
@@ -47,34 +47,48 @@ pub(crate) fn pull_request() -> PullRequest {
     }
 }
 
-pub(crate) fn review_thread(state: ReviewThreadState) -> ReviewThread {
+/// [`pull_request`] with the number, and the node id and URL that follow from it, replaced.
+pub fn pull_request_numbered(number: u64) -> PullRequest {
+    PullRequest {
+        node_id: format!("pr-{number}"),
+        number,
+        url: format!("https://github.com/acme/app/pull/{number}"),
+        ..pull_request()
+    }
+}
+
+pub fn positioned_review_comment() -> ReviewComment {
+    ReviewComment {
+        id: "comment-1".to_string(),
+        url: Some("https://github.com/octo/harbor/pull/7#discussion_r1".to_string()),
+        pull_request_review_id: None,
+        pull_request_review_node_id: None,
+        author: "maria".to_string(),
+        author_avatar_url: None,
+        body: "Please check this line.".to_string(),
+        created_at: test_time(),
+        updated_at: None,
+        position: Some(ReviewCommentPosition {
+            path: "src/lib.rs".to_string(),
+            line: Some(12),
+            original_line: Some(11),
+            side: ReviewSide::Right,
+        }),
+        viewer_did_author: true,
+        viewer_can_update: true,
+        viewer_can_delete: false,
+        viewer_can_react: true,
+        reactions: Vec::new(),
+    }
+}
+
+pub fn review_thread(state: ReviewThreadState) -> ReviewThread {
     ReviewThread {
         comments_complete: true,
         id: "thread-1".to_string(),
         path: "src/lib.rs".to_string(),
         range: None,
         state,
-        comments: vec![ReviewComment {
-            id: "comment-1".to_string(),
-            url: Some("https://github.com/octo/harbor/pull/7#discussion_r1".to_string()),
-            pull_request_review_id: None,
-            pull_request_review_node_id: None,
-            author: "maria".to_string(),
-            author_avatar_url: None,
-            body: "Please check this line.".to_string(),
-            created_at: test_time(),
-            updated_at: None,
-            position: Some(ReviewCommentPosition {
-                path: "src/lib.rs".to_string(),
-                line: Some(12),
-                original_line: Some(11),
-                side: ReviewSide::Right,
-            }),
-            viewer_did_author: true,
-            viewer_can_update: true,
-            viewer_can_delete: false,
-            viewer_can_react: true,
-            reactions: Vec::new(),
-        }],
+        comments: vec![positioned_review_comment()],
     }
 }

@@ -5,8 +5,8 @@ use std::{
 
 use gpui::Context;
 use harbor_domain::{
-    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestCommit, PullRequestReview,
-    RepoId, ReviewThread, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestCommit, PullRequestRef,
+    PullRequestReview, ReviewThread, WorkflowJob, WorkflowRun,
     reviews::{
         remove_review_comment_from_threads, rollback_pending_review_comment_count,
         unresolved_review_thread_count,
@@ -25,39 +25,29 @@ mod tests;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PullRequestDetailCacheKey {
-    repository: RepoId,
-    number: u64,
+    pull_request: PullRequestRef,
     head_sha: String,
 }
 
 impl PullRequestDetailCacheKey {
-    pub(crate) fn new(repository: RepoId, number: u64, head_sha: String) -> Self {
+    pub(crate) fn new(pull_request: PullRequestRef, head_sha: String) -> Self {
         Self {
-            repository,
-            number,
+            pull_request,
             head_sha,
         }
     }
 
     pub(crate) fn for_pull_request(pull_request: &PullRequest) -> Self {
-        Self::new(
-            pull_request.repo.clone(),
-            pull_request.number,
-            pull_request.head_sha.clone(),
-        )
+        Self::new(pull_request.reference(), pull_request.head_sha.clone())
     }
 
-    pub(crate) fn repository(&self) -> &RepoId {
-        &self.repository
-    }
-
-    pub(crate) fn number(&self) -> u64 {
-        self.number
+    pub(crate) fn pull_request(&self) -> &PullRequestRef {
+        &self.pull_request
     }
 
     fn matches(&self, pull_request: &PullRequest) -> bool {
-        self.number == pull_request.number
-            && self.repository == pull_request.repo
+        self.pull_request.number == pull_request.number
+            && self.pull_request.repo == pull_request.repo
             && self.head_sha == pull_request.head_sha
     }
 }
@@ -253,7 +243,10 @@ impl PullRequestDetailView {
         self.apply_detail_snapshot(&snapshot, cx);
 
         self.reset_detail_scrolls();
-        self.set_status(format!("Showing cached PR #{} details", key.number), cx);
+        self.set_status(
+            format!("Showing cached PR #{} details", key.pull_request.number),
+            cx,
+        );
         self.load_active_panel_data_if_needed(cx);
         true
     }

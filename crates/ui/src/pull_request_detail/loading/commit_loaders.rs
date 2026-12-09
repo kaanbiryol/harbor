@@ -125,12 +125,13 @@ impl PullRequestDetailView {
         self.selected.detail.commits_load.start();
         let github_api = self.github_api_for_request();
         let detail_key = load.detail_key();
-        let SelectedPullRequestLoad { repo, number, .. } = load;
+        let pull_request = load.pull_request;
+        let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Commits,
             detail_key,
             "failed to update pull request commits",
-            async move { github_api.list_pull_request_commits(&repo, number).await },
+            async move { github_api.list_pull_request_commits(&pull_request).await },
             move |view, result, cx| match result {
                 Ok(commits) => {
                     let count = commits.len();

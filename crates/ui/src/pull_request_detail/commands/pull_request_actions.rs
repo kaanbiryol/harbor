@@ -1,7 +1,7 @@
 use crate::gpui_component::WindowExt;
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
-use harbor_domain::{MergeMethod, RepoId};
+use harbor_domain::{MergeMethod, PullRequestRef};
 
 use crate::{
     actions::{
@@ -27,7 +27,7 @@ impl PullRequestDetailView {
         let Some(pr) = self.selected_pull_request() else {
             return Err("Select a pull request before running a pull request action".into());
         };
-        let repo = pr.repo.clone();
+        let pull_request = pr.reference();
 
         match action {
             PullRequestAction::Comment { body } => {
@@ -36,22 +36,14 @@ impl PullRequestDetailView {
                     return Err("Enter a comment before posting".into());
                 }
 
-                Ok(PullRequestActionRequest::Comment {
-                    repository: repo,
-                    number: pr.number,
-                    body,
-                })
+                Ok(PullRequestActionRequest::Comment { pull_request, body })
             }
             PullRequestAction::Approve { body } => {
                 if let Some(blocker) = review_action_blocker(pr) {
                     return Err(blocker);
                 }
 
-                Ok(PullRequestActionRequest::Approve {
-                    repository: repo,
-                    number: pr.number,
-                    body,
-                })
+                Ok(PullRequestActionRequest::Approve { pull_request, body })
             }
             PullRequestAction::RequestChanges { body } => {
                 if let Some(blocker) = review_action_blocker(pr) {
@@ -59,8 +51,7 @@ impl PullRequestDetailView {
                 }
 
                 Ok(PullRequestActionRequest::RequestChanges {
-                    repository: repo,
-                    number: pr.number,
+                    pull_request,
                     body: body.unwrap_or_else(|| DEFAULT_REQUEST_CHANGES_BODY.to_string()),
                 })
             }
@@ -90,8 +81,7 @@ impl PullRequestDetailView {
                 }
 
                 Ok(PullRequestActionRequest::Merge {
-                    repository: repo,
-                    number: pr.number,
+                    pull_request,
                     head_sha: pr.head_sha.clone(),
                     method,
                 })
@@ -166,41 +156,28 @@ impl PullRequestDetailView {
             "failed to update pull request action state",
             async move {
                 let result = match &request {
-                    PullRequestActionRequest::Comment {
-                        repository,
-                        number,
-                        body,
-                    } => {
+                    PullRequestActionRequest::Comment { pull_request, body } => {
                         github_api
-                            .create_pull_request_comment(repository, *number, body)
+                            .create_pull_request_comment(pull_request, body)
                             .await
                     }
-                    PullRequestActionRequest::Approve {
-                        repository,
-                        number,
-                        body,
-                    } => {
+                    PullRequestActionRequest::Approve { pull_request, body } => {
                         github_api
-                            .approve_pull_request(repository, *number, body.as_deref())
+                            .approve_pull_request(pull_request, body.as_deref())
                             .await
                     }
-                    PullRequestActionRequest::RequestChanges {
-                        repository,
-                        number,
-                        body,
-                    } => {
+                    PullRequestActionRequest::RequestChanges { pull_request, body } => {
                         github_api
-                            .request_pull_request_changes(repository, *number, body)
+                            .request_pull_request_changes(pull_request, body)
                             .await
                     }
                     PullRequestActionRequest::Merge {
-                        repository,
-                        number,
+                        pull_request,
                         head_sha,
                         method,
                     } => {
                         github_api
-                            .merge_pull_request(repository, *number, head_sha, *method)
+                            .merge_pull_request(pull_request, head_sha, *method)
                             .await
                     }
                     PullRequestActionRequest::MergeWhenReady {
@@ -443,23 +420,19 @@ impl PullRequestDetailView {
 #[derive(Clone, Debug)]
 pub(crate) enum PullRequestActionRequest {
     Comment {
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         body: String,
     },
     Approve {
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         body: Option<String>,
     },
     RequestChanges {
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         body: String,
     },
     Merge {
-        repository: RepoId,
-        number: u64,
+        pull_request: PullRequestRef,
         head_sha: String,
         method: MergeMethod,
     },
@@ -481,11 +454,11 @@ impl PullRequestActionRequest {
 
     pub(crate) fn number(&self) -> u64 {
         match self {
-            Self::Comment { number, .. }
-            | Self::Approve { number, .. }
-            | Self::RequestChanges { number, .. }
-            | Self::Merge { number, .. }
-            | Self::MergeWhenReady { number, .. } => *number,
+            Self::Comment { pull_request, .. }
+            | Self::Approve { pull_request, .. }
+            | Self::RequestChanges { pull_request, .. }
+            | Self::Merge { pull_request, .. } => pull_request.number,
+            Self::MergeWhenReady { number, .. } => *number,
         }
     }
 

@@ -54,39 +54,9 @@ pub fn append_pull_request_page(
 
 #[cfg(test)]
 mod tests {
-    use harbor_domain::{ChecksSummary, MergeState, PullRequestState, RepoId};
+    use harbor_domain::test_fixtures::pull_request;
 
     use super::*;
-
-    fn pull_request() -> PullRequest {
-        PullRequest {
-            repo: RepoId::new("acme", "app"),
-            node_id: "pr-node".to_string(),
-            number: 7,
-            title: "Add feature".to_string(),
-            body: None,
-            author: "octocat".to_string(),
-            author_avatar_url: None,
-            url: "https://github.com/acme/app/pull/7".to_string(),
-            state: PullRequestState::Open,
-            is_draft: false,
-            head_ref: "feature".to_string(),
-            base_ref: "main".to_string(),
-            head_sha: "abc123".to_string(),
-            review_decision: None,
-            merge_state: Some(MergeState::Clean),
-            merge_capabilities: Default::default(),
-            stack: None,
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            requested_reviewers: Vec::new(),
-            requested_teams: Vec::new(),
-            checks_summary: ChecksSummary::default(),
-            unresolved_threads: 0,
-            created_at: None,
-            updated_at: None,
-        }
-    }
 
     #[test]
     fn append_pull_request_page_replaces_existing_rows_and_returns_the_page_indices() {

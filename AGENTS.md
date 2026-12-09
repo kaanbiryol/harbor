@@ -40,7 +40,7 @@ Use a layered Rust workspace. The initial workspace should be shaped like this:
 ```text
 crates/
   app/       GPUI application entrypoint, window setup, command registry, app state wiring
-  ui/        reusable GPUI/gpui-component components, layout primitives, lists, tabs, diff/log viewers
+  ui/        workspace controller, views, and reusable GPUI/gpui-component components, layout primitives, lists, tabs, diff/log viewers
   domain/    app-level types independent from GitHub JSON
   github/    GitHub client, DTOs, REST, GraphQL, pagination, auth transport abstractions
   git/       local git operations, checkout, worktrees, local diff, editor/browser opening
@@ -55,7 +55,7 @@ Keep GitHub DTOs out of `ui`. Map API responses into stable domain models first.
 
 - `domain` owns stable app models and should not depend on GitHub DTOs, GPUI, SQLite, or local Git process details.
 - `github` owns GitHub transport, DTOs, pagination, and API-to-domain mapping.
-- `ui` should render domain models and call app/workspace commands rather than reaching into transport or storage details.
+- `ui` owns the workspace controller (`AppView`) and the views. It renders domain models, loads GitHub data through the `GitHubApi` traits and `sync`, and may call `storage` directly for settings and repository records. Cached pull request data goes through `sync`; keep GitHub DTOs and SQL out of `ui`.
 - `app` wires crates together and should stay thin.
 - Avoid adding cross-crate dependencies that bypass these boundaries unless there is a clear architectural reason.
 

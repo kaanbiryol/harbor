@@ -1,5 +1,5 @@
 use gpui::Context;
-use harbor_domain::ReactionContent;
+use harbor_domain::{ReactionContent, ReviewCommentId};
 
 use crate::pull_request_detail::{
     PullRequestDetailCacheKey, PullRequestDetailView, ReviewReactionAction,
@@ -61,7 +61,7 @@ impl PullRequestDetailView {
         self.spawn_in_session(
             "failed to update review reaction state",
             {
-                let comment_id = comment_id.clone();
+                let comment_id = ReviewCommentId::from(comment_id.clone());
                 async move {
                     if had_reacted {
                         github_api

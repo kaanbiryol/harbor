@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
-use harbor_domain::ReviewThreadState;
+use harbor_domain::{RepoId, ReviewThreadState};
 
 use super::*;
 use crate::test_fixtures::{pull_request, review_thread};
@@ -45,8 +45,7 @@ fn detail_cache_evicts_the_oldest_snapshot() {
         snapshot.pull_request.head_sha = format!("head-{number}");
         detail_cache.insert(
             PullRequestDetailCacheKey::new(
-                repository.clone(),
-                number,
+                repository.pull_request(number),
                 snapshot.pull_request.head_sha.clone(),
             ),
             Arc::new(snapshot),
@@ -56,8 +55,7 @@ fn detail_cache_evicts_the_oldest_snapshot() {
     assert!(
         detail_cache
             .get(&PullRequestDetailCacheKey::new(
-                repository.clone(),
-                1,
+                repository.pull_request(1),
                 "head-1".to_string(),
             ))
             .is_none()
@@ -65,8 +63,7 @@ fn detail_cache_evicts_the_oldest_snapshot() {
     assert!(
         detail_cache
             .get(&PullRequestDetailCacheKey::new(
-                repository,
-                9,
+                repository.pull_request(9),
                 "head-9".to_string(),
             ))
             .is_some()
@@ -77,11 +74,7 @@ fn detail_cache_evicts_the_oldest_snapshot() {
 fn detail_cache_helpers_update_review_snapshot_consistently() {
     let mut detail_cache = PullRequestDetailCache::default();
     let snapshot = detail_snapshot();
-    let key = PullRequestDetailCacheKey::new(
-        snapshot.pull_request.repo.clone(),
-        snapshot.pull_request.number,
-        snapshot.pull_request.head_sha.clone(),
-    );
+    let key = PullRequestDetailCacheKey::for_pull_request(&snapshot.pull_request);
     let previous_pending_review = snapshot.pending_review.clone();
 
     detail_cache.insert(key.clone(), Arc::new(snapshot));

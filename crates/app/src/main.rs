@@ -51,14 +51,10 @@ fn main() {
 
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
 
-        let storage_task = cx.background_spawn(async move {
-            match StorageConfig::from_env() {
-                Ok(config) => SqliteStore::connect(config)
-                    .await
-                    .map_err(|error| error.to_string()),
-                Err(error) => Err(error.to_string()),
-            }
-        });
+        let storage_task =
+            cx.background_spawn(
+                async move { SqliteStore::connect(StorageConfig::from_env()?).await },
+            );
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -67,7 +63,7 @@ fn main() {
             },
             |window, cx| {
                 let github_api = Arc::new(GitHubSession::default());
-                let view = cx.new(|cx| AppView::new(github_api, None, window, cx));
+                let view = cx.new(|cx| AppView::new(github_api, window, cx));
                 let storage_view = view.downgrade();
                 cx.spawn(async move |cx| {
                     let storage = storage_task.await;

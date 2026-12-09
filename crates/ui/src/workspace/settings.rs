@@ -173,7 +173,7 @@ impl AppView {
     }
 
     pub(super) fn load_preferences(&mut self, cx: &mut Context<Self>) {
-        let Some(store) = self.repository_state.store() else {
+        let Some(store) = self.storage() else {
             return;
         };
         self.preferences.loading = true;
@@ -207,7 +207,7 @@ impl AppView {
         if self.preferences.save_task.is_some() {
             return;
         }
-        let Some(store) = self.repository_state.store() else {
+        let Some(store) = self.storage() else {
             self.preferences.error = Some(
                 "Settings apply for this session, but local storage is unavailable.".to_string(),
             );
@@ -359,7 +359,7 @@ mod tests {
         cx.update(crate::gpui_component::init);
         let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
         let save = view.update(cx, |view, cx| {
-            view.repository_state.set_store(store.clone());
+            view.set_storage(store.clone(), cx);
             for font_size in 10..=24 {
                 view.update_preferences(
                     |preferences| preferences.code_font_size = font_size as f32,

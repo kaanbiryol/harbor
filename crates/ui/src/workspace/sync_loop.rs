@@ -140,7 +140,7 @@ impl AppView {
     fn run_scheduled_selected_pull_request_sync(&mut self, cx: &mut Context<Self>) {
         let (busy, active_tab) = {
             let detail = self.detail.read(cx);
-            (detail.is_sync_busy(), detail.active_tab)
+            (detail.is_sync_busy(), detail.active_tab())
         };
         if !self.has_selected_pull_request() || busy {
             return;
@@ -184,7 +184,7 @@ impl AppView {
             )
             .loop_delay();
 
-        let active_panel_target = active_panel_sync_target(self.detail.read(cx).active_tab);
+        let active_panel_target = active_panel_sync_target(self.detail.read(cx).active_tab());
 
         if let Some(target) = active_panel_target {
             delay = delay.min(

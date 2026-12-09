@@ -1,6 +1,6 @@
 use harbor_domain::{
-    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestReview, RepoId, ReviewThread,
-    WorkflowRun,
+    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestRef, PullRequestReview,
+    ReviewThread, WorkflowRun,
 };
 use harbor_github::{PullRequestCiSource, PullRequestContentSource, Result};
 use harbor_storage::{PullRequestDetailSection, SqliteStore, StorageError, detail_target_key};
@@ -20,25 +20,24 @@ pub struct CachedPullRequestDetail {
 
 pub async fn load_cached_pull_request_detail(
     store: &SqliteStore,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     head_sha: &str,
 ) -> harbor_storage::Result<CachedPullRequestDetail> {
     Ok(CachedPullRequestDetail {
         metadata: store
-            .load_pull_request_metadata(repository, number, head_sha)
+            .load_pull_request_metadata(pull_request, head_sha)
             .await?,
         files: store
-            .load_pull_request_files(repository, number, head_sha)
+            .load_pull_request_files(pull_request, head_sha)
             .await?,
         check_runs: store
-            .load_pull_request_check_runs(repository, number, head_sha)
+            .load_pull_request_check_runs(pull_request, head_sha)
             .await?,
         workflow_runs: store
-            .load_pull_request_workflow_runs(repository, number, head_sha)
+            .load_pull_request_workflow_runs(pull_request, head_sha)
             .await?,
         review_data: store
-            .load_pull_request_reviews(repository, number, head_sha)
+            .load_pull_request_reviews(pull_request, head_sha)
             .await?,
     })
 }
@@ -50,8 +49,7 @@ pub struct PullRequestDetailRefresh<T> {
 
 async fn cache_detail_refresh<T>(
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     section: PullRequestDetailSection,
     result: &Result<T>,
     save: impl AsyncFnOnce(&SqliteStore, &T) -> harbor_storage::Result<()>,
@@ -61,7 +59,7 @@ async fn cache_detail_refresh<T>(
         Ok(value) => save(store, value).await.err(),
         Err(error) => store
             .record_sync_failure(
-                &detail_target_key(repository, number, section),
+                &detail_target_key(pull_request, section),
                 &error.to_string(),
             )
             .await
@@ -72,17 +70,15 @@ async fn cache_detail_refresh<T>(
 pub async fn refresh_pull_request_metadata<S>(
     source: &S,
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
 ) -> PullRequestDetailRefresh<PullRequest>
 where
     S: PullRequestContentSource + ?Sized,
 {
-    let result = source.get_pull_request(repository, number).await;
+    let result = source.get_pull_request(pull_request).await;
     let cache_error = cache_detail_refresh(
         store,
-        repository,
-        number,
+        pull_request,
         PullRequestDetailSection::Metadata,
         &result,
         async |store, pull_request| store.save_pull_request_metadata(pull_request).await,
@@ -98,23 +94,21 @@ where
 pub async fn refresh_pull_request_files<S>(
     source: &S,
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     head_sha: &str,
 ) -> PullRequestDetailRefresh<Vec<DiffFile>>
 where
     S: PullRequestContentSource + ?Sized,
 {
-    let result = source.list_pull_request_files(repository, number).await;
+    let result = source.list_pull_request_files(pull_request).await;
     let cache_error = cache_detail_refresh(
         store,
-        repository,
-        number,
+        pull_request,
         PullRequestDetailSection::Files,
         &result,
         async |store, files| {
             store
-                .save_pull_request_files(repository, number, head_sha, files)
+                .save_pull_request_files(pull_request, head_sha, files)
                 .await
         },
     )
@@ -129,8 +123,7 @@ where
 pub async fn refresh_pull_request_check_runs<S>(
     source: &S,
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     head_sha: &str,
 ) -> PullRequestDetailRefresh<Vec<CheckRun>>
 where
@@ -139,17 +132,16 @@ where
     let result = if head_sha.is_empty() {
         Ok(Vec::new())
     } else {
-        source.list_check_runs(repository, head_sha).await
+        source.list_check_runs(&pull_request.repo, head_sha).await
     };
     let cache_error = cache_detail_refresh(
         store,
-        repository,
-        number,
+        pull_request,
         PullRequestDetailSection::CheckRuns,
         &result,
         async |store, check_runs| {
             store
-                .save_pull_request_check_runs(repository, number, head_sha, check_runs)
+                .save_pull_request_check_runs(pull_request, head_sha, check_runs)
                 .await
         },
     )
@@ -164,8 +156,7 @@ where
 pub async fn refresh_pull_request_workflow_runs<S>(
     source: &S,
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     head_sha: &str,
 ) -> PullRequestDetailRefresh<Vec<WorkflowRun>>
 where
@@ -175,18 +166,17 @@ where
         Ok(Vec::new())
     } else {
         source
-            .list_workflow_runs_for_head(repository, head_sha)
+            .list_workflow_runs_for_head(&pull_request.repo, head_sha)
             .await
     };
     let cache_error = cache_detail_refresh(
         store,
-        repository,
-        number,
+        pull_request,
         PullRequestDetailSection::WorkflowRuns,
         &result,
         async |store, workflow_runs| {
             store
-                .save_pull_request_workflow_runs(repository, number, head_sha, workflow_runs)
+                .save_pull_request_workflow_runs(pull_request, head_sha, workflow_runs)
                 .await
         },
     )
@@ -203,6 +193,7 @@ mod tests {
     use std::sync::Mutex;
 
     use async_trait::async_trait;
+    use harbor_domain::RepoId;
     use harbor_github::GitHubError;
 
     use super::*;
@@ -230,19 +221,14 @@ mod tests {
 
     #[async_trait]
     impl PullRequestContentSource for FakeDetailSource {
-        async fn get_pull_request(
-            &self,
-            _repository: &RepoId,
-            _number: u64,
-        ) -> Result<PullRequest> {
+        async fn get_pull_request(&self, _pull_request: &PullRequestRef) -> Result<PullRequest> {
             self.record("pull_request");
             Ok(self.pull_request.clone())
         }
 
         async fn list_pull_request_files(
             &self,
-            _repository: &RepoId,
-            _number: u64,
+            _pull_request: &PullRequestRef,
         ) -> Result<Vec<DiffFile>> {
             self.record("files");
             self.files.clone()
@@ -286,13 +272,16 @@ mod tests {
             let repository = RepoId::new("acme", "app");
             let source = FakeDetailSource::new(Ok(Vec::new()));
 
-            let refresh = refresh_pull_request_metadata(&source, Some(store), &repository, 7).await;
+            let refresh =
+                refresh_pull_request_metadata(&source, Some(store), &repository.pull_request(7))
+                    .await;
 
             assert_eq!(refresh.result.unwrap(), source.pull_request);
             assert!(refresh.cache_error.is_none());
-            let cached = load_cached_pull_request_detail(store, &repository, 7, "abc123")
-                .await
-                .unwrap();
+            let cached =
+                load_cached_pull_request_detail(store, &repository.pull_request(7), "abc123")
+                    .await
+                    .unwrap();
             assert_eq!(cached.metadata, Some(source.pull_request));
         });
     }
@@ -305,15 +294,19 @@ mod tests {
             let repository = RepoId::new("acme", "app");
             let source = FakeDetailSource::new(Err(GitHubError::Transport("offline".into())));
 
-            let refresh =
-                refresh_pull_request_files(&source, Some(store), &repository, 7, "abc123").await;
+            let refresh = refresh_pull_request_files(
+                &source,
+                Some(store),
+                &repository.pull_request(7),
+                "abc123",
+            )
+            .await;
 
             assert!(refresh.result.is_err());
             assert!(refresh.cache_error.is_none());
             let state = store
                 .sync_target_state(&detail_target_key(
-                    &repository,
-                    7,
+                    &repository.pull_request(7),
                     PullRequestDetailSection::Files,
                 ))
                 .await
@@ -325,9 +318,10 @@ mod tests {
                     .last_error
                     .is_some_and(|error| error.contains("offline"))
             );
-            let cached = load_cached_pull_request_detail(store, &repository, 7, "abc123")
-                .await
-                .unwrap();
+            let cached =
+                load_cached_pull_request_detail(store, &repository.pull_request(7), "abc123")
+                    .await
+                    .unwrap();
             assert_eq!(cached.files, None);
         });
     }
@@ -339,9 +333,11 @@ mod tests {
             let source = FakeDetailSource::new(Ok(Vec::new()));
 
             let check_runs =
-                refresh_pull_request_check_runs(&source, None, &repository, 7, "").await;
+                refresh_pull_request_check_runs(&source, None, &repository.pull_request(7), "")
+                    .await;
             let workflow_runs =
-                refresh_pull_request_workflow_runs(&source, None, &repository, 7, "").await;
+                refresh_pull_request_workflow_runs(&source, None, &repository.pull_request(7), "")
+                    .await;
 
             assert_eq!(check_runs.result.unwrap(), Vec::new());
             assert_eq!(workflow_runs.result.unwrap(), Vec::new());

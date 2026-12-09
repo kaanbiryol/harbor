@@ -16,3 +16,4 @@ tracing.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+harbor-domain = { path = "../domain", features = ["test-support"] }

@@ -268,7 +268,7 @@ impl AppView {
                     GITHUB_CREDENTIAL_USERNAME,
                     token.as_bytes(),
                 );
-                let store = self.repository_state.store();
+                let store = self.storage();
                 let write_source_task = cx
                     .background_spawn(async move { save_github_auth_source(store, source).await });
                 self.finish_authenticated_github_sign_in(source, cx);

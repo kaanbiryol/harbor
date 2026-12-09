@@ -10,12 +10,10 @@ use harbor_github::GitHubApi;
 impl AppView {
     pub(super) fn load_repository_preferences(&mut self, cx: &mut Context<Self>) {
         let configured_repo = self.repository_state.configured_repo_cloned();
-        let Some(store) = self.repository_state.store() else {
+        let Some(store) = self.storage() else {
             self.repository_state.finish_loading();
             if self.repository_state.error().is_none() {
-                self.repository_state
-                    .clear_store_with_error("storage was not initialized");
-                self.sync_detail_context(cx);
+                self.fail_storage("storage was not initialized", cx);
             }
             self.set_status("Failed to initialize repository storage".to_string(), cx);
             return;
@@ -34,8 +32,7 @@ impl AppView {
                 Ok((store, load)) => {
                     let repository_count = load.pinned_repositories.len();
                     let last_selected_repository = load.last_selected_repository.clone();
-                    view.repository_state.set_store(store);
-                    view.sync_detail_context(cx);
+                    view.set_storage(store, cx);
 
                     if !view.github_api.has_auth() {
                         view.show_github_sign_in_required(cx);
@@ -72,8 +69,7 @@ impl AppView {
                     view.refresh_repositories_from_github(cx);
                 }
                 Err(error) => {
-                    view.repository_state.clear_store_with_error(error.to_string());
-                    view.sync_detail_context(cx);
+                    view.fail_storage(error.to_string(), cx);
                     view.status = "Failed to initialize repository storage".to_string();
                 }
             },
@@ -157,7 +153,7 @@ impl AppView {
     pub(crate) fn toggle_repository_pin(&mut self, repository: RepoId, cx: &mut Context<Self>) {
         let pinned = !self.repository_state.is_pinned(&repository);
         self.repository_state.set_pinned(repository.clone(), pinned);
-        let Some(store) = self.repository_state.store() else {
+        let Some(store) = self.storage() else {
             cx.notify();
             return;
         };
@@ -196,7 +192,7 @@ impl AppView {
     ) {
         self.remember_repository(repository.clone());
 
-        let Some(store) = self.repository_state.store() else {
+        let Some(store) = self.storage() else {
             return;
         };
 

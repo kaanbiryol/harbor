@@ -6,7 +6,7 @@ use crate::{
     async_updates::SessionUpdateExt,
     workspace::{
         AppView, AuthSwitchStatus,
-        auth::{GITHUB_CREDENTIAL_URL, is_missing_credential_error, save_github_auth_source},
+        auth::{GITHUB_CREDENTIAL_URL, credential_removal_failure, save_github_auth_source},
     },
 };
 
@@ -134,7 +134,7 @@ impl AppView {
 
     fn persist_github_cli_auth_source(&mut self, cx: &mut Context<Self>) {
         let delete_token_task = cx.delete_credentials(GITHUB_CREDENTIAL_URL);
-        let store = self.repository_state.store();
+        let store = self.storage();
         let write_source_task = cx.background_spawn(async move {
             save_github_auth_source(store, GitHubAuthSource::GhCli).await
         });
@@ -147,21 +147,19 @@ impl AppView {
                 cx,
                 "failed to update github cli credential state",
                 move |view, cx| {
-                    if let Err(error) = delete_token_result {
-                        let message = error.to_string();
-                        if !is_missing_credential_error(&message) {
-                            view.auth.status = GitHubAuthStatus::Failed(message.clone());
-                            view.set_status(format!(
-                                "Signed in with GitHub CLI, but failed to remove saved token: {message}"
-                            ), cx);
-                            return;
-                        }
+                    if let Some(message) = credential_removal_failure(delete_token_result) {
+                        view.auth.status = GitHubAuthStatus::Failed(message.clone());
+                        view.set_status(format!(
+                            "Signed in with GitHub CLI, but failed to remove saved token: {message}"
+                        ), cx);
+                        return;
                     }
 
                     if let Err(error) = write_source_result {
                         view.auth.status = GitHubAuthStatus::Failed(error.clone());
-                        view.status =
-                            format!("Signed in with GitHub CLI, but failed to save auth source: {error}");
+                        view.status = format!(
+                            "Signed in with GitHub CLI, but failed to save auth source: {error}"
+                        );
                     }
 
                     cx.notify();

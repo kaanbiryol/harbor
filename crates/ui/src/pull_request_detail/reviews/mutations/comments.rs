@@ -1,5 +1,6 @@
 use crate::gpui_component::input::Position;
 use gpui::{Context, Window};
+use harbor_domain::ReviewCommentId;
 
 use crate::pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView};
 
@@ -116,7 +117,7 @@ impl PullRequestDetailView {
         self.spawn_in_session(
             "failed to update review comment edit state",
             {
-                let comment_id = comment_id.clone();
+                let comment_id = ReviewCommentId::from(comment_id.clone());
                 let body = body.clone();
                 async move { github_api.update_review_comment(&comment_id, &body).await }
             },
@@ -185,7 +186,7 @@ impl PullRequestDetailView {
         self.spawn_in_session(
             "failed to update review comment action state",
             {
-                let comment_id = comment_id.clone();
+                let comment_id = ReviewCommentId::from(comment_id.clone());
                 async move { github_api.delete_review_comment(&comment_id).await }
             },
             move |view, result, cx| {

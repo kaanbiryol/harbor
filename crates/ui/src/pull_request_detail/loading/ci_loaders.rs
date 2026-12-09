@@ -37,11 +37,10 @@ impl PullRequestDetailView {
         let store = self.cache_store();
         let detail_key = load.detail_key();
         let SelectedPullRequestLoad {
-            repo,
-            number,
+            pull_request,
             head_sha,
-            ..
         } = load;
+        let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Checks,
             detail_key,
@@ -50,8 +49,7 @@ impl PullRequestDetailView {
                 refresh_pull_request_check_runs(
                     github_api.as_ref(),
                     store.as_ref(),
-                    &repo,
-                    number,
+                    &pull_request,
                     &head_sha,
                 )
                 .await
@@ -93,11 +91,10 @@ impl PullRequestDetailView {
         let store = self.cache_store();
         let detail_key = load.detail_key();
         let SelectedPullRequestLoad {
-            repo,
-            number,
+            pull_request,
             head_sha,
-            ..
         } = load;
+        let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Workflows,
             detail_key,
@@ -106,8 +103,7 @@ impl PullRequestDetailView {
                 refresh_pull_request_workflow_runs(
                     github_api.as_ref(),
                     store.as_ref(),
-                    &repo,
-                    number,
+                    &pull_request,
                     &head_sha,
                 )
                 .await

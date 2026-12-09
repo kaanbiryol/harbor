@@ -96,7 +96,7 @@ impl AppView {
         self.auth.status = GitHubAuthStatus::Loading;
         self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.auth.popover_open = false;
-        let store = self.repository_state.store();
+        let store = self.storage();
         let source_task =
             cx.background_spawn(async move { load_saved_github_auth_source(store).await });
 
@@ -180,7 +180,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let delete_token_task = cx.delete_credentials(GITHUB_CREDENTIAL_URL);
-        let store = self.repository_state.store();
+        let store = self.storage();
         let delete_source_task =
             cx.background_spawn(async move { delete_saved_github_auth_source(store).await });
         let clear_result = self.github_api.clear_auth();
@@ -203,15 +203,12 @@ impl AppView {
                 cx,
                 "failed to update github sign out state",
                 move |view, cx| {
-                    if let Err(error) = delete_token_result {
-                        let message = error.to_string();
-                        if !is_missing_credential_error(&message) {
-                            view.auth.status = GitHubAuthStatus::Failed(message.clone());
-                            view.report_error(
-                                format!("Failed to remove GitHub credentials: {message}"),
-                                cx,
-                            );
-                        }
+                    if let Some(message) = credential_removal_failure(delete_token_result) {
+                        view.auth.status = GitHubAuthStatus::Failed(message.clone());
+                        view.report_error(
+                            format!("Failed to remove GitHub credentials: {message}"),
+                            cx,
+                        );
                     }
                     if let Err(error) = delete_source_result {
                         view.auth.status = GitHubAuthStatus::Failed(error.clone());
@@ -286,9 +283,7 @@ impl AppView {
 
     pub(super) fn cache_store(&self) -> Option<SqliteStore> {
         let account = self.account.login.as_deref()?;
-        self.repository_state
-            .store()
-            .map(|store| store.for_account(account))
+        self.storage().map(|store| store.for_account(account))
     }
 
     fn refresh_authenticated_github_user(&self, cx: &mut Context<Self>) {
@@ -395,8 +390,22 @@ fn normalize_github_oauth_client_id(client_id: String) -> Option<String> {
     (!client_id.is_empty()).then(|| client_id.to_string())
 }
 
-pub(super) fn is_missing_credential_error(message: &str) -> bool {
-    message.contains("-25300") || message.to_ascii_lowercase().contains("not found")
+/// The Security framework's `errSecItemNotFound`.
+#[cfg(target_os = "macos")]
+const KEYCHAIN_ITEM_NOT_FOUND: i32 = -25300;
+
+/// Why removing the saved token failed, unless there was no token to remove.
+pub(super) fn credential_removal_failure(result: gpui::Result<()>) -> Option<String> {
+    let error = result.err()?;
+    #[cfg(target_os = "macos")]
+    if let Some(gpui_apple::keychain::KeychainError::Security {
+        status: KEYCHAIN_ITEM_NOT_FOUND,
+        ..
+    }) = error.downcast_ref()
+    {
+        return None;
+    }
+    Some(error.to_string())
 }
 
 #[cfg(test)]
@@ -413,6 +422,25 @@ mod tests {
             Some("client-id".to_string())
         );
         assert_eq!(normalize_github_oauth_client_id("   ".to_string()), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn removing_a_token_that_is_not_saved_is_not_a_failure() {
+        use gpui_apple::keychain::{KeychainError, KeychainOperation};
+
+        let delete_failure = |status| {
+            credential_removal_failure(Err(KeychainError::Security {
+                operation: KeychainOperation::Delete,
+                status,
+            }
+            .into()))
+        };
+
+        assert_eq!(credential_removal_failure(Ok(())), None);
+        assert_eq!(delete_failure(KEYCHAIN_ITEM_NOT_FOUND), None);
+        // errSecAuthFailed
+        assert!(delete_failure(-25293).is_some());
     }
 
     #[gpui::test]

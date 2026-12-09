@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
-    ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
+    ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId,
+    SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };
@@ -82,13 +82,10 @@ pub trait PullRequestCiSource: Send + Sync {
 
 #[async_trait]
 pub trait PullRequestContentSource: Send + Sync {
-    async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest>;
+    async fn get_pull_request(&self, pull_request: &PullRequestRef) -> Result<PullRequest>;
 
-    async fn list_pull_request_files(
-        &self,
-        repository: &RepoId,
-        number: u64,
-    ) -> Result<Vec<DiffFile>>;
+    async fn list_pull_request_files(&self, pull_request: &PullRequestRef)
+    -> Result<Vec<DiffFile>>;
 
     async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
 }
@@ -159,8 +156,7 @@ pub trait GitHubPullRequestApi: Send + Sync {
     ) -> Result<harbor_domain::PullRequestStack>;
     async fn list_pull_request_commits(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestCommit>>;
 }
 
@@ -178,52 +174,44 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
     ) -> Result<()>;
     async fn merge_pull_request_stack(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         action: harbor_domain::StackMergeAction,
     ) -> Result<harbor_domain::StackMergeOutcome>;
     async fn update_pull_request_body(&self, pull_request_node_id: &str, body: &str) -> Result<()>;
     async fn request_pull_request_reviewer(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         reviewer: &str,
     ) -> Result<()>;
     async fn add_pull_request_assignee(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         assignee: &str,
     ) -> Result<()>;
     async fn add_pull_request_label(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         label: &str,
     ) -> Result<()>;
     async fn create_pull_request_comment(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: &str,
     ) -> Result<()>;
     async fn approve_pull_request(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: Option<&str>,
     ) -> Result<()>;
     async fn request_pull_request_changes(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: &str,
     ) -> Result<()>;
     async fn merge_pull_request(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         method: MergeMethod,
     ) -> Result<()>;
@@ -292,26 +280,22 @@ pub trait GitHubWorkflowMutationApi: Send + Sync {
 pub trait GitHubReviewApi: Send + Sync {
     async fn list_pull_request_reviews(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestReview>>;
     async fn list_pull_request_comments(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestComment>>;
     async fn pull_request_review_comment_count(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         review_id: &str,
     ) -> Result<usize>;
     /// `on_page` receives the threads loaded so far after each page except the last.
     // The explicit `for<'page>` stops async_trait from tying the slice to a named lifetime.
     async fn list_review_threads(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>>;
 }
@@ -326,8 +310,7 @@ pub trait GitHubReviewMutationApi: Send + Sync {
     ) -> Result<()>;
     async fn create_pull_request_review_comment(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         commit_id: &str,
         range: &ReviewCommentRange,
         body: &str,
@@ -347,22 +330,22 @@ pub trait GitHubReviewMutationApi: Send + Sync {
     ) -> Result<()>;
     async fn add_review_thread_reply(
         &self,
-        thread_id: &str,
+        thread_id: &ReviewThreadId,
         pull_request_review_node_id: Option<&str>,
         body: &str,
     ) -> Result<()>;
-    async fn resolve_review_thread(&self, thread_id: &str) -> Result<()>;
-    async fn unresolve_review_thread(&self, thread_id: &str) -> Result<()>;
-    async fn update_review_comment(&self, comment_id: &str, body: &str) -> Result<()>;
-    async fn delete_review_comment(&self, comment_id: &str) -> Result<()>;
+    async fn resolve_review_thread(&self, thread_id: &ReviewThreadId) -> Result<()>;
+    async fn unresolve_review_thread(&self, thread_id: &ReviewThreadId) -> Result<()>;
+    async fn update_review_comment(&self, comment_id: &ReviewCommentId, body: &str) -> Result<()>;
+    async fn delete_review_comment(&self, comment_id: &ReviewCommentId) -> Result<()>;
     async fn add_review_comment_reaction(
         &self,
-        comment_id: &str,
+        comment_id: &ReviewCommentId,
         content: ReactionContent,
     ) -> Result<()>;
     async fn remove_review_comment_reaction(
         &self,
-        comment_id: &str,
+        comment_id: &ReviewCommentId,
         content: ReactionContent,
     ) -> Result<()>;
 }

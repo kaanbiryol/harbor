@@ -122,8 +122,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.update_pull_request(
-            detail_key.repository().clone(),
-            detail_key.number(),
+            detail_key.pull_request().clone(),
             PullRequestPatch::Body(body),
             cx,
         );

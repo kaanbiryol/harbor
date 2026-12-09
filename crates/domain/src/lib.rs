@@ -14,17 +14,17 @@ mod repository;
 pub mod repository_switcher;
 pub mod reviews;
 pub mod stacks;
-#[cfg(test)]
-mod test_fixtures;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_fixtures;
 mod workflows;
 
 pub use checks::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary, checks_summary_from_runs};
 pub use diff::{DiffFile, FileStatus, FileViewedState};
-pub use repository::{RepoId, Repository};
+pub use repository::{PullRequestRef, RepoId, Repository};
 pub use reviews::{
-    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewComment,
+    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewComment, ReviewCommentId,
     ReviewCommentPosition, ReviewCommentRange, ReviewReaction, ReviewSide, ReviewThread,
-    ReviewThreadState,
+    ReviewThreadId, ReviewThreadState,
 };
 pub use stacks::{
     PullRequestStack, PullRequestStackMembership, StackMergeAction, StackMergeBlocker,
@@ -182,6 +182,12 @@ pub struct PullRequest {
     pub unresolved_threads: usize,
     pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
+}
+
+impl PullRequest {
+    pub fn reference(&self) -> PullRequestRef {
+        self.repo.pull_request(self.number)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

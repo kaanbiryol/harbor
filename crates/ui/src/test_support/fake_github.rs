@@ -6,9 +6,9 @@ use std::sync::{
 use async_trait::async_trait;
 use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
-    ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
+    ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId,
+    SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };

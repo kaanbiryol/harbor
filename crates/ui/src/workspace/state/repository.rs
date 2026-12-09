@@ -6,7 +6,6 @@ use std::{
 use crate::gpui_component::input::InputState;
 use gpui::Entity;
 use harbor_domain::RepoId;
-use harbor_storage::SqliteStore;
 
 pub(crate) struct RepositoryUiState {
     repositories: Vec<RepoId>,
@@ -14,7 +13,6 @@ pub(crate) struct RepositoryUiState {
     pub(crate) repository_switcher_selection: usize,
     pub(crate) repository_search_input: Entity<InputState>,
     configured_repo: Option<RepoId>,
-    repository_store: Option<SqliteStore>,
     repository_local_paths: HashMap<RepoId, PathBuf>,
     is_loading_repositories: bool,
     repository_error: Option<String>,
@@ -22,26 +20,16 @@ pub(crate) struct RepositoryUiState {
 }
 
 impl RepositoryUiState {
-    pub(crate) fn new(
-        repository_search_input: Entity<InputState>,
-        is_loading: bool,
-        storage: Option<std::result::Result<SqliteStore, String>>,
-    ) -> Self {
-        let (repository_store, repository_error) = match storage {
-            Some(Ok(store)) => (Some(store), None),
-            Some(Err(error)) => (None, Some(error)),
-            None => (None, None),
-        };
+    pub(crate) fn new(repository_search_input: Entity<InputState>, is_loading: bool) -> Self {
         Self {
             repositories: Vec::new(),
             pinned_repositories: HashSet::new(),
             repository_switcher_selection: 0,
             repository_search_input,
             configured_repo: None,
-            repository_store,
             repository_local_paths: HashMap::new(),
             is_loading_repositories: is_loading,
-            repository_error,
+            repository_error: None,
             repository_notice: None,
         }
     }
@@ -72,10 +60,6 @@ impl RepositoryUiState {
         self.configured_repo.is_some()
     }
 
-    pub(crate) fn store(&self) -> Option<SqliteStore> {
-        self.repository_store.clone()
-    }
-
     pub(crate) fn local_path(&self, repository: &RepoId) -> Option<&PathBuf> {
         self.repository_local_paths.get(repository)
     }
@@ -98,19 +82,6 @@ impl RepositoryUiState {
 
     pub(crate) fn finish_loading(&mut self) {
         self.is_loading_repositories = false;
-    }
-
-    pub(crate) fn set_store(&mut self, store: SqliteStore) {
-        self.repository_store = Some(store);
-        self.repository_error = None;
-        self.repository_notice = None;
-    }
-
-    pub(crate) fn clear_store_with_error(&mut self, error: impl Into<String>) {
-        self.repository_store = None;
-        self.is_loading_repositories = false;
-        self.repository_error = Some(error.into());
-        self.repository_notice = None;
     }
 
     pub(crate) fn set_error(&mut self, error: impl Into<String>) {

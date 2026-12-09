@@ -4,8 +4,7 @@ use super::*;
 impl GitHubReviewApi for FakeGitHubApi {
     async fn list_pull_request_reviews(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestReview>> {
         self.respond(&self.reviews, "list_pull_request_reviews")
             .await
@@ -13,8 +12,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn list_pull_request_comments(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestComment>> {
         self.respond(&self.pull_request_comments, "list_pull_request_comments")
             .await
@@ -22,8 +20,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn pull_request_review_comment_count(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _review_id: &str,
     ) -> Result<usize> {
         self.respond(
@@ -35,8 +32,7 @@ impl GitHubReviewApi for FakeGitHubApi {
 
     async fn list_review_threads(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         self.record_call("list_review_threads");
@@ -67,8 +63,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
 
     async fn create_pull_request_review_comment(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _commit_id: &str,
         _range: &ReviewCommentRange,
         _body: &str,
@@ -103,7 +98,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
 
     async fn add_review_thread_reply(
         &self,
-        _thread_id: &str,
+        _thread_id: &ReviewThreadId,
         _pull_request_review_node_id: Option<&str>,
         _body: &str,
     ) -> Result<()> {
@@ -111,29 +106,33 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
             .await
     }
 
-    async fn resolve_review_thread(&self, _thread_id: &str) -> Result<()> {
+    async fn resolve_review_thread(&self, _thread_id: &ReviewThreadId) -> Result<()> {
         self.respond(&self.resolve_thread_results, "resolve_review_thread")
             .await
     }
 
-    async fn unresolve_review_thread(&self, _thread_id: &str) -> Result<()> {
+    async fn unresolve_review_thread(&self, _thread_id: &ReviewThreadId) -> Result<()> {
         self.respond(&self.unresolve_thread_results, "unresolve_review_thread")
             .await
     }
 
-    async fn update_review_comment(&self, _comment_id: &str, _body: &str) -> Result<()> {
+    async fn update_review_comment(
+        &self,
+        _comment_id: &ReviewCommentId,
+        _body: &str,
+    ) -> Result<()> {
         self.respond(&self.update_comment_results, "update_review_comment")
             .await
     }
 
-    async fn delete_review_comment(&self, _comment_id: &str) -> Result<()> {
+    async fn delete_review_comment(&self, _comment_id: &ReviewCommentId) -> Result<()> {
         self.respond(&self.delete_comment_results, "delete_review_comment")
             .await
     }
 
     async fn add_review_comment_reaction(
         &self,
-        _comment_id: &str,
+        _comment_id: &ReviewCommentId,
         _content: ReactionContent,
     ) -> Result<()> {
         self.respond(&self.add_reaction_results, "add_review_comment_reaction")
@@ -142,7 +141,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
 
     async fn remove_review_comment_reaction(
         &self,
-        _comment_id: &str,
+        _comment_id: &ReviewCommentId,
         _content: ReactionContent,
     ) -> Result<()> {
         self.respond(

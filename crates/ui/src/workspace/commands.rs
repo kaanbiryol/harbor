@@ -58,7 +58,7 @@ impl AppView {
     pub(super) fn refresh_view(&mut self, _: &RefreshView, _: &mut Window, cx: &mut Context<Self>) {
         if self.is_pull_request_open() {
             self.update_detail(cx, |detail, cx| {
-                if detail.active_tab == PanelTab::Actions {
+                if detail.active_tab() == PanelTab::Actions {
                     detail.refresh_repository_actions(cx);
                 }
                 detail.refresh_selected_pull_request(cx);

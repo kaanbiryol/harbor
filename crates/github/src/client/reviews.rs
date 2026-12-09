@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 
 use futures::future::join_all;
 use harbor_domain::{
-    PullRequestComment, PullRequestReview, ReactionContent, RepoId, ReviewCommentRange, ReviewSide,
-    ReviewThread,
+    PullRequestComment, PullRequestRef, PullRequestReview, ReactionContent, ReviewCommentId,
+    ReviewCommentRange, ReviewSide, ReviewThread, ReviewThreadId,
 };
 use serde_json::{Map, Value, json};
 
@@ -37,9 +37,9 @@ where
 {
     pub async fn list_pull_request_reviews(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestReview>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/reviews",
             repository.owner, repository.name
@@ -50,10 +50,10 @@ where
 
     pub async fn pull_request_review_comment_count(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         review_id: &str,
     ) -> Result<usize> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/reviews/{review_id}/comments",
             repository.owner, repository.name
@@ -72,9 +72,9 @@ where
 
     pub async fn list_pull_request_comments(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestComment>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/issues/{number}/comments",
             repository.owner, repository.name
@@ -90,10 +90,10 @@ where
 
     pub async fn create_pull_request_comment(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/issues/{number}/comments",
             repository.owner, repository.name
@@ -109,10 +109,10 @@ where
     /// page except the last, so a large pull request can show its first threads early.
     pub async fn list_review_threads(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         on_page: &(dyn Fn(&[ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let mut threads = Vec::new();
         let mut after = None;
         let mut extra_comment_pages_loaded = 0;
@@ -246,12 +246,12 @@ where
 
     pub async fn create_pull_request_review_comment(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         range: &ReviewCommentRange,
         body: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/comments",
             repository.owner, repository.name
@@ -315,12 +315,15 @@ where
 
     pub async fn add_review_thread_reply(
         &self,
-        review_thread_node_id: &str,
+        review_thread_node_id: &ReviewThreadId,
         pull_request_review_node_id: Option<&str>,
         body: &str,
     ) -> Result<()> {
-        let input =
-            add_review_thread_reply_input(review_thread_node_id, pull_request_review_node_id, body);
+        let input = add_review_thread_reply_input(
+            review_thread_node_id.as_str(),
+            pull_request_review_node_id,
+            body,
+        );
 
         self.transport
             .graphql(
@@ -332,13 +335,16 @@ where
         Ok(())
     }
 
-    pub async fn resolve_review_thread(&self, review_thread_node_id: &str) -> Result<()> {
+    pub async fn resolve_review_thread(
+        &self,
+        review_thread_node_id: &ReviewThreadId,
+    ) -> Result<()> {
         self.transport
             .graphql(
                 RESOLVE_REVIEW_THREAD_MUTATION,
                 json!({
                     "input": {
-                        "threadId": review_thread_node_id,
+                        "threadId": review_thread_node_id.as_str(),
                     }
                 }),
             )
@@ -347,13 +353,16 @@ where
         Ok(())
     }
 
-    pub async fn unresolve_review_thread(&self, review_thread_node_id: &str) -> Result<()> {
+    pub async fn unresolve_review_thread(
+        &self,
+        review_thread_node_id: &ReviewThreadId,
+    ) -> Result<()> {
         self.transport
             .graphql(
                 UNRESOLVE_REVIEW_THREAD_MUTATION,
                 json!({
                     "input": {
-                        "threadId": review_thread_node_id,
+                        "threadId": review_thread_node_id.as_str(),
                     }
                 }),
             )
@@ -364,7 +373,7 @@ where
 
     pub async fn update_review_comment(
         &self,
-        review_comment_node_id: &str,
+        review_comment_node_id: &ReviewCommentId,
         body: &str,
     ) -> Result<()> {
         self.transport
@@ -372,7 +381,7 @@ where
                 UPDATE_REVIEW_COMMENT_MUTATION,
                 json!({
                     "input": {
-                        "pullRequestReviewCommentId": review_comment_node_id,
+                        "pullRequestReviewCommentId": review_comment_node_id.as_str(),
                         "body": body,
                     }
                 }),
@@ -382,13 +391,16 @@ where
         Ok(())
     }
 
-    pub async fn delete_review_comment(&self, review_comment_node_id: &str) -> Result<()> {
+    pub async fn delete_review_comment(
+        &self,
+        review_comment_node_id: &ReviewCommentId,
+    ) -> Result<()> {
         self.transport
             .graphql(
                 DELETE_REVIEW_COMMENT_MUTATION,
                 json!({
                     "input": {
-                        "id": review_comment_node_id,
+                        "id": review_comment_node_id.as_str(),
                     }
                 }),
             )
@@ -399,7 +411,7 @@ where
 
     pub async fn add_review_comment_reaction(
         &self,
-        review_comment_node_id: &str,
+        review_comment_node_id: &ReviewCommentId,
         content: ReactionContent,
     ) -> Result<()> {
         self.transport
@@ -407,7 +419,7 @@ where
                 ADD_REACTION_MUTATION,
                 json!({
                     "input": {
-                        "subjectId": review_comment_node_id,
+                        "subjectId": review_comment_node_id.as_str(),
                         "content": graphql_reaction_content(content),
                     }
                 }),
@@ -419,7 +431,7 @@ where
 
     pub async fn remove_review_comment_reaction(
         &self,
-        review_comment_node_id: &str,
+        review_comment_node_id: &ReviewCommentId,
         content: ReactionContent,
     ) -> Result<()> {
         self.transport
@@ -427,7 +439,7 @@ where
                 REMOVE_REACTION_MUTATION,
                 json!({
                     "input": {
-                        "subjectId": review_comment_node_id,
+                        "subjectId": review_comment_node_id.as_str(),
                         "content": graphql_reaction_content(content),
                     }
                 }),
@@ -457,10 +469,10 @@ where
 
     pub async fn approve_pull_request(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: Option<&str>,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/reviews",
             repository.owner, repository.name
@@ -476,10 +488,10 @@ where
 
     pub async fn request_pull_request_changes(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         body: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/reviews",
             repository.owner, repository.name

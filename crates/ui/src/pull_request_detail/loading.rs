@@ -4,7 +4,7 @@ mod commit_loaders;
 mod content_loaders;
 
 use gpui::Context;
-use harbor_domain::{MergeState, PullRequest, RepoId};
+use harbor_domain::{MergeState, PullRequest, PullRequestRef};
 use harbor_sync::SyncTarget;
 
 use crate::{
@@ -39,22 +39,20 @@ enum PullRequestDetailLoadScope {
 
 #[derive(Clone, Debug)]
 pub(super) struct SelectedPullRequestLoad {
-    pub(super) repo: RepoId,
-    pub(super) number: u64,
+    pub(super) pull_request: PullRequestRef,
     pub(super) head_sha: String,
 }
 
 impl SelectedPullRequestLoad {
     fn from_pull_request(pull_request: &PullRequest) -> Self {
         Self {
-            repo: pull_request.repo.clone(),
-            number: pull_request.number,
+            pull_request: pull_request.reference(),
             head_sha: pull_request.head_sha.clone(),
         }
     }
 
     pub(super) fn detail_key(&self) -> PullRequestDetailCacheKey {
-        PullRequestDetailCacheKey::new(self.repo.clone(), self.number, self.head_sha.clone())
+        PullRequestDetailCacheKey::new(self.pull_request.clone(), self.head_sha.clone())
     }
 }
 
@@ -121,7 +119,7 @@ impl PullRequestDetailView {
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
         if head_changed {
-            self.reset_selected_pull_request_detail_state(load.number, cx);
+            self.reset_selected_pull_request_detail_state(load.pull_request.number, cx);
         }
         self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
@@ -182,7 +180,7 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.reset_selected_pull_request_detail_state(load.number, cx);
+        self.reset_selected_pull_request_detail_state(load.pull_request.number, cx);
         let defer_review_load_until_cache = should_defer_review_load_until_cache(
             fetch_policy,
             self.cache_store().is_some(),
@@ -289,12 +287,7 @@ impl PullRequestDetailView {
     ) {
         let review_data_generation = self.review_state.next_review_data_generation();
         self.spawn_review_data_loader(
-            ReviewDataLoadTarget::new(
-                load.repo,
-                load.number,
-                load.head_sha,
-                review_data_generation,
-            ),
+            ReviewDataLoadTarget::new(load.pull_request, load.head_sha, review_data_generation),
             mode,
             cx,
         );

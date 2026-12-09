@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use harbor_domain::{PullRequestStack, RepoId, StackMergeAction, StackMergeOutcome};
+use harbor_domain::{
+    PullRequestRef, PullRequestStack, RepoId, StackMergeAction, StackMergeOutcome,
+};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -80,11 +82,11 @@ impl<T: GitHubTransport> GitHubClient<T> {
 
     pub async fn merge_pull_request_stack(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         action: StackMergeAction,
     ) -> Result<StackMergeOutcome> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         if head_sha.is_empty() {
             return Err(GitHubError::Mapping(
                 "The stack is missing its head SHA".into(),

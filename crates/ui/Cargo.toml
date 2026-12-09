@@ -25,5 +25,9 @@ markdown.workspace = true
 tracing.workspace = true
 tree-sitter-swift.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_apple.workspace = true
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+harbor-domain = { path = "../domain", features = ["test-support"] }

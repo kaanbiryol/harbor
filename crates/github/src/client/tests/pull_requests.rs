@@ -49,16 +49,19 @@ fn adds_pull_request_people_and_labels() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.request_pull_request_reviewer(
-        &RepoId::new("acme", "app"),
-        7,
-        "reviewer",
-    ))
+    smol::block_on(
+        client
+            .request_pull_request_reviewer(&RepoId::new("acme", "app").pull_request(7), "reviewer"),
+    )
     .unwrap();
-    smol::block_on(client.add_pull_request_assignee(&RepoId::new("acme", "app"), 7, "assignee"))
-        .unwrap();
-    smol::block_on(client.add_pull_request_label(&RepoId::new("acme", "app"), 7, "needs-review"))
-        .unwrap();
+    smol::block_on(
+        client.add_pull_request_assignee(&RepoId::new("acme", "app").pull_request(7), "assignee"),
+    )
+    .unwrap();
+    smol::block_on(
+        client.add_pull_request_label(&RepoId::new("acme", "app").pull_request(7), "needs-review"),
+    )
+    .unwrap();
 
     let posts = transport
         .posts
@@ -561,7 +564,8 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
     let client = GitHubClient::new(transport.clone());
 
     let files =
-        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app"), 7)).unwrap();
+        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)))
+            .unwrap();
 
     assert_eq!(files.len(), 2);
     assert_eq!(files[0].path, "src/lib.rs");
@@ -678,7 +682,8 @@ fn posts_pull_request_approval() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.approve_pull_request(&RepoId::new("acme", "app"), 7, None)).unwrap();
+    smol::block_on(client.approve_pull_request(&RepoId::new("acme", "app").pull_request(7), None))
+        .unwrap();
 
     let posts = transport
         .posts
@@ -695,8 +700,7 @@ fn posts_pull_request_approval_with_body() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(client.approve_pull_request(
-        &RepoId::new("acme", "app"),
-        7,
+        &RepoId::new("acme", "app").pull_request(7),
         Some("Looks good."),
     ))
     .unwrap();
@@ -722,8 +726,7 @@ fn posts_pull_request_change_request() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(client.request_pull_request_changes(
-        &RepoId::new("acme", "app"),
-        7,
+        &RepoId::new("acme", "app").pull_request(7),
         "Please address the failing path.",
     ))
     .unwrap();
@@ -749,8 +752,7 @@ fn puts_pull_request_squash_merge() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(client.merge_pull_request(
-        &RepoId::new("acme", "app"),
-        7,
+        &RepoId::new("acme", "app").pull_request(7),
         "abc123",
         MergeMethod::Squash,
     ))
@@ -815,8 +817,12 @@ fn puts_pull_request_merge_methods() {
         let transport = RecordingTransport::default();
         let client = GitHubClient::new(transport.clone());
 
-        smol::block_on(client.merge_pull_request(&RepoId::new("acme", "app"), 7, "abc123", method))
-            .unwrap();
+        smol::block_on(client.merge_pull_request(
+            &RepoId::new("acme", "app").pull_request(7),
+            "abc123",
+            method,
+        ))
+        .unwrap();
 
         let puts = transport
             .puts

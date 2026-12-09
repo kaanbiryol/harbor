@@ -380,7 +380,10 @@ mod tests {
     use super::*;
 
     fn detail_key(number: u64) -> PullRequestDetailCacheKey {
-        PullRequestDetailCacheKey::new(RepoId::new("acme", "app"), number, "head".to_string())
+        PullRequestDetailCacheKey::new(
+            RepoId::new("acme", "app").pull_request(number),
+            "head".to_string(),
+        )
     }
 
     #[test]

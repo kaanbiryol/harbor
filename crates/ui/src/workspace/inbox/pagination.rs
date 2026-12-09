@@ -8,7 +8,6 @@ use harbor_sync::{
 };
 
 use crate::{
-    actions::PanelTab,
     async_updates::SessionUpdateExt,
     workspace::{AppView, PullRequestInboxMode},
 };
@@ -313,7 +312,7 @@ impl AppView {
             self.cache_selected_pull_request_detail(cx);
             self.clear_selected_pull_request_detail_state(cx);
             self.select_pull_request_row(*first, cx);
-            self.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Overview);
+            self.update_detail(cx, |detail, _| detail.show_overview_tab());
         }
         self.inbox_ui
             .list_scroll

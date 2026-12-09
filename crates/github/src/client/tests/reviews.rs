@@ -18,7 +18,8 @@ fn gets_pull_request_reviews_endpoint() {
         .expect("get response mutex should not be poisoned") = Some(json!([]));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_pull_request_reviews(&RepoId::new("acme", "app"), 7)).unwrap();
+    smol::block_on(client.list_pull_request_reviews(&RepoId::new("acme", "app").pull_request(7)))
+        .unwrap();
 
     let gets = transport
         .gets
@@ -67,8 +68,10 @@ fn paginates_pull_request_comments_endpoint() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let comments =
-        smol::block_on(client.list_pull_request_comments(&RepoId::new("acme", "app"), 7)).unwrap();
+    let comments = smol::block_on(
+        client.list_pull_request_comments(&RepoId::new("acme", "app").pull_request(7)),
+    )
+    .unwrap();
 
     assert_eq!(comments.len(), 101);
     let gets = transport
@@ -100,8 +103,7 @@ fn posts_pull_request_comment_body() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(client.create_pull_request_comment(
-        &RepoId::new("acme", "app"),
-        7,
+        &RepoId::new("acme", "app").pull_request(7),
         "Looks ready to me.",
     ))
     .unwrap();
@@ -126,12 +128,12 @@ fn counts_pull_request_review_comments_endpoint() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let count = smol::block_on(client.pull_request_review_comment_count(
-        &RepoId::new("acme", "app"),
-        7,
-        "12345",
-    ))
-    .unwrap();
+    let count =
+        smol::block_on(client.pull_request_review_comment_count(
+            &RepoId::new("acme", "app").pull_request(7),
+            "12345",
+        ))
+        .unwrap();
 
     assert_eq!(count, REST_PAGE_SIZE + 2);
     let gets = transport
@@ -176,7 +178,10 @@ fn queries_pull_request_review_threads() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {})).unwrap();
+    smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app").pull_request(7), &|_| {}),
+    )
+    .unwrap();
 
     let calls = transport
         .graphql_calls
@@ -239,11 +244,12 @@ fn paginates_pull_request_review_threads() {
     let client = GitHubClient::new(transport.clone());
     let reported_pages = std::sync::Mutex::new(0);
 
-    smol::block_on(
-        client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {
+    smol::block_on(client.list_review_threads(
+        &RepoId::new("acme", "app").pull_request(7),
+        &|_| {
             *reported_pages.lock().unwrap() += 1;
-        }),
-    )
+        },
+    ))
     .unwrap();
 
     assert_eq!(*reported_pages.lock().unwrap(), 1);
@@ -354,9 +360,10 @@ fn paginates_pull_request_review_thread_comments() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let threads =
-        smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {}))
-            .unwrap();
+    let threads = smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app").pull_request(7), &|_| {}),
+    )
+    .unwrap();
 
     assert_eq!(threads.len(), 2);
     assert!(threads.iter().all(|thread| thread.comments_complete));
@@ -465,9 +472,10 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
         .expect("graphql responses mutex should not be poisoned") = responses;
     let client = GitHubClient::new(transport.clone());
 
-    let threads =
-        smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {}))
-            .unwrap();
+    let threads = smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app").pull_request(7), &|_| {}),
+    )
+    .unwrap();
 
     assert_eq!(threads.len(), 1);
     assert_eq!(
@@ -495,8 +503,7 @@ fn posts_single_review_comment_body() {
     };
 
     smol::block_on(client.create_pull_request_review_comment(
-        &RepoId::new("acme", "app"),
-        7,
+        &RepoId::new("acme", "app").pull_request(7),
         "abc123",
         &range,
         "Can we simplify this?",
@@ -644,7 +651,7 @@ fn adds_review_thread_reply_variables() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(client.add_review_thread_reply(
-        "thread-node",
+        &"thread-node".into(),
         Some("review-node"),
         "Replying here.",
     ))
@@ -685,7 +692,7 @@ fn resolves_review_thread_variables() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.resolve_review_thread("thread-node")).unwrap();
+    smol::block_on(client.resolve_review_thread(&"thread-node".into())).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -720,7 +727,7 @@ fn unresolves_review_thread_variables() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.unresolve_review_thread("thread-node")).unwrap();
+    smol::block_on(client.unresolve_review_thread(&"thread-node".into())).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -755,7 +762,7 @@ fn updates_review_comment_variables() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.update_review_comment("comment-node", "Updated body.")).unwrap();
+    smol::block_on(client.update_review_comment(&"comment-node".into(), "Updated body.")).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -790,7 +797,7 @@ fn deletes_review_comment_variables() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.delete_review_comment("comment-node")).unwrap();
+    smol::block_on(client.delete_review_comment(&"comment-node".into())).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -824,8 +831,10 @@ fn adds_review_comment_reaction_variables() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.add_review_comment_reaction("comment-node", ReactionContent::Heart))
-        .unwrap();
+    smol::block_on(
+        client.add_review_comment_reaction(&"comment-node".into(), ReactionContent::Heart),
+    )
+    .unwrap();
 
     let calls = transport
         .graphql_calls
@@ -861,7 +870,7 @@ fn removes_review_comment_reaction_variables() {
     let client = GitHubClient::new(transport.clone());
 
     smol::block_on(
-        client.remove_review_comment_reaction("comment-node", ReactionContent::ThumbsUp),
+        client.remove_review_comment_reaction(&"comment-node".into(), ReactionContent::ThumbsUp),
     )
     .unwrap();
 

@@ -155,8 +155,7 @@ impl PullRequestDetailView {
                 match submission {
                     ReviewCommentSubmission::SingleComment => github_api
                         .create_pull_request_review_comment(
-                            &pr.repo,
-                            pr.number,
+                            &pr.reference(),
                             &pr.head_sha,
                             &range,
                             &body,

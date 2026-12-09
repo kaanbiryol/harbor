@@ -476,7 +476,7 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
 
     let mut view_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| AppView::new(Arc::new(FakeGitHubApi::default()), None, window, cx));
+        let view = cx.new(|cx| AppView::new(Arc::new(FakeGitHubApi::default()), window, cx));
         view_entity = Some(view.clone());
         Root::new(view, window, cx)
     });
@@ -484,7 +484,7 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
     view_entity
         .expect("test AppView should be created")
         .read_with(cx, |view, _| {
-            assert!(view.repository_state.store().is_none());
+            assert!(view.storage().is_none());
             assert!(view.repository_state.error().is_none());
             assert!(view.repository_state.is_loading());
             assert_eq!(view.status, "Initializing local storage...");

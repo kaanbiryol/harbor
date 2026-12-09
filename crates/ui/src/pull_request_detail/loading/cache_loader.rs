@@ -41,16 +41,12 @@ impl PullRequestDetailView {
         let detail_key = load.detail_key();
         let highlight_theme = cx.theme().highlight_theme.clone();
         let task = cx.background_spawn({
-            let repo = load.repo.clone();
+            let pull_request = load.pull_request.clone();
             let head_sha = load.head_sha.clone();
             async move {
-                let cached = harbor_sync::load_cached_pull_request_detail(
-                    &store,
-                    &repo,
-                    load.number,
-                    &head_sha,
-                )
-                .await?;
+                let cached =
+                    harbor_sync::load_cached_pull_request_detail(&store, &pull_request, &head_sha)
+                        .await?;
                 Ok::<_, harbor_storage::StorageError>(CachedSelectedPullRequestDetail {
                     metadata: cached.metadata,
                     files: cached.files.map(|files| {
@@ -146,7 +142,10 @@ impl PullRequestDetailView {
 
                             if applied_any {
                                 view.set_status(
-                                    format!("Showing cached PR #{} details", load.number),
+                                    format!(
+                                        "Showing cached PR #{} details",
+                                        load.pull_request.number
+                                    ),
                                     cx,
                                 );
                             }

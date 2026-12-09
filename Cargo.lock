@@ -3554,6 +3554,7 @@ dependencies = [
  "chrono",
  "futures",
  "gpui-kit",
+ "gpui-pre-apple",
  "harbor-domain",
  "harbor-git",
  "harbor-github",

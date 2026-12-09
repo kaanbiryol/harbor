@@ -60,7 +60,7 @@ impl AppView {
         path: PathBuf,
         cx: &mut Context<Self>,
     ) {
-        let store = self.repository_state.store();
+        let store = self.storage();
         let repository_for_task = repository.clone();
         let owner = repository.owner.clone();
         let repo_name = repository.name.clone();

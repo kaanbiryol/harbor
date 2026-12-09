@@ -1,6 +1,6 @@
 use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{Context, Entity, Window};
-use harbor_domain::{PullRequestMetadataOptions, RepoId};
+use harbor_domain::{PullRequestMetadataOptions, PullRequestRef, RepoId};
 
 use crate::{
     actions::PullRequestMetadataField,
@@ -148,25 +148,17 @@ impl PullRequestDetailView {
             let result = match request.field {
                 PullRequestMetadataField::Reviewer => {
                     github_api
-                        .request_pull_request_reviewer(
-                            &request.repository,
-                            request.number,
-                            &request.value,
-                        )
+                        .request_pull_request_reviewer(&request.pull_request, &request.value)
                         .await
                 }
                 PullRequestMetadataField::Assignee => {
                     github_api
-                        .add_pull_request_assignee(
-                            &request.repository,
-                            request.number,
-                            &request.value,
-                        )
+                        .add_pull_request_assignee(&request.pull_request, &request.value)
                         .await
                 }
                 PullRequestMetadataField::Label => {
                     github_api
-                        .add_pull_request_label(&request.repository, request.number, &request.value)
+                        .add_pull_request_label(&request.pull_request, &request.value)
                         .await
                 }
             };
@@ -218,8 +210,7 @@ impl PullRequestDetailView {
 
         Ok(PullRequestMetadataRequest {
             field,
-            repository: pull_request.repo.clone(),
-            number: pull_request.number,
+            pull_request: pull_request.reference(),
             value,
         })
     }
@@ -230,8 +221,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.update_pull_request(
-            request.repository.clone(),
-            request.number,
+            request.pull_request.clone(),
             PullRequestPatch::AddMetadata {
                 field: request.field,
                 value: request.value.clone(),
@@ -299,8 +289,7 @@ fn pull_request_has_metadata_value(
 #[derive(Clone, Debug)]
 pub(in crate::pull_request_detail) struct PullRequestMetadataRequest {
     pub(crate) field: PullRequestMetadataField,
-    pub(crate) repository: RepoId,
-    pub(crate) number: u64,
+    pub(crate) pull_request: PullRequestRef,
     pub(crate) value: String,
 }
 

@@ -21,16 +21,15 @@ use std::{future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::command::CommandState;
 use gpui::{App, Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription, Task};
-use harbor_domain::{PullRequest, RepoId};
+use harbor_domain::{PullRequest, PullRequestRef, RepoId};
 use harbor_github::GitHubApi;
+use harbor_storage::SqliteStore;
 pub(crate) use harbor_sync::PullRequestInboxMode;
 pub(crate) use inbox::PullRequestInboxListRow;
 
 use crate::{
     async_updates::{self, SessionEntity},
-    pull_request_detail::{
-        DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView,
-    },
+    pull_request_detail::{DetailContext, PullRequestDetailEvent, PullRequestDetailView},
 };
 pub(crate) use cache::{PullRequestInboxCache, PullRequestInboxCacheKey};
 pub(crate) use harbor_domain::pull_request_filters::{
@@ -51,14 +50,11 @@ pub(crate) use auth::state::{
 pub use notifications::DockBadge;
 pub(crate) use settings::{SettingsSection, SettingsUiState};
 
-struct SelectedPullRequest {
-    repository: RepoId,
-    number: u64,
-}
-
 pub struct AppView {
     focus_handle: FocusHandle,
     github_api: Arc<dyn GitHubApi>,
+    /// The app's database. `None` until it opens, and again if it fails.
+    storage: Option<SqliteStore>,
     notification_inbox: Entity<notifications::NotificationInbox>,
     pub(crate) detail: Entity<PullRequestDetailView>,
     auth_generation: u64,
@@ -72,7 +68,7 @@ pub struct AppView {
     regions: Option<render::WorkspaceRegions>,
     /// Which pull request the detail view holds, kept so inbox code can tell which row is
     /// open without reading the detail entity.
-    selected_pull_request: Option<SelectedPullRequest>,
+    selected_pull_request: Option<PullRequestRef>,
     pub(crate) pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
     active_overlay: Option<Overlay>,
@@ -98,6 +94,27 @@ impl AppView {
         self.set_status(message, cx);
     }
 
+    /// The whole database. GitHub caches go through `cache_store`, which scopes it to the
+    /// signed-in account.
+    pub(crate) fn storage(&self) -> Option<SqliteStore> {
+        self.storage.clone()
+    }
+
+    pub(crate) fn set_storage(&mut self, store: SqliteStore, cx: &mut Context<Self>) {
+        self.storage = Some(store);
+        self.repository_state.clear_error();
+        self.repository_state.clear_notice();
+        self.sync_detail_context(cx);
+    }
+
+    /// Drops the database. The repository switcher is where the failure shows.
+    pub(crate) fn fail_storage(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
+        self.storage = None;
+        self.repository_state.finish_loading();
+        self.repository_state.set_error(error);
+        self.sync_detail_context(cx);
+    }
+
     /// Hands the detail view the current session, account and repository. Call it after
     /// changing any of them, so work the view starts never sees an older value.
     pub(crate) fn sync_detail_context(&mut self, cx: &mut Context<Self>) {
@@ -107,7 +124,7 @@ impl AppView {
             preferences: self.preferences.value.clone(),
             configured_repo: self.repository_state.configured_repo_cloned(),
             local_path: self.current_repository_local_path().cloned(),
-            cache_store: self.repository_state.store(),
+            cache_store: self.storage(),
         };
         self.detail
             .update(cx, |detail, cx| detail.set_context(context, cx));
@@ -141,11 +158,13 @@ impl AppView {
                 cx.notify();
             }
             PullRequestDetailEvent::PullRequestUpdated {
-                repository,
-                number,
+                pull_request,
                 patch,
             } => {
-                if let Some(row) = self.pull_request_inbox.row_mut(repository, *number) {
+                if let Some(row) = self
+                    .pull_request_inbox
+                    .row_mut(&pull_request.repo, pull_request.number)
+                {
                     patch.apply(row);
                 }
                 cx.notify();
@@ -182,7 +201,7 @@ impl AppView {
 
     fn is_selected_pull_request(&self, pull_request: &PullRequest) -> bool {
         self.selected_pull_request.as_ref().is_some_and(|selected| {
-            selected.repository == pull_request.repo && selected.number == pull_request.number
+            selected.repo == pull_request.repo && selected.number == pull_request.number
         })
     }
 
@@ -197,7 +216,7 @@ impl AppView {
     pub(crate) fn selected_pull_request_index(&self) -> Option<usize> {
         let selected = self.selected_pull_request.as_ref()?;
         self.pull_request_inbox
-            .row_index(&selected.repository, selected.number)
+            .row_index(&selected.repo, selected.number)
     }
 
     /// Records which pull request the detail view is about to hold.
@@ -206,10 +225,7 @@ impl AppView {
         pull_request: Option<&PullRequest>,
         cx: &mut Context<Self>,
     ) {
-        self.selected_pull_request = pull_request.map(|pull_request| SelectedPullRequest {
-            repository: pull_request.repo.clone(),
-            number: pull_request.number,
-        });
+        self.selected_pull_request = pull_request.map(PullRequest::reference);
         self.sync_detail_context(cx);
     }
 
@@ -226,9 +242,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.mark_selected_pull_request(pull_request.as_ref(), cx);
-        self.update_detail(cx, |detail, _| {
-            detail.selection_state.set_pull_request(pull_request);
-        });
+        self.update_detail(cx, |detail, _| detail.set_pull_request(pull_request));
     }
 
     /// Caches the open pull request's detail, and the inbox with it, before the selection
@@ -362,7 +376,7 @@ impl AppView {
         self.repository_state.configured_repo().or_else(|| {
             self.selected_pull_request
                 .as_ref()
-                .map(|selected| &selected.repository)
+                .map(|selected| &selected.repo)
         })
     }
 
@@ -412,17 +426,10 @@ impl AppView {
             }
             None => pull_request,
         };
-        let (stack, expanded, scroll) = {
-            let detail = self.detail.read(cx);
-            (
-                detail.selected.detail.stack.clone(),
-                detail.is_overlay_open(DetailOverlay::Stack),
-                detail.selected.detail.stack_scroll.clone(),
-            )
-        };
+        let stack_view = self.detail.read(cx).stack_view();
         self.select_pull_request_value(pull_request, cx);
         self.detail.update(cx, |detail, cx| {
-            detail.restore_stack_view(stack, expanded, scroll, cx);
+            detail.restore_stack_view(stack_view, cx);
         });
     }
 }

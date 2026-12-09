@@ -1,5 +1,5 @@
 use gpui::{Context, Window};
-use harbor_domain::ReviewThreadState;
+use harbor_domain::{ReviewThreadId, ReviewThreadState};
 
 use crate::pull_request_detail::{
     PullRequestDetailCacheKey, PullRequestDetailView, reviews::is_local_review_thread_id,
@@ -162,7 +162,7 @@ impl PullRequestDetailView {
         self.spawn_in_session(
             "failed to update review thread reply state",
             {
-                let thread_id = thread_id.clone();
+                let thread_id = ReviewThreadId::from(thread_id.clone());
                 async move {
                     github_api
                         .add_review_thread_reply(
@@ -293,7 +293,7 @@ impl PullRequestDetailView {
         self.spawn_in_session(
             "failed to update review thread action state",
             {
-                let thread_id = thread_id.clone();
+                let thread_id = ReviewThreadId::from(thread_id.clone());
                 async move {
                     if resolved {
                         github_api.resolve_review_thread(&thread_id).await

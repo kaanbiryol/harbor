@@ -6,6 +6,10 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+# Exposes `test_fixtures` to other crates' tests.
+test-support = []
+
 [dependencies]
 chrono.workspace = true
 serde.workspace = true

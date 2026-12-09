@@ -22,15 +22,14 @@ impl PullRequestCiSource for FakeGitHubApi {
 
 #[async_trait]
 impl PullRequestContentSource for FakeGitHubApi {
-    async fn get_pull_request(&self, _repository: &RepoId, _number: u64) -> Result<PullRequest> {
+    async fn get_pull_request(&self, _pull_request: &PullRequestRef) -> Result<PullRequest> {
         self.respond(&self.pull_request_details, "get_pull_request")
             .await
     }
 
     async fn list_pull_request_files(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
     ) -> Result<Vec<DiffFile>> {
         self.respond(&self.files, "list_pull_request_files").await
     }
@@ -51,8 +50,7 @@ impl GitHubPullRequestApi for FakeGitHubApi {
     }
     async fn list_pull_request_commits(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestCommit>> {
         self.respond(&self.commits, "list_pull_request_commits")
             .await
@@ -87,8 +85,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn merge_pull_request_stack(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         action: harbor_domain::StackMergeAction,
     ) -> Result<harbor_domain::StackMergeOutcome> {
@@ -96,7 +93,12 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         self.stack_merge_requests
             .lock()
             .expect("stack merge requests mutex should not be poisoned")
-            .push((repository.clone(), number, head_sha.to_string(), action));
+            .push((
+                pull_request.repo.clone(),
+                pull_request.number,
+                head_sha.to_string(),
+                action,
+            ));
         pop_result(&self.stack_merge_results, "merge_pull_request_stack").await
     }
     async fn update_pull_request_body(
@@ -113,8 +115,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn request_pull_request_reviewer(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _reviewer: &str,
     ) -> Result<()> {
         self.respond(
@@ -126,8 +127,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn add_pull_request_assignee(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _assignee: &str,
     ) -> Result<()> {
         self.respond(&self.add_assignee_results, "add_pull_request_assignee")
@@ -136,8 +136,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn add_pull_request_label(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _label: &str,
     ) -> Result<()> {
         self.respond(&self.add_label_results, "add_pull_request_label")
@@ -146,8 +145,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn create_pull_request_comment(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _body: &str,
     ) -> Result<()> {
         self.respond(
@@ -159,8 +157,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn approve_pull_request(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _body: Option<&str>,
     ) -> Result<()> {
         self.respond(&self.approve_results, "approve_pull_request")
@@ -169,8 +166,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn request_pull_request_changes(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _body: &str,
     ) -> Result<()> {
         self.respond(
@@ -182,8 +178,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn merge_pull_request(
         &self,
-        _repository: &RepoId,
-        _number: u64,
+        _pull_request: &PullRequestRef,
         _head_sha: &str,
         _method: MergeMethod,
     ) -> Result<()> {

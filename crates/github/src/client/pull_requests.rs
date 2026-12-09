@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use futures::future::try_join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    RepoId, preferences::InboxSections,
+    PullRequestRef, RepoId, preferences::InboxSections,
 };
 use serde_json::json;
 
@@ -280,7 +280,8 @@ where
         Ok(enrichments)
     }
 
-    pub async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest> {
+    pub async fn get_pull_request(&self, pull_request: &PullRequestRef) -> Result<PullRequest> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}",
             repository.owner, repository.name
@@ -292,9 +293,9 @@ where
 
     pub async fn list_pull_request_files(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<DiffFile>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/files",
             repository.owner, repository.name
@@ -306,7 +307,7 @@ where
                 PULL_REQUEST_FILE_PAGE_LIMIT,
                 dto::diff_files_from_value,
             ),
-            self.list_pull_request_file_viewed_states(repository, number),
+            self.list_pull_request_file_viewed_states(pull_request),
         )
         .await?;
         for file in &mut files {
@@ -334,9 +335,9 @@ where
 
     pub async fn list_pull_request_commits(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<Vec<PullRequestCommit>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/commits",
             repository.owner, repository.name
@@ -352,9 +353,9 @@ where
 
     async fn list_pull_request_file_viewed_states(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
     ) -> Result<HashMap<String, FileViewedState>> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let mut viewed_states = HashMap::new();
         let mut after = None;
         let mut pages_loaded = 0;
@@ -461,10 +462,10 @@ where
 
     pub async fn request_pull_request_reviewer(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         reviewer: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/requested_reviewers",
             repository.owner, repository.name
@@ -478,10 +479,10 @@ where
 
     pub async fn add_pull_request_assignee(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         assignee: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/issues/{number}/assignees",
             repository.owner, repository.name
@@ -495,10 +496,10 @@ where
 
     pub async fn add_pull_request_label(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         label: &str,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/issues/{number}/labels",
             repository.owner, repository.name
@@ -512,11 +513,11 @@ where
 
     pub async fn merge_pull_request(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         method: MergeMethod,
     ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
         let path = format!(
             "/repos/{}/{}/pulls/{number}/merge",
             repository.owner, repository.name

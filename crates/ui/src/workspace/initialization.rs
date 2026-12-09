@@ -16,11 +16,10 @@ use super::{
 impl AppView {
     pub fn new(
         github_api: Arc<dyn GitHubApi>,
-        storage: Option<std::result::Result<SqliteStore, String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_startup_tasks_and_github_api(window, cx, true, github_api, storage)
+        Self::new_with_startup_tasks_and_github_api(window, cx, true, github_api)
     }
 
     #[cfg(test)]
@@ -38,13 +37,10 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_startup_tasks_and_github_api(
-            window,
-            cx,
-            false,
-            github_api,
-            Some(Err("storage is disabled in this test".to_string())),
-        )
+        let mut view = Self::new_with_startup_tasks_and_github_api(window, cx, false, github_api);
+        view.repository_state
+            .set_error("storage is disabled in this test");
+        view
     }
 
     fn new_with_startup_tasks_and_github_api(
@@ -52,7 +48,6 @@ impl AppView {
         cx: &mut Context<Self>,
         start_startup_tasks: bool,
         github_api: Arc<dyn GitHubApi>,
-        storage: Option<std::result::Result<SqliteStore, String>>,
     ) -> Self {
         let command_palette = cx.new(|cx| CommandState::new(window, cx));
         let repository_search_input = cx.new(|cx| {
@@ -132,6 +127,7 @@ impl AppView {
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             github_api,
+            storage: None,
             notification_inbox,
             detail,
             selected_pull_request: None,
@@ -141,11 +137,7 @@ impl AppView {
             account: AccountState::default(),
             preferences: super::settings::PreferencesState::default(),
             tasks: WorkspaceTasks::default(),
-            repository_state: RepositoryUiState::new(
-                repository_search_input,
-                start_startup_tasks,
-                storage,
-            ),
+            repository_state: RepositoryUiState::new(repository_search_input, start_startup_tasks),
             sync_runtime: SyncRuntimeState::new(
                 if window.is_window_active() {
                     ActivityState::Focused
@@ -187,19 +179,17 @@ impl AppView {
 
     pub fn finish_storage_initialization(
         &mut self,
-        storage: std::result::Result<SqliteStore, String>,
+        storage: harbor_storage::Result<SqliteStore>,
         cx: &mut Context<Self>,
     ) {
         match storage {
             Ok(store) => {
-                self.repository_state.set_store(store);
-                self.sync_detail_context(cx);
+                self.set_storage(store, cx);
                 self.status = "Loading saved workspace state…".to_string();
                 self.load_preferences(cx);
             }
             Err(error) => {
-                self.repository_state.clear_store_with_error(error);
-                self.sync_detail_context(cx);
+                self.fail_storage(error.to_string(), cx);
                 self.status = "Failed to initialize repository storage".to_string();
                 self.load_github_credentials(cx);
             }

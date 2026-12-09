@@ -1,6 +1,6 @@
 use harbor_domain::{
-    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestReview, RepoId, ReviewThread,
-    WorkflowRun,
+    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestRef, PullRequestReview, RepoId,
+    ReviewThread, WorkflowRun,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{Row, Sqlite, Transaction};
@@ -10,8 +10,7 @@ use super::{PullRequestDetailSection, Result, SqliteStore};
 impl SqliteStore {
     pub async fn save_pull_request_metadata(&self, pull_request: &PullRequest) -> Result<()> {
         self.save_pull_request_detail_section(
-            &pull_request.repo,
-            pull_request.number,
+            &pull_request.reference(),
             &pull_request.head_sha,
             PullRequestDetailSection::Metadata,
             pull_request,
@@ -21,13 +20,11 @@ impl SqliteStore {
 
     pub async fn load_pull_request_metadata(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
     ) -> Result<Option<PullRequest>> {
         self.load_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::Metadata,
         )
@@ -36,14 +33,12 @@ impl SqliteStore {
 
     pub async fn save_pull_request_files(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         files: &[DiffFile],
     ) -> Result<()> {
         self.save_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::Files,
             files,
@@ -53,13 +48,11 @@ impl SqliteStore {
 
     pub async fn load_pull_request_files(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
     ) -> Result<Option<Vec<DiffFile>>> {
         self.load_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::Files,
         )
@@ -68,8 +61,7 @@ impl SqliteStore {
 
     pub async fn save_pull_request_reviews(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         reviews: &[PullRequestReview],
         comments: &[PullRequestComment],
@@ -80,8 +72,7 @@ impl SqliteStore {
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::Reviews,
             reviews,
@@ -90,8 +81,7 @@ impl SqliteStore {
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::PullRequestComments,
             comments,
@@ -100,8 +90,7 @@ impl SqliteStore {
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::ReviewThreads,
             threads,
@@ -114,8 +103,7 @@ impl SqliteStore {
 
     pub async fn load_pull_request_reviews(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
     ) -> Result<
         Option<(
@@ -126,24 +114,21 @@ impl SqliteStore {
     > {
         let reviews = self
             .load_pull_request_detail_section::<Vec<PullRequestReview>>(
-                repository,
-                number,
+                pull_request,
                 head_sha,
                 PullRequestDetailSection::Reviews,
             )
             .await?;
         let comments = self
             .load_pull_request_detail_section::<Vec<PullRequestComment>>(
-                repository,
-                number,
+                pull_request,
                 head_sha,
                 PullRequestDetailSection::PullRequestComments,
             )
             .await?;
         let threads = self
             .load_pull_request_detail_section::<Vec<ReviewThread>>(
-                repository,
-                number,
+                pull_request,
                 head_sha,
                 PullRequestDetailSection::ReviewThreads,
             )
@@ -157,14 +142,12 @@ impl SqliteStore {
 
     pub async fn save_pull_request_check_runs(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         check_runs: &[CheckRun],
     ) -> Result<()> {
         self.save_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::CheckRuns,
             check_runs,
@@ -174,13 +157,11 @@ impl SqliteStore {
 
     pub async fn load_pull_request_check_runs(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
     ) -> Result<Option<Vec<CheckRun>>> {
         self.load_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::CheckRuns,
         )
@@ -189,14 +170,12 @@ impl SqliteStore {
 
     pub async fn save_pull_request_workflow_runs(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         workflow_runs: &[WorkflowRun],
     ) -> Result<()> {
         self.save_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::WorkflowRuns,
             workflow_runs,
@@ -206,13 +185,11 @@ impl SqliteStore {
 
     pub async fn load_pull_request_workflow_runs(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
     ) -> Result<Option<Vec<WorkflowRun>>> {
         self.load_pull_request_detail_section(
-            repository,
-            number,
+            pull_request,
             head_sha,
             PullRequestDetailSection::WorkflowRuns,
         )
@@ -221,8 +198,7 @@ impl SqliteStore {
 
     async fn save_pull_request_detail_section<T>(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         section: PullRequestDetailSection,
         value: &T,
@@ -234,8 +210,7 @@ impl SqliteStore {
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
             &self.cache_account,
-            repository,
-            number,
+            pull_request,
             head_sha,
             section,
             value,
@@ -250,8 +225,7 @@ impl SqliteStore {
     async fn save_pull_request_detail_section_in_transaction<T>(
         transaction: &mut Transaction<'_, Sqlite>,
         account: &str,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         section: PullRequestDetailSection,
         value: &T,
@@ -267,9 +241,9 @@ impl SqliteStore {
                 data_json = excluded.data_json,
                 fetched_at = unixepoch()",
         )
-        .bind(&repository.owner)
-        .bind(&repository.name)
-        .bind(number as i64)
+        .bind(&pull_request.repo.owner)
+        .bind(&pull_request.repo.name)
+        .bind(pull_request.number as i64)
         .bind(head_sha)
         .bind(section.key())
         .bind(serde_json::to_string(value)?)
@@ -279,15 +253,14 @@ impl SqliteStore {
         Self::record_sync_success_with(
             &mut **transaction,
             account,
-            &detail_target_key(repository, number, section),
+            &detail_target_key(pull_request, section),
         )
         .await
     }
 
     async fn load_pull_request_detail_section<T>(
         &self,
-        repository: &RepoId,
-        number: u64,
+        pull_request: &PullRequestRef,
         head_sha: &str,
         section: PullRequestDetailSection,
     ) -> Result<Option<T>>
@@ -299,9 +272,9 @@ impl SqliteStore {
              FROM pull_request_detail_cache
              WHERE owner = ?1 AND name = ?2 AND number = ?3 AND head_sha = ?4 AND section = ?5 AND account = ?6",
         )
-        .bind(&repository.owner)
-        .bind(&repository.name)
-        .bind(number as i64)
+        .bind(&pull_request.repo.owner)
+        .bind(&pull_request.repo.name)
+        .bind(pull_request.number as i64)
         .bind(head_sha)
         .bind(section.key())
         .bind(&self.cache_account)
@@ -316,8 +289,8 @@ impl SqliteStore {
             Ok(value) => Ok(Some(value)),
             Err(error) => {
                 tracing::warn!(
-                    repository = %repository.full_name(),
-                    number,
+                    repository = %pull_request.repo.full_name(),
+                    number = pull_request.number,
                     section = section.key(),
                     %error,
                     "discarding invalid pull request detail cache row"
@@ -326,9 +299,9 @@ impl SqliteStore {
                     "DELETE FROM pull_request_detail_cache
                      WHERE owner = ?1 AND name = ?2 AND number = ?3 AND head_sha = ?4 AND section = ?5 AND account = ?6",
                 )
-                .bind(&repository.owner)
-                .bind(&repository.name)
-                .bind(number as i64)
+                .bind(&pull_request.repo.owner)
+                .bind(&pull_request.repo.name)
+                .bind(pull_request.number as i64)
                 .bind(head_sha)
                 .bind(section.key())
                 .bind(&self.cache_account)
@@ -345,9 +318,13 @@ pub fn inbox_target_key(repository: &RepoId, mode: &str) -> String {
 }
 
 pub fn detail_target_key(
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     section: PullRequestDetailSection,
 ) -> String {
-    format!("pr:{}#{}:{}", repository.full_name(), number, section.key())
+    format!(
+        "pr:{}#{}:{}",
+        pull_request.repo.full_name(),
+        pull_request.number,
+        section.key()
+    )
 }

@@ -11,6 +11,13 @@ use crate::{
     },
 };
 
+/// A stack and its popover, carried from one member of the stack to the next.
+pub(crate) struct StackView {
+    stack: Option<Arc<PullRequestStack>>,
+    expanded: bool,
+    scroll: UniformListScrollHandle,
+}
+
 impl PullRequestDetailView {
     pub(crate) fn load_selected_pull_request_stack(&mut self, cx: &mut Context<Self>) {
         let Some(pull_request) = self.selected_pull_request() else {
@@ -83,19 +90,21 @@ impl PullRequestDetailView {
         )));
     }
 
+    pub(crate) fn stack_view(&self) -> StackView {
+        StackView {
+            stack: self.selected.detail.stack.clone(),
+            expanded: self.is_overlay_open(DetailOverlay::Stack),
+            scroll: self.selected.detail.stack_scroll.clone(),
+        }
+    }
+
     /// Carries the stack and its popover over to the newly selected member, which belongs to
     /// the same stack.
-    pub(crate) fn restore_stack_view(
-        &mut self,
-        stack: Option<Arc<PullRequestStack>>,
-        expanded: bool,
-        scroll: UniformListScrollHandle,
-        cx: &mut Context<Self>,
-    ) {
-        self.selected.detail.stack = stack;
-        if expanded {
+    pub(crate) fn restore_stack_view(&mut self, view: StackView, cx: &mut Context<Self>) {
+        self.selected.detail.stack = view.stack;
+        if view.expanded {
             self.open_overlay(DetailOverlay::Stack, cx);
-            self.selected.detail.stack_scroll = scroll;
+            self.selected.detail.stack_scroll = view.scroll;
             self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
         }
         cx.notify();
@@ -204,8 +213,7 @@ impl PullRequestDetailView {
         let Some(top) = stack.top_open_pull_request() else {
             return;
         };
-        let repository = top.repo.clone();
-        let number = top.number;
+        let pull_request = top.reference();
         let head_sha = top.head_sha.clone();
         let stack_number = stack.number;
         let action = if stack.uses_merge_queue() {
@@ -227,7 +235,7 @@ impl PullRequestDetailView {
             "failed to update stack merge state",
             async move {
                 github_api
-                    .merge_pull_request_stack(&repository, number, &head_sha, action)
+                    .merge_pull_request_stack(&pull_request, &head_sha, action)
                     .await
             },
             move |view, result, cx| {

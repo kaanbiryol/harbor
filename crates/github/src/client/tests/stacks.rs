@@ -87,8 +87,7 @@ fn enqueue_stack_polls_acceptance_until_github_confirms_it_entered_the_queue() {
         Some(json!({"status": "enqueued", "details": {"message": "Added to queue"}}));
     let result = smol::block_on(
         GitHubClient::new(transport.clone()).merge_pull_request_stack(
-            &RepoId::new("acme", "app"),
-            8,
+            &RepoId::new("acme", "app").pull_request(8),
             "abc123",
             StackMergeAction::Enqueue,
         ),
@@ -117,8 +116,7 @@ fn propagates_async_failures_instead_of_reporting_the_stack_was_enqueued() {
     *transport.get_response.lock().unwrap() =
         Some(json!({"status": "failed", "details": {"message": "PR #7 requires approval"}}));
     let error = smol::block_on(GitHubClient::new(transport).merge_pull_request_stack(
-        &RepoId::new("acme", "app"),
-        8,
+        &RepoId::new("acme", "app").pull_request(8),
         "abc123",
         StackMergeAction::Enqueue,
     ))
@@ -132,8 +130,7 @@ fn direct_stack_merges_include_the_method_and_expected_head_sha() {
     *transport.put_response.lock().unwrap() = Some(json!({"status": "merged", "details": {}}));
     let result = smol::block_on(
         GitHubClient::new(transport.clone()).merge_pull_request_stack(
-            &RepoId::new("acme", "app"),
-            8,
+            &RepoId::new("acme", "app").pull_request(8),
             "abc123",
             StackMergeAction::Merge(MergeMethod::Squash),
         ),

@@ -1,6 +1,6 @@
 use futures_lite::future::zip;
 use harbor_domain::{
-    PullRequestComment, PullRequestReview, PullRequestReviewState, RepoId, ReviewThread,
+    PullRequestComment, PullRequestRef, PullRequestReview, PullRequestReviewState, ReviewThread,
     reviews::PendingReviewSession,
 };
 use harbor_github::{GitHubRepositoryApi, GitHubReviewApi, Result};
@@ -17,8 +17,7 @@ pub struct PullRequestReviewRefresh {
 
 pub struct PullRequestReviewRefreshRequest<'a> {
     pub store: Option<&'a SqliteStore>,
-    pub repository: &'a RepoId,
-    pub number: u64,
+    pub pull_request: &'a PullRequestRef,
     pub head_sha: &'a str,
     pub cached_current_user: Option<String>,
     pub existing_pending_review: Option<&'a PendingReviewSession>,
@@ -33,11 +32,11 @@ pub async fn refresh_pull_request_reviews<S>(
 where
     S: GitHubRepositoryApi + GitHubReviewApi + ?Sized,
 {
-    let repository = request.repository;
+    let pull_request = request.pull_request;
     let current_user = load_current_user(source, request.cached_current_user);
-    let reviews = source.list_pull_request_reviews(repository, request.number);
-    let comments = source.list_pull_request_comments(repository, request.number);
-    let threads = source.list_review_threads(repository, request.number, request.on_thread_page);
+    let reviews = source.list_pull_request_reviews(pull_request);
+    let comments = source.list_pull_request_comments(pull_request);
+    let threads = source.list_review_threads(pull_request, request.on_thread_page);
     let (current_user, (reviews, (comments, threads))) =
         zip(current_user, zip(reviews, zip(comments, threads))).await;
 
@@ -50,7 +49,7 @@ where
     }) {
         Some(review_id) => Some(
             source
-                .pull_request_review_comment_count(repository, request.number, &review_id)
+                .pull_request_review_comment_count(pull_request, &review_id)
                 .await,
         ),
         None => None,
@@ -58,8 +57,7 @@ where
 
     let cache_error = cache_review_refresh(
         request.store,
-        request.repository,
-        request.number,
+        pull_request,
         request.head_sha,
         &reviews,
         &comments,
@@ -90,8 +88,7 @@ where
 
 async fn cache_review_refresh(
     store: Option<&SqliteStore>,
-    repository: &RepoId,
-    number: u64,
+    pull_request: &PullRequestRef,
     head_sha: &str,
     reviews: &Result<Vec<PullRequestReview>>,
     comments: &Result<Vec<PullRequestComment>>,
@@ -105,20 +102,20 @@ async fn cache_review_refresh(
         (Ok(_), Ok(_), Ok(threads)) if threads.iter().any(|thread| !thread.comments_complete) => {
             store
                 .record_sync_failure(
-                    &detail_target_key(repository, number, PullRequestDetailSection::Reviews),
+                    &detail_target_key(pull_request, PullRequestDetailSection::Reviews),
                     "Review comment pagination budget reached; some comments are not loaded",
                 )
                 .await
         }
         (Ok(reviews), Ok(comments), Ok(threads)) => {
             store
-                .save_pull_request_reviews(repository, number, head_sha, reviews, comments, threads)
+                .save_pull_request_reviews(pull_request, head_sha, reviews, comments, threads)
                 .await
         }
         (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
             store
                 .record_sync_failure(
-                    &detail_target_key(repository, number, PullRequestDetailSection::Reviews),
+                    &detail_target_key(pull_request, PullRequestDetailSection::Reviews),
                     &error.to_string(),
                 )
                 .await
@@ -145,6 +142,8 @@ fn pending_review_rest_id(
 
 #[cfg(test)]
 mod tests {
+    use harbor_domain::RepoId;
+
     use super::*;
 
     #[test]
@@ -161,7 +160,7 @@ mod tests {
             .await
             .unwrap()
             .for_account("octocat");
-            let repository = RepoId::new("acme", "app");
+            let pull_request = RepoId::new("acme", "app").pull_request(7);
             let thread = ReviewThread {
                 id: "thread".into(),
                 path: "file.rs".into(),
@@ -172,8 +171,7 @@ mod tests {
             };
             store
                 .save_pull_request_reviews(
-                    &repository,
-                    7,
+                    &pull_request,
                     "sha",
                     &[],
                     &[],
@@ -185,8 +183,7 @@ mod tests {
             partial.comments_complete = false;
             cache_review_refresh(
                 Some(&store),
-                &repository,
-                7,
+                &pull_request,
                 "sha",
                 &Ok(Vec::new()),
                 &Ok(Vec::new()),
@@ -196,8 +193,7 @@ mod tests {
             .unwrap();
             let state = store
                 .sync_target_state(&detail_target_key(
-                    &repository,
-                    7,
+                    &pull_request,
                     PullRequestDetailSection::Reviews,
                 ))
                 .await
@@ -207,7 +203,7 @@ mod tests {
             assert!(state.last_error.unwrap().contains("pagination"));
             assert_eq!(
                 store
-                    .load_pull_request_reviews(&repository, 7, "sha")
+                    .load_pull_request_reviews(&pull_request, "sha")
                     .await
                     .unwrap()
                     .unwrap()

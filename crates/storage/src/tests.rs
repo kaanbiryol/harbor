@@ -4,10 +4,8 @@ use std::{
 };
 
 use super::*;
-use chrono::DateTime;
 use harbor_domain::{
-    ChecksSummary, MergeState, PullRequest, PullRequestState, RepoId, ReviewDecision,
-    preferences::GitHubAuthSource,
+    RepoId, preferences::GitHubAuthSource, test_fixtures::pull_request_numbered as pull_request,
 };
 
 #[test]
@@ -380,18 +378,12 @@ fn saves_and_loads_detail_sections_independently() {
             .await
             .expect("save metadata");
         store
-            .save_pull_request_check_runs(
-                &pull_request.repo,
-                pull_request.number,
-                &pull_request.head_sha,
-                &[],
-            )
+            .save_pull_request_check_runs(&pull_request.reference(), &pull_request.head_sha, &[])
             .await
             .expect("save checks");
         store
             .save_pull_request_reviews(
-                &pull_request.repo,
-                pull_request.number,
+                &pull_request.reference(),
                 &pull_request.head_sha,
                 &[],
                 &[],
@@ -401,27 +393,15 @@ fn saves_and_loads_detail_sections_independently() {
             .expect("save reviews");
 
         let cached_metadata = store
-            .load_pull_request_metadata(
-                &pull_request.repo,
-                pull_request.number,
-                &pull_request.head_sha,
-            )
+            .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load metadata");
         let cached_checks = store
-            .load_pull_request_check_runs(
-                &pull_request.repo,
-                pull_request.number,
-                &pull_request.head_sha,
-            )
+            .load_pull_request_check_runs(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load checks");
         let cached_reviews = store
-            .load_pull_request_reviews(
-                &pull_request.repo,
-                pull_request.number,
-                &pull_request.head_sha,
-            )
+            .load_pull_request_reviews(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load reviews")
             .expect("cached review data");
@@ -461,11 +441,7 @@ fn invalid_detail_cache_rows_are_discarded() {
         .expect("corrupt detail cache");
 
         let cached = store
-            .load_pull_request_metadata(
-                &pull_request.repo,
-                pull_request.number,
-                &pull_request.head_sha,
-            )
+            .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load invalid detail as cache miss");
         assert_eq!(cached, None);
@@ -573,7 +549,7 @@ fn account_caches_are_isolated_and_preferences_are_shared() {
             .await
             .unwrap();
         assert_eq!(
-            bob.load_pull_request_metadata(&pull_request.repo, 42, &pull_request.head_sha)
+            bob.load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
                 .await
                 .unwrap(),
             None
@@ -587,7 +563,7 @@ fn account_caches_are_isolated_and_preferences_are_shared() {
         assert_eq!(
             store
                 .for_account("alice")
-                .load_pull_request_metadata(&pull_request.repo, 42, &pull_request.head_sha)
+                .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
                 .await
                 .unwrap(),
             Some(pull_request)
@@ -628,7 +604,7 @@ fn account_migration_discards_unowned_cache_and_preserves_preferences() {
         let migrated = SqliteStore::connect(config).await.unwrap();
         assert_eq!(
             migrated
-                .load_pull_request_metadata(&pull_request.repo, 42, &pull_request.head_sha)
+                .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
                 .await
                 .unwrap(),
             None
@@ -663,36 +639,6 @@ async fn schema_version(store: &SqliteStore) -> i64 {
         .fetch_one(&store.pool)
         .await
         .expect("load schema version")
-}
-
-fn pull_request(number: u64) -> PullRequest {
-    PullRequest {
-        repo: RepoId::new("acme", "app"),
-        node_id: format!("pr-node-{number}"),
-        number,
-        title: "Add feature".to_string(),
-        body: None,
-        author: "octocat".to_string(),
-        author_avatar_url: None,
-        url: format!("https://github.com/acme/app/pull/{number}"),
-        state: PullRequestState::Open,
-        is_draft: false,
-        head_ref: "feature".to_string(),
-        base_ref: "main".to_string(),
-        head_sha: "abc123".to_string(),
-        review_decision: Some(ReviewDecision::ReviewRequired),
-        merge_state: Some(MergeState::Clean),
-        merge_capabilities: Default::default(),
-        stack: None,
-        labels: Vec::new(),
-        assignees: Vec::new(),
-        requested_reviewers: Vec::new(),
-        requested_teams: Vec::new(),
-        checks_summary: ChecksSummary::default(),
-        unresolved_threads: 0,
-        created_at: DateTime::from_timestamp(1_777_777_777, 0),
-        updated_at: DateTime::from_timestamp(1_777_777_777, 0),
-    }
 }
 
 #[test]

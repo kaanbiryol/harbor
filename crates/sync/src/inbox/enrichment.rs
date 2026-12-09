@@ -66,14 +66,13 @@ pub(super) fn apply_pull_request_enrichments(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
     use harbor_domain::PullRequestEnrichment;
     use harbor_domain::{
-        ChecksSummary, MergeQueueState, MergeState, PullRequest, PullRequestMergeCapabilities,
-        PullRequestState, RepoId, ReviewDecision,
+        ChecksSummary, MergeQueueState, MergeState, PullRequestMergeCapabilities, ReviewDecision,
     };
 
     use super::{apply_pull_request_enrichments, merge_light_pull_request_rows};
+    use crate::test_support::{pending_pull_request as pull_request, time};
 
     #[test]
     fn light_pull_request_merge_preserves_order_and_matching_row_fields() {
@@ -153,47 +152,5 @@ mod tests {
             pull_requests[1].merge_capabilities.queue_state,
             MergeQueueState::Queued
         );
-    }
-
-    fn pull_request(number: u64) -> PullRequest {
-        PullRequest {
-            repo: RepoId::new("acme", "app"),
-            node_id: format!("pr-{number}"),
-            number,
-            title: "Add feature".to_string(),
-            body: None,
-            author: "octocat".to_string(),
-            author_avatar_url: None,
-            url: format!("https://github.com/acme/app/pull/{number}"),
-            state: PullRequestState::Open,
-            is_draft: false,
-            head_ref: "feature".to_string(),
-            base_ref: "main".to_string(),
-            head_sha: "abc123".to_string(),
-            review_decision: None,
-            merge_state: Some(MergeState::Clean),
-            merge_capabilities: Default::default(),
-            stack: None,
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            requested_reviewers: Vec::new(),
-            requested_teams: Vec::new(),
-            checks_summary: ChecksSummary {
-                total: 1,
-                passed: 0,
-                failed: 0,
-                pending: 1,
-                skipped: 0,
-            },
-            unresolved_threads: 0,
-            created_at: Some(time(1)),
-            updated_at: Some(time(1)),
-        }
-    }
-
-    fn time(minute: i64) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 5, 1, 10, minute as u32, 0)
-            .single()
-            .expect("valid test time")
     }
 }

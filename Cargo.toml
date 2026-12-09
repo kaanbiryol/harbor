@@ -34,6 +34,8 @@ gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "05da4d38476c
     "tree-sitter-typescript",
     "tree-sitter-yaml",
 ] }
+# Only for the keychain error type; keep in step with the GPUI release gpui-kit builds on.
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.12" }
 gpui_reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.12" }
 http = "1"
 http-body-util = "0.1"
