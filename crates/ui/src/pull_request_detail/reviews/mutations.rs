@@ -6,11 +6,9 @@ mod threads;
 use gpui::Context;
 use harbor_domain::ReviewCommentRange;
 
-use crate::{
-    pull_request_detail::{
-        PendingReviewSession, PullRequestDetailView, reviews::OptimisticReviewCommentHandle,
-    },
-    workspace::PullRequestDetailCacheKey,
+use crate::pull_request_detail::{
+    PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
+    reviews::OptimisticReviewCommentHandle,
 };
 
 impl PullRequestDetailView {

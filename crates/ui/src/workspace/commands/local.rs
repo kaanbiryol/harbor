@@ -5,7 +5,8 @@ use harbor_domain::RepoId;
 
 use crate::{
     actions::{CheckoutPullRequest, ChooseLocalCheckout},
-    workspace::{AppView, async_updates::SessionUpdateExt},
+    async_updates::SessionUpdateExt,
+    workspace::AppView,
 };
 
 impl AppView {
@@ -44,7 +45,7 @@ impl AppView {
                     view.validate_and_store_local_checkout(repository, path, cx);
                 })
             }) {
-                crate::workspace::log_entity_update_error(
+                crate::async_updates::log_entity_update_error(
                     "failed to start local checkout validation",
                     error,
                 );

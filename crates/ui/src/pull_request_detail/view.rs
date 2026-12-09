@@ -1,8 +1,8 @@
-use std::{collections::HashSet, path::PathBuf, rc::Rc, sync::Arc};
+use std::{collections::HashSet, future::Future, path::PathBuf, rc::Rc, sync::Arc};
 
 use crate::gpui_component::input::{InputState, TextareaState};
 use gpui::{
-    AppContext, Context, EventEmitter, ListAlignment, ListOffset, ListState, Subscription,
+    AppContext, Context, EventEmitter, ListAlignment, ListOffset, ListState, Subscription, Task,
     UniformListScrollHandle, Window, px,
 };
 use harbor_domain::{PullRequest, RepoId, preferences::AppPreferences};
@@ -17,19 +17,18 @@ use crate::{
 
 use super::{
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState,
+    cache::{PullRequestDetailCache, PullRequestDetailSnapshot},
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
-    render::HeaderCopyFeedback,
+    render::{DetailRegions, HeaderCopyFeedback},
     repository_actions::RepositoryActionsUiState,
     state::{
-        DetailTasks, OverviewUiState, PanelListState, PullRequestEditorState,
+        ActionRuntimeState, DetailTasks, OverviewUiState, PanelListState, PullRequestEditorState,
         PullRequestSelectionState, SelectedPullRequestState,
     },
     workflow_logs::WorkflowLogPanelState,
 };
-use crate::workspace::{
-    ActionRuntimeState, DetailRegions, PullRequestDetailCache, PullRequestDetailSnapshot,
-};
+use crate::async_updates::{self, SessionEntity};
 
 const DIFF_LIST_OVERDRAW: f32 = 240.0;
 const PANEL_LIST_OVERDRAW: f32 = 160.0;
@@ -559,5 +558,38 @@ impl PullRequestDetailView {
 
     pub(crate) fn mark_active_inbox_stale(&mut self, cx: &mut Context<Self>) {
         cx.emit(PullRequestDetailEvent::InboxStale);
+    }
+
+    pub(crate) fn spawn_in_session<T: Send + 'static>(
+        &self,
+        context: &'static str,
+        work: impl Future<Output = T> + Send + 'static,
+        apply: impl FnOnce(&mut PullRequestDetailView, T, &mut Context<PullRequestDetailView>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        async_updates::spawn_in_session(self, context, work, apply, cx)
+    }
+
+    pub(crate) fn has_transient_ui(&self) -> bool {
+        self.overlay.is_some() || self.review_action_comment.target.is_some()
+    }
+
+    pub(crate) fn close_transient_ui(&mut self, cx: &mut Context<Self>) {
+        if self.has_transient_ui() {
+            self.overlay = None;
+            self.review_action_comment.target = None;
+            cx.notify();
+        }
+    }
+
+    /// Tells the workspace to close its popovers, since only one may be open at a time.
+    pub(crate) fn close_workspace_transient_ui(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PullRequestDetailEvent::TransientUiOpened);
+    }
+}
+
+impl SessionEntity for PullRequestDetailView {
+    fn session_generation(&self) -> u64 {
+        self.auth_generation
     }
 }

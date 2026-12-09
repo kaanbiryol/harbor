@@ -3,9 +3,9 @@ use harbor_github::GitHubError;
 
 use crate::{
     actions::{SwitchGitHubAuthToGhCli, UseGitHubCli},
+    async_updates::SessionUpdateExt,
     workspace::{
         AppView, AuthSwitchStatus,
-        async_updates::SessionUpdateExt,
         auth::{GITHUB_CREDENTIAL_URL, is_missing_credential_error, save_github_auth_source},
     },
 };

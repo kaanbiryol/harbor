@@ -1,7 +1,7 @@
 use harbor_domain::PullRequest;
 use harbor_github::{PullRequestPage, PullRequestPageCursor};
 
-use crate::workspace::LoadStatus;
+use crate::load_status::LoadStatus;
 
 #[derive(Default)]
 pub(crate) struct PullRequestSearchState {

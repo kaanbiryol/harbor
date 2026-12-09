@@ -1,3 +1,4 @@
+mod cache;
 mod changed_files;
 mod commands;
 mod description;
@@ -8,10 +9,13 @@ pub(crate) mod metadata_actions;
 mod render;
 mod repository_actions;
 mod reviews;
+mod stacks;
 mod state;
+mod state_reset;
 mod view;
 mod workflow_logs;
 
+pub(crate) use cache::{PullRequestDetailCacheKey, PullRequestDetailSnapshot};
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use harbor_domain::changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,

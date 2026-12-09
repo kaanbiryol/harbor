@@ -9,7 +9,9 @@ use harbor_domain::notifications::{
 use harbor_github::GitHubApi;
 use harbor_sync::{NotificationInboxFetch, NotificationInboxValidator, fetch_notification_inbox};
 
-use crate::workspace::{log_entity_update_error, notifications::NotificationPullRequest};
+use crate::{
+    async_updates::log_entity_update_error, workspace::notifications::NotificationPullRequest,
+};
 
 /// The viewer's GitHub notification inbox behind the title bar bell. Reading and triaging
 /// notifications only rerenders this entity, not the workspace.

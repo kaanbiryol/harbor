@@ -12,7 +12,7 @@ use crate::{
     icons::Octicon,
     panels::render_empty_state,
     visual::{color, layout},
-    workspace::render::region::WorkspaceRegion,
+    widgets::region::WorkspaceRegion,
     workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
 };
 

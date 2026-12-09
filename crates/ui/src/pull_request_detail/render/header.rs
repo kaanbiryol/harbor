@@ -22,13 +22,13 @@ use crate::{
         OpenRequestChangesCommentDialog, PanelTab, PullRequestAction, PullRequestActionKind,
         RebasePullRequest, ToggleMergeRequirementsBypass,
     },
+    async_updates::{SessionUpdateExt, log_entity_update_error},
     icons::Octicon,
     palette::render_key_hint,
     panels::{merge_blocker_summary, review_action_blocker},
     people::{link_to_profile, render_avatar},
     pull_request_detail::PullRequestDetailView,
     visual::{color, layout},
-    workspace::{async_updates::SessionUpdateExt, log_entity_update_error},
 };
 
 impl PullRequestDetailView {

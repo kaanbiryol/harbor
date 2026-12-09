@@ -1,12 +1,8 @@
-use crate::gpui_component::{
-    Root, WindowExt,
-    notification::Notification,
-    resizable::{h_resizable, resizable_panel},
-};
+use crate::gpui_component::{Root, WindowExt, notification::Notification};
 use crate::workspace::Overlay;
 use gpui::{
-    App, Context, FocusHandle, Focusable, IntoElement, Pixels, Render, StyleRefinement, Window,
-    div, prelude::*, px,
+    App, Context, FocusHandle, Focusable, IntoElement, Render, StyleRefinement, Window, div,
+    prelude::*,
 };
 
 use crate::actions::*;
@@ -20,7 +16,6 @@ mod error_log;
 mod github_auth;
 pub(crate) mod header;
 mod inbox;
-mod merge_confirm_dialog;
 mod rate_limits;
 mod region;
 mod settings;
@@ -29,7 +24,7 @@ mod status_bar;
 mod tests;
 
 pub(crate) use inbox::pull_request_row::render_check_indicator;
-pub(crate) use region::{DetailRegions, WorkspaceRegions};
+pub(crate) use region::WorkspaceRegions;
 
 struct ErrorToast;
 
@@ -219,64 +214,5 @@ fn forward_to_detail<A: gpui::Action>(
 ) -> impl Fn(&mut AppView, &A, &mut Window, &mut Context<AppView>) {
     move |view, action, window, cx| {
         view.update_detail(cx, |detail, cx| handler(detail, action, window, cx));
-    }
-}
-
-impl Render for PullRequestDetailView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let regions = self.regions.get_or_insert_with(|| DetailRegions::new(cx));
-        let changed_files_region = regions.changed_files.clone();
-        let panel_region = regions.panel.clone();
-
-        let panel_style = StyleRefinement::default().flex_1().min_h_0().min_w_0();
-        if self.active_tab == PanelTab::Overview {
-            self.prepare_pull_request_overview(cx);
-        }
-        let mut pull_request_workspace = div().flex_1().flex().flex_col().min_h_0().min_w_0();
-
-        let selected_pr = self.selected_pull_request();
-        if let Some(pr) = selected_pr {
-            pull_request_workspace =
-                pull_request_workspace.child(self.render_pull_request_details_header(pr, cx));
-        }
-
-        let panel_workspace = if self.active_tab == PanelTab::Diff && selected_pr.is_some() {
-            div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .min_w_0()
-                .child(
-                    h_resizable("changed-files-diff-resizable")
-                        .child(
-                            resizable_panel()
-                                .size(px(layout::PULL_REQUEST_DETAILS_WIDTH))
-                                .size_range(px(layout::PULL_REQUEST_DETAILS_MIN_WIDTH)..Pixels::MAX)
-                                .flex_none()
-                                .child(
-                                    changed_files_region
-                                        .cached(StyleRefinement::default().size_full()),
-                                ),
-                        )
-                        .child(
-                            resizable_panel()
-                                .size_range(px(layout::PULL_REQUEST_DIFF_MIN_WIDTH)..Pixels::MAX)
-                                .child(panel_region.cached(panel_style)),
-                        ),
-                )
-                .into_any_element()
-        } else {
-            panel_region.cached(panel_style).into_any_element()
-        };
-        pull_request_workspace = pull_request_workspace.child(panel_workspace);
-
-        div()
-            .flex()
-            .flex_1()
-            .size_full()
-            .min_h_0()
-            .min_w_0()
-            .overflow_hidden()
-            .child(pull_request_workspace)
     }
 }

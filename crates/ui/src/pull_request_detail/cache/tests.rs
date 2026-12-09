@@ -74,43 +74,6 @@ fn detail_cache_evicts_the_oldest_snapshot() {
 }
 
 #[test]
-fn inbox_cache_evicts_the_oldest_snapshot() {
-    let mut inbox_cache = PullRequestInboxCache::default();
-
-    for index in 1..=9 {
-        inbox_cache.insert_snapshot(
-            PullRequestInboxCacheKey::new(
-                RepoId::new("acme", format!("app-{index}")),
-                PullRequestInboxMode::Open,
-            ),
-            PullRequestInboxSnapshot {
-                pull_requests: Vec::new(),
-                pagination: PullRequestInboxPagination::default(),
-                detail: None,
-                selected: None,
-            },
-        );
-    }
-
-    assert!(
-        inbox_cache
-            .snapshot(&PullRequestInboxCacheKey::new(
-                RepoId::new("acme", "app-1"),
-                PullRequestInboxMode::Open,
-            ))
-            .is_none()
-    );
-    assert!(
-        inbox_cache
-            .snapshot(&PullRequestInboxCacheKey::new(
-                RepoId::new("acme", "app-9"),
-                PullRequestInboxMode::Open,
-            ))
-            .is_some()
-    );
-}
-
-#[test]
 fn detail_cache_helpers_update_review_snapshot_consistently() {
     let mut detail_cache = PullRequestDetailCache::default();
     let snapshot = detail_snapshot();

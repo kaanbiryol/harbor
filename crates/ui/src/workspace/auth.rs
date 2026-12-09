@@ -2,15 +2,12 @@ pub(super) mod cli;
 pub(super) mod oauth;
 pub(super) mod state;
 
-use gpui::{AppContext, Context, Window};
+use gpui::{AppContext, Context, ScrollStrategy, Window};
 use harbor_storage::SqliteStore;
 
-use crate::{
-    actions::SignOutOfGitHub,
-    workspace::{AppView, async_updates::SessionUpdateExt},
-};
+use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace::AppView};
 
-use super::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability};
+use super::{GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, state::AccountState};
 
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
 pub(super) const GITHUB_OAUTH_CLIENT_ID_ENV: &str = "HARBOR_GITHUB_OAUTH_CLIENT_ID";
@@ -331,6 +328,26 @@ impl AppView {
             cx,
         )
         .detach();
+    }
+
+    pub(super) fn clear_authenticated_github_content(&mut self, cx: &mut Context<Self>) {
+        self.auth_generation = self.auth_generation.wrapping_add(1);
+        self.account = AccountState::default();
+        self.notification_inbox
+            .update(cx, |inbox, cx| inbox.reset(cx));
+        self.tasks.cancel_account_tasks();
+        self.sync_runtime.clear();
+        self.clear_pull_request_search();
+        self.repository_state.clear();
+        self.pull_request_inbox.reset_load();
+        self.pull_request_inbox.clear_rows();
+        self.reset_pull_request_filters();
+        self.selected_pull_request = None;
+        self.update_detail(cx, |detail, cx| detail.clear_account_content(cx));
+        self.inbox_ui.switcher_selection = 0;
+        self.inbox_ui
+            .list_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
     }
 }
 

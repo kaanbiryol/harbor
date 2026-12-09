@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use gpui::{AppContext, Context};
 use harbor_domain::PullRequestEnrichment;
 
-use crate::workspace::{
-    AppView, PullRequestInboxCacheKey, PullRequestRowEnrichmentKey, async_updates::SessionUpdateExt,
+use crate::{
+    async_updates::SessionUpdateExt,
+    workspace::{AppView, PullRequestInboxCacheKey, PullRequestRowEnrichmentKey},
 };
 
 impl AppView {

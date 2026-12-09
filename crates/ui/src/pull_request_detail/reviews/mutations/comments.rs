@@ -1,7 +1,7 @@
 use crate::gpui_component::input::Position;
 use gpui::{Context, Window};
 
-use crate::{pull_request_detail::PullRequestDetailView, workspace::PullRequestDetailCacheKey};
+use crate::pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView};
 
 impl PullRequestDetailView {
     pub(crate) fn open_review_comment_edit(

@@ -7,12 +7,12 @@ use harbor_domain::DiffFile;
 
 use crate::labels::leading_truncated_path;
 use crate::{
+    async_updates::SessionUpdateExt,
     file_icons::render_file_icon,
     icons::Octicon,
     panels::{render_diff_stats, render_file_review_button},
     pull_request_detail::{ChangedFileFolderRow, ChangedFileRow, PullRequestDetailView},
     visual::{color, layout},
-    workspace::async_updates::SessionUpdateExt,
 };
 
 pub(super) fn render_changed_folder_row(

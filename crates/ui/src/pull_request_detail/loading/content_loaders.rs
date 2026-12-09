@@ -5,11 +5,12 @@ use harbor_storage::StorageError;
 use harbor_sync::{SyncTarget, refresh_pull_request_files, refresh_pull_request_metadata};
 
 use crate::{
+    async_updates::SessionUpdateExt,
     diff::{ParsedDiff, parse_files},
     pull_request_detail::{
-        PullRequestDetailView, SelectedPullRequestTaskKind, loading::SelectedPullRequestLoad,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+        loading::SelectedPullRequestLoad,
     },
-    workspace::{PullRequestDetailCacheKey, async_updates::SessionUpdateExt},
 };
 
 type PullRequestFilesResult = harbor_github::Result<(Vec<DiffFile>, Vec<Option<ParsedDiff>>)>;

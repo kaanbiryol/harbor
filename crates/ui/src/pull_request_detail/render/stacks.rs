@@ -20,8 +20,8 @@ use harbor_domain::{
 
 use super::header::header_chip;
 use crate::{
-    icons::Octicon, pull_request_detail::PullRequestDetailView, visual::color,
-    workspace::async_updates::SessionUpdateExt,
+    async_updates::SessionUpdateExt, icons::Octicon, pull_request_detail::PullRequestDetailView,
+    visual::color,
 };
 
 const STACK_ROW_HEIGHT: f32 = 38.;

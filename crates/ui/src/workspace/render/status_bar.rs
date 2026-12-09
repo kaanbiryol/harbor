@@ -11,9 +11,10 @@ use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 use crate::{
     actions::{KEY_CONTEXT, RefreshView, ToggleSidebar},
     icons::Octicon,
+    load_status::LoadStatus,
     palette::render_key_hint,
     visual::color,
-    workspace::{AppView, status::LoadStatus},
+    workspace::AppView,
 };
 
 use super::rate_limits::{

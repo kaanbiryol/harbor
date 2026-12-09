@@ -2,27 +2,14 @@ use std::future::Future;
 
 use gpui::{AppContext, Context, Task, WeakEntity, Window};
 
-use crate::{
-    pull_request_detail::PullRequestDetailView,
-    workspace::{AppView, log_entity_update_error},
-};
+pub(crate) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
+    tracing::warn!(%error, "{}", context);
+}
 
 /// An entity whose async results belong to one GitHub sign-in. Results that arrive after the
 /// session changed are dropped.
 pub(crate) trait SessionEntity: Sized + 'static {
     fn session_generation(&self) -> u64;
-}
-
-impl SessionEntity for AppView {
-    fn session_generation(&self) -> u64 {
-        self.auth_generation
-    }
-}
-
-impl SessionEntity for PullRequestDetailView {
-    fn session_generation(&self) -> u64 {
-        self.auth_generation
-    }
 }
 
 pub(crate) trait SessionUpdateExt<T: SessionEntity> {
@@ -118,7 +105,7 @@ impl<T: SessionEntity> SessionUpdateExt<T> for WeakEntity<T> {
 /// Runs `work` off the UI thread, then hands its output to `apply` if the auth session that
 /// started it is still current. Callers keep their own staleness checks inside `apply` and
 /// decide where to store or detach the returned task.
-fn spawn_in_session<V: SessionEntity, T: Send + 'static>(
+pub(crate) fn spawn_in_session<V: SessionEntity, T: Send + 'static>(
     view: &V,
     context: &'static str,
     work: impl Future<Output = T> + Send + 'static,
@@ -133,28 +120,4 @@ fn spawn_in_session<V: SessionEntity, T: Send + 'static>(
             cx.notify();
         });
     })
-}
-
-impl AppView {
-    pub(crate) fn spawn_in_session<T: Send + 'static>(
-        &self,
-        context: &'static str,
-        work: impl Future<Output = T> + Send + 'static,
-        apply: impl FnOnce(&mut AppView, T, &mut Context<AppView>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> Task<()> {
-        spawn_in_session(self, context, work, apply, cx)
-    }
-}
-
-impl PullRequestDetailView {
-    pub(crate) fn spawn_in_session<T: Send + 'static>(
-        &self,
-        context: &'static str,
-        work: impl Future<Output = T> + Send + 'static,
-        apply: impl FnOnce(&mut PullRequestDetailView, T, &mut Context<PullRequestDetailView>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> Task<()> {
-        spawn_in_session(self, context, work, apply, cx)
-    }
 }

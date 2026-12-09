@@ -6,8 +6,9 @@ use harbor_domain::PullRequest;
 use crate::{
     gpui_component::text::TextViewState,
     panels::overview_markdown_blocks,
-    pull_request_detail::{OverviewMarkdownState, PullRequestDetailView},
-    workspace::PullRequestDetailCacheKey,
+    pull_request_detail::{
+        OverviewMarkdownState, PullRequestDetailCacheKey, PullRequestDetailView,
+    },
 };
 
 // TextViewState parses full replacements up to this size before observers can subscribe.

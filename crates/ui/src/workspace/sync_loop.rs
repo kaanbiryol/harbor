@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui::{App, Context};
 use harbor_sync::{SyncDecision, SyncReason, SyncTarget};
 
-use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView, workspace::AppView};
+use crate::{actions::PanelTab, workspace::AppView};
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
@@ -203,35 +203,6 @@ fn active_panel_sync_target(tab: PanelTab) -> Option<SyncTarget> {
         PanelTab::Checks => Some(SyncTarget::SelectedPullRequestChecks),
         PanelTab::Actions | PanelTab::Logs => Some(SyncTarget::SelectedPullRequestWorkflows),
         PanelTab::Diff | PanelTab::Commits => None,
-    }
-}
-
-impl PullRequestDetailView {
-    fn is_sync_busy(&self) -> bool {
-        self.selected.detail.details_load.is_loading()
-            || self.selected.detail.files_load.is_loading()
-            || self.selected.detail.checks_load.is_loading()
-            || self.selected.detail.workflows_load.is_loading()
-            || self.review_state.reviews_loading()
-    }
-
-    fn run_scheduled_panel_sync(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
-        match target {
-            SyncTarget::SelectedPullRequestReviews => {
-                self.review_state.mark_reviews_stale();
-            }
-            SyncTarget::SelectedPullRequestChecks => {
-                self.selected.detail.checks_load.reset();
-            }
-            SyncTarget::SelectedPullRequestWorkflows => {
-                self.selected.detail.workflows_load.reset();
-            }
-            SyncTarget::ActiveInbox
-            | SyncTarget::ActiveInboxLight
-            | SyncTarget::SelectedPullRequestMetadata
-            | SyncTarget::InvolvedPullRequests => {}
-        }
-        self.load_active_panel_data_if_needed(cx);
     }
 }
 

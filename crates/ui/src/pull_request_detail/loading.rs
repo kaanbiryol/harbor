@@ -5,14 +5,14 @@ mod content_loaders;
 
 use gpui::Context;
 use harbor_domain::{MergeState, PullRequest, RepoId};
+use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
     pull_request_detail::{
-        PullRequestDetailView, SelectedPullRequestTaskKind,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
         reviews::{ReviewDataLoadMode, ReviewDataLoadTarget},
     },
-    workspace::PullRequestDetailCacheKey,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -322,6 +322,33 @@ impl PullRequestDetailView {
             cx,
         );
         self.tasks.set_selected_pull_request_task(kind, task);
+    }
+
+    pub(crate) fn is_sync_busy(&self) -> bool {
+        self.selected.detail.details_load.is_loading()
+            || self.selected.detail.files_load.is_loading()
+            || self.selected.detail.checks_load.is_loading()
+            || self.selected.detail.workflows_load.is_loading()
+            || self.review_state.reviews_loading()
+    }
+
+    pub(crate) fn run_scheduled_panel_sync(&mut self, target: SyncTarget, cx: &mut Context<Self>) {
+        match target {
+            SyncTarget::SelectedPullRequestReviews => {
+                self.review_state.mark_reviews_stale();
+            }
+            SyncTarget::SelectedPullRequestChecks => {
+                self.selected.detail.checks_load.reset();
+            }
+            SyncTarget::SelectedPullRequestWorkflows => {
+                self.selected.detail.workflows_load.reset();
+            }
+            SyncTarget::ActiveInbox
+            | SyncTarget::ActiveInboxLight
+            | SyncTarget::SelectedPullRequestMetadata
+            | SyncTarget::InvolvedPullRequests => {}
+        }
+        self.load_active_panel_data_if_needed(cx);
     }
 }
 

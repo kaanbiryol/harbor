@@ -3,8 +3,8 @@ use gpui::{Context, Entity, Window};
 use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson, RepoId};
 
 use crate::{
-    actions::PullRequestMetadataField, pull_request_detail::PullRequestDetailView,
-    workspace::async_updates::SessionUpdateExt,
+    actions::PullRequestMetadataField, async_updates::SessionUpdateExt,
+    pull_request_detail::PullRequestDetailView,
 };
 
 #[derive(Default)]

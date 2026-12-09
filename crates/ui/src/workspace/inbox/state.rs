@@ -12,7 +12,10 @@ use harbor_sync::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxPageInfo, append_pull_request_page,
 };
 
-use crate::workspace::{PullRequestInboxCacheKey, PullRequestInboxMode, status::LoadStatus};
+use crate::{
+    load_status::LoadStatus,
+    workspace::{PullRequestInboxCacheKey, PullRequestInboxMode},
+};
 
 #[derive(Default)]
 pub(crate) struct PullRequestInboxState {

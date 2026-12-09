@@ -21,7 +21,7 @@ use crate::{
 use super::{
     ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailView, changed_file_type_filters,
 };
-use crate::workspace::PullRequestDetailCacheKey;
+use crate::pull_request_detail::PullRequestDetailCacheKey;
 
 impl PullRequestDetailView {
     pub(crate) fn active_file(&self) -> Option<&DiffFile> {

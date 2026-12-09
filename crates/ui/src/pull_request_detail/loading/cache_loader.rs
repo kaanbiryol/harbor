@@ -7,11 +7,11 @@ use harbor_domain::{
 use harbor_sync::SyncTarget;
 
 use crate::{
+    async_updates::SessionUpdateExt,
     diff::{ParsedDiff, parse_files},
     pull_request_detail::{
         PullRequestDetailView, SelectedPullRequestTaskKind, loading::SelectedPullRequestLoad,
     },
-    workspace::async_updates::SessionUpdateExt,
 };
 
 #[derive(Clone, Debug, Default)]

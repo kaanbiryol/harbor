@@ -5,7 +5,7 @@ use harbor_domain::{
     CheckRun, DiffFile, FileViewedState, PullRequestCommit, WorkflowJob, WorkflowRun,
 };
 
-use crate::{diff::ParsedDiff, workspace::LoadStatus};
+use crate::{diff::ParsedDiff, load_status::LoadStatus};
 
 pub(crate) struct PullRequestDetailUiState {
     pub(crate) stack: Option<Arc<harbor_domain::PullRequestStack>>,

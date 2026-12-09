@@ -1,9 +1,6 @@
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
-use crate::{
-    pull_request_detail::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView},
-    workspace::{AppView, state::AccountState},
-};
+use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};
 
 impl PullRequestDetailView {
     pub(crate) fn reset_diff_selection(&mut self) {
@@ -78,27 +75,5 @@ impl PullRequestDetailView {
         self.panel_list_state
             .action_runs
             .scroll_to(ListOffset::default());
-    }
-}
-
-impl AppView {
-    pub(super) fn clear_authenticated_github_content(&mut self, cx: &mut Context<Self>) {
-        self.auth_generation = self.auth_generation.wrapping_add(1);
-        self.account = AccountState::default();
-        self.notification_inbox
-            .update(cx, |inbox, cx| inbox.reset(cx));
-        self.tasks.cancel_account_tasks();
-        self.sync_runtime.clear();
-        self.clear_pull_request_search();
-        self.repository_state.clear();
-        self.pull_request_inbox.reset_load();
-        self.pull_request_inbox.clear_rows();
-        self.reset_pull_request_filters();
-        self.selected_pull_request = None;
-        self.update_detail(cx, |detail, cx| detail.clear_account_content(cx));
-        self.inbox_ui.switcher_selection = 0;
-        self.inbox_ui
-            .list_scroll
-            .scroll_to_item(0, ScrollStrategy::Top);
     }
 }

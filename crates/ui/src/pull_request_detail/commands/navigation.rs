@@ -3,13 +3,10 @@ use harbor_domain::{DiffFile, FileStatus, PullRequest};
 
 use crate::actions::*;
 use crate::panels::diff_hunk_item_index;
-use crate::{
-    pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView},
-    workspace::AppView,
-};
+use crate::pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView};
 
 impl PullRequestDetailView {
-    pub(in crate::workspace) fn select_next_file(
+    pub(crate) fn select_next_file(
         &mut self,
         _: &SelectNextFile,
         _: &mut Window,
@@ -29,7 +26,7 @@ impl PullRequestDetailView {
         self.select_file(visible_files[next_position], cx);
     }
 
-    pub(in crate::workspace) fn select_previous_file(
+    pub(crate) fn select_previous_file(
         &mut self,
         _: &SelectPreviousFile,
         _: &mut Window,
@@ -53,7 +50,7 @@ impl PullRequestDetailView {
         self.select_file(visible_files[previous_position], cx);
     }
 
-    pub(in crate::workspace) fn select_next_hunk(
+    pub(crate) fn select_next_hunk(
         &mut self,
         _: &SelectNextHunk,
         _: &mut Window,
@@ -68,7 +65,7 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    pub(in crate::workspace) fn select_previous_hunk(
+    pub(crate) fn select_previous_hunk(
         &mut self,
         _: &SelectPreviousHunk,
         _: &mut Window,
@@ -227,7 +224,7 @@ impl PullRequestDetailView {
         );
     }
 
-    pub(in crate::workspace) fn copy_active_file_path(
+    pub(crate) fn copy_active_file_path(
         &mut self,
         _: &CopyActiveFilePath,
         _: &mut Window,
@@ -242,7 +239,7 @@ impl PullRequestDetailView {
         self.set_status(format!("Copied {path}"), cx);
     }
 
-    pub(in crate::workspace) fn open_active_file_on_github(
+    pub(crate) fn open_active_file_on_github(
         &mut self,
         _: &OpenActiveFileOnGitHub,
         _: &mut Window,
@@ -274,10 +271,8 @@ impl PullRequestDetailView {
             cx,
         );
     }
-}
 
-impl PullRequestDetailView {
-    pub(in crate::workspace) fn open_markdown_link(
+    pub(crate) fn open_markdown_link(
         &mut self,
         action: &OpenMarkdownLink,
         _: &mut Window,
@@ -310,39 +305,6 @@ impl PullRequestDetailView {
         cx.open_url(&url);
         self.set_status(format!("Opened {} on GitHub", file.path), cx);
     }
-}
-
-/// The `.../pull/<number>` prefix of a pull request URL, without the tab,
-/// query or fragment that may follow it.
-impl AppView {
-    /// Opens a pull request link as one of the inbox rows when it is loaded, and in the
-    /// browser otherwise.
-    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
-        let loaded_index = pull_request_link_base(url).and_then(|link| {
-            self.pull_request_inbox
-                .pull_requests
-                .iter()
-                .position(|pull_request| {
-                    pull_request_link_base(&pull_request.url)
-                        .is_some_and(|url| url.eq_ignore_ascii_case(link))
-                })
-        });
-        match loaded_index {
-            Some(index) => self.select_pull_request(index, cx),
-            None => cx.open_url(url),
-        }
-    }
-}
-
-fn pull_request_link_base(url: &str) -> Option<&str> {
-    let number_start = url.find("/pull/")? + "/pull/".len();
-    let digits = url[number_start..]
-        .bytes()
-        .take_while(u8::is_ascii_digit)
-        .count();
-    let end = number_start + digits;
-    let boundary = url[end..].chars().next();
-    (digits > 0 && matches!(boundary, None | Some('/' | '#' | '?'))).then(|| &url[..end])
 }
 
 pub(crate) fn github_file_url(pr: &PullRequest, file: &DiffFile) -> Option<String> {
@@ -402,34 +364,5 @@ mod tests {
         let file = diff_file("src/deleted.rs", FileStatus::Removed);
 
         assert_eq!(github_file_url(&pull_request(), &file), None);
-    }
-
-    #[test]
-    fn pull_request_link_base_drops_tabs_queries_and_fragments() {
-        let base = Some("https://github.com/acme/app/pull/12");
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/pull/12"),
-            base
-        );
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/pull/12/files"),
-            base
-        );
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/pull/12#issuecomment-1"),
-            base
-        );
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/pull/123"),
-            Some("https://github.com/acme/app/pull/123")
-        );
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/pull/12x"),
-            None
-        );
-        assert_eq!(
-            pull_request_link_base("https://github.com/acme/app/issues/12"),
-            None
-        );
     }
 }

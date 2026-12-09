@@ -3,12 +3,13 @@ use std::{collections::VecDeque, sync::Arc};
 use crate::gpui_component::highlighter::HighlightTheme;
 use futures::stream::{FuturesUnordered, StreamExt};
 use gpui::{AppContext, AsyncApp, Context, ScrollHandle, Task, WeakEntity};
-use harbor_domain::DiffFile;
+use harbor_domain::{DiffFile, preferences::AppPreferences};
 
 use crate::{
+    async_updates::SessionUpdateExt,
     diff::{ParsedDiff, parse_unified_diff_with_syntax},
-    pull_request_detail::PullRequestDetailView,
-    workspace::{PullRequestDetailCacheKey, async_updates::SessionUpdateExt},
+    panels::hint_diff_row_heights,
+    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
 };
 
 #[derive(Default)]
@@ -63,27 +64,7 @@ impl PullRequestDetailView {
             }
         }));
     }
-}
 
-fn unwrapped_line_columns(text: &str) -> usize {
-    // UTF-8 byte counts conservatively cover wide fallback glyphs; tabs need extra space.
-    text.bytes()
-        .map(|byte| if byte == b'\t' { 8 } else { 1 })
-        .sum()
-}
-
-const SYNTAX_HIGHLIGHT_CONCURRENCY: usize = 4;
-
-struct DiffSyntaxUpdate {
-    detail_key: PullRequestDetailCacheKey,
-    commit_sha: Option<String>,
-    file_index: usize,
-    file_path: String,
-    expected_patch: String,
-    highlighted_diff: ParsedDiff,
-}
-
-impl PullRequestDetailView {
     pub(super) async fn highlight_diff_files_progressively(
         this: &WeakEntity<Self>,
         cx: &mut AsyncApp,
@@ -190,6 +171,44 @@ impl PullRequestDetailView {
         self.selected_pull_request_matches(detail_key)
             && self.selected.active_commit_sha.as_deref() == commit_sha
     }
+
+    pub(crate) fn apply_display_preferences(
+        &mut self,
+        previous: &AppPreferences,
+        cx: &mut Context<Self>,
+    ) {
+        let preferences = &self.preferences.value;
+        let wrap_changed = previous.wrap_diff_lines != preferences.wrap_diff_lines;
+        let font_changed = previous.code_font_size != preferences.code_font_size;
+        if wrap_changed {
+            self.prepare_diff_display(cx);
+        }
+        if wrap_changed || font_changed {
+            let scroll = self.diff_list_state.logical_scroll_top();
+            self.diff_list_state
+                .splice(0..self.diff_list_items.len(), self.diff_list_items.len());
+            hint_diff_row_heights(&self.diff_list_state, self.preferences.value.code_font_size);
+            self.diff_list_state.scroll_to(scroll);
+        }
+    }
+}
+
+fn unwrapped_line_columns(text: &str) -> usize {
+    // UTF-8 byte counts conservatively cover wide fallback glyphs; tabs need extra space.
+    text.bytes()
+        .map(|byte| if byte == b'\t' { 8 } else { 1 })
+        .sum()
+}
+
+const SYNTAX_HIGHLIGHT_CONCURRENCY: usize = 4;
+
+struct DiffSyntaxUpdate {
+    detail_key: PullRequestDetailCacheKey,
+    commit_sha: Option<String>,
+    file_index: usize,
+    file_path: String,
+    expected_patch: String,
+    highlighted_diff: ParsedDiff,
 }
 
 fn spawn_diff_syntax_task(

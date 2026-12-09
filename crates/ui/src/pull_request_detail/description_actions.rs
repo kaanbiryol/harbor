@@ -3,9 +3,9 @@ use std::ops::Range;
 use gpui::{Context, Window};
 
 use crate::{
+    async_updates::SessionUpdateExt,
     markdown::tasks::set_task_checked,
-    pull_request_detail::PullRequestDetailView,
-    workspace::{PullRequestDetailCacheKey, async_updates::SessionUpdateExt},
+    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
 };
 
 impl PullRequestDetailView {

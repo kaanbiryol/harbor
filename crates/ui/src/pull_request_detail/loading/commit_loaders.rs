@@ -5,10 +5,11 @@ use harbor_domain::short_commit_sha;
 use crate::{actions::PanelTab, diff::parse_files, labels::count_label};
 
 use crate::{
+    async_updates::SessionUpdateExt,
     pull_request_detail::{
-        PullRequestDetailView, SelectedPullRequestTaskKind, loading::SelectedPullRequestLoad,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+        loading::SelectedPullRequestLoad,
     },
-    workspace::{PullRequestDetailCacheKey, async_updates::SessionUpdateExt},
 };
 
 impl PullRequestDetailView {

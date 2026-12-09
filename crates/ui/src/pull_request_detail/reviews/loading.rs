@@ -9,9 +9,8 @@ use harbor_sync::{
     refresh_pull_request_reviews,
 };
 
-use crate::{
-    pull_request_detail::{PullRequestDetailView, SelectedPullRequestTaskKind},
-    workspace::PullRequestDetailCacheKey,
+use crate::pull_request_detail::{
+    PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
 };
 
 #[derive(Clone, Debug)]

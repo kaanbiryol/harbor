@@ -1,12 +1,9 @@
 use gpui::Context;
 use harbor_domain::ReactionContent;
 
-use crate::{
-    pull_request_detail::{
-        PullRequestDetailView, ReviewReactionAction,
-        reviews::{ReviewReactionKey, review_reaction},
-    },
-    workspace::PullRequestDetailCacheKey,
+use crate::pull_request_detail::{
+    PullRequestDetailCacheKey, PullRequestDetailView, ReviewReactionAction,
+    reviews::{ReviewReactionKey, review_reaction},
 };
 
 impl PullRequestDetailView {

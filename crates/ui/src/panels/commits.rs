@@ -8,11 +8,12 @@ use harbor_domain::{PullRequestCommit, short_commit_sha};
 use std::sync::Arc;
 
 use crate::{
+    async_updates::SessionUpdateExt,
     date_time::natural_time_label,
     icons::Octicon,
+    load_status::LoadStatus,
     pull_request_detail::PullRequestDetailView,
     visual::{color, font},
-    workspace::{LoadStatus, async_updates::SessionUpdateExt},
 };
 
 use super::{

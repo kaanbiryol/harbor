@@ -5,31 +5,15 @@ use crate::gpui_component::{
 use gpui::{Context, Window, div, prelude::*, px};
 
 use crate::{
-    actions::{ConfirmMergePullRequest, MergePullRequest, OpenSelectedPullRequest},
+    actions::{ConfirmMergePullRequest, MergePullRequest},
     icons::Octicon,
     palette::{palette_dialog, render_palette_hints, render_palette_title},
     pull_request_detail::PullRequestDetailView,
     visual::color,
-    workspace::AppView,
 };
 
-impl AppView {
-    pub(in crate::workspace) fn open_selected_pull_request(
-        &mut self,
-        _: &OpenSelectedPullRequest,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.pull_request_inbox.is_visible()
-            && let Some(pull_request) = self.selected_pull_request().cloned()
-        {
-            self.open_pull_request_value(pull_request, cx);
-        }
-    }
-}
-
 impl PullRequestDetailView {
-    pub(in crate::workspace) fn confirm_merge_pull_request(
+    pub(crate) fn confirm_merge_pull_request(
         &mut self,
         _: &ConfirmMergePullRequest,
         window: &mut Window,

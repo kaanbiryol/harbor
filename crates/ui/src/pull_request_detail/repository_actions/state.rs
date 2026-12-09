@@ -1,6 +1,6 @@
 use harbor_domain::{RepoId, Workflow, WorkflowRun};
 
-use crate::workspace::LoadStatus;
+use crate::load_status::LoadStatus;
 
 pub(crate) struct RepositoryActionsUiState {
     repository: Option<RepoId>,

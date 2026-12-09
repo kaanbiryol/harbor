@@ -11,7 +11,7 @@ use gpui::{Context, Entity, IntoElement, StyleRefinement, div, prelude::*};
 
 use crate::{visual::color, workspace::AppView};
 
-use super::region::WorkspaceRegion;
+use crate::widgets::region::WorkspaceRegion;
 
 impl AppView {
     pub(super) fn render_inbox(

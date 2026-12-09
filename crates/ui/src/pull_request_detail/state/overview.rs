@@ -11,7 +11,7 @@ use gpui::{Entity, ListState, Subscription};
 
 use crate::{
     markdown::tasks::{task_count, task_index_at},
-    workspace::PullRequestDetailCacheKey,
+    pull_request_detail::PullRequestDetailCacheKey,
 };
 
 pub(crate) mod model;

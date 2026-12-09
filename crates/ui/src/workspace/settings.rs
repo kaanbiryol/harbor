@@ -7,8 +7,6 @@ use harbor_sync::SyncPolicy;
 use crate::{
     actions::{CloseSettings, OpenSettings},
     icons::Octicon,
-    panels::hint_diff_row_heights,
-    pull_request_detail::PullRequestDetailView,
     workspace::{AppView, GitHubAuthSource},
 };
 
@@ -291,24 +289,6 @@ impl AppView {
             }
         })
         .detach();
-    }
-}
-
-impl PullRequestDetailView {
-    fn apply_display_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
-        let preferences = &self.preferences.value;
-        let wrap_changed = previous.wrap_diff_lines != preferences.wrap_diff_lines;
-        let font_changed = previous.code_font_size != preferences.code_font_size;
-        if wrap_changed {
-            self.prepare_diff_display(cx);
-        }
-        if wrap_changed || font_changed {
-            let scroll = self.diff_list_state.logical_scroll_top();
-            self.diff_list_state
-                .splice(0..self.diff_list_items.len(), self.diff_list_items.len());
-            hint_diff_row_heights(&self.diff_list_state, self.preferences.value.code_font_size);
-            self.diff_list_state.scroll_to(scroll);
-        }
     }
 }
 

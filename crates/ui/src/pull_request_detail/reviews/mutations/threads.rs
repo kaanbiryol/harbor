@@ -1,9 +1,8 @@
 use gpui::{Context, Window};
 use harbor_domain::ReviewThreadState;
 
-use crate::{
-    pull_request_detail::{PullRequestDetailView, reviews::is_local_review_thread_id},
-    workspace::PullRequestDetailCacheKey,
+use crate::pull_request_detail::{
+    PullRequestDetailCacheKey, PullRequestDetailView, reviews::is_local_review_thread_id,
 };
 
 impl PullRequestDetailView {

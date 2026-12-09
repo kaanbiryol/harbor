@@ -3,7 +3,7 @@ use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
 use harbor_domain::{Workflow, WorkflowState};
 
 use crate::visual::color;
-use crate::{pull_request_detail::PullRequestDetailView, workspace::LoadStatus};
+use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
 
 use super::super::{render_error_panel_card, render_loading_skeleton_rows};
 

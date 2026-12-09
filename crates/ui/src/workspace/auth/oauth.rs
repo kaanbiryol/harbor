@@ -3,9 +3,9 @@ use harbor_github::start_oauth_device_flow;
 
 use crate::{
     actions::{SignInToGitHub, SwitchGitHubAuthToOAuth},
+    async_updates::SessionUpdateExt,
     workspace::{
         AppView, AuthSwitchStatus,
-        async_updates::SessionUpdateExt,
         auth::{
             GITHUB_CREDENTIAL_URL, GITHUB_OAUTH_CLIENT_ID_ENV, github_oauth_client_id,
             save_github_auth_source,

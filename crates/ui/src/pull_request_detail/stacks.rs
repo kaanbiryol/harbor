@@ -9,7 +9,6 @@ use crate::{
     pull_request_detail::{
         PullRequestDetailEvent, PullRequestDetailView, SelectedPullRequestTaskKind,
     },
-    workspace::AppView,
 };
 
 impl PullRequestDetailView {
@@ -86,7 +85,7 @@ impl PullRequestDetailView {
 
     /// Carries the stack and its popover over to the newly selected member, which belongs to
     /// the same stack.
-    fn restore_stack_view(
+    pub(crate) fn restore_stack_view(
         &mut self,
         stack: Option<Arc<PullRequestStack>>,
         expanded: bool,
@@ -140,7 +139,7 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(super) fn select_stack_down(
+    pub(crate) fn select_stack_down(
         &mut self,
         _: &crate::actions::SelectStackDown,
         _: &mut gpui::Window,
@@ -149,7 +148,7 @@ impl PullRequestDetailView {
         self.select_adjacent_stack_pull_request(false, cx);
     }
 
-    pub(super) fn select_stack_up(
+    pub(crate) fn select_stack_up(
         &mut self,
         _: &crate::actions::SelectStackUp,
         _: &mut gpui::Window,
@@ -261,37 +260,5 @@ impl PullRequestDetailView {
             cx,
         )
         .detach();
-    }
-}
-
-impl AppView {
-    /// Opens a member of the open pull request's stack, keeping the stack popover as it was.
-    pub(crate) fn select_stack_pull_request(
-        &mut self,
-        pull_request: PullRequest,
-        cx: &mut Context<Self>,
-    ) {
-        let pull_request = match self
-            .pull_request_inbox
-            .row_mut(&pull_request.repo, pull_request.number)
-        {
-            Some(row) => {
-                row.stack = pull_request.stack;
-                row.clone()
-            }
-            None => pull_request,
-        };
-        let (stack, expanded, scroll) = {
-            let detail = self.detail.read(cx);
-            (
-                detail.selected.detail.stack.clone(),
-                detail.is_overlay_open(DetailOverlay::Stack),
-                detail.selected.detail.stack_scroll.clone(),
-            )
-        };
-        self.select_pull_request_value(pull_request, cx);
-        self.detail.update(cx, |detail, cx| {
-            detail.restore_stack_view(stack, expanded, scroll, cx);
-        });
     }
 }

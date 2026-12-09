@@ -1,7 +1,9 @@
 use crate::pull_request_detail::DetailOverlay;
 use std::sync::Arc;
 
-use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
+use gpui::{
+    AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size,
+};
 use harbor_domain::{PullRequestCommit, PullRequestStackMembership, RepoId};
 
 use super::*;

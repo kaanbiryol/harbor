@@ -18,7 +18,7 @@ use harbor_domain::{DiffFile, PullRequest, short_commit_sha};
 
 use crate::icons::Octicon;
 use crate::visual::{color, font};
-use crate::{pull_request_detail::PullRequestDetailView, workspace::LoadStatus};
+use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
 use crate::panels::{ReviewRowFrameState, render_error_panel_card};

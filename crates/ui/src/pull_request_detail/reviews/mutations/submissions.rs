@@ -4,11 +4,11 @@ use harbor_github::GitHubError;
 
 use crate::{
     actions::DEFAULT_REQUEST_CHANGES_BODY,
+    async_updates::SessionUpdateExt,
     pull_request_detail::{
-        PendingReviewSession, PullRequestDetailView, ReviewCommentSubmission, ReviewComposer,
-        ReviewLineSelection,
+        PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
+        ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
     },
-    workspace::{PullRequestDetailCacheKey, async_updates::SessionUpdateExt},
 };
 
 /// What a failed review comment submission must undo.

@@ -1,10 +1,10 @@
 use crate::gpui_component::input::Textarea;
 
 use super::*;
+use crate::async_updates::SessionUpdateExt;
 use crate::icons::Octicon;
 use crate::palette::render_key_hint;
 use crate::panels::render_review_markdown_state;
-use crate::workspace::async_updates::SessionUpdateExt;
 
 impl PullRequestDetailView {
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {

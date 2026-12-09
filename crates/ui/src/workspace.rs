@@ -1,4 +1,3 @@
-pub(crate) mod async_updates;
 mod auth;
 mod cache;
 mod command_palette;
@@ -12,29 +11,26 @@ mod overlay;
 mod render;
 mod repository;
 mod settings;
-mod stacks;
 mod state;
-mod state_reset;
-mod status;
 mod switchers;
 mod sync_loop;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::command::CommandState;
-use gpui::{Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription};
+use gpui::{Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription, Task};
 use harbor_domain::{PullRequest, RepoId};
 use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
 pub(crate) use inbox::PullRequestInboxListRow;
 
-use crate::pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView};
-pub(crate) use cache::{
-    PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestDetailSnapshot,
-    PullRequestInboxCache, PullRequestInboxCacheKey,
+use crate::{
+    async_updates::{self, SessionEntity},
+    pull_request_detail::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView},
 };
+pub(crate) use cache::{PullRequestInboxCache, PullRequestInboxCacheKey};
 pub(crate) use harbor_domain::pull_request_filters::{
     PullRequestFilterFacet, PullRequestFilterOption, PullRequestFilters,
 };
@@ -42,9 +38,8 @@ pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
 use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
-pub(crate) use render::{DetailRegions, render_check_indicator};
+pub(crate) use render::render_check_indicator;
 use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
-pub(crate) use status::{ActionRuntimeState, LoadStatus};
 
 pub(crate) use overlay::Overlay;
 
@@ -54,10 +49,6 @@ pub(crate) use auth::state::{
 };
 pub use notifications::DockBadge;
 pub(crate) use settings::{SettingsSection, SettingsUiState};
-
-pub(crate) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
-    tracing::warn!(%error, "{}", context);
-}
 
 pub struct AppView {
     focus_handle: FocusHandle,
@@ -359,6 +350,52 @@ impl AppView {
 
     pub(crate) fn set_repository_local_path(&mut self, repository: RepoId, path: PathBuf) {
         self.repository_state.set_local_path(repository, path);
+    }
+
+    pub(crate) fn spawn_in_session<T: Send + 'static>(
+        &self,
+        context: &'static str,
+        work: impl Future<Output = T> + Send + 'static,
+        apply: impl FnOnce(&mut AppView, T, &mut Context<AppView>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        async_updates::spawn_in_session(self, context, work, apply, cx)
+    }
+
+    /// Opens a member of the open pull request's stack, keeping the stack popover as it was.
+    pub(crate) fn select_stack_pull_request(
+        &mut self,
+        pull_request: PullRequest,
+        cx: &mut Context<Self>,
+    ) {
+        let pull_request = match self
+            .pull_request_inbox
+            .row_mut(&pull_request.repo, pull_request.number)
+        {
+            Some(row) => {
+                row.stack = pull_request.stack;
+                row.clone()
+            }
+            None => pull_request,
+        };
+        let (stack, expanded, scroll) = {
+            let detail = self.detail.read(cx);
+            (
+                detail.selected.detail.stack.clone(),
+                detail.is_overlay_open(DetailOverlay::Stack),
+                detail.selected.detail.stack_scroll.clone(),
+            )
+        };
+        self.select_pull_request_value(pull_request, cx);
+        self.detail.update(cx, |detail, cx| {
+            detail.restore_stack_view(stack, expanded, scroll, cx);
+        });
+    }
+}
+
+impl SessionEntity for AppView {
+    fn session_generation(&self) -> u64 {
+        self.auth_generation
     }
 }
 

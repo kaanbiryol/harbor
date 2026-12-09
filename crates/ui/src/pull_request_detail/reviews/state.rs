@@ -7,6 +7,7 @@ use harbor_domain::{
 };
 
 use crate::{
+    load_status::LoadStatus,
     pull_request_detail::{
         PendingReviewSession, ReviewCommentUiError, ReviewComposerState, ReviewReactionAction,
         ReviewReactionKey, ReviewThreadUiError,
@@ -20,7 +21,6 @@ use crate::{
             unresolved_review_thread_count,
         },
     },
-    workspace::LoadStatus,
 };
 
 pub(crate) struct ReviewRuntimeState {

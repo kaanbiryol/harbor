@@ -1,9 +1,6 @@
 use gpui::Context;
 
-use crate::{
-    pull_request_detail::{PullRequestDetailEvent, PullRequestDetailView},
-    workspace::AppView,
-};
+use crate::workspace::AppView;
 
 /// Popovers and menus that replace one another: opening one closes the rest, including
 /// the detail view's own [`DetailOverlay`](crate::pull_request_detail::DetailOverlay)s.
@@ -62,24 +59,5 @@ impl AppView {
     pub(super) fn close_workspace_transient_ui(&mut self) {
         self.active_overlay = None;
         self.inbox_ui.search_open = false;
-    }
-}
-
-impl PullRequestDetailView {
-    pub(crate) fn has_transient_ui(&self) -> bool {
-        self.overlay.is_some() || self.review_action_comment.target.is_some()
-    }
-
-    pub(crate) fn close_transient_ui(&mut self, cx: &mut Context<Self>) {
-        if self.has_transient_ui() {
-            self.overlay = None;
-            self.review_action_comment.target = None;
-            cx.notify();
-        }
-    }
-
-    /// Tells the workspace to close its popovers, since only one may be open at a time.
-    pub(crate) fn close_workspace_transient_ui(&mut self, cx: &mut Context<Self>) {
-        cx.emit(PullRequestDetailEvent::TransientUiOpened);
     }
 }

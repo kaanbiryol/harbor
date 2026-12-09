@@ -9,7 +9,8 @@ use harbor_sync::{
 
 use crate::{
     actions::PanelTab,
-    workspace::{AppView, PullRequestInboxMode, async_updates::SessionUpdateExt},
+    async_updates::SessionUpdateExt,
+    workspace::{AppView, PullRequestInboxMode},
 };
 
 impl AppView {

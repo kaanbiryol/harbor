@@ -1,12 +1,10 @@
 mod local;
-mod navigation;
 mod panel;
 
 use gpui::{ClipboardItem, Context, Window};
-use harbor_domain::short_commit_sha;
 
 use crate::actions::*;
-use crate::{pull_request_detail::PullRequestDetailView, workspace::AppView};
+use crate::workspace::AppView;
 
 impl AppView {
     pub(super) fn select_next(
@@ -131,32 +129,82 @@ impl AppView {
         self.select_pull_request(index, cx);
         self.checkout_pr(&CheckoutPullRequest, window, cx);
     }
-}
 
-impl PullRequestDetailView {
-    pub(crate) fn copy_to_clipboard(
+    /// Opens a pull request link as one of the inbox rows when it is loaded, and in the
+    /// browser otherwise.
+    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
+        let loaded_index = pull_request_link_base(url).and_then(|link| {
+            self.pull_request_inbox
+                .pull_requests
+                .iter()
+                .position(|pull_request| {
+                    pull_request_link_base(&pull_request.url)
+                        .is_some_and(|url| url.eq_ignore_ascii_case(link))
+                })
+        });
+        match loaded_index {
+            Some(index) => self.select_pull_request(index, cx),
+            None => cx.open_url(url),
+        }
+    }
+
+    pub(in crate::workspace) fn open_selected_pull_request(
         &mut self,
-        text: String,
-        description: &str,
+        _: &OpenSelectedPullRequest,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.set_status(format!("Copied {description}"), cx);
+        if self.pull_request_inbox.is_visible()
+            && let Some(pull_request) = self.selected_pull_request().cloned()
+        {
+            self.open_pull_request_value(pull_request, cx);
+        }
     }
+}
 
-    pub(crate) fn open_commit_on_github(&mut self, sha: &str, cx: &mut Context<Self>) {
-        let Some(pr) = self.selected_pull_request() else {
-            return;
-        };
-        cx.open_url(&format!("{}/commits/{sha}", pr.url));
-        self.set_status(
-            format!("Opened commit {} on GitHub", short_commit_sha(sha)),
-            cx,
+/// The `.../pull/<number>` prefix of a pull request URL, without the tab,
+/// query or fragment that may follow it.
+fn pull_request_link_base(url: &str) -> Option<&str> {
+    let number_start = url.find("/pull/")? + "/pull/".len();
+    let digits = url[number_start..]
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    let end = number_start + digits;
+    let boundary = url[end..].chars().next();
+    (digits > 0 && matches!(boundary, None | Some('/' | '#' | '?'))).then(|| &url[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pull_request_link_base_drops_tabs_queries_and_fragments() {
+        let base = Some("https://github.com/acme/app/pull/12");
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/pull/12"),
+            base
         );
-    }
-
-    pub(crate) fn copy_commit_sha(&mut self, sha: &str, cx: &mut Context<Self>) {
-        let description = format!("commit {}", short_commit_sha(sha));
-        self.copy_to_clipboard(sha.to_string(), &description, cx);
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/pull/12/files"),
+            base
+        );
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/pull/12#issuecomment-1"),
+            base
+        );
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/pull/123"),
+            Some("https://github.com/acme/app/pull/123")
+        );
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/pull/12x"),
+            None
+        );
+        assert_eq!(
+            pull_request_link_base("https://github.com/acme/app/issues/12"),
+            None
+        );
     }
 }
