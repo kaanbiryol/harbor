@@ -19,7 +19,7 @@ build, but they are not tested or supported yet.
 ## Requirements
 
 - An Apple silicon Mac running macOS 14 Sonoma or later
-- Rust `1.90` or newer
+- Rust `1.100` or newer
 - A working Xcode toolchain for GPUI
 - GitHub CLI, if you want to authenticate through `gh`
 
