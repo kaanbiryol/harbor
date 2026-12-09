@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::*;
 use crate::gpui_component::{Root, WindowExt};
 use crate::pull_request_detail::ReviewData;
+use crate::workspace::inbox::{inbox_mode_empty_message, inbox_mode_label};
 use crate::{
     actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::{pull_request, review_thread},
@@ -237,11 +238,14 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
 #[test]
 fn defaults_pull_request_inbox_to_open_mode() {
     assert_eq!(PullRequestInboxMode::default(), PullRequestInboxMode::Open);
-    assert_eq!(PullRequestInboxMode::Open.label(), "All open");
-    assert_eq!(PullRequestInboxMode::Closed.label(), "Closed");
-    assert_eq!(PullRequestInboxMode::NeedsReview.label(), "Review requests");
+    assert_eq!(inbox_mode_label(PullRequestInboxMode::Open), "All open");
+    assert_eq!(inbox_mode_label(PullRequestInboxMode::Closed), "Closed");
     assert_eq!(
-        PullRequestInboxMode::Closed.empty_message(),
+        inbox_mode_label(PullRequestInboxMode::NeedsReview),
+        "Review requests"
+    );
+    assert_eq!(
+        inbox_mode_empty_message(PullRequestInboxMode::Closed),
         "No closed pull requests"
     );
 }

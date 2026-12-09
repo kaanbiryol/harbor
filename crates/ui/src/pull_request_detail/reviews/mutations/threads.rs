@@ -2,8 +2,18 @@ use gpui::{Context, Window};
 use harbor_domain::{ReviewThreadId, ReviewThreadState};
 
 use crate::pull_request_detail::{
-    PullRequestDetailCacheKey, PullRequestDetailView, reviews::is_local_review_thread_id,
+    PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
+    reviews::is_local_review_thread_id,
 };
+
+/// A validated thread reply, ready to show optimistically and send.
+pub(in crate::pull_request_detail) struct ReviewThreadReplyRequest {
+    detail_key: PullRequestDetailCacheKey,
+    number: u64,
+    body: String,
+    /// The pending review the reply joins, as it was before the reply was counted.
+    pending_review: Option<PendingReviewSession>,
+}
 
 impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn open_review_thread_reply(
@@ -85,39 +95,21 @@ impl PullRequestDetailView {
         self.set_status(message, cx);
     }
 
-    pub(in crate::pull_request_detail) fn submit_review_thread_reply(
-        &mut self,
-        thread_id: String,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(pr) = self.selected_pull_request().cloned() else {
-            self.reject_review_thread_reply(thread_id, "Select a pull request before replying", cx);
-            return;
-        };
-
-        let body = self
-            .review_state
-            .review_composer_state
-            .thread_reply_input
-            .read(cx)
-            .value()
-            .to_string();
-        let body = body.trim().to_string();
+    pub(in crate::pull_request_detail) fn review_thread_reply_request(
+        &self,
+        thread_id: &str,
+        body: &str,
+    ) -> Result<ReviewThreadReplyRequest, &'static str> {
+        let pull_request = self
+            .selected_pull_request()
+            .ok_or("Select a pull request before replying")?;
+        let body = body.trim();
         if body.is_empty() {
-            self.reject_review_thread_reply(thread_id, "Enter a reply before sending", cx);
-            return;
+            return Err("Enter a reply before sending");
         }
-
-        if is_local_review_thread_id(&thread_id) {
-            self.reject_review_thread_reply(
-                thread_id,
-                "Wait for the review thread to finish syncing before replying",
-                cx,
-            );
-            cx.notify();
-            return;
+        if is_local_review_thread_id(thread_id) {
+            return Err("Wait for the review thread to finish syncing before replying");
         }
-
         if !self
             .selected
             .reviews
@@ -125,22 +117,42 @@ impl PullRequestDetailView {
             .iter()
             .any(|thread| thread.id == thread_id)
         {
-            self.reject_review_thread_reply(thread_id, "Review thread is no longer loaded", cx);
-            return;
+            return Err("Review thread is no longer loaded");
         }
 
-        let pending_review_node_id = self
-            .selected
-            .reviews
-            .pending_review()
-            .map(|pending_review| pending_review.node_id.clone());
-        let increments_pending_review_count = pending_review_node_id.is_some();
-        let pending_review_before_increment = if increments_pending_review_count {
-            self.selected.reviews.pending_review_cloned()
-        } else {
-            None
+        Ok(ReviewThreadReplyRequest {
+            detail_key: PullRequestDetailCacheKey::for_pull_request(pull_request),
+            number: pull_request.number,
+            body: body.to_string(),
+            pending_review: self.selected.reviews.pending_review_cloned(),
+        })
+    }
+
+    pub(in crate::pull_request_detail) fn submit_review_thread_reply(
+        &mut self,
+        thread_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let body = self
+            .review_state
+            .review_composer_state
+            .thread_reply_input
+            .read(cx)
+            .value()
+            .to_string();
+        let ReviewThreadReplyRequest {
+            detail_key,
+            number,
+            body,
+            pending_review,
+        } = match self.review_thread_reply_request(&thread_id, &body) {
+            Ok(request) => request,
+            Err(message) => {
+                self.reject_review_thread_reply(thread_id, message, cx);
+                return;
+            }
         };
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
+
         let sequence = self.review_state.next_local_review_comment_sequence();
         let Some(optimistic_comment) = self.selected.reviews.append_optimistic_review_reply(
             sequence,
@@ -152,7 +164,7 @@ impl PullRequestDetailView {
             return;
         };
 
-        if increments_pending_review_count {
+        if pending_review.is_some() {
             self.selected
                 .reviews
                 .increment_pending_review_comment_count();
@@ -162,10 +174,7 @@ impl PullRequestDetailView {
         self.review_state.review_composer_state.clear();
         self.review_state.clear_review_thread_reply_error();
         self.remeasure_overview_thread_item(&thread_id);
-        self.set_status(
-            format!("Added reply locally on PR #{}; syncing", pr.number),
-            cx,
-        );
+        self.set_status(format!("Added reply locally on PR #{number}; syncing"), cx);
         cx.notify();
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
@@ -174,6 +183,9 @@ impl PullRequestDetailView {
             "failed to update review thread reply state",
             {
                 let thread_id = ReviewThreadId::from(thread_id.clone());
+                let pending_review_node_id = pending_review
+                    .as_ref()
+                    .map(|pending_review| pending_review.node_id.clone());
                 async move {
                     github_api
                         .add_review_thread_reply(
@@ -189,7 +201,7 @@ impl PullRequestDetailView {
                     Ok(()) => {
                         if view.selected_pull_request_matches(&detail_key) {
                             view.review_state.clear_review_thread_reply_error();
-                            view.set_status(format!("Posted reply on PR #{}", pr.number), cx);
+                            view.set_status(format!("Posted reply on PR #{number}"), cx);
                             view.load_selected_review_data(cx);
                         }
                     }
@@ -199,10 +211,10 @@ impl PullRequestDetailView {
                             &optimistic_comment.comment_id,
                             cx,
                         );
-                        if increments_pending_review_count {
+                        if pending_review.is_some() {
                             view.rollback_pending_review_comment_count_for_detail(
                                 &detail_key,
-                                pending_review_before_increment.as_ref(),
+                                pending_review.as_ref(),
                             );
                         }
 

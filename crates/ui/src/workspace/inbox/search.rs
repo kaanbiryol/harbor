@@ -4,7 +4,10 @@ use gpui::{Context, ScrollStrategy, Window};
 use harbor_domain::PullRequestRef;
 use harbor_github::PullRequestPage;
 
-use crate::workspace::{AppView, inbox::PullRequestSearchScope};
+use crate::workspace::{
+    AppView,
+    inbox::{PullRequestSearchScope, inbox_mode_status_label},
+};
 
 const PULL_REQUEST_SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PULL_REQUEST_SEARCH_PAGE_SIZE: usize = 25;
@@ -80,7 +83,10 @@ impl AppView {
         let request_id = self.inbox_ui.search.start(query.clone());
         let github_api = self.github_api_for_request();
         self.inbox_ui.switcher_selection = 0;
-        self.set_status(format!("Searching {} on GitHub…", mode.status_label()), cx);
+        self.set_status(
+            format!("Searching {} on GitHub…", inbox_mode_status_label(mode)),
+            cx,
+        );
 
         let executor = cx.background_executor().clone();
 

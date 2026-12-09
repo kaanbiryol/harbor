@@ -249,6 +249,38 @@ async fn empty_thread_reply_is_rejected_without_a_request(cx: &mut TestAppContex
     assert!(!called(&api, "add_review_thread_reply"));
 }
 
+#[gpui::test]
+async fn thread_reply_request_reports_why_a_reply_cannot_be_sent(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+
+    view.update(cx, |detail, _| {
+        let rejection = |detail: &PullRequestDetailView, thread_id: &str, body: &str| {
+            detail.review_thread_reply_request(thread_id, body).err()
+        };
+        assert_eq!(rejection(detail, &thread.id, "Done."), None);
+        assert_eq!(
+            rejection(detail, &thread.id, "  "),
+            Some("Enter a reply before sending")
+        );
+        assert_eq!(
+            rejection(detail, "local-review-thread-1", "Done."),
+            Some("Wait for the review thread to finish syncing before replying")
+        );
+        assert_eq!(
+            rejection(detail, "gone", "Done."),
+            Some("Review thread is no longer loaded")
+        );
+
+        detail.set_pull_request(None);
+        assert_eq!(
+            rejection(detail, &thread.id, "Done."),
+            Some("Select a pull request before replying")
+        );
+    });
+}
+
 fn submit_comment_edit(
     view: &Entity<PullRequestDetailView>,
     comment: &ReviewComment,
@@ -347,6 +379,35 @@ async fn comment_edit_is_rejected_when_github_forbids_it(cx: &mut TestAppContext
         );
     });
     assert!(!called(&api, "update_review_comment"));
+}
+
+#[gpui::test]
+async fn comment_edit_request_reports_why_an_edit_cannot_be_saved(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread]);
+
+    view.update(cx, |detail, _| {
+        let rejection = |detail: &PullRequestDetailView, comment_id: &str, body: &str| {
+            detail.review_comment_edit_request(comment_id, body).err()
+        };
+        assert_eq!(rejection(detail, &comment_id, "Reworded."), None);
+        assert_eq!(
+            rejection(detail, &comment_id, "  "),
+            Some("Enter a comment before saving")
+        );
+        assert_eq!(
+            rejection(detail, "gone", "Reworded."),
+            Some("Review comment is no longer loaded")
+        );
+
+        detail.set_pull_request(None);
+        assert_eq!(
+            rejection(detail, &comment_id, "Reworded."),
+            Some("Select a pull request before editing")
+        );
+    });
 }
 
 #[gpui::test]
@@ -536,6 +597,37 @@ async fn adding_to_a_review_needs_a_pending_review(cx: &mut TestAppContext) {
         );
     });
     assert!(!called(&api, "add_pending_review_thread"));
+}
+
+#[gpui::test]
+async fn review_comment_request_reports_why_a_comment_cannot_be_sent(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+
+    view.update_in(cx, |detail, window, cx| {
+        let rejection = |detail: &PullRequestDetailView, body: &str| {
+            detail
+                .review_comment_request(ReviewCommentSubmission::SingleComment, body)
+                .err()
+        };
+        assert_eq!(
+            rejection(detail, "Needs a test."),
+            Some("Select diff lines before commenting")
+        );
+
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        assert_eq!(rejection(detail, "Needs a test."), None);
+        assert_eq!(
+            rejection(detail, "  "),
+            Some("Enter a comment before sending")
+        );
+
+        detail.set_pull_request(None);
+        assert_eq!(
+            rejection(detail, "Needs a test."),
+            Some("Select a pull request before commenting")
+        );
+    });
 }
 
 #[gpui::test]

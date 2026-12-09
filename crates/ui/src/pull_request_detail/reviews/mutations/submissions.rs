@@ -1,5 +1,5 @@
 use gpui::{Context, Window};
-use harbor_domain::SubmitPullRequestReviewEvent;
+use harbor_domain::{PullRequest, SubmitPullRequestReviewEvent};
 use harbor_github::GitHubError;
 
 use crate::{
@@ -10,6 +10,16 @@ use crate::{
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
     },
 };
+
+/// A validated review comment, ready to show optimistically and send.
+pub(in crate::pull_request_detail) struct ReviewCommentRequest {
+    pull_request: PullRequest,
+    composer: ReviewComposer,
+    line_selection: Option<ReviewLineSelection>,
+    body: String,
+    /// The pending review the comment joins; only `AddToReview` has one.
+    pending_review_node_id: Option<String>,
+}
 
 /// What a failed review comment submission must undo.
 struct ReviewCommentRollback {
@@ -72,6 +82,43 @@ impl PullRequestDetailView {
         self.set_status(message, cx);
     }
 
+    pub(in crate::pull_request_detail) fn review_comment_request(
+        &self,
+        submission: ReviewCommentSubmission,
+        body: &str,
+    ) -> Result<ReviewCommentRequest, &'static str> {
+        let composer_state = &self.review_state.review_composer_state;
+        let composer = composer_state
+            .inline_composer()
+            .ok_or("Select diff lines before commenting")?;
+        let pull_request = self
+            .selected_pull_request()
+            .ok_or("Select a pull request before commenting")?;
+        let body = body.trim();
+        if body.is_empty() {
+            return Err("Enter a comment before sending");
+        }
+        let pending_review_node_id = match submission {
+            ReviewCommentSubmission::AddToReview => Some(
+                self.selected
+                    .reviews
+                    .pending_review()
+                    .ok_or("Start a review before adding a review comment")?
+                    .node_id
+                    .clone(),
+            ),
+            ReviewCommentSubmission::SingleComment | ReviewCommentSubmission::StartReview => None,
+        };
+
+        Ok(ReviewCommentRequest {
+            pull_request: pull_request.clone(),
+            composer: composer.clone(),
+            line_selection: composer_state.line_selection().cloned(),
+            body: body.to_string(),
+            pending_review_node_id,
+        })
+    }
+
     pub(in crate::pull_request_detail) fn submit_review_comment(
         &mut self,
         submission: ReviewCommentSubmission,
@@ -85,25 +132,6 @@ impl PullRequestDetailView {
             return;
         }
 
-        let Some(composer) = self
-            .review_state
-            .review_composer_state
-            .inline_composer()
-            .cloned()
-        else {
-            self.reject_review_comment("Select diff lines before commenting", cx);
-            return;
-        };
-        let line_selection = self
-            .review_state
-            .review_composer_state
-            .line_selection()
-            .cloned();
-        let Some(pr) = self.selected_pull_request().cloned() else {
-            self.reject_review_comment("Select a pull request before commenting", cx);
-            return;
-        };
-
         let body = self
             .review_state
             .review_composer_state
@@ -111,21 +139,18 @@ impl PullRequestDetailView {
             .read(cx)
             .value()
             .to_string();
-        let body = body.trim().to_string();
-        if body.is_empty() {
-            self.reject_review_comment("Enter a comment before sending", cx);
-            return;
-        }
-
-        let pending_review_node_id = match submission {
-            ReviewCommentSubmission::AddToReview => {
-                let Some(pending_review) = self.selected.reviews.pending_review_cloned() else {
-                    self.reject_review_comment("Start a review before adding a review comment", cx);
-                    return;
-                };
-                Some(pending_review.node_id)
+        let ReviewCommentRequest {
+            pull_request: pr,
+            composer,
+            line_selection,
+            body,
+            pending_review_node_id,
+        } = match self.review_comment_request(submission, &body) {
+            Ok(request) => request,
+            Err(message) => {
+                self.reject_review_comment(message, cx);
+                return;
             }
-            ReviewCommentSubmission::SingleComment | ReviewCommentSubmission::StartReview => None,
         };
 
         if submission == ReviewCommentSubmission::StartReview && pr.node_id.is_empty() {

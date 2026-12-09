@@ -5,7 +5,7 @@ use crate::gpui_component::{
     popover::{Popover, PopoverState},
     spinner::Spinner,
 };
-use gpui::{Anchor, ClipboardItem, Entity, IntoElement, div, prelude::*};
+use gpui::{Anchor, App, ClipboardItem, Entity, IntoElement, Window, div, prelude::*};
 use harbor_domain::ReviewComment;
 
 use crate::widgets::render_inline_error;
@@ -62,71 +62,48 @@ pub(crate) fn render_review_comment_actions_menu(
         ))
         .content(move |_, _window, popover_cx| {
             let popover: Entity<PopoverState> = popover_cx.entity().clone();
-            let comment_url = comment_url.clone();
 
             dropdown_menu_surface(popover_cx, 176.0).p_0p5().child(
                 div()
                     .flex()
                     .flex_col()
-                    .when_some(comment_url, {
+                    .when_some(comment_url.clone(), |element, comment_url| {
                         let view_entity = view_entity.clone();
-                        let comment_id = comment_id.clone();
-                        let popover = popover.clone();
-                        move |element, comment_url| {
-                            element.child(
-                                Button::new(format!("copy-comment-link-{comment_id}"))
-                                    .accessibility_label("Copy link")
-                                    .small()
-                                    .ghost()
-                                    .w_full()
-                                    .justify_start()
-                                    .child(render_review_comment_action_menu_item(
-                                        Octicon::Copy,
-                                        "Copy link",
-                                        false,
-                                    ))
-                                    .debug_selector({
-                                        let selector =
-                                            format!("inline-review-comment-copy-link-{comment_id}");
-                                        move || selector.clone()
-                                    })
-                                    .on_click(move |_, window, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            comment_url.clone(),
-                                        ));
-                                        view_entity.update(cx, |view, cx| {
-                                            view.set_status("Copied comment link", cx);
-                                        });
-                                        popover.update(cx, |popover, cx| {
-                                            popover.dismiss(window, cx);
-                                        });
-                                    }),
+                        element.child(
+                            render_review_comment_action_button(
+                                format!("copy-comment-link-{comment_id}"),
+                                Octicon::Copy,
+                                "Copy link",
+                                false,
+                                &popover,
+                                move |_, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        comment_url.clone(),
+                                    ));
+                                    view_entity.update(cx, |view, cx| {
+                                        view.set_status("Copied comment link", cx);
+                                    });
+                                },
                             )
-                        }
+                            .accessibility_label("Copy link")
+                            .debug_selector({
+                                let selector =
+                                    format!("inline-review-comment-copy-link-{comment_id}");
+                                move || selector.clone()
+                            }),
+                        )
                     })
                     .child({
                         let view_entity = view_entity.clone();
                         let thread_id = thread_id.clone();
-                        let comment_id = comment_id.clone();
                         let comment_body = comment_body.clone();
-                        let popover = popover.clone();
-                        Button::new(format!("quote-reply-comment-{comment_id}"))
-                            .accessibility_label("Quote reply")
-                            .small()
-                            .ghost()
-                            .w_full()
-                            .justify_start()
-                            .child(render_review_comment_action_menu_item(
-                                Octicon::CommentDiscussion,
-                                "Quote reply",
-                                false,
-                            ))
-                            .debug_selector({
-                                let selector =
-                                    format!("inline-review-comment-quote-reply-{comment_id}");
-                                move || selector.clone()
-                            })
-                            .on_click(move |_, window, cx| {
+                        render_review_comment_action_button(
+                            format!("quote-reply-comment-{comment_id}"),
+                            Octicon::CommentDiscussion,
+                            "Quote reply",
+                            false,
+                            &popover,
+                            move |window, cx| {
                                 view_entity.update(cx, |view, cx| {
                                     view.open_review_thread_quote_reply(
                                         thread_id.clone(),
@@ -135,96 +112,94 @@ pub(crate) fn render_review_comment_actions_menu(
                                         cx,
                                     );
                                 });
-                                popover.update(cx, |popover, cx| {
-                                    popover.dismiss(window, cx);
-                                });
-                            })
+                            },
+                        )
+                        .accessibility_label("Quote reply")
+                        .debug_selector({
+                            let selector =
+                                format!("inline-review-comment-quote-reply-{comment_id}");
+                            move || selector.clone()
+                        })
                     })
                     .when(can_update || can_delete, |element| {
                         element.child(div().my_0p5().border_t_1().border_color(color::border()))
                     })
-                    .when(can_update, {
+                    .when(can_update, |element| {
                         let view_entity = view_entity.clone();
-                        let comment_id = comment_id.clone();
+                        let edited_comment_id = comment_id.clone();
                         let comment_body = comment_body.clone();
-                        let popover = popover.clone();
-                        move |element| {
-                            element.child(
-                                Button::new(format!("edit-comment-{comment_id}"))
-                                    .accessibility_label("Edit comment")
-                                    .small()
-                                    .ghost()
-                                    .w_full()
-                                    .justify_start()
-                                    .disabled(active_edit || edit_submitting || action_running)
-                                    .child(render_review_comment_action_menu_item(
-                                        Octicon::Pencil,
-                                        "Edit",
-                                        false,
-                                    ))
-                                    .debug_selector({
-                                        let selector =
-                                            format!("inline-review-comment-edit-{comment_id}");
-                                        move || selector.clone()
-                                    })
-                                    .on_click({
-                                        let view_entity = view_entity.clone();
-                                        let comment_id = comment_id.clone();
-                                        let comment_body = comment_body.clone();
-                                        let popover = popover.clone();
-                                        move |_, window, cx| {
-                                            view_entity.update(cx, |view, cx| {
-                                                view.open_review_comment_edit(
-                                                    comment_id.clone(),
-                                                    comment_body.clone(),
-                                                    window,
-                                                    cx,
-                                                );
-                                            });
-                                            popover.update(cx, |popover, cx| {
-                                                popover.dismiss(window, cx);
-                                            });
-                                        }
-                                    }),
+                        element.child(
+                            render_review_comment_action_button(
+                                format!("edit-comment-{comment_id}"),
+                                Octicon::Pencil,
+                                "Edit",
+                                false,
+                                &popover,
+                                move |window, cx| {
+                                    view_entity.update(cx, |view, cx| {
+                                        view.open_review_comment_edit(
+                                            edited_comment_id.clone(),
+                                            comment_body.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                },
                             )
-                        }
+                            .accessibility_label("Edit comment")
+                            .disabled(active_edit || edit_submitting || action_running)
+                            .debug_selector({
+                                let selector = format!("inline-review-comment-edit-{comment_id}");
+                                move || selector.clone()
+                            }),
+                        )
                     })
-                    .when(can_delete, {
+                    .when(can_delete, |element| {
                         let view_entity = view_entity.clone();
-                        let comment_id = comment_id.clone();
-                        let popover = popover.clone();
-                        move |element| {
-                            element.child(
-                                Button::new(format!("delete-comment-{comment_id}"))
-                                    .accessibility_label("Delete comment")
-                                    .small()
-                                    .ghost()
-                                    .w_full()
-                                    .justify_start()
-                                    .loading(action_running)
-                                    .disabled(action_running || edit_submitting)
-                                    .child(render_review_comment_action_menu_item(
-                                        Octicon::Trash,
-                                        "Delete",
-                                        action_running,
-                                    ))
-                                    .on_click({
-                                        let view_entity = view_entity.clone();
-                                        let comment_id = comment_id.clone();
-                                        let popover = popover.clone();
-                                        move |_, window, cx| {
-                                            view_entity.update(cx, |view, cx| {
-                                                view.delete_review_comment(comment_id.clone(), cx);
-                                            });
-                                            popover.update(cx, |popover, cx| {
-                                                popover.dismiss(window, cx);
-                                            });
-                                        }
-                                    }),
+                        let deleted_comment_id = comment_id.clone();
+                        element.child(
+                            render_review_comment_action_button(
+                                format!("delete-comment-{comment_id}"),
+                                Octicon::Trash,
+                                "Delete",
+                                action_running,
+                                &popover,
+                                move |_, cx| {
+                                    view_entity.update(cx, |view, cx| {
+                                        view.delete_review_comment(deleted_comment_id.clone(), cx);
+                                    });
+                                },
                             )
-                        }
+                            .accessibility_label("Delete comment")
+                            .loading(action_running)
+                            .disabled(action_running || edit_submitting),
+                        )
                     }),
             )
+        })
+}
+
+/// One row of the menu. Running its action also closes the menu.
+fn render_review_comment_action_button(
+    id: String,
+    icon: Octicon,
+    label: &'static str,
+    loading: bool,
+    popover: &Entity<PopoverState>,
+    action: impl Fn(&mut Window, &mut App) + 'static,
+) -> Button {
+    let popover = popover.clone();
+    Button::new(id)
+        .small()
+        .ghost()
+        .w_full()
+        .justify_start()
+        .child(render_review_comment_action_menu_item(icon, label, loading))
+        .on_click(move |_, window, cx| {
+            action(window, cx);
+            popover.update(cx, |popover, cx| {
+                popover.dismiss(window, cx);
+            });
         })
 }
 

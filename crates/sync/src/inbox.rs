@@ -46,42 +46,6 @@ impl PullRequestInboxMode {
         Self::Closed,
     ];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Open => "All open",
-            Self::NeedsReview => "Review requests",
-            Self::Authored => "My pull requests",
-            Self::FailingChecks => "Failing checks",
-            Self::ReadyToMerge => "Ready to merge",
-            Self::Drafts => "Drafts",
-            Self::Closed => "Closed",
-        }
-    }
-
-    pub fn status_label(self) -> &'static str {
-        match self {
-            Self::Open => "open pull requests",
-            Self::NeedsReview => "pull requests requesting your review",
-            Self::Authored => "your open pull requests",
-            Self::FailingChecks => "pull requests with failing checks",
-            Self::ReadyToMerge => "pull requests ready to merge",
-            Self::Drafts => "draft pull requests",
-            Self::Closed => "closed pull requests",
-        }
-    }
-
-    pub fn empty_message(self) -> &'static str {
-        match self {
-            Self::Open => "No open pull requests",
-            Self::NeedsReview => "No pull requests require your review",
-            Self::Authored => "You have no open pull requests",
-            Self::FailingChecks => "No pull requests have failing checks",
-            Self::ReadyToMerge => "No pull requests are ready to merge",
-            Self::Drafts => "No draft pull requests",
-            Self::Closed => "No closed pull requests",
-        }
-    }
-
     pub fn key(self) -> &'static str {
         match self {
             Self::Open => "open",

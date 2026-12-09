@@ -2,9 +2,9 @@ use crate::gpui_component::{
     Icon, Sizable,
     avatar::Avatar,
     button::{Button, ButtonVariants},
-    input::Input,
+    input::{Input, InputState},
     list::ListItem,
-    popover::Popover,
+    popover::{Popover, PopoverState},
     scroll::ScrollableElement,
     spinner::Spinner,
 };
@@ -18,7 +18,7 @@ use crate::{
     pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, layout, tone_colors},
 };
-use gpui::{Anchor, AnyElement, Context, IntoElement, div, prelude::*, px};
+use gpui::{Anchor, AnyElement, Context, Div, Entity, IntoElement, div, prelude::*, px};
 use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};
 
 impl PullRequestDetailView {
@@ -75,178 +75,193 @@ impl PullRequestDetailView {
                         }
                     })
                     .content(move |_, _window, popover_cx| {
-                        let popover = popover_cx.entity().clone();
-                        // Filtering every option is only needed while the menu is open, so it
-                        // runs here instead of on each sidebar render.
-                        let input_value = input.read(popover_cx).value();
-                        let query = input_value.trim();
-                        let query = match field {
-                            PullRequestMetadataField::Reviewer
-                            | PullRequestMetadataField::Assignee => query.trim_start_matches('@'),
-                            PullRequestMetadataField::Label => query,
-                        };
-                        let display_query = query.to_string();
-                        let query = query.to_lowercase();
-                        let input_is_empty = query.is_empty();
-                        let workspace = view.read(popover_cx);
-                        let choices = metadata_choices(
-                            field,
-                            &workspace.pull_request_editor.metadata_options.options,
-                            workspace.selected_pull_request(),
-                            &query,
-                        );
-                        let has_exact_choice = choices
-                            .iter()
-                            .any(|choice| choice.name.eq_ignore_ascii_case(&query));
-                        let choices_loading =
-                            workspace.pull_request_editor.metadata_options.loading;
-                        let choices_error =
-                            workspace.pull_request_editor.metadata_options.error.clone();
-                        let action_running = workspace
-                            .action_runtime
-                            .pull_request_metadata_action_running();
-                        let mut content = dropdown_menu_surface(popover_cx, 280.0)
-                            .debug_selector(move || format!("add-{field_name}-menu"))
-                            .max_h(px(360.0))
-                            .overflow_hidden()
-                            .p_1()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                Input::new(&input)
-                                    .small()
-                                    .appearance(false)
-                                    .cleanable(true)
-                                    .disabled(action_running)
-                                    .prefix(
-                                        Icon::new(Octicon::Search)
-                                            .xsmall()
-                                            .text_color(color::text_muted()),
-                                    ),
-                            )
-                            .child(div().my_1().border_t_1().border_color(color::border()));
-                        if choices_loading {
-                            content = content.child(
-                                div()
-                                    .px_2()
-                                    .py_3()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .gap_2()
-                                    .text_xs()
-                                    .text_color(color::text_muted())
-                                    .child(Spinner::new().small())
-                                    .child("Loading choices…"),
-                            );
-                        } else if let Some(choices_error) = choices_error {
-                            content =
-                                content.child(render_inline_error(choices_error).px_2().py_2());
-                        } else if choices.is_empty() && input_is_empty {
-                            let empty_message = match field {
-                                PullRequestMetadataField::Reviewer => "No reviewers available",
-                                PullRequestMetadataField::Assignee => "No assignees available",
-                                PullRequestMetadataField::Label => "No labels available",
-                            };
-                            content = content.child(
-                                div()
-                                    .px_2()
-                                    .py_3()
-                                    .flex()
-                                    .justify_center()
-                                    .text_xs()
-                                    .text_color(color::text_muted())
-                                    .child(empty_message),
-                            );
-                        } else if !choices.is_empty() {
-                            content = content.child(
-                                div().max_h(px(240.0)).overflow_y_scrollbar().children(
-                                    choices.iter().enumerate().map(|(index, choice)| {
-                                        let name = choice.name.clone();
-                                        let selected_name = name.clone();
-                                        let input = input.clone();
-                                        let view = view.clone();
-                                        let popover = popover.clone();
-                                        render_metadata_menu_item(
-                                            format!("metadata-{field_name}-choice-{index}"),
-                                            render_metadata_choice_leading(
-                                                field,
-                                                &name,
-                                                choice.avatar_url.clone(),
-                                                choice.label_color.as_deref(),
-                                            ),
-                                            name,
-                                            action_running,
-                                        )
-                                        .on_click(
-                                            move |_, window, cx| {
-                                                input.update(cx, |input, cx| {
-                                                    input.set_value(&selected_name, window, cx);
-                                                });
-                                                view.update(cx, |view, cx| {
-                                                    view.add_pull_request_metadata(
-                                                        field, window, cx,
-                                                    );
-                                                });
-                                                popover.update(cx, |popover, cx| {
-                                                    popover.dismiss(window, cx);
-                                                });
-                                            },
-                                        )
-                                    }),
-                                ),
-                            );
-                        }
-
-                        if !choices_loading && !input_is_empty && !has_exact_choice {
-                            let add_label = match field {
-                                PullRequestMetadataField::Reviewer
-                                | PullRequestMetadataField::Assignee => {
-                                    format!("Add @{display_query}")
-                                }
-                                PullRequestMetadataField::Label => {
-                                    format!("Add \"{display_query}\"")
-                                }
-                            };
-                            let view = view.clone();
-                            let popover = popover.clone();
-                            content = content
-                                .when(!choices.is_empty(), |element| {
-                                    element.child(
-                                        div().my_1().border_t_1().border_color(color::border()),
-                                    )
-                                })
-                                .child(
-                                    render_metadata_menu_item(
-                                        format!("add-pull-request-{field_name}"),
-                                        Icon::new(Octicon::Plus)
-                                            .xsmall()
-                                            .text_color(color::text_muted())
-                                            .into_any_element(),
-                                        add_label,
-                                        action_running,
-                                    )
-                                    .suffix(|_, _| {
-                                        div().text_xs().text_color(color::text_muted()).child("↵")
-                                    })
-                                    .on_click(
-                                        move |_, window, cx| {
-                                            view.update(cx, |view, cx| {
-                                                view.add_pull_request_metadata(field, window, cx);
-                                            });
-                                            popover.update(cx, |popover, cx| {
-                                                popover.dismiss(window, cx);
-                                            });
-                                        },
-                                    ),
-                                );
-                        }
-
-                        content
+                        render_metadata_menu(field, &input, &view, popover_cx)
                     }),
             )
             .into_any_element()
     }
+}
+
+/// The open menu: a filter input, the matching choices and an entry that adds what was typed.
+fn render_metadata_menu(
+    field: PullRequestMetadataField,
+    input: &Entity<InputState>,
+    view: &Entity<PullRequestDetailView>,
+    popover_cx: &mut Context<PopoverState>,
+) -> Div {
+    let field_name = field.name();
+    let popover = popover_cx.entity().clone();
+    // Filtering every option is only needed while the menu is open, so it runs here instead
+    // of on each sidebar render.
+    let input_value = input.read(popover_cx).value();
+    let query = input_value.trim();
+    let query = match field {
+        PullRequestMetadataField::Reviewer | PullRequestMetadataField::Assignee => {
+            query.trim_start_matches('@')
+        }
+        PullRequestMetadataField::Label => query,
+    };
+    let display_query = query.to_string();
+    let query = query.to_lowercase();
+    let input_is_empty = query.is_empty();
+    let workspace = view.read(popover_cx);
+    let choices = metadata_choices(
+        field,
+        &workspace.pull_request_editor.metadata_options.options,
+        workspace.selected_pull_request(),
+        &query,
+    );
+    let has_exact_choice = choices
+        .iter()
+        .any(|choice| choice.name.eq_ignore_ascii_case(&query));
+    let choices_loading = workspace.pull_request_editor.metadata_options.loading;
+    let choices_error = workspace.pull_request_editor.metadata_options.error.clone();
+    let action_running = workspace
+        .action_runtime
+        .pull_request_metadata_action_running();
+    let mut content = dropdown_menu_surface(popover_cx, 280.0)
+        .debug_selector(move || format!("add-{field_name}-menu"))
+        .max_h(px(360.0))
+        .overflow_hidden()
+        .p_1()
+        .flex()
+        .flex_col()
+        .child(
+            Input::new(input)
+                .small()
+                .appearance(false)
+                .cleanable(true)
+                .disabled(action_running)
+                .prefix(
+                    Icon::new(Octicon::Search)
+                        .xsmall()
+                        .text_color(color::text_muted()),
+                ),
+        )
+        .child(div().my_1().border_t_1().border_color(color::border()));
+    if choices_loading {
+        content = content.child(
+            div()
+                .px_2()
+                .py_3()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .text_xs()
+                .text_color(color::text_muted())
+                .child(Spinner::new().small())
+                .child("Loading choices…"),
+        );
+    } else if let Some(choices_error) = choices_error {
+        content = content.child(render_inline_error(choices_error).px_2().py_2());
+    } else if choices.is_empty() && input_is_empty {
+        let empty_message = match field {
+            PullRequestMetadataField::Reviewer => "No reviewers available",
+            PullRequestMetadataField::Assignee => "No assignees available",
+            PullRequestMetadataField::Label => "No labels available",
+        };
+        content = content.child(
+            div()
+                .px_2()
+                .py_3()
+                .flex()
+                .justify_center()
+                .text_xs()
+                .text_color(color::text_muted())
+                .child(empty_message),
+        );
+    } else if !choices.is_empty() {
+        content = content.child(render_metadata_choice_list(
+            field,
+            &choices,
+            action_running,
+            input,
+            view,
+            &popover,
+        ));
+    }
+
+    if !choices_loading && !input_is_empty && !has_exact_choice {
+        let add_label = match field {
+            PullRequestMetadataField::Reviewer | PullRequestMetadataField::Assignee => {
+                format!("Add @{display_query}")
+            }
+            PullRequestMetadataField::Label => {
+                format!("Add \"{display_query}\"")
+            }
+        };
+        let view = view.clone();
+        content = content
+            .when(!choices.is_empty(), |element| {
+                element.child(div().my_1().border_t_1().border_color(color::border()))
+            })
+            .child(
+                render_metadata_menu_item(
+                    format!("add-pull-request-{field_name}"),
+                    Icon::new(Octicon::Plus)
+                        .xsmall()
+                        .text_color(color::text_muted())
+                        .into_any_element(),
+                    add_label,
+                    action_running,
+                )
+                .suffix(|_, _| div().text_xs().text_color(color::text_muted()).child("↵"))
+                .on_click(move |_, window, cx| {
+                    view.update(cx, |view, cx| {
+                        view.add_pull_request_metadata(field, window, cx);
+                    });
+                    popover.update(cx, |popover, cx| {
+                        popover.dismiss(window, cx);
+                    });
+                }),
+            );
+    }
+
+    content
+}
+
+fn render_metadata_choice_list(
+    field: PullRequestMetadataField,
+    choices: &[MetadataChoice],
+    action_running: bool,
+    input: &Entity<InputState>,
+    view: &Entity<PullRequestDetailView>,
+    popover: &Entity<PopoverState>,
+) -> impl IntoElement + use<> {
+    let field_name = field.name();
+    div()
+        .max_h(px(240.0))
+        .overflow_y_scrollbar()
+        .children(choices.iter().enumerate().map(|(index, choice)| {
+            let name = choice.name.clone();
+            let selected_name = name.clone();
+            let input = input.clone();
+            let view = view.clone();
+            let popover = popover.clone();
+            render_metadata_menu_item(
+                format!("metadata-{field_name}-choice-{index}"),
+                render_metadata_choice_leading(
+                    field,
+                    &name,
+                    choice.avatar_url.clone(),
+                    choice.label_color.as_deref(),
+                ),
+                name,
+                action_running,
+            )
+            .on_click(move |_, window, cx| {
+                input.update(cx, |input, cx| {
+                    input.set_value(&selected_name, window, cx);
+                });
+                view.update(cx, |view, cx| {
+                    view.add_pull_request_metadata(field, window, cx);
+                });
+                popover.update(cx, |popover, cx| {
+                    popover.dismiss(window, cx);
+                });
+            })
+        }))
 }
 
 fn render_metadata_menu_item(

@@ -35,7 +35,10 @@ pub(crate) use search_state::PullRequestSearchState;
 pub(crate) use state::{
     PullRequestInboxPagination, PullRequestInboxState, PullRequestRowEnrichmentKey,
 };
-pub(crate) use ui_state::{InboxUiState, PullRequestSearchScope};
+pub(crate) use ui_state::{
+    InboxUiState, PullRequestSearchScope, inbox_mode_empty_message, inbox_mode_label,
+    inbox_mode_status_label,
+};
 
 impl AppView {
     pub(in crate::workspace) fn pull_request_inbox_layout(&self) -> InboxLayout {
@@ -388,7 +391,7 @@ impl AppView {
                 self.set_status(
                     format!(
                         "{} from {} unchanged",
-                        mode.status_label(),
+                        inbox_mode_status_label(mode),
                         repo.full_name()
                     ),
                     cx,
@@ -617,7 +620,7 @@ pub(super) fn pull_request_inbox_loading_status(
 ) -> String {
     format!(
         "Loading {} from {}",
-        mode.status_label(),
+        inbox_mode_status_label(mode),
         repository.full_name()
     )
 }
@@ -631,17 +634,17 @@ pub(super) fn pull_request_inbox_loaded_status(
     match page_info.total_count {
         Some(total_count) if count < total_count => format!(
             "Loaded {count} of {total_count} {} from {}",
-            mode.status_label(),
+            inbox_mode_status_label(mode),
             repository.full_name()
         ),
         _ if page_info.has_next_page() => format!(
             "Loaded first {count} {} from {}",
-            mode.status_label(),
+            inbox_mode_status_label(mode),
             repository.full_name()
         ),
         _ => format!(
             "Loaded {count} {} from {}",
-            mode.status_label(),
+            inbox_mode_status_label(mode),
             repository.full_name()
         ),
     }
@@ -653,7 +656,7 @@ pub(super) fn pull_request_inbox_failed_status(
 ) -> String {
     format!(
         "Failed to load {} from {}",
-        mode.status_label(),
+        inbox_mode_status_label(mode),
         repository.full_name()
     )
 }

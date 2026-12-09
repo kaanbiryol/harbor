@@ -12,7 +12,9 @@ use crate::{
     icons::Octicon,
     visual::{color, layout},
     widgets::{region::WorkspaceRegion, render_empty_state},
-    workspace::{AppView, PullRequestInboxListRow, PullRequestInboxMode},
+    workspace::{
+        AppView, PullRequestInboxListRow, PullRequestInboxMode, inbox::inbox_mode_empty_message,
+    },
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -269,7 +271,7 @@ fn render_pull_request_inbox_empty_state(
             | PullRequestInboxMode::ReadyToMerge
             | PullRequestInboxMode::Drafts => (
                 Octicon::CheckCircle,
-                mode.empty_message(),
+                inbox_mode_empty_message(mode),
                 "Pull requests in this view will appear here.",
             ),
         }

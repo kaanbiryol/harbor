@@ -137,6 +137,13 @@ impl PullRequestInboxPagination {
         self.pages.last_key_value().map_or(1, |(page, _)| *page)
     }
 
+    /// The total a REST page without a next page proves, every page before it being full.
+    /// An empty page only proves one when it directly follows the last loaded page.
+    pub(crate) fn rest_total_count(&self, page: usize, row_count: usize) -> Option<usize> {
+        (row_count > 0 || page == self.last_loaded_page() + 1)
+            .then(|| page.saturating_sub(1) * PULL_REQUEST_INBOX_PAGE_SIZE + row_count)
+    }
+
     pub(crate) fn select_page(&mut self, page: usize) -> bool {
         if self.pages.get(&page).is_none_or(Vec::is_empty) {
             return false;
@@ -504,5 +511,25 @@ impl PullRequestInboxState {
 
     pub(crate) fn next_page_cursor(&self) -> Option<PullRequestPageCursor> {
         self.page_info().next_cursor.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rest_total_count_needs_rows_or_the_page_after_the_last_loaded_one() {
+        let pagination = PullRequestInboxPagination::default();
+
+        assert_eq!(
+            pagination.rest_total_count(3, 4),
+            Some(2 * PULL_REQUEST_INBOX_PAGE_SIZE + 4)
+        );
+        assert_eq!(
+            pagination.rest_total_count(2, 0),
+            Some(PULL_REQUEST_INBOX_PAGE_SIZE)
+        );
+        assert_eq!(pagination.rest_total_count(3, 0), None);
     }
 }

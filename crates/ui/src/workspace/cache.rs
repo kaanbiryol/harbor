@@ -6,7 +6,9 @@ use std::{
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, RepoId};
 
-use super::inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey};
+use super::inbox::{
+    PullRequestInboxPagination, PullRequestRowEnrichmentKey, inbox_mode_status_label,
+};
 use crate::{
     pull_request_detail::PullRequestDetailSnapshot,
     workspace::{AppView, PullRequestInboxMode},
@@ -228,7 +230,7 @@ impl AppView {
         self.set_status(
             format!(
                 "Showing cached {} from {}",
-                key.mode.status_label(),
+                inbox_mode_status_label(key.mode),
                 key.repository.full_name()
             ),
             cx,

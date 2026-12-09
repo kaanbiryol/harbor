@@ -8,7 +8,7 @@ use crate::{
     actions::{ClosePanel, SelectNextPullRequest, SelectPreviousPullRequest},
     icons::Octicon,
     visual::color,
-    workspace::AppView,
+    workspace::{AppView, inbox::inbox_mode_label},
 };
 
 impl AppView {
@@ -60,7 +60,7 @@ impl AppView {
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_panel(&ClosePanel, window, cx);
                             }))
-                            .child(self.pull_request_inbox.mode().label()),
+                            .child(inbox_mode_label(self.pull_request_inbox.mode())),
                     )
                     .children(self.selected_pull_request(cx).map(|pr| {
                         div()

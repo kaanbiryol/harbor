@@ -4,6 +4,13 @@ use harbor_domain::ReviewCommentId;
 
 use crate::pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView};
 
+/// A validated comment edit, ready to send.
+pub(in crate::pull_request_detail) struct ReviewCommentEditRequest {
+    detail_key: PullRequestDetailCacheKey,
+    number: u64,
+    body: String,
+}
+
 impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn open_review_comment_edit(
         &mut self,
@@ -65,6 +72,34 @@ impl PullRequestDetailView {
         self.set_status(message.to_string(), cx);
     }
 
+    pub(in crate::pull_request_detail) fn review_comment_edit_request(
+        &self,
+        comment_id: &str,
+        body: &str,
+    ) -> Result<ReviewCommentEditRequest, &'static str> {
+        let pull_request = self
+            .selected_pull_request()
+            .ok_or("Select a pull request before editing")?;
+        let comment = self
+            .selected
+            .reviews
+            .review_comment(comment_id)
+            .ok_or("Review comment is no longer loaded")?;
+        if !comment.viewer_can_update {
+            return Err("GitHub does not allow you to edit this comment");
+        }
+        let body = body.trim();
+        if body.is_empty() {
+            return Err("Enter a comment before saving");
+        }
+
+        Ok(ReviewCommentEditRequest {
+            detail_key: PullRequestDetailCacheKey::for_pull_request(pull_request),
+            number: pull_request.number,
+            body: body.to_string(),
+        })
+    }
+
     pub(in crate::pull_request_detail) fn submit_review_comment_edit(
         &mut self,
         comment_id: String,
@@ -78,25 +113,6 @@ impl PullRequestDetailView {
             return;
         }
 
-        let Some(pr) = self.selected_pull_request().cloned() else {
-            self.reject_review_comment_edit(comment_id, "Select a pull request before editing", cx);
-            return;
-        };
-
-        let Some(comment) = self.selected.reviews.review_comment(&comment_id) else {
-            self.reject_review_comment_edit(comment_id, "Review comment is no longer loaded", cx);
-            return;
-        };
-
-        if !comment.viewer_can_update {
-            self.reject_review_comment_edit(
-                comment_id,
-                "GitHub does not allow you to edit this comment",
-                cx,
-            );
-            return;
-        }
-
         let body = self
             .review_state
             .review_composer_state
@@ -104,17 +120,22 @@ impl PullRequestDetailView {
             .read(cx)
             .value()
             .to_string();
-        let body = body.trim().to_string();
-        if body.is_empty() {
-            self.reject_review_comment_edit(comment_id, "Enter a comment before saving", cx);
-            return;
-        }
+        let ReviewCommentEditRequest {
+            detail_key,
+            number,
+            body,
+        } = match self.review_comment_edit_request(&comment_id, &body) {
+            Ok(request) => request,
+            Err(message) => {
+                self.reject_review_comment_edit(comment_id, message, cx);
+                return;
+            }
+        };
 
         self.review_state
             .start_review_comment_edit_submission(comment_id.clone());
-        self.set_status(format!("Updating review comment on PR #{}", pr.number), cx);
+        self.set_status(format!("Updating review comment on PR #{number}"), cx);
         let github_api = self.github_api_for_request();
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
         self.spawn_in_session(
             "failed to update review comment edit state",
@@ -129,7 +150,7 @@ impl PullRequestDetailView {
 
                 match result {
                     Ok(()) => {
-                        view.set_status(format!("Updated review comment on PR #{}", pr.number), cx);
+                        view.set_status(format!("Updated review comment on PR #{number}"), cx);
                         if is_still_selected {
                             if let Some(comment) =
                                 view.selected.reviews.review_comment_mut(&comment_id)

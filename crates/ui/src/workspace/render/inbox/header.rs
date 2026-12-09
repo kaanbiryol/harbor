@@ -16,7 +16,7 @@ use crate::{
     dropdown::dropdown_menu_surface,
     icons::Octicon,
     visual::color,
-    workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode},
+    workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode, inbox::inbox_mode_label},
 };
 
 impl AppView {
@@ -24,7 +24,7 @@ impl AppView {
         if mode == PullRequestInboxMode::Open && self.pull_request_inbox_has_hidden_sections() {
             "Inbox"
         } else {
-            mode.label()
+            inbox_mode_label(mode)
         }
     }
 

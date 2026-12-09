@@ -4,7 +4,7 @@ use crate::gpui_component::{
     input::TextareaState,
     list::ListItem,
 };
-use gpui::{AnyElement, Entity, IntoElement, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Div, Entity, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
 
 use crate::{
@@ -19,7 +19,7 @@ use crate::{
             render_review_reactions,
             review::thread_chrome::{
                 ReviewCommentListRenderState, ReviewThreadReplyComposerChrome,
-                ReviewThreadReplyComposerIds, ReviewThreadReplyComposerState,
+                ReviewThreadReplyComposerIds, ReviewThreadReplyComposerState, ReviewThreadUiState,
                 render_review_thread_reply_composer, review_comment_ui_state,
                 review_thread_state_presentation, review_thread_ui_state,
             },
@@ -80,23 +80,9 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
     );
     let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
     let diff_preview = expanded.then_some(diff_preview).flatten();
-    let (directory, file_name) = match thread.path.rsplit_once('/') {
-        Some((directory, file_name)) => (Some(format!("{directory}/")), file_name.to_string()),
-        None => (None, thread.path.clone()),
-    };
-    let line_label = review_thread_line_label(thread);
-    let summary = (!expanded).then(|| overview_thread_summary(thread));
     let thread_id = thread.id.clone();
     let selector = format!("overview-thread-card-{}", thread.id);
     let node_selector = format!("overview-thread-node-{}", thread.id);
-    let toggle_selector = format!("overview-thread-toggle-{}", thread.id);
-    let reply_field_thread_id = thread_id.clone();
-    let reply_field_view = view_entity.clone();
-    let composer_view = view_entity.clone();
-    let toggle_view = view_entity.clone();
-    let toggle_thread_id = thread_id.clone();
-    let resolution_view = view_entity.clone();
-    let resolution_thread_id = thread_id.clone();
 
     render_timeline_row_with_node_offset(
         div()
@@ -121,137 +107,15 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
             .border_1()
             .border_color(color::border())
             .bg(color::content_background())
-            .child(
-                div()
-                    .debug_selector(move || toggle_selector.clone())
-                    .w_full()
-                    .child(
-                        ListItem::new(("overview-thread", index))
-                            .h(px(40.0))
-                            .w_full()
-                            .py_0()
-                            .rounded_none()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        Icon::new(if expanded {
-                                            Octicon::ChevronDown
-                                        } else {
-                                            Octicon::ChevronRight
-                                        })
-                                        .xsmall()
-                                        .text_color(color::text_muted()),
-                                    )
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .flex_1()
-                                            .flex()
-                                            .items_center()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_xs()
-                                            .when_some(directory, |element, directory| {
-                                                element.child(
-                                                    div()
-                                                        .min_w_0()
-                                                        .truncate()
-                                                        .text_color(color::text_muted())
-                                                        .child(directory),
-                                                )
-                                            })
-                                            .child(
-                                                div()
-                                                    .flex_none()
-                                                    .font_medium()
-                                                    .text_color(color::text_primary())
-                                                    .child(file_name),
-                                            )
-                                            .when_some(line_label, |element, line_label| {
-                                                element.child(
-                                                    div()
-                                                        .flex_none()
-                                                        .pl_1()
-                                                        .text_color(color::text_muted())
-                                                        .child(line_label),
-                                                )
-                                            })
-                                            .when_some(summary, |element, summary| {
-                                                element.child(
-                                                    div()
-                                                        .min_w_0()
-                                                        .pl_2()
-                                                        .truncate()
-                                                        .text_color(color::text_muted())
-                                                        .child(summary),
-                                                )
-                                            }),
-                                    ),
-                            )
-                            .suffix(move |_, _| {
-                                div()
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .when(ui_state.can_toggle_resolution, |element| {
-                                        let selector = format!(
-                                            "overview-toggle-thread-{resolution_thread_id}"
-                                        );
-                                        // Color only the small icon so the action reads at a glance without loud fills.
-                                        let icon = if ui_state.is_resolved {
-                                            Icon::new(Octicon::Undo).text_color(color::text_muted())
-                                        } else {
-                                            Icon::new(Octicon::Check)
-                                                .text_color(tone_colors(Tone::Success).text)
-                                        };
-                                        let button = Button::new(selector.clone())
-                                            .debug_selector(move || selector.clone())
-                                            .icon(icon)
-                                            .label(if ui_state.is_resolved {
-                                                "Reopen"
-                                            } else {
-                                                "Resolve"
-                                            })
-                                            .xsmall()
-                                            .ghost()
-                                            .when(ui_state.is_resolved, |button| {
-                                                button.text_color(color::text_muted())
-                                            })
-                                            .loading(ui_state.action_running)
-                                            .disabled(ui_state.action_running);
-
-                                        element.child(button.on_click({
-                                            let resolution_view = resolution_view.clone();
-                                            let resolution_thread_id = resolution_thread_id.clone();
-                                            move |_, _, cx| {
-                                                cx.stop_propagation();
-                                                resolution_view.update(cx, |view, cx| {
-                                                    view.set_review_thread_resolved(
-                                                        resolution_thread_id.clone(),
-                                                        !ui_state.is_resolved,
-                                                        cx,
-                                                    );
-                                                });
-                                            }
-                                        }))
-                                    })
-                                    .when(!ui_state.can_toggle_resolution, |element| {
-                                        element.child(render_status_pill(status, tone))
-                                    })
-                            })
-                            .on_click(move |_, _, cx| {
-                                toggle_view.update(cx, |view, cx| {
-                                    view.toggle_overview_thread_expansion(&toggle_thread_id, cx);
-                                });
-                            }),
-                    ),
-            )
+            .child(render_overview_thread_header(
+                thread,
+                index,
+                expanded,
+                ui_state,
+                status,
+                tone,
+                &view_entity,
+            ))
             .when_some(diff_preview, move |element, preview| {
                 let selector = format!("overview-thread-diff-{thread_id}");
                 element.child(
@@ -278,43 +142,11 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                 )
             })
             .when(expanded && !ui_state.active_reply, |element| {
-                element.child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .border_t_1()
-                        .border_color(color::border_subtle())
-                        .px_3()
-                        .py_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            Button::new(format!("overview-reply-field-{reply_field_thread_id}"))
-                                .accessibility_label("Reply")
-                                .debug_selector({
-                                    let selector =
-                                        format!("overview-reply-field-{reply_field_thread_id}");
-                                    move || selector.clone()
-                                })
-                                .child(div().w_full().text_left().child("Reply..."))
-                                .small()
-                                .outline()
-                                .min_w_0()
-                                .flex_1()
-                                .justify_start()
-                                .disabled(ui_state.reply_button_disabled)
-                                .on_click(move |_, window, cx| {
-                                    reply_field_view.update(cx, |view, cx| {
-                                        view.open_review_thread_reply(
-                                            reply_field_thread_id.clone(),
-                                            window,
-                                            cx,
-                                        );
-                                    });
-                                }),
-                        ),
-                )
+                element.child(render_overview_thread_reply_field(
+                    &thread.id,
+                    ui_state.reply_button_disabled,
+                    &view_entity,
+                ))
             })
             .when(expanded && ui_state.active_reply, |element| {
                 element.child(
@@ -335,7 +167,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                                 submitting: ui_state.reply_submitting,
                                 error: reply_error.clone(),
                                 chrome: ReviewThreadReplyComposerChrome::Panel,
-                                view_entity: composer_view.clone(),
+                                view_entity: view_entity.clone(),
                             },
                         )),
                 )
@@ -344,6 +176,212 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         true,
         8.0,
     )
+}
+
+/// The row that names the thread's file and line, toggles it open and resolves it.
+fn render_overview_thread_header(
+    thread: &ReviewThread,
+    index: usize,
+    expanded: bool,
+    ui_state: ReviewThreadUiState,
+    status: &'static str,
+    tone: Tone,
+    view_entity: &Entity<PullRequestDetailView>,
+) -> Div {
+    let (directory, file_name) = match thread.path.rsplit_once('/') {
+        Some((directory, file_name)) => (Some(format!("{directory}/")), file_name.to_string()),
+        None => (None, thread.path.clone()),
+    };
+    let line_label = review_thread_line_label(thread);
+    let summary = (!expanded).then(|| overview_thread_summary(thread));
+    let toggle_selector = format!("overview-thread-toggle-{}", thread.id);
+    let toggle_view = view_entity.clone();
+    let toggle_thread_id = thread.id.clone();
+    let resolution_view = view_entity.clone();
+    let resolution_thread_id = thread.id.clone();
+
+    div()
+        .debug_selector(move || toggle_selector.clone())
+        .w_full()
+        .child(
+            ListItem::new(("overview-thread", index))
+                .h(px(40.0))
+                .w_full()
+                .py_0()
+                .rounded_none()
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            Icon::new(if expanded {
+                                Octicon::ChevronDown
+                            } else {
+                                Octicon::ChevronRight
+                            })
+                            .xsmall()
+                            .text_color(color::text_muted()),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .flex()
+                                .items_center()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_xs()
+                                .when_some(directory, |element, directory| {
+                                    element.child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(color::text_muted())
+                                            .child(directory),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .font_medium()
+                                        .text_color(color::text_primary())
+                                        .child(file_name),
+                                )
+                                .when_some(line_label, |element, line_label| {
+                                    element.child(
+                                        div()
+                                            .flex_none()
+                                            .pl_1()
+                                            .text_color(color::text_muted())
+                                            .child(line_label),
+                                    )
+                                })
+                                .when_some(summary, |element, summary| {
+                                    element.child(
+                                        div()
+                                            .min_w_0()
+                                            .pl_2()
+                                            .truncate()
+                                            .text_color(color::text_muted())
+                                            .child(summary),
+                                    )
+                                }),
+                        ),
+                )
+                .suffix(move |_, _| {
+                    render_overview_thread_resolution(
+                        ui_state,
+                        status,
+                        tone,
+                        &resolution_thread_id,
+                        &resolution_view,
+                    )
+                })
+                .on_click(move |_, _, cx| {
+                    toggle_view.update(cx, |view, cx| {
+                        view.toggle_overview_thread_expansion(&toggle_thread_id, cx);
+                    });
+                }),
+        )
+}
+
+/// The resolve or reopen button, or the thread's status when the viewer cannot change it.
+fn render_overview_thread_resolution(
+    ui_state: ReviewThreadUiState,
+    status: &'static str,
+    tone: Tone,
+    thread_id: &str,
+    view_entity: &Entity<PullRequestDetailView>,
+) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_2()
+        .when(ui_state.can_toggle_resolution, |element| {
+            let selector = format!("overview-toggle-thread-{thread_id}");
+            // Color only the small icon so the action reads at a glance without loud fills.
+            let icon = if ui_state.is_resolved {
+                Icon::new(Octicon::Undo).text_color(color::text_muted())
+            } else {
+                Icon::new(Octicon::Check).text_color(tone_colors(Tone::Success).text)
+            };
+            let button = Button::new(selector.clone())
+                .debug_selector(move || selector.clone())
+                .icon(icon)
+                .label(if ui_state.is_resolved {
+                    "Reopen"
+                } else {
+                    "Resolve"
+                })
+                .xsmall()
+                .ghost()
+                .when(ui_state.is_resolved, |button| {
+                    button.text_color(color::text_muted())
+                })
+                .loading(ui_state.action_running)
+                .disabled(ui_state.action_running);
+
+            element.child(button.on_click({
+                let view_entity = view_entity.clone();
+                let thread_id = thread_id.to_string();
+                move |_, _, cx| {
+                    cx.stop_propagation();
+                    view_entity.update(cx, |view, cx| {
+                        view.set_review_thread_resolved(
+                            thread_id.clone(),
+                            !ui_state.is_resolved,
+                            cx,
+                        );
+                    });
+                }
+            }))
+        })
+        .when(!ui_state.can_toggle_resolution, |element| {
+            element.child(render_status_pill(status, tone))
+        })
+}
+
+/// The collapsed reply box that opens the reply composer.
+fn render_overview_thread_reply_field(
+    thread_id: &str,
+    disabled: bool,
+    view_entity: &Entity<PullRequestDetailView>,
+) -> Div {
+    let selector = format!("overview-reply-field-{thread_id}");
+    let view_entity = view_entity.clone();
+    let thread_id = thread_id.to_string();
+
+    div()
+        .w_full()
+        .min_w_0()
+        .border_t_1()
+        .border_color(color::border_subtle())
+        .px_3()
+        .py_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            Button::new(selector.clone())
+                .accessibility_label("Reply")
+                .debug_selector(move || selector.clone())
+                .child(div().w_full().text_left().child("Reply..."))
+                .small()
+                .outline()
+                .min_w_0()
+                .flex_1()
+                .justify_start()
+                .disabled(disabled)
+                .on_click(move |_, window, cx| {
+                    view_entity.update(cx, |view, cx| {
+                        view.open_review_thread_reply(thread_id.clone(), window, cx);
+                    });
+                }),
+        )
 }
 
 pub(super) struct OverviewThreadCommentRenderState<'a> {
