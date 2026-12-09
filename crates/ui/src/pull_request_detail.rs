@@ -13,6 +13,8 @@ mod reviews;
 mod stacks;
 mod state;
 mod state_reset;
+#[cfg(test)]
+mod tests;
 mod view;
 mod workflow_logs;
 

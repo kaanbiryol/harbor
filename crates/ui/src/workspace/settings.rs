@@ -98,7 +98,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn open_settings(
+    pub(super) fn open_settings(
         &mut self,
         _: &OpenSettings,
         window: &mut Window,
@@ -109,7 +109,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn close_settings(
+    pub(super) fn close_settings(
         &mut self,
         _: &CloseSettings,
         window: &mut Window,

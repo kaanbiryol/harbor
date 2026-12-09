@@ -1031,3 +1031,32 @@ async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) 
         );
     });
 }
+
+#[gpui::test]
+async fn detail_updates_and_errors_reach_the_workspace(cx: &mut TestAppContext) {
+    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(cx, |view, cx| {
+        view.set_inbox_rows(vec![pull_request()], cx);
+        view.update_detail(cx, |detail, cx| {
+            detail.update_selected_pull_request(
+                crate::pull_request_detail::PullRequestPatch::Body(Some("Updated".to_string())),
+                cx,
+            );
+            detail.report_error("approval failed", cx);
+        });
+    });
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].body.as_deref(),
+            Some("Updated")
+        );
+        assert_eq!(view.status, "approval failed");
+        assert!(
+            view.error_log
+                .entries()
+                .next()
+                .is_some_and(|entry| entry.message == "approval failed")
+        );
+    });
+}

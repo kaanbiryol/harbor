@@ -8,10 +8,8 @@ use harbor_domain::{
 use crate::{
     pull_request_detail::ReviewReactionAction,
     test_fixtures::{pull_request, review_thread, test_time},
-    workspace::test_support::FakeGitHubApi,
+    test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
 };
-
-use super::{github_error, init_workspace_service_test};
 
 #[gpui::test]
 async fn incomplete_comments_remain_visible_with_a_warning_after_cache_restore(
@@ -24,30 +22,22 @@ async fn incomplete_comments_remain_visible_with_a_warning_after_cache_restore(
     api.push_reviews(Ok(Vec::new()));
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![thread.clone()]));
-    let (view, cx) = init_workspace_service_test(cx, api);
-    view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.load_selected_review_data(cx);
-        });
+    let (view, cx) = open_detail_view(cx, api);
+    view.update(cx, |detail, cx| {
+        detail
+            .selection_state
+            .set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
-    view.update(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[thread.clone()]
-        );
-        assert!(view.detail.read(cx).review_state.reviews_error().is_some());
-        assert!(!view.detail.read(cx).review_state.reviews_loading());
-        view.clear_selected_pull_request_detail_state(cx);
-        assert!(view.update_detail(cx, |detail, cx| {
-            detail.restore_selected_pull_request_detail_snapshot(cx)
-        }));
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[thread]
-        );
-        assert!(view.detail.read(cx).review_state.reviews_error().is_some());
+    view.update(cx, |detail, cx| {
+        assert_eq!(detail.review_state.review_threads(), &[thread.clone()]);
+        assert!(detail.review_state.reviews_error().is_some());
+        assert!(!detail.review_state.reviews_loading());
+        detail.clear_selected_pull_request_detail_state(cx);
+        assert!(detail.restore_selected_pull_request_detail_snapshot(cx));
+        assert_eq!(detail.review_state.review_threads(), &[thread]);
+        assert!(detail.review_state.reviews_error().is_some());
     });
 }
 
@@ -60,38 +50,26 @@ async fn refresh_review_data_keeps_reviews_when_threads_fail(cx: &mut TestAppCon
     api.push_reviews(Ok(vec![review.clone()]));
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Err(github_error("threads failed")));
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = open_detail_view(cx, api);
+    let reports = DetailReports::record(&view_entity, cx);
 
-    view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request], cx);
-        view.select_pull_request_row(0, cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.load_selected_review_data(cx);
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).review_state.pull_request_reviews(),
-            &[review]
-        );
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.review_state.pull_request_reviews(), &[review]);
+        assert!(detail.review_state.review_threads().is_empty());
         assert!(
-            view.detail
-                .read(cx)
-                .review_state
-                .review_threads()
-                .is_empty()
-        );
-        assert!(
-            view.detail
-                .read(cx)
+            detail
                 .review_state
                 .reviews_error()
                 .is_some_and(|error| error.contains("Failed to load review threads"))
         );
         assert_eq!(
-            view.status,
+            reports.status(),
             "Refreshed review history for PR #7, but threads failed"
         );
     });
@@ -118,38 +96,26 @@ async fn refresh_review_data_keeps_threads_when_reviews_fail(cx: &mut TestAppCon
     api.push_reviews(Err(github_error("reviews failed")));
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![thread.clone()]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    let (view_entity, cx) = open_detail_view(cx, api);
+    let reports = DetailReports::record(&view_entity, cx);
 
-    view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request], cx);
-        view.select_pull_request_row(0, cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.load_selected_review_data(cx);
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, cx| {
+    view_entity.read_with(cx, |detail, _| {
+        assert!(detail.review_state.pull_request_reviews().is_empty());
+        assert_eq!(detail.review_state.review_threads(), &[thread]);
         assert!(
-            view.detail
-                .read(cx)
-                .review_state
-                .pull_request_reviews()
-                .is_empty()
-        );
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[thread]
-        );
-        assert!(
-            view.detail
-                .read(cx)
+            detail
                 .review_state
                 .reviews_error()
                 .is_some_and(|error| error.contains("Failed to load review history"))
         );
         assert_eq!(
-            view.status,
+            reports.status(),
             "Refreshed 1 review threads for PR #7, but review history failed"
         );
     });
@@ -171,49 +137,38 @@ async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mu
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![resolved_thread]));
     api.push_unresolve_review_thread(Err(github_error("permission denied")));
-    let (view, cx) = init_workspace_service_test(cx, api);
-    view.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request()], cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.load_selected_review_data(cx);
-        });
+    let (view, cx) = open_detail_view(cx, api);
+    view.update(cx, |detail, cx| {
+        detail
+            .selection_state
+            .set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
-    view.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.set_review_thread_resolved(thread.id.clone(), true, cx);
-        });
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), true, cx);
+
         assert_eq!(
-            view.detail
-                .read(cx)
-                .overview_state
-                .thread_expansion_override(&thread.id),
+            detail.overview_state.thread_expansion_override(&thread.id),
             Some(false)
         );
     });
     cx.run_until_parked();
 
-    view.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.set_review_thread_resolved(thread.id.clone(), false, cx);
-        });
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), false, cx);
+
         assert_eq!(
-            view.detail
-                .read(cx)
-                .overview_state
-                .thread_expansion_override(&thread.id),
+            detail.overview_state.thread_expansion_override(&thread.id),
             Some(true)
         );
     });
     cx.run_until_parked();
 
-    view.read_with(cx, |view, cx| {
+    view.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail
-                .read(cx)
-                .overview_state
-                .thread_expansion_override(&thread.id),
+            detail.overview_state.thread_expansion_override(&thread.id),
             Some(false)
         );
     });
@@ -229,44 +184,40 @@ async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppCo
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![thread]));
     let reaction_result = api.pending_add_reaction();
-    let (view, cx) = init_workspace_service_test(cx, api);
-    view.update(cx, |view, cx| {
-        let mut next_pull_request = pull_request();
-        next_pull_request.number += 1;
-        view.set_inbox_rows(vec![pull_request(), next_pull_request], cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.load_selected_review_data(cx);
-        });
+    let (view, cx) = open_detail_view(cx, api);
+    let mut next_pull_request = pull_request();
+    next_pull_request.number += 1;
+    view.update(cx, |detail, cx| {
+        detail
+            .selection_state
+            .set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
     });
     cx.run_until_parked();
 
-    view.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.toggle_review_comment_reaction(comment_id, ReactionContent::Heart, cx);
-        });
-        view.select_pull_request(1, cx);
+    view.update(cx, |detail, cx| {
+        detail.toggle_review_comment_reaction(comment_id, ReactionContent::Heart, cx);
+
+        detail.show_pull_request(next_pull_request, cx);
     });
     cx.run_until_parked();
 
-    view.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, _| {
-            detail
-                .review_state
-                .start_review_reaction_action(ReviewReactionAction {
-                    comment_id: "next-comment".into(),
-                    content: ReactionContent::Heart,
-                });
-        });
+    view.update(cx, |detail, _| {
+        detail
+            .review_state
+            .start_review_reaction_action(ReviewReactionAction {
+                comment_id: "next-comment".into(),
+                content: ReactionContent::Heart,
+            });
     });
     reaction_result
         .send(Ok(()))
         .expect("reaction request should still be waiting");
     cx.run_until_parked();
 
-    view.read_with(cx, |view, cx| {
+    view.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail
-                .read(cx)
+            detail
                 .review_state
                 .review_reaction_action()
                 .map(|action| action.comment_id.as_str()),

@@ -18,6 +18,8 @@ mod people;
 mod pull_request_detail;
 #[cfg(test)]
 mod test_fixtures;
+#[cfg(test)]
+mod test_support;
 mod visual;
 mod widgets;
 mod workspace;

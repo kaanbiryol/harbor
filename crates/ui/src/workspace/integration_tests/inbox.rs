@@ -1162,3 +1162,39 @@ async fn inbox_refresh_that_reorders_rows_keeps_the_selected_pull_request(cx: &m
         assert_eq!(row.map(|row| row.number), Some(8));
     });
 }
+
+#[gpui::test]
+async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let repository = harbor_domain::RepoId::new("acme", "app");
+    let pull_request = pull_request();
+    api.push_repository_lookup(Ok(repository.clone()));
+    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
+    enqueue_successful_detail_load(&api, &pull_request);
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.open_typed_repository_from_switcher(repository.clone(), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.current_repository(), Some(&repository));
+        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert!(!view.repository_state.is_loading());
+    });
+    super::assert_calls_unordered(
+        api.calls(),
+        vec![
+            "get_repository",
+            "list_open_pull_request_sections",
+            "get_pull_request",
+            "list_pull_request_files",
+            "current_user",
+            "list_pull_request_reviews",
+            "list_pull_request_comments",
+            "list_review_threads",
+            "list_pull_request_commits",
+        ],
+    );
+}

@@ -6,11 +6,10 @@ use harbor_github::WorkflowRunPage;
 
 use crate::{
     actions::PanelTab,
+    pull_request_detail::DetailContext,
     test_fixtures::{patched_diff_file, pull_request, review_thread, test_time, workflow_run},
-    workspace::test_support::FakeGitHubApi,
+    test_support::{FakeGitHubApi, assert_calls_unordered, open_detail_view},
 };
-
-use super::{enqueue_successful_detail_load, init_workspace_service_test};
 
 #[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {
@@ -24,16 +23,15 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![thread.clone()]));
     api.push_check_runs(Ok(Vec::new()));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request], cx);
-        view.select_pull_request_row(0, cx);
-        view.load_selected_pull_request(cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
 
-    super::assert_calls_unordered(
+    assert_calls_unordered(
         api.calls(),
         vec![
             "get_pull_request",
@@ -45,19 +43,16 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
             "list_pull_request_commits",
         ],
     );
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[thread]
-        );
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.review_state.review_threads(), &[thread]);
     });
 
-    view_entity.update(cx, |view, cx| {
-        view.select_panel_tab(PanelTab::Checks, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.select_panel_tab(PanelTab::Checks, cx);
     });
     cx.run_until_parked();
 
-    super::assert_calls_unordered(
+    assert_calls_unordered(
         api.calls(),
         vec![
             "get_pull_request",
@@ -71,13 +66,13 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
         ],
     );
 
-    view_entity.update(cx, |view, cx| {
-        view.select_panel_tab(PanelTab::Diff, cx);
-        view.select_panel_tab(PanelTab::Checks, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.select_panel_tab(PanelTab::Diff, cx);
+        detail.select_panel_tab(PanelTab::Checks, cx);
     });
     cx.run_until_parked();
 
-    super::assert_calls_unordered(
+    assert_calls_unordered(
         api.calls(),
         vec![
             "get_pull_request",
@@ -106,21 +101,20 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_thread_page(vec![first.clone()]);
     let remaining_threads = api.pending_review_threads();
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request], cx);
-        view.select_pull_request_row(0, cx);
-        view.load_selected_pull_request(cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, cx| {
+    view_entity.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
+            detail.review_state.review_threads(),
             std::slice::from_ref(&first)
         );
-        assert!(view.detail.read(cx).review_state.reviews_loading());
+        assert!(detail.review_state.reviews_loading());
     });
 
     remaining_threads
@@ -128,12 +122,9 @@ async fn shows_review_threads_from_earlier_pages_while_later_pages_load(cx: &mut
         .expect("review threads receiver should be waiting");
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[first, second]
-        );
-        assert!(!view.detail.read(cx).review_state.reviews_loading());
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.review_state.review_threads(), &[first, second]);
+        assert!(!detail.review_state.reviews_loading());
     });
 }
 
@@ -148,18 +139,17 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
     api.push_reviews(Ok(Vec::new()));
     api.push_pull_request_comments(Ok(Vec::new()));
     api.push_review_threads(Ok(vec![thread.clone()]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| {
-        view.set_inbox_rows(vec![pull_request], cx);
-        view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Overview;
-        });
-        view.load_selected_pull_request(cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.selection_state.set_pull_request(Some(pull_request));
+        detail.active_tab = PanelTab::Overview;
+
+        detail.load_selected_pull_request(cx);
     });
     cx.run_until_parked();
 
-    super::assert_calls_unordered(
+    assert_calls_unordered(
         api.calls(),
         vec![
             "get_pull_request",
@@ -171,48 +161,9 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
             "list_pull_request_commits",
         ],
     );
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).review_state.review_threads(),
-            &[thread]
-        );
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.review_state.review_threads(), &[thread]);
     });
-}
-
-#[gpui::test]
-async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut TestAppContext) {
-    let api = Arc::new(FakeGitHubApi::default());
-    let repository = RepoId::new("acme", "app");
-    let pull_request = pull_request();
-    api.push_repository_lookup(Ok(repository.clone()));
-    api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
-    enqueue_successful_detail_load(&api, &pull_request);
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
-
-    view_entity.update(cx, |view, cx| {
-        view.open_typed_repository_from_switcher(repository.clone(), cx);
-    });
-    cx.run_until_parked();
-
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.current_repository(), Some(&repository));
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
-        assert!(!view.repository_state.is_loading());
-    });
-    super::assert_calls_unordered(
-        api.calls(),
-        vec![
-            "get_repository",
-            "list_open_pull_request_sections",
-            "get_pull_request",
-            "list_pull_request_files",
-            "current_user",
-            "list_pull_request_reviews",
-            "list_pull_request_comments",
-            "list_review_threads",
-            "list_pull_request_commits",
-        ],
-    );
 }
 
 #[gpui::test]
@@ -232,11 +183,17 @@ async fn actions_tab_loads_repository_workflows_and_runs(cx: &mut TestAppContext
     let run = workflow_run();
     api.push_workflows(Ok(vec![workflow.clone()]));
     api.push_repository_workflow_runs(Ok(vec![run.clone()]));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| {
-        view.set_configured_repository(repository.clone(), cx);
-        view.select_panel_tab(PanelTab::Actions, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.set_context(
+            DetailContext {
+                configured_repo: Some(repository.clone()),
+                ..Default::default()
+            },
+            cx,
+        );
+        detail.select_panel_tab(PanelTab::Actions, cx);
     });
     cx.run_until_parked();
 
@@ -244,25 +201,14 @@ async fn actions_tab_loads_repository_workflows_and_runs(cx: &mut TestAppContext
         api.calls(),
         vec!["list_workflows", "list_repository_workflow_runs"]
     );
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail.read(cx).repository_actions_state.workflows(),
-            &[workflow]
-        );
-        assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .workflow_runs(),
-            &[run]
-        );
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.repository_actions_state.workflows(), &[workflow]);
+        assert_eq!(detail.repository_actions_state.workflow_runs(), &[run]);
     });
 
     api.push_workflow_runs_for_workflow(Ok(Vec::new()));
-    view_entity.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.select_repository_actions_workflow(Some(9), cx);
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.select_repository_actions_workflow(Some(9), cx);
     });
     cx.run_until_parked();
 
@@ -274,21 +220,12 @@ async fn actions_tab_loads_repository_workflows_and_runs(cx: &mut TestAppContext
             "list_workflow_runs_for_workflow"
         ]
     );
-    view_entity.read_with(cx, |view, cx| {
+    view_entity.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .selected_workflow_id(),
+            detail.repository_actions_state.selected_workflow_id(),
             Some(9)
         );
-        assert!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .workflow_runs()
-                .is_empty()
-        );
+        assert!(detail.repository_actions_state.workflow_runs().is_empty());
     });
 }
 
@@ -310,18 +247,22 @@ async fn loads_more_repository_workflow_runs(cx: &mut TestAppContext) {
         total_count: 2,
         next_page: None,
     }));
-    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
 
-    view_entity.update(cx, |view, cx| {
-        view.set_configured_repository(repository, cx);
-        view.select_panel_tab(PanelTab::Actions, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.set_context(
+            DetailContext {
+                configured_repo: Some(repository),
+                ..Default::default()
+            },
+            cx,
+        );
+        detail.select_panel_tab(PanelTab::Actions, cx);
     });
     cx.run_until_parked();
 
-    view_entity.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.load_more_repository_workflow_runs(cx);
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.load_more_repository_workflow_runs(cx);
     });
     cx.run_until_parked();
 
@@ -333,35 +274,19 @@ async fn loads_more_repository_workflow_runs(cx: &mut TestAppContext) {
             "list_repository_workflow_runs"
         ]
     );
-    view_entity.read_with(cx, |view, cx| {
+    view_entity.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .workflow_runs(),
+            detail.repository_actions_state.workflow_runs(),
             &[first_run, second_run]
         );
         assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .workflow_run_total_count(),
+            detail.repository_actions_state.workflow_run_total_count(),
             Some(2)
         );
         assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .next_workflow_run_page(),
+            detail.repository_actions_state.next_workflow_run_page(),
             None
         );
-        assert_eq!(
-            view.detail
-                .read(cx)
-                .repository_actions_state
-                .more_runs_load
-                .error(),
-            None
-        );
+        assert_eq!(detail.repository_actions_state.more_runs_load.error(), None);
     });
 }

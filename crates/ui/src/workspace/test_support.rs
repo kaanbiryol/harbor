@@ -1,18 +1,13 @@
-mod fake_github;
-mod queues;
-
 use std::sync::Arc;
 
-use gpui::{
-    App, AppContext, Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext,
-    Window, div,
-};
+use gpui::{App, AppContext, Context, Entity, TestAppContext, VisualTestContext, Window};
 
 use harbor_domain::PullRequest;
 
-use crate::gpui_component::{Root, Theme, ThemeMode};
+use crate::gpui_component::Root;
+use crate::test_support::EmptyHarness;
+pub(crate) use crate::test_support::{FakeGitHubApi, init_test_theme};
 use crate::workspace::AppView;
-pub(crate) use fake_github::FakeGitHubApi;
 
 impl AppView {
     /// Replaces the inbox rows and selects the first, as a freshly loaded inbox does.
@@ -37,13 +32,6 @@ impl AppView {
             self.set_selected_pull_request(Some(row), cx);
         }
     }
-}
-
-pub(crate) fn init_test_theme(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::gpui_component::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-    });
 }
 
 pub(crate) fn init_workspace_service_test(
@@ -79,12 +67,4 @@ pub(crate) fn open_workspace_window(
     });
 
     (view_entity.expect("test AppView should be created"), cx)
-}
-
-struct EmptyHarness;
-
-impl Render for EmptyHarness {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-    }
 }

@@ -8,7 +8,7 @@ use crate::{
     pull_request_detail::{
         PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
     },
-    workspace::test_support::init_test_theme,
+    test_support::init_test_theme,
 };
 
 use super::*;
@@ -98,7 +98,7 @@ fn init_visual_review_test(
     let (_, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| {
             PullRequestDetailView::new(
-                std::sync::Arc::new(crate::workspace::test_support::FakeGitHubApi::signed_out()),
+                std::sync::Arc::new(crate::test_support::FakeGitHubApi::signed_out()),
                 window,
                 cx,
             )
