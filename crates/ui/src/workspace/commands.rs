@@ -74,7 +74,7 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(pr) = self.selected_pull_request() else {
+        let Some(pr) = self.selected_pull_request(cx) else {
             self.set_status("No pull request selected".to_string(), cx);
             return;
         };
@@ -155,7 +155,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.pull_request_inbox.is_visible()
-            && let Some(pull_request) = self.selected_pull_request().cloned()
+            && let Some(pull_request) = self.selected_pull_request(cx).cloned()
         {
             self.open_pull_request_value(pull_request, cx);
         }

@@ -888,7 +888,7 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
     }
 
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.selected_pull_request().unwrap().head_sha, "new-head");
+        assert_eq!(view.selected_pull_request(cx).unwrap().head_sha, "new-head");
         assert_eq!(
             view.detail.read(cx).selected.detail.files()[0].path,
             "new-head.rs"

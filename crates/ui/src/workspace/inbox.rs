@@ -416,7 +416,7 @@ impl AppView {
             }
             Err(error) => {
                 let mut status = pull_request_inbox_failed_status(&repo, mode);
-                if mode != PullRequestInboxMode::Open || self.selected_pull_request().is_none() {
+                if mode != PullRequestInboxMode::Open || !self.has_selected_pull_request() {
                     self.update_detail(cx, |detail, _| detail.clear_detail_loaded_state());
                 }
 
@@ -446,7 +446,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let previous_head = self
-            .selected_pull_request()
+            .selected_pull_request(cx)
             .map(|pull_request| pull_request.head_sha.clone());
         self.pull_request_inbox
             .install_open_sections(pages, sections);
@@ -456,7 +456,7 @@ impl AppView {
         let had_pending = pending.is_some();
         let selected = pending
             .or_else(|| self.refreshed_selected_pull_request())
-            .or_else(|| self.selected_pull_request().cloned())
+            .or_else(|| self.selected_pull_request(cx).cloned())
             .or_else(|| {
                 let first = *self.visible_pull_request_indices().first()?;
                 self.pull_request_inbox.pull_requests.get(first).cloned()
@@ -467,10 +467,10 @@ impl AppView {
             .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
         let same_head = !had_pending
             && previous_head.as_ref().is_some_and(|head| {
-                self.selected_pull_request()
+                self.selected_pull_request(cx)
                     .is_some_and(|pull_request| &pull_request.head_sha == head)
             });
-        if !same_head && self.selected_pull_request().is_some() {
+        if !same_head && self.has_selected_pull_request() {
             self.clear_selected_pull_request_detail_state(cx);
             self.load_selected_pull_request(cx);
         } else {
@@ -495,7 +495,7 @@ impl AppView {
         load_selected_detail: bool,
         cx: &mut Context<Self>,
     ) {
-        let previous_pull_request = self.selected_pull_request().cloned();
+        let previous_pull_request = self.selected_pull_request(cx).cloned();
         let previous_selected = previous_pull_request
             .as_ref()
             .map(|pull_request| (pull_request.number, pull_request.head_sha.clone()));
@@ -532,7 +532,7 @@ impl AppView {
             previous_selected
                 .as_ref()
                 .is_some_and(|(number, previous_head_sha)| {
-                    self.selected_pull_request().is_some_and(|pull_request| {
+                    self.selected_pull_request(cx).is_some_and(|pull_request| {
                         pull_request.number == *number
                             && pull_request.head_sha == *previous_head_sha
                     })
@@ -553,10 +553,8 @@ impl AppView {
 
     /// The selected pull request with the data of its freshly loaded row, if it has one.
     fn refreshed_selected_pull_request(&self) -> Option<PullRequest> {
-        let selected = self.selected_pull_request()?;
-        self.pull_request_inbox
-            .row(&selected.repo, selected.number)
-            .cloned()
+        let index = self.selected_pull_request_index()?;
+        self.pull_request_inbox.pull_requests.get(index).cloned()
     }
 
     pub(in crate::workspace::inbox) fn update_pull_request_inbox_count(

@@ -1,10 +1,11 @@
 use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{Context, Entity, Window};
-use harbor_domain::{Label, PullRequestMetadataOptions, PullRequestPerson, RepoId};
+use harbor_domain::{PullRequestMetadataOptions, RepoId};
 
 use crate::{
-    actions::PullRequestMetadataField, async_updates::SessionUpdateExt,
-    pull_request_detail::PullRequestDetailView,
+    actions::PullRequestMetadataField,
+    async_updates::SessionUpdateExt,
+    pull_request_detail::{PullRequestDetailView, PullRequestPatch},
 };
 
 #[derive(Default)]
@@ -228,29 +229,12 @@ impl PullRequestDetailView {
         request: &PullRequestMetadataRequest,
         cx: &mut Context<Self>,
     ) {
-        let (repository, number) = (request.repository.clone(), request.number);
-        let request = request.clone();
         self.update_pull_request(
-            move |pull_request| pull_request.repo == repository && pull_request.number == number,
-            move |pull_request| match request.field {
-                PullRequestMetadataField::Reviewer => {
-                    pull_request.requested_reviewers.push(PullRequestPerson {
-                        login: request.value.clone(),
-                        avatar_url: None,
-                    });
-                }
-                PullRequestMetadataField::Assignee => {
-                    pull_request.assignees.push(PullRequestPerson {
-                        login: request.value.clone(),
-                        avatar_url: None,
-                    });
-                }
-                PullRequestMetadataField::Label => {
-                    pull_request.labels.push(Label {
-                        name: request.value.clone(),
-                        color: None,
-                    });
-                }
+            request.repository.clone(),
+            request.number,
+            PullRequestPatch::AddMetadata {
+                field: request.field,
+                value: request.value.clone(),
             },
             cx,
         );

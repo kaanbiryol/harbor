@@ -10,7 +10,8 @@ use harbor_sync::SyncTarget;
 use crate::{
     actions::PanelTab,
     pull_request_detail::{
-        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
+        SelectedPullRequestTaskKind,
         reviews::{ReviewDataLoadMode, ReviewDataLoadTarget},
     },
 };
@@ -96,8 +97,7 @@ impl PullRequestDetailView {
             detail.created_at = selected.created_at;
         }
 
-        let replacement = detail.clone();
-        self.update_selected_pull_request(move |selected| *selected = replacement.clone(), cx);
+        self.update_selected_pull_request(PullRequestPatch::Replace(Box::new(detail.clone())), cx);
         if description_changed {
             self.overview_state.invalidate_description(&detail_key);
         }

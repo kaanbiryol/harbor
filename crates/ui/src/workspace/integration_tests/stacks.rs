@@ -73,7 +73,7 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     });
     cx.run_until_parked();
     entity.read_with(cx, |view, cx| {
-        assert_eq!(view.selected_pull_request().unwrap().number, 7);
+        assert_eq!(view.selected_pull_request(cx).unwrap().number, 7);
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert_eq!(
             view.detail.read(cx).selected.detail.stack.as_deref(),
@@ -85,8 +85,8 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
             detail.select_stack_up(&SelectStackUp, window, cx);
         });
     });
-    entity.read_with(cx, |view, _| {
-        assert_eq!(view.selected_pull_request().unwrap().number, 8)
+    entity.read_with(cx, |view, cx| {
+        assert_eq!(view.selected_pull_request(cx).unwrap().number, 8)
     });
 }
 

@@ -134,7 +134,7 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(pr) = self.selected_pull_request().cloned() else {
+        let Some(pr) = self.selected_pull_request(cx).cloned() else {
             self.set_status("Select a pull request before checkout".to_string(), cx);
             return;
         };

@@ -168,7 +168,7 @@ impl AppView {
             pull_requests: self.pull_request_inbox.pull_requests.clone(),
             pagination: self.pull_request_inbox.pagination.clone(),
             detail,
-            selected: self.selected_pull_request().cloned(),
+            selected: self.selected_pull_request(cx).cloned(),
         };
         self.account.inbox_cache.insert_snapshot(key, snapshot);
     }
@@ -213,10 +213,8 @@ impl AppView {
         self.pull_request_inbox.pull_requests = pull_requests;
         let visibility = self.pull_request_inbox_layout().sections;
         self.pull_request_inbox.show_open_sections(visibility);
-        self.selected_pull_request =
-            selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
-        let selected = self.selected_pull_request.clone();
-        self.sync_detail_context(cx);
+        let selected = selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
+        self.mark_selected_pull_request(selected.as_ref(), cx);
         self.update_detail(cx, |view, cx| {
             view.restore_inbox_detail(selected, detail, cx)
         });

@@ -35,7 +35,7 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
             detail.restore_selected_pull_request_detail_snapshot(cx)
         }));
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .and_then(|pr| pr.stack.as_ref()),
             Some(&membership)
         );

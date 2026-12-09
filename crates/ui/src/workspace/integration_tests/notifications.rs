@@ -42,9 +42,9 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
     let recorded = cx.shown_system_notifications();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].title, "Pull request updated #8");
-    view_entity.read_with(cx, |view, _| {
+    view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(first_pull_request.number)
         );
@@ -56,9 +56,9 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
+    view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(8)
         );
@@ -132,7 +132,7 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
 
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(pull_request.number)
         );
@@ -181,13 +181,13 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
+    view_entity.read_with(cx, |view, cx| {
         assert_eq!(
             view.repository_state.configured_repo(),
             Some(&harbor_domain::RepoId::new("acme", "api"))
         );
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(42)
         );

@@ -7,7 +7,8 @@ use harbor_sync::{
 use crate::{
     actions::PanelTab,
     pull_request_detail::{
-        PullRequestDetailView, SelectedPullRequestTaskKind, loading::SelectedPullRequestLoad,
+        PullRequestDetailView, PullRequestPatch, SelectedPullRequestTaskKind,
+        loading::SelectedPullRequestLoad,
     },
 };
 
@@ -19,7 +20,7 @@ impl PullRequestDetailView {
     ) {
         let summary = checks_summary_from_runs(&check_runs);
         self.selected.detail.replace_check_runs(check_runs);
-        self.update_selected_pull_request(move |selected| selected.checks_summary = summary, cx);
+        self.update_selected_pull_request(PullRequestPatch::ChecksSummary(summary), cx);
     }
 
     pub(in crate::pull_request_detail) fn spawn_pull_request_checks_loader(

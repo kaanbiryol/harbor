@@ -20,7 +20,7 @@ pub(crate) mod test_support;
 use std::{future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::command::CommandState;
-use gpui::{Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription, Task};
+use gpui::{App, Context, Entity, FocusHandle, ScrollStrategy, SharedString, Subscription, Task};
 use harbor_domain::{PullRequest, RepoId};
 use harbor_github::GitHubApi;
 pub(crate) use harbor_sync::PullRequestInboxMode;
@@ -51,6 +51,11 @@ pub(crate) use auth::state::{
 pub use notifications::DockBadge;
 pub(crate) use settings::{SettingsSection, SettingsUiState};
 
+struct SelectedPullRequest {
+    repository: RepoId,
+    number: u64,
+}
+
 pub struct AppView {
     focus_handle: FocusHandle,
     github_api: Arc<dyn GitHubApi>,
@@ -65,9 +70,9 @@ pub struct AppView {
     pub(crate) repository_state: RepositoryUiState,
     sync_runtime: SyncRuntimeState,
     regions: Option<render::WorkspaceRegions>,
-    /// A copy of the detail view's pull request, kept so inbox code can tell which row is
+    /// Which pull request the detail view holds, kept so inbox code can tell which row is
     /// open without reading the detail entity.
-    selected_pull_request: Option<PullRequest>,
+    selected_pull_request: Option<SelectedPullRequest>,
     pub(crate) pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
     active_overlay: Option<Overlay>,
@@ -135,15 +140,13 @@ impl AppView {
                 self.repository_state.set_error(error.clone());
                 cx.notify();
             }
-            PullRequestDetailEvent::PullRequestUpdated(matches, update) => {
-                for pull_request in self
-                    .pull_request_inbox
-                    .pull_requests
-                    .iter_mut()
-                    .chain(self.selected_pull_request.as_mut())
-                    .filter(|pull_request| matches(pull_request))
-                {
-                    update(pull_request);
+            PullRequestDetailEvent::PullRequestUpdated {
+                repository,
+                number,
+                patch,
+            } => {
+                if let Some(row) = self.pull_request_inbox.row_mut(repository, *number) {
+                    patch.apply(row);
                 }
                 cx.notify();
             }
@@ -169,26 +172,45 @@ impl AppView {
         }
     }
 
-    pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
-        self.selected_pull_request.as_ref()
+    pub(crate) fn selected_pull_request<'a>(&self, cx: &'a App) -> Option<&'a PullRequest> {
+        self.detail.read(cx).selected_pull_request()
+    }
+
+    pub(crate) fn has_selected_pull_request(&self) -> bool {
+        self.selected_pull_request.is_some()
     }
 
     fn is_selected_pull_request(&self, pull_request: &PullRequest) -> bool {
-        self.selected_pull_request().is_some_and(|selected| {
-            selected.repo == pull_request.repo && selected.number == pull_request.number
+        self.selected_pull_request.as_ref().is_some_and(|selected| {
+            selected.repository == pull_request.repo && selected.number == pull_request.number
         })
     }
 
     #[cfg(test)]
     fn selected_pull_request_number(&self) -> Option<u64> {
-        self.selected_pull_request().map(|pr| pr.number)
+        self.selected_pull_request
+            .as_ref()
+            .map(|selected| selected.number)
     }
 
     /// The inbox row of the selected pull request, if it is one of the loaded rows.
     pub(crate) fn selected_pull_request_index(&self) -> Option<usize> {
-        let selected = self.selected_pull_request()?;
+        let selected = self.selected_pull_request.as_ref()?;
         self.pull_request_inbox
-            .row_index(&selected.repo, selected.number)
+            .row_index(&selected.repository, selected.number)
+    }
+
+    /// Records which pull request the detail view is about to hold.
+    fn mark_selected_pull_request(
+        &mut self,
+        pull_request: Option<&PullRequest>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected_pull_request = pull_request.map(|pull_request| SelectedPullRequest {
+            repository: pull_request.repo.clone(),
+            number: pull_request.number,
+        });
+        self.sync_detail_context(cx);
     }
 
     /// Selects an inbox row without loading its details.
@@ -203,8 +225,7 @@ impl AppView {
         pull_request: Option<PullRequest>,
         cx: &mut Context<Self>,
     ) {
-        self.selected_pull_request = pull_request.clone();
-        self.sync_detail_context(cx);
+        self.mark_selected_pull_request(pull_request.as_ref(), cx);
         self.update_detail(cx, |detail, _| {
             detail.selection_state.set_pull_request(pull_request);
         });
@@ -242,14 +263,14 @@ impl AppView {
 
     /// Drops the selection and everything loaded for it.
     pub(crate) fn clear_selected_pull_request(&mut self, cx: &mut Context<Self>) {
-        self.selected_pull_request = None;
+        self.mark_selected_pull_request(None, cx);
         self.sync_runtime.clear_selected_pull_request();
         self.update_detail(cx, |detail, cx| detail.clear(cx));
     }
 
     /// Whether an opened pull request fills the window instead of the list.
     pub(crate) fn is_pull_request_open(&self) -> bool {
-        !self.pull_request_inbox.is_visible() && self.selected_pull_request().is_some()
+        !self.pull_request_inbox.is_visible() && self.has_selected_pull_request()
     }
 
     /// Selects the pull request and swaps the list for its full-window detail view.
@@ -270,7 +291,7 @@ impl AppView {
         } else {
             self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
         }
-        if self.selected_pull_request().is_some() {
+        if self.has_selected_pull_request() {
             self.pull_request_inbox.set_visible(false);
             cx.notify();
         }
@@ -291,7 +312,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.cache_selected_pull_request_detail(cx);
-        self.selected_pull_request = Some(pull_request.clone());
+        self.mark_selected_pull_request(Some(&pull_request), cx);
         self.sync_runtime.clear_selected_pull_request();
         if let Some(page) = self
             .selected_pull_request_index()
@@ -339,8 +360,9 @@ impl AppView {
 
     pub(crate) fn current_repository(&self) -> Option<&RepoId> {
         self.repository_state.configured_repo().or_else(|| {
-            self.selected_pull_request()
-                .map(|pull_request| &pull_request.repo)
+            self.selected_pull_request
+                .as_ref()
+                .map(|selected| &selected.repository)
         })
     }
 

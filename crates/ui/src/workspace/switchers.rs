@@ -151,7 +151,7 @@ impl AppView {
 
     pub(crate) fn reset_pull_request_switcher_selection(&mut self, cx: &App) {
         let pull_requests = self.pull_request_switcher_results(cx);
-        let selected_pull_request = self.selected_pull_request();
+        let selected_pull_request = self.selected_pull_request(cx);
         self.inbox_ui.switcher_selection = pull_requests
             .iter()
             .position(|result| {

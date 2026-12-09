@@ -773,8 +773,8 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
     cx.refresh().expect("filtered assignees should render");
     cx.update(|window, cx| window.click("metadata-assignee-choice-0", cx));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        let pull_request = view.selected_pull_request().expect("selected PR");
+    view.read_with(cx, |view, cx| {
+        let pull_request = view.selected_pull_request(cx).expect("selected PR");
         assert!(
             pull_request
                 .assignees

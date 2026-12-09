@@ -107,7 +107,7 @@ impl AppView {
         if !transient_ui_open
             && workspace_has_focus
             && !self.pull_request_inbox.is_visible()
-            && self.selected_pull_request().is_some()
+            && self.has_selected_pull_request()
         {
             self.pull_request_inbox.set_visible(true);
             self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);

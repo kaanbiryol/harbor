@@ -516,8 +516,8 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
     });
     cx.refresh().expect("pull request header should render");
 
-    let head_sha = entity.read_with(cx, |view, _| {
-        view.selected_pull_request()
+    let head_sha = entity.read_with(cx, |view, cx| {
+        view.selected_pull_request(cx)
             .map(|pull_request| pull_request.head_sha.clone())
             .expect("selected pull request")
     });

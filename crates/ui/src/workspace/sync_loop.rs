@@ -142,7 +142,7 @@ impl AppView {
             let detail = self.detail.read(cx);
             (detail.is_sync_busy(), detail.active_tab)
         };
-        if self.selected_pull_request().is_none() || busy {
+        if !self.has_selected_pull_request() || busy {
             return;
         }
 
@@ -173,7 +173,7 @@ impl AppView {
     }
 
     fn next_selected_pull_request_sync_delay(&self, cx: &App) -> Duration {
-        if self.selected_pull_request().is_none() {
+        if !self.has_selected_pull_request() {
             return IDLE_SYNC_LOOP_DELAY;
         }
 

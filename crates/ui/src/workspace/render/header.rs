@@ -62,7 +62,7 @@ impl AppView {
                             }))
                             .child(self.pull_request_inbox.mode().label()),
                     )
-                    .children(self.selected_pull_request().map(|pr| {
+                    .children(self.selected_pull_request(cx).map(|pr| {
                         div()
                             .flex()
                             .items_center()

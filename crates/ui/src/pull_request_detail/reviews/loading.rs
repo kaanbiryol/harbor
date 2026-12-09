@@ -10,7 +10,7 @@ use harbor_sync::{
 };
 
 use crate::pull_request_detail::{
-    PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
+    PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch, SelectedPullRequestTaskKind,
 };
 
 #[derive(Clone, Debug)]
@@ -117,7 +117,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.update_selected_pull_request(
-            move |selected| selected.unresolved_threads = unresolved_count,
+            PullRequestPatch::UnresolvedThreads(unresolved_count),
             cx,
         );
     }

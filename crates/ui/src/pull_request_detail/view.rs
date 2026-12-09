@@ -1,11 +1,13 @@
-use std::{collections::HashSet, future::Future, path::PathBuf, rc::Rc, sync::Arc};
+use std::{collections::HashSet, future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::input::{InputState, TextareaState};
 use gpui::{
     AppContext, Context, EventEmitter, ListAlignment, ListOffset, ListState, Subscription, Task,
     UniformListScrollHandle, Window, px,
 };
-use harbor_domain::{PullRequest, RepoId, preferences::AppPreferences};
+use harbor_domain::{
+    ChecksSummary, Label, PullRequest, PullRequestPerson, RepoId, preferences::AppPreferences,
+};
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
 use harbor_sync::SyncTarget;
@@ -90,15 +92,59 @@ pub(crate) struct DetailAccount {
     pub(crate) changed_file_cache: ChangedFileTreeCache,
 }
 
-type PullRequestMatcher = Rc<dyn Fn(&PullRequest) -> bool>;
-type PullRequestUpdate = Rc<dyn Fn(&mut PullRequest)>;
+/// One change to a pull request, as data so the workspace can apply it to its inbox row.
+pub(crate) enum PullRequestPatch {
+    Replace(Box<PullRequest>),
+    Body(Option<String>),
+    ChecksSummary(ChecksSummary),
+    UnresolvedThreads(usize),
+    AddMetadata {
+        field: PullRequestMetadataField,
+        value: String,
+    },
+}
+
+impl PullRequestPatch {
+    pub(crate) fn apply(&self, pull_request: &mut PullRequest) {
+        match self {
+            Self::Replace(replacement) => *pull_request = replacement.as_ref().clone(),
+            Self::Body(body) => pull_request.body = body.clone(),
+            Self::ChecksSummary(summary) => pull_request.checks_summary = *summary,
+            Self::UnresolvedThreads(count) => pull_request.unresolved_threads = *count,
+            Self::AddMetadata { field, value } => match field {
+                PullRequestMetadataField::Reviewer => {
+                    pull_request.requested_reviewers.push(PullRequestPerson {
+                        login: value.clone(),
+                        avatar_url: None,
+                    });
+                }
+                PullRequestMetadataField::Assignee => {
+                    pull_request.assignees.push(PullRequestPerson {
+                        login: value.clone(),
+                        avatar_url: None,
+                    });
+                }
+                PullRequestMetadataField::Label => {
+                    pull_request.labels.push(Label {
+                        name: value.clone(),
+                        color: None,
+                    });
+                }
+            },
+        }
+    }
+}
 
 pub(crate) enum PullRequestDetailEvent {
     Status(String),
     Error(String),
     CacheFailed(String),
     /// A pull request changed; the workspace applies the same change to its inbox row.
-    PullRequestUpdated(PullRequestMatcher, PullRequestUpdate),
+    PullRequestUpdated {
+        repository: RepoId,
+        number: u64,
+        patch: PullRequestPatch,
+    },
     /// The open pull request was cached; the workspace keeps it with its inbox snapshot.
     DetailCached(Arc<PullRequestDetailSnapshot>),
     SyncSucceeded(SyncTarget),
@@ -288,42 +334,41 @@ impl PullRequestDetailView {
             .map(|pull_request| pull_request.number)
     }
 
-    /// Applies `update` to the matching pull request here and in the workspace's inbox row.
+    /// Applies `patch` to the pull request here, when it is still the open one, and in the
+    /// workspace's inbox row.
     pub(crate) fn update_pull_request(
         &mut self,
-        matches: impl Fn(&PullRequest) -> bool + 'static,
-        update: impl Fn(&mut PullRequest) + 'static,
+        repository: RepoId,
+        number: u64,
+        patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
         if let Some(selected) = self
             .selection_state
             .pull_request_mut()
-            .filter(|pull_request| matches(pull_request))
+            .filter(|selected| selected.repo == repository && selected.number == number)
         {
-            update(selected);
+            patch.apply(selected);
         }
-        cx.emit(PullRequestDetailEvent::PullRequestUpdated(
-            Rc::new(matches),
-            Rc::new(update),
-        ));
+        cx.emit(PullRequestDetailEvent::PullRequestUpdated {
+            repository,
+            number,
+            patch,
+        });
     }
 
     pub(crate) fn update_selected_pull_request(
         &mut self,
-        update: impl Fn(&mut PullRequest) + 'static,
+        patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
-        let Some((repo, number)) = self
+        let Some((repository, number)) = self
             .selected_pull_request()
             .map(|pull_request| (pull_request.repo.clone(), pull_request.number))
         else {
             return;
         };
-        self.update_pull_request(
-            move |pull_request| pull_request.repo == repo && pull_request.number == number,
-            update,
-            cx,
-        );
+        self.update_pull_request(repository, number, patch, cx);
     }
 
     /// Shows `pull_request`, from the detail cache when it has it and loaded fresh

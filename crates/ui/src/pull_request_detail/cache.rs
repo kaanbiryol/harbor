@@ -47,6 +47,10 @@ impl PullRequestDetailCacheKey {
         )
     }
 
+    pub(crate) fn repository(&self) -> &RepoId {
+        &self.repository
+    }
+
     pub(crate) fn number(&self) -> u64 {
         self.number
     }

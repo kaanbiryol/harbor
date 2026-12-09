@@ -588,9 +588,9 @@ async fn markdown_links_to_loaded_pull_requests_select_them(cx: &mut TestAppCont
     });
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
+    view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(8)
         );

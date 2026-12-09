@@ -340,10 +340,10 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
     });
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.repository_state.configured_repo(), Some(&linked.repo));
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(42)
         );
@@ -384,9 +384,9 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
     view.update(cx, |view, cx| view.reload_pull_request_inbox(cx));
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.selected_pull_request()
+            view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(42)
         );

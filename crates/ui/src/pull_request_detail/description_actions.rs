@@ -5,7 +5,7 @@ use gpui::{Context, Window};
 use crate::{
     async_updates::SessionUpdateExt,
     markdown::tasks::set_task_checked,
-    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
+    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch},
 };
 
 impl PullRequestDetailView {
@@ -91,7 +91,7 @@ impl PullRequestDetailView {
         let Some(pull_request) = self.selected_pull_request() else {
             return;
         };
-        let node_id = pull_request.node_id.clone();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(pull_request);
         let previous_body = pull_request.body.clone();
         let Some(body) = self
             .overview_state
@@ -111,27 +111,23 @@ impl PullRequestDetailView {
             return;
         };
 
-        let detail_key = self.selected_pull_request_detail_key();
-        self.set_pull_request_body(&node_id, detail_key.as_ref(), Some(body.clone()), cx);
+        self.set_pull_request_body(&detail_key, Some(body.clone()), cx);
         self.submit_pull_request_description(body, Some(previous_body), window, cx);
     }
 
     fn set_pull_request_body(
         &mut self,
-        node_id: &str,
-        detail_key: Option<&PullRequestDetailCacheKey>,
+        detail_key: &PullRequestDetailCacheKey,
         body: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let node_id = node_id.to_string();
         self.update_pull_request(
-            move |pull_request| pull_request.node_id == node_id,
-            move |pull_request| pull_request.body = body.clone(),
+            detail_key.repository().clone(),
+            detail_key.number(),
+            PullRequestPatch::Body(body),
             cx,
         );
-        if let Some(detail_key) = detail_key {
-            self.overview_state.invalidate_description(detail_key);
-        }
+        self.overview_state.invalidate_description(detail_key);
     }
 
     /// Saves `body` as the selected pull request's description. A failed save
@@ -163,7 +159,7 @@ impl PullRequestDetailView {
         };
         let pull_request_node_id = pull_request.node_id.clone();
         let pull_request_number = pull_request.number;
-        let detail_key = self.selected_pull_request_detail_key();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(pull_request);
 
         self.action_runtime.start_pull_request_description_action();
         self.set_status(
@@ -188,8 +184,7 @@ impl PullRequestDetailView {
                             // An optimistic save already shows `body`.
                             if restore_body.is_none() {
                                 view.set_pull_request_body(
-                                    &pull_request_node_id,
-                                    detail_key.as_ref(),
+                                    &detail_key,
                                     (!body.is_empty()).then_some(body),
                                     cx,
                                 );
@@ -213,12 +208,7 @@ impl PullRequestDetailView {
                             view.action_runtime
                                 .finish_pull_request_description_action_failure(message.clone());
                             if let Some(restore_body) = restore_body {
-                                view.set_pull_request_body(
-                                    &pull_request_node_id,
-                                    detail_key.as_ref(),
-                                    restore_body,
-                                    cx,
-                                );
+                                view.set_pull_request_body(&detail_key, restore_body, cx);
                             }
                             view.report_error(message, cx);
                         }
