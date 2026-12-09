@@ -46,6 +46,8 @@ pub trait GitHubTransport: Send + Sync {
     }
     async fn rest_post(&self, path: &str, body: Value) -> Result<Value>;
     async fn rest_put(&self, path: &str, body: Value) -> Result<Value>;
+    async fn rest_patch(&self, path: &str, body: Value) -> Result<Value>;
+    async fn rest_delete(&self, path: &str) -> Result<Value>;
     async fn workflow_run_log(
         &self,
         owner: &str,
@@ -102,6 +104,20 @@ impl GitHubTransport for GitHubTransportSource {
         match self {
             Self::Token(transport) => transport.rest_put(path, body).await,
             Self::GhCli(transport) => transport.rest_put(path, body).await,
+        }
+    }
+
+    async fn rest_patch(&self, path: &str, body: Value) -> Result<Value> {
+        match self {
+            Self::Token(transport) => transport.rest_patch(path, body).await,
+            Self::GhCli(transport) => transport.rest_patch(path, body).await,
+        }
+    }
+
+    async fn rest_delete(&self, path: &str) -> Result<Value> {
+        match self {
+            Self::Token(transport) => transport.rest_delete(path).await,
+            Self::GhCli(transport) => transport.rest_delete(path).await,
         }
     }
 

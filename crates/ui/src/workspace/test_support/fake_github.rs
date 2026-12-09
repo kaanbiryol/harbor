@@ -8,7 +8,9 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun, preferences::InboxSections,
+    WorkflowRun,
+    notifications::{NotificationThread, NotificationThreadAction},
+    preferences::InboxSections,
 };
 use harbor_github::{
     ConditionalFetch, GitHubAuthApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
@@ -53,6 +55,7 @@ pub(crate) struct FakeGitHubApi {
     open_inbox_requests: Arc<Mutex<Vec<(InboxSections, String)>>>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
+    notification_threads: FakeQueue<ConditionalFetch<Vec<NotificationThread>>>,
     review_request_counts: FakeQueue<usize>,
     pull_request_details: FakeQueue<PullRequest>,
     stacks: FakeQueue<harbor_domain::PullRequestStack>,
@@ -220,6 +223,13 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_review_request_count(&self, result: Result<usize>) {
         push_result(&self.review_request_counts, result);
+    }
+
+    pub(crate) fn push_notification_threads(
+        &self,
+        result: Result<ConditionalFetch<Vec<NotificationThread>>>,
+    ) {
+        push_result(&self.notification_threads, result);
     }
 
     pub(crate) fn push_involved_pull_requests(&self, result: Result<Vec<PullRequest>>) {
@@ -525,6 +535,24 @@ impl PullRequestInboxSource for FakeGitHubApi {
         self.record_call("count_review_requests");
         pop_result(&self.review_request_counts, "count_review_requests").await
     }
+
+    // Unqueued checks answer "not modified" so tests that don't care about mentions need no
+    // setup and keep their recorded call lists.
+    async fn list_notifications(
+        &self,
+        _validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
+        let queued = !self
+            .notification_threads
+            .lock()
+            .expect("fake notification queue")
+            .is_empty();
+        if !queued {
+            return Ok(ConditionalFetch::NotModified { validator: None });
+        }
+        self.record_call("list_notifications");
+        pop_result(&self.notification_threads, "list_notifications").await
+    }
 }
 
 #[async_trait]
@@ -808,6 +836,22 @@ impl GitHubWorkflowMutationApi for FakeGitHubApi {
 
 #[async_trait]
 impl GitHubPullRequestMutationApi for FakeGitHubApi {
+    async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()> {
+        self.record_call(&format!(
+            "update_notification_thread:{thread_id}:{action:?}"
+        ));
+        Ok(())
+    }
+
+    async fn mark_all_notifications_read(&self) -> Result<()> {
+        self.record_call("mark_all_notifications_read");
+        Ok(())
+    }
+
     async fn merge_pull_request_stack(
         &self,
         repository: &RepoId,

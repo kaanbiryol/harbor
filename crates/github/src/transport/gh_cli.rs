@@ -118,6 +118,15 @@ impl GitHubTransport for GhCliTransport {
         self.rest_write(Method::PUT, path, body).await
     }
 
+    async fn rest_patch(&self, path: &str, body: Value) -> Result<Value> {
+        self.rest_write(Method::PATCH, path, body).await
+    }
+
+    async fn rest_delete(&self, path: &str) -> Result<Value> {
+        self.rest_write(Method::DELETE, path, Value::Object(Default::default()))
+            .await
+    }
+
     async fn workflow_run_log(
         &self,
         owner: &str,

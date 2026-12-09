@@ -3,7 +3,7 @@ use std::io::{Cursor, Write};
 use serde_json::json;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use super::errors::map_gh_auth_status_failure;
+use super::errors::{map_gh_auth_status_failure, map_http_failure};
 use super::*;
 
 #[test]
@@ -197,10 +197,24 @@ fn maps_gh_failures_to_http_status() {
         from_message,
         GitHubError::Http { status: 404, .. }
     ));
-    assert_eq!(
-        from_message.to_string(),
-        "github transport failed: gh: Not Found (HTTP 404)"
+    assert_eq!(from_message.to_string(), "gh: Not Found (HTTP 404)");
+
+    let validation = map_failed_status(
+        b"HTTP/2 422\r\n\r\n{\"message\":\"Unprocessable Entity\",\"errors\":[\"Can not approve your own pull request\"]}",
+        b"gh: Unprocessable Entity (HTTP 422)",
     );
+    assert!(matches!(validation, GitHubError::Http { status: 422, .. }));
+    assert_eq!(
+        validation.to_string(),
+        "Can not approve your own pull request"
+    );
+
+    let http = map_http_failure(
+        http::StatusCode::UNPROCESSABLE_ENTITY,
+        &http::HeaderMap::new(),
+        br#"{"message":"Validation Failed","errors":[{"resource":"Label","code":"custom","message":"Label does not exist"}]}"#,
+    );
+    assert_eq!(http.to_string(), "Label does not exist (HTTP 422)");
 
     let without_status = map_failed_status(b"", b"connection reset");
     assert!(matches!(without_status, GitHubError::Transport(_)));

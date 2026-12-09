@@ -260,7 +260,6 @@ impl AppView {
                                     .detail
                                     .workflows_load
                                     .error(),
-                                action_error: self.action_runtime.workflow_action_error(),
                                 running_action: self.action_runtime.workflow_action_kind(),
                                 workflow_list_state: self.panel_list_state.action_workflows.clone(),
                                 run_list_state: self.panel_list_state.action_runs.clone(),

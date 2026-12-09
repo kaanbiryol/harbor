@@ -815,3 +815,56 @@ fn puts_pull_request_merge_methods() {
         );
     }
 }
+
+#[test]
+fn lists_and_updates_notification_threads() {
+    use harbor_domain::notifications::NotificationThreadAction;
+
+    let transport = RecordingTransport::default();
+    *transport
+        .conditional_get_response
+        .lock()
+        .expect("conditional get response mutex should not be poisoned") =
+        Some(ConditionalFetch::Modified {
+            value: json!([]),
+            validator: None,
+        });
+    let client = GitHubClient::new(transport.clone());
+
+    let threads = smol::block_on(client.list_notifications(None)).unwrap();
+    assert!(matches!(threads, ConditionalFetch::Modified { value, .. } if value.is_empty()));
+    smol::block_on(client.update_notification_thread("9", NotificationThreadAction::MarkRead))
+        .unwrap();
+    smol::block_on(client.update_notification_thread("9", NotificationThreadAction::MarkDone))
+        .unwrap();
+    smol::block_on(client.update_notification_thread("9", NotificationThreadAction::Unsubscribe))
+        .unwrap();
+    smol::block_on(client.mark_all_notifications_read()).unwrap();
+
+    let gets = transport
+        .conditional_gets
+        .lock()
+        .expect("conditional gets mutex should not be poisoned");
+    assert_eq!(gets[0].0, "/notifications");
+    assert!(gets[0].1.contains(&("all".to_string(), "true".to_string())));
+    let patches = transport
+        .patches
+        .lock()
+        .expect("patches mutex should not be poisoned");
+    assert_eq!(patches[0].0, "/notifications/threads/9");
+    assert_eq!(
+        *transport
+            .deletes
+            .lock()
+            .expect("deletes mutex should not be poisoned"),
+        vec![
+            "/notifications/threads/9".to_string(),
+            "/notifications/threads/9/subscription".to_string(),
+        ]
+    );
+    let puts = transport
+        .puts
+        .lock()
+        .expect("puts mutex should not be poisoned");
+    assert_eq!(puts[0].0, "/notifications");
+}

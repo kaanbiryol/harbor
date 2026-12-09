@@ -733,3 +733,35 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
         assert!(view.account.detail_cache.get(&key).is_none());
     });
 }
+
+#[gpui::test]
+async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    api.push_workflow_jobs(Ok(Vec::new()));
+    api.push_workflow_logs(Err(harbor_github::GitHubError::Http {
+        status: 410,
+        message: "Server Error (HTTP 410)".into(),
+    }));
+    view.update(cx, |view, cx| {
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        view.selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        view.load_selected_workflow_logs(cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status
+                .starts_with("Logs for this run are no longer available")
+        );
+        assert!(
+            view.error_log
+                .entries()
+                .next()
+                .is_some_and(|entry| entry.message.starts_with("Logs for this run"))
+        );
+    });
+}

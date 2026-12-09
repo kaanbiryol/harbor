@@ -10,6 +10,7 @@ mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
+mod notification_inbox;
 mod notifications;
 mod pull_request_detail;
 mod render;
@@ -64,7 +65,7 @@ pub(crate) use reviews::{
 };
 pub(crate) use state::OverviewMarkdownState;
 use state::{
-    AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
+    AccountState, ErrorLog, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
     PullRequestInboxState, PullRequestRowEnrichmentKey, PullRequestSelectionState,
     RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
     SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkflowLogPanelState,
@@ -121,6 +122,7 @@ pub struct AppView {
     header_copy: render::HeaderCopyFeedback,
     status: String,
     pending_error_toasts: Vec<SharedString>,
+    pub(crate) error_log: ErrorLog,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -130,10 +132,11 @@ impl AppView {
         cx.notify();
     }
 
-    /// Shows `message` in the status bar and as an error toast, for failures
-    /// that have no inline error surface of their own.
+    /// Records a failure in the status bar's error log, shows it as a toast and in the
+    /// status line. Failed actions report here instead of drawing errors inline.
     pub(crate) fn report_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         let message = message.into();
+        self.error_log.push(message.clone(), chrono::Utc::now());
         self.pending_error_toasts.push(message.clone().into());
         self.set_status(message, cx);
     }

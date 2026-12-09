@@ -1,6 +1,6 @@
 use crate::gpui_component::{Sizable, StyledExt, avatar::Avatar, tooltip::Tooltip};
 use chrono::{DateTime, Utc};
-use gpui::{AnyElement, IntoElement, Rgba, div, prelude::*, px};
+use gpui::{AnyElement, Div, ElementId, IntoElement, Rgba, Stateful, div, prelude::*, px};
 
 use crate::{
     date_time::{full_time_label_with_edit, natural_time_label_with_edit},
@@ -23,6 +23,28 @@ pub(crate) fn avatar_url(login: &str) -> Option<String> {
 
 fn profile_url(login: &str) -> String {
     format!("https://github.com/{login}")
+}
+
+/// Opens the person's GitHub profile when the element is clicked.
+pub(crate) fn link_to_profile(element: Stateful<Div>, login: &str) -> Stateful<Div> {
+    let profile_url = profile_url(login);
+    let tooltip = format!("Open {login} on GitHub");
+    element
+        .cursor_pointer()
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+        .on_click(move |_, _, cx| cx.open_url(&profile_url))
+}
+
+/// A person's name that opens their GitHub profile; the caller sets the weight.
+pub(crate) fn render_profile_name(id: impl Into<ElementId>, login: &str) -> Stateful<Div> {
+    link_to_profile(
+        div()
+            .id(id)
+            .text_color(color::text_primary())
+            .hover(|name| name.text_color(color::accent_hover()))
+            .child(login.to_string()),
+        login,
+    )
 }
 
 fn avatar_initial(label: &str) -> String {

@@ -157,27 +157,17 @@ impl AppView {
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state.set_review_comment_action_error(
-                comment_id,
-                "Select a pull request before deleting",
-            );
-            self.set_status("Select a pull request before deleting".to_string(), cx);
+            self.report_error("Select a pull request before deleting".to_string(), cx);
             return;
         };
 
         let Some(comment) = self.review_state.review_comment(&comment_id) else {
-            self.review_state
-                .set_review_comment_action_error(comment_id, "Review comment is no longer loaded");
-            self.set_status("Review comment is no longer loaded".to_string(), cx);
+            self.report_error("Review comment is no longer loaded".to_string(), cx);
             return;
         };
 
         if !comment.viewer_can_delete {
-            self.review_state.set_review_comment_action_error(
-                comment_id,
-                "GitHub does not allow you to delete this comment",
-            );
-            self.set_status(
+            self.report_error(
                 "GitHub does not allow you to delete this comment".to_string(),
                 cx,
             );
@@ -205,16 +195,13 @@ impl AppView {
                             view.review_state
                                 .review_composer_state
                                 .take_active_comment_edit_if(|active_id| active_id == comment_id);
-                            view.review_state.clear_review_comment_action_error();
                             view.sync_unresolved_thread_count();
                             view.status = format!("Deleted review comment on PR #{}", pr.number);
                             view.load_selected_review_data(cx);
                         }
                         Err(error) => {
                             let message = format!("Failed to delete review comment: {error}");
-                            view.review_state
-                                .set_review_comment_action_error(comment_id, message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 

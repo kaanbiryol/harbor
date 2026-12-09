@@ -244,11 +244,7 @@ impl AppView {
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state.set_review_thread_action_error(
-                thread_id,
-                "Select a pull request before updating a thread",
-            );
-            self.set_status(
+            self.report_error(
                 "Select a pull request before updating a thread".to_string(),
                 cx,
             );
@@ -306,7 +302,6 @@ impl AppView {
                             view.review_state
                                 .set_review_thread_state(&thread_id, desired_state);
                             view.sync_unresolved_thread_count();
-                            view.review_state.clear_review_thread_action_error();
                             view.status = if resolved {
                                 format!("Resolved review thread on PR #{}", pr.number)
                             } else {
@@ -329,9 +324,7 @@ impl AppView {
                             } else {
                                 format!("Failed to reopen review thread: {error}")
                             };
-                            view.review_state
-                                .set_review_thread_action_error(thread_id, message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 

@@ -65,7 +65,7 @@ fn render_general_preferences(
                 ),
                 row(
                     "In the background",
-                    "Also sets how quickly notifications arrive.",
+                    "Pull requests, reviews, and checks.",
                     choice(
                         "settings-background-refresh",
                         preferences.background_refresh,
@@ -118,14 +118,6 @@ fn render_notification_preferences(
 ) -> Div {
     let notifications = &preferences.notifications;
     let events_disabled = disabled || !notifications.enabled;
-    let delivery = match preferences.background_refresh.duration() {
-        Some(_) => format!(
-            "Checked {} while Harbor is in the background. Change this in General.",
-            preferences.background_refresh.label().to_lowercase()
-        ),
-        None => "Background refresh is off, so notifications can't arrive. Turn it on in General."
-            .to_string(),
-    };
     let event = |id, title, description, checked, update: fn(&mut AppPreferences, bool)| {
         row(
             title,
@@ -136,18 +128,41 @@ fn render_notification_preferences(
     content
         .child(group(
             None,
-            [row(
-                "Desktop notifications",
-                delivery,
-                toggle(
-                    "settings-notifications",
+            [
+                row(
                     "Desktop notifications",
-                    notifications.enabled,
-                    disabled,
-                    view.clone(),
-                    |preferences, value| preferences.notifications.enabled = value,
+                    "Pull request activity you're involved in, across repositories.",
+                    toggle(
+                        "settings-notifications",
+                        "Desktop notifications",
+                        notifications.enabled,
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.notifications.enabled = value,
+                    ),
                 ),
-            )],
+                row(
+                    "Check for notifications",
+                    "Also feeds the notifications panel and the review request badge. Off \
+                     sends no notification requests to GitHub, to save rate limit.",
+                    choice(
+                        "settings-notification-interval",
+                        notifications.check_interval,
+                        RefreshInterval::ALL
+                            .map(|interval| {
+                                let label = match interval {
+                                    RefreshInterval::Manual => "Off",
+                                    interval => interval.label(),
+                                };
+                                (interval, label.to_string())
+                            })
+                            .to_vec(),
+                        disabled,
+                        view.clone(),
+                        |preferences, value| preferences.notifications.check_interval = value,
+                    ),
+                ),
+            ],
         ))
         .child(
             div()
@@ -202,6 +217,13 @@ fn render_notification_preferences(
                             |preferences, value| {
                                 preferences.notifications.pull_request_updates = value
                             },
+                        ),
+                        event(
+                            "settings-notify-mentions",
+                            "Mentions",
+                            "Someone mentions you or your team in a pull request or issue.",
+                            notifications.mentions,
+                            |preferences, value| preferences.notifications.mentions = value,
                         ),
                     ],
                 )),

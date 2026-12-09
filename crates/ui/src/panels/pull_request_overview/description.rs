@@ -4,8 +4,8 @@ use crate::gpui_component::input::Textarea;
 
 use super::*;
 use crate::icons::Octicon;
+use crate::panels::render_key_hint;
 use crate::panels::{overview_markdown_blocks, render_review_markdown_state};
-use crate::panels::{render_inline_error, render_key_hint};
 use crate::workspace::{
     OverviewMarkdownState, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt,
 };
@@ -246,10 +246,6 @@ impl AppView {
         let saving = self
             .action_runtime
             .pull_request_description_action_running();
-        let error = self
-            .action_runtime
-            .pull_request_description_action_error()
-            .map(str::to_string);
         let description_input = self.pull_request_editor.description_input.clone();
         let content = div()
             .w_full()
@@ -307,9 +303,6 @@ impl AppView {
                             ),
                     ),
             )
-            .when_some(error, |element, error| {
-                element.child(render_inline_error(error).pt_2())
-            })
             .into_any_element();
 
         render_description_body(

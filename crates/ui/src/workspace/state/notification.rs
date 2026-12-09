@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, Utc};
 use gpui::{SharedString, Task};
-use harbor_domain::PullRequest;
+use harbor_domain::{PullRequest, notifications::NotificationThread};
+use harbor_github::HttpCacheValidator;
 
 use crate::workspace::notifications::NotificationPullRequest;
 
@@ -14,6 +15,20 @@ const NOTIFICATION_DEDUPE_CAPACITY: usize = 1024;
 pub(crate) struct NotificationState {
     /// Pull requests to open when the notification with that tag is clicked.
     pub(crate) click_targets: HashMap<SharedString, NotificationPullRequest>,
+    /// Pages to open on GitHub when the notification with that tag is clicked, for mentions
+    /// outside pull requests.
+    pub(crate) url_targets: HashMap<SharedString, String>,
+    /// Lets an unchanged notification inbox answer 304, which costs no rate limit.
+    pub(crate) notification_inbox_validator: Option<HttpCacheValidator>,
+    /// The first inbox read only marks existing mentions as seen.
+    pub(crate) mentions_baseline_set: bool,
+    /// Some sign-ins, such as fine-grained tokens, cannot read the notification inbox.
+    pub(crate) notification_inbox_unavailable: bool,
+    /// The most recent threads in the viewer's GitHub notification inbox, newest first.
+    pub(crate) inbox_threads: Option<Vec<NotificationThread>>,
+    /// The notifications panel lists only unread threads unless this is set.
+    pub(crate) inbox_show_all: bool,
+    pub(crate) inbox_refresh_task: Option<Task<()>>,
     pub(crate) notification_dedupe: NotificationDedupe,
     /// The last result of the cross-repository check, compared with the next one.
     pub(crate) involved_pull_requests: Option<InvolvedPullRequests>,

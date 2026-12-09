@@ -57,7 +57,6 @@ pub(super) struct ReviewThreadRenderState<'a> {
     pub(super) is_submitting_reply: bool,
     pub(super) reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) action_thread_id: Option<&'a str>,
-    pub(super) action_error: Option<&'a ReviewThreadUiError>,
     pub(super) comments: ReviewCommentListRenderState<'a>,
     pub(super) view_entity: Entity<AppView>,
 }
@@ -216,7 +215,6 @@ pub(super) fn render_review_thread_inline(
         is_submitting_reply,
         reply_error,
         action_thread_id,
-        action_error,
         comments,
         view_entity,
     } = state;
@@ -239,8 +237,7 @@ pub(super) fn render_review_thread_inline(
         color::panel_background()
     };
     let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
-    let action_error = ReviewThreadUiError::message_for(action_error, &thread.id);
-    let use_resolved_low_emphasis = is_resolved && !ui_state.active_reply && action_error.is_none();
+    let use_resolved_low_emphasis = is_resolved && !ui_state.active_reply;
     let thread_id = thread.id.clone();
     let hidden_comment_count = hidden_inline_review_comment_count(thread.comments.len());
     let visible_reply_start_index = visible_inline_review_reply_start_index(thread.comments.len());
@@ -353,9 +350,6 @@ pub(super) fn render_review_thread_inline(
                         },
                     ))
                 }
-            })
-            .when_some(action_error, |element, error| {
-                element.child(render_inline_error(error).px_2().pb_2())
             }),
     )
 }

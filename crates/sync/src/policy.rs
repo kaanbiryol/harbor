@@ -81,6 +81,7 @@ impl SyncState {
 pub struct SyncPolicy {
     pub focused_interval: Duration,
     pub background_interval: Duration,
+    pub notification_interval: Duration,
 }
 
 impl Default for SyncPolicy {
@@ -88,11 +89,24 @@ impl Default for SyncPolicy {
         Self {
             focused_interval: Duration::from_secs(300),
             background_interval: Duration::from_secs(300),
+            notification_interval: Duration::from_secs(60),
         }
     }
 }
 
 impl SyncPolicy {
+    /// The notification check keeps one interval whether Harbor is focused or not.
+    pub fn for_target(self, target: SyncTarget) -> Self {
+        match target {
+            SyncTarget::InvolvedPullRequests => Self {
+                focused_interval: self.notification_interval,
+                background_interval: self.notification_interval,
+                ..self
+            },
+            _ => self,
+        }
+    }
+
     pub fn decision(
         &self,
         reason: SyncReason,
@@ -188,6 +202,35 @@ mod tests {
     use chrono::{DateTime, TimeZone, Utc};
 
     use super::*;
+
+    #[test]
+    fn notification_check_uses_its_own_interval_in_the_background() {
+        let policy = SyncPolicy {
+            background_interval: Duration::from_secs(1800),
+            ..SyncPolicy::default()
+        };
+        let state = SyncState {
+            last_successful_fetch_at: Some(time(8)),
+            ..SyncState::default()
+        };
+        let decide = |target| {
+            policy.for_target(target).decision(
+                SyncReason::Scheduled,
+                ActivityState::Background,
+                &state,
+                time(10),
+            )
+        };
+
+        assert_eq!(
+            decide(SyncTarget::InvolvedPullRequests),
+            SyncDecision::RunNow
+        );
+        assert!(matches!(
+            decide(SyncTarget::ActiveInbox),
+            SyncDecision::Wait(_)
+        ));
+    }
 
     #[test]
     fn focused_sync_refreshes_every_five_minutes() {

@@ -65,7 +65,8 @@ pub(super) fn map_octocrab_error(error: octocrab::Error) -> GitHubError {
         }
         octocrab::Error::GitHub { source, .. } => {
             let metadata = GitHubRateLimitStatus::default();
-            let message = source.message.clone();
+            let message =
+                error_details(source.errors.iter().flatten()).unwrap_or(source.message.clone());
             if message.to_ascii_lowercase().contains("rate limit") {
                 rate_limit_error(message, metadata)
             } else {
@@ -117,13 +118,32 @@ pub(super) fn map_http_failure(
 fn failure_message_from_body(body: &[u8]) -> String {
     serde_json::from_slice::<Value>(body.trim_ascii())
         .ok()
-        .and_then(|value| {
-            value
-                .get("message")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
+        .and_then(|value| github_error_message(&value))
         .unwrap_or_default()
+}
+
+/// GitHub puts the specific reason, like "Can not approve your own pull request", in
+/// `errors` and only a generic one, like "Unprocessable Entity", in `message`.
+fn github_error_message(value: &Value) -> Option<String> {
+    let errors = value.get("errors").and_then(Value::as_array);
+    error_details(errors.into_iter().flatten()).or_else(|| {
+        value
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    })
+}
+
+fn error_details<'a>(errors: impl Iterator<Item = &'a Value>) -> Option<String> {
+    let details = errors
+        .filter_map(|error| {
+            error
+                .as_str()
+                .or_else(|| error.get("message").and_then(Value::as_str))
+        })
+        .filter(|detail| !detail.trim().is_empty())
+        .collect::<Vec<_>>();
+    (!details.is_empty()).then(|| details.join("; "))
 }
 
 pub(super) fn map_gh_auth_status_failure(stdout: &[u8], stderr: &[u8]) -> GitHubError {
@@ -186,19 +206,11 @@ fn http_status_in_message(message: &str) -> Option<u16> {
     rest.get(..rest.find(')')?)?.parse().ok()
 }
 
+/// Prefers GitHub's response body over `gh`'s stderr, which only repeats the generic
+/// status text, such as "gh: Unprocessable Entity (HTTP 422)".
 fn failure_message(stdout: &[u8], stderr: &[u8]) -> String {
-    let stderr_message = String::from_utf8_lossy(stderr).trim().to_string();
-    if !stderr_message.is_empty() {
-        return stderr_message;
-    }
-
     json_body(stdout)
         .and_then(|body| serde_json::from_slice::<Value>(body.trim_ascii()).ok())
-        .and_then(|value| {
-            value
-                .get("message")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
-        .unwrap_or_default()
+        .and_then(|value| github_error_message(&value))
+        .unwrap_or_else(|| String::from_utf8_lossy(stderr).trim().to_string())
 }

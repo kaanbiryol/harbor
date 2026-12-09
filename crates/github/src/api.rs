@@ -3,7 +3,9 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun, preferences::InboxSections,
+    WorkflowRun,
+    notifications::{NotificationThread, NotificationThreadAction},
+    preferences::InboxSections,
 };
 use std::sync::Arc;
 
@@ -67,6 +69,12 @@ pub trait PullRequestInboxSource: Send + Sync {
 
     /// Open pull requests in any repository that request the viewer's review.
     async fn count_review_requests(&self) -> Result<usize>;
+
+    /// The most recent threads in the viewer's notification inbox, read ones included.
+    async fn list_notifications(
+        &self,
+        validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>>;
 }
 
 #[async_trait]
@@ -229,6 +237,12 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
         pull_request_node_id: &str,
         head_sha: &str,
     ) -> Result<()>;
+    async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()>;
+    async fn mark_all_notifications_read(&self) -> Result<()>;
 }
 
 #[async_trait]

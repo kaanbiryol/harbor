@@ -24,25 +24,17 @@ impl AppView {
         }
 
         let Some(pr) = self.selected_pull_request().cloned() else {
-            self.review_state
-                .set_review_reaction_error(comment_id, "Select a pull request before reacting");
-            self.set_status("Select a pull request before reacting".to_string(), cx);
+            self.report_error("Select a pull request before reacting".to_string(), cx);
             return;
         };
 
         let Some(comment) = self.review_state.review_comment(&comment_id) else {
-            self.review_state
-                .set_review_reaction_error(comment_id, "Review comment is no longer loaded");
-            self.set_status("Review comment is no longer loaded".to_string(), cx);
+            self.report_error("Review comment is no longer loaded".to_string(), cx);
             return;
         };
 
         if !comment.viewer_can_react {
-            self.review_state.set_review_reaction_error(
-                comment_id,
-                "GitHub does not allow you to react to this comment",
-            );
-            self.set_status(
+            self.report_error(
                 "GitHub does not allow you to react to this comment".to_string(),
                 cx,
             );
@@ -87,7 +79,6 @@ impl AppView {
 
                     match result {
                         Ok(()) => {
-                            view.review_state.clear_review_reaction_error();
                             view.status = format!("Updated reaction on PR #{}", pr.number);
                             view.load_selected_review_data(cx);
                         }
@@ -100,9 +91,7 @@ impl AppView {
                                 had_reacted,
                             );
                             let message = format!("Failed to update reaction: {error}");
-                            view.review_state
-                                .set_review_reaction_error(comment_id, message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 

@@ -24,7 +24,9 @@ use crate::{
     },
     icons::Octicon,
     panels::{
-        merge_blocker_summary, people::render_avatar, render_key_hint, review_action_blocker,
+        merge_blocker_summary,
+        people::{link_to_profile, render_avatar},
+        render_key_hint, review_action_blocker,
     },
     visual::{color, layout},
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt, log_entity_update_error},
@@ -61,21 +63,7 @@ impl AppView {
                         element.child(self.render_pending_review_bar(pending_review, cx))
                     },
                 )
-            })
-            .when_some(
-                self.action_runtime
-                    .pull_request_action_error()
-                    .map(str::to_string),
-                |element, error| {
-                    element.child(
-                        div()
-                            .pt_2()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error),
-                    )
-                },
-            );
+            });
 
         div()
             .debug_selector(|| "pull-request-workspace-header".to_string())
@@ -138,17 +126,22 @@ impl AppView {
             .items_center()
             .gap_2()
             .min_w_0()
-            .child(
-                header_chip(div())
+            .child(link_to_profile(
+                header_chip(div().id("pull-request-author-chip"))
                     .debug_selector(|| "pull-request-author-chip".to_string())
                     .pl_1()
+                    .hover(|chip| {
+                        chip.border_color(color::border_strong())
+                            .text_color(color::text_primary())
+                    })
                     .child(render_avatar(
                         &pr.author,
                         pr.author_avatar_url.as_deref(),
                         16.,
                     ))
                     .child(pr.author.clone()),
-            )
+                &pr.author,
+            ))
             .when(pr.stack.is_some(), |metadata| {
                 metadata.child(self.render_stack_badge(pr, cx))
             })

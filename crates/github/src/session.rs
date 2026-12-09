@@ -13,7 +13,9 @@ use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestReview, ReactionContent, RepoId,
     ReviewCommentRange, ReviewThread, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun, preferences::InboxSections,
+    WorkflowRun,
+    notifications::{NotificationThread, NotificationThreadAction},
+    preferences::InboxSections,
 };
 
 // One search page keeps the background check to a single request per interval.
@@ -156,6 +158,13 @@ impl PullRequestInboxSource for GitHubSession {
 
     async fn count_review_requests(&self) -> Result<usize> {
         self.client()?.count_review_requests().await
+    }
+
+    async fn list_notifications(
+        &self,
+        validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
+        self.client()?.list_notifications(validator).await
     }
 }
 
@@ -551,6 +560,20 @@ impl GitHubReviewMutationApi for GitHubSession {
 
 #[async_trait]
 impl GitHubPullRequestMutationApi for GitHubSession {
+    async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()> {
+        self.client()?
+            .update_notification_thread(thread_id, action)
+            .await
+    }
+
+    async fn mark_all_notifications_read(&self) -> Result<()> {
+        self.client()?.mark_all_notifications_read().await
+    }
+
     async fn merge_pull_request_stack(
         &self,
         repository: &RepoId,

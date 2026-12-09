@@ -5,6 +5,7 @@ pub mod changed_files;
 pub mod checks;
 pub mod diff;
 pub mod diff_reviews;
+pub mod notifications;
 pub mod preferences;
 pub mod pull_request_filters;
 pub mod pull_request_signals;

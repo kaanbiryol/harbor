@@ -238,7 +238,6 @@ fn render_review_thread_item(
         is_submitting_reply: row_state.is_submitting_review_thread_reply,
         reply_error: row_state.review_thread_reply_error,
         action_thread_id: row_state.review_thread_action_thread_id,
-        action_error: row_state.review_thread_action_error,
         comments: review_comment_list_state(row_state),
         view_entity: row_state.view_entity.clone(),
     })
@@ -255,9 +254,7 @@ fn review_comment_list_state<'a>(
         is_submitting_edit: row_state.is_submitting_review_comment_edit,
         edit_error: row_state.review_comment_edit_error,
         action_comment_id: row_state.review_comment_action_comment_id,
-        comment_action_error: row_state.review_comment_action_error,
         reaction_action: row_state.review_reaction_action,
-        reaction_error: row_state.review_reaction_error,
         view_entity: row_state.view_entity.clone(),
     }
 }

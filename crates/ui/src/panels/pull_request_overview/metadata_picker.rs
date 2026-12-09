@@ -54,14 +54,6 @@ impl AppView {
         let choices_loading = self.pull_request_editor.metadata_options.loading;
         let choices_error = self.pull_request_editor.metadata_options.error.clone();
         let action_running = self.action_runtime.pull_request_metadata_action_running();
-        let action_field = self.action_runtime.pull_request_metadata_field();
-        let error = (action_field == Some(field))
-            .then(|| {
-                self.action_runtime
-                    .pull_request_metadata_action_error()
-                    .map(str::to_string)
-            })
-            .flatten();
         let view = cx.entity().clone();
         let field_name = field.name();
         div()
@@ -244,20 +236,7 @@ impl AppView {
                                 );
                         }
 
-                        content.when_some(error.clone(), |element, error| {
-                            element.child(
-                                div()
-                                    .mt_1()
-                                    .border_t_1()
-                                    .border_color(color::border())
-                                    .px_2()
-                                    .pt_2()
-                                    .pb_1()
-                                    .text_xs()
-                                    .text_color(color::danger())
-                                    .child(error),
-                            )
-                        })
+                        content
                     }),
             )
             .into_any_element()

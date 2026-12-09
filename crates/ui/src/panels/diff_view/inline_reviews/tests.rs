@@ -150,7 +150,6 @@ impl Render for InlineReviewThreadHarness {
                     .review_state
                     .review_thread_action_thread_id()
                     .map(str::to_string),
-                action_error: view.review_state.review_thread_action_error().cloned(),
                 active_comment_edit_id: view
                     .review_state
                     .review_composer_state
@@ -175,9 +174,7 @@ impl Render for InlineReviewThreadHarness {
                     .review_state
                     .review_comment_action_comment_id()
                     .map(str::to_string),
-                comment_action_error: view.review_state.review_comment_action_error().cloned(),
                 reaction_action: view.review_state.review_reaction_action().cloned(),
-                reaction_error: view.review_state.review_reaction_error().cloned(),
             });
         let active_reply_thread_id = render_state.active_reply_thread_id.as_deref();
         let action_thread_id = render_state.action_thread_id.as_deref();
@@ -190,9 +187,7 @@ impl Render for InlineReviewThreadHarness {
             is_submitting_edit: render_state.is_submitting_edit,
             edit_error: render_state.review_comment_edit_error.as_ref(),
             action_comment_id,
-            comment_action_error: render_state.comment_action_error.as_ref(),
             reaction_action: render_state.reaction_action.as_ref(),
-            reaction_error: render_state.reaction_error.as_ref(),
             view_entity: self.view_entity.clone(),
         };
 
@@ -206,7 +201,6 @@ impl Render for InlineReviewThreadHarness {
             is_submitting_reply: render_state.is_submitting_reply,
             reply_error: render_state.review_thread_reply_error.as_ref(),
             action_thread_id,
-            action_error: render_state.action_error.as_ref(),
             comments: comments.clone(),
             view_entity: self.view_entity.clone(),
         })
@@ -221,16 +215,13 @@ struct ReviewThreadTestState {
     is_submitting_reply: bool,
     review_thread_reply_error: Option<ReviewThreadUiError>,
     action_thread_id: Option<String>,
-    action_error: Option<ReviewThreadUiError>,
     active_comment_edit_id: Option<String>,
     comment_edit_input: Entity<TextareaState>,
     edit_body_empty: bool,
     is_submitting_edit: bool,
     review_comment_edit_error: Option<ReviewCommentUiError>,
     action_comment_id: Option<String>,
-    comment_action_error: Option<ReviewCommentUiError>,
     reaction_action: Option<ReviewReactionAction>,
-    reaction_error: Option<ReviewCommentUiError>,
 }
 
 fn review_thread() -> ReviewThread {

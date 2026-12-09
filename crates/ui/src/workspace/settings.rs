@@ -183,6 +183,9 @@ impl AppView {
         if previous.wrap_diff_lines != self.preferences.value.wrap_diff_lines {
             self.prepare_diff_display(cx);
         }
+        if !self.notification_checks_enabled() {
+            self.stop_notification_checks(cx);
+        }
         let preferences = &self.preferences.value;
         if previous.code_font_size != preferences.code_font_size
             || previous.wrap_diff_lines != preferences.wrap_diff_lines
@@ -199,9 +202,15 @@ impl AppView {
                 .background_refresh
                 .duration()
                 .unwrap_or_default(),
+            notification_interval: preferences
+                .notifications
+                .check_interval
+                .duration()
+                .unwrap_or_default(),
         });
         if previous.focused_refresh != preferences.focused_refresh
             || previous.background_refresh != preferences.background_refresh
+            || previous.notifications.check_interval != preferences.notifications.check_interval
         {
             self.tasks.clear_sync_task();
             self.ensure_sync_loop(cx);

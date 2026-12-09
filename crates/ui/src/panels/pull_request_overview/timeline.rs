@@ -11,7 +11,7 @@ use crate::{
     icons::Octicon,
     panels::{
         ReviewCommentActionsMenuState, ReviewDiffPreview,
-        people::{render_avatar, render_time_metadata},
+        people::{render_avatar, render_profile_name, render_time_metadata},
         render_review_comment_actions_menu, render_review_comment_edit_composer,
         render_review_diff_preview, render_review_reactions, render_status_pill,
         review::thread_chrome::{
@@ -27,7 +27,6 @@ use crate::{
 
 use super::model::OverviewTimelineMessage;
 use crate::panels::count_label;
-use crate::panels::render_inline_error;
 
 pub(super) struct OverviewThreadRenderState<'a> {
     pub(super) thread: &'a ReviewThread,
@@ -39,7 +38,6 @@ pub(super) struct OverviewThreadRenderState<'a> {
     pub(super) is_submitting_reply: bool,
     pub(super) reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) action_thread_id: Option<&'a str>,
-    pub(super) action_error: Option<&'a ReviewThreadUiError>,
     pub(super) diff_preview: Option<ReviewDiffPreview>,
     pub(super) mono_font_family: SharedString,
     pub(super) comments: Vec<AnyElement>,
@@ -57,7 +55,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         is_submitting_reply,
         reply_error,
         action_thread_id,
-        action_error,
         diff_preview,
         mono_font_family,
         comments,
@@ -78,7 +75,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         action_thread_id,
     );
     let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
-    let action_error = ReviewThreadUiError::message_for(action_error, &thread.id);
     let diff_preview = expanded.then_some(diff_preview).flatten();
     let (directory, file_name) = match thread.path.rsplit_once('/') {
         Some((directory, file_name)) => (Some(format!("{directory}/")), file_name.to_string()),
@@ -340,9 +336,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                         )),
                 )
             })
-            .when_some(action_error, |element, error| {
-                element.child(render_inline_error(error).px_3().pb_2())
-            })
             .into_any_element(),
         true,
         8.0,
@@ -355,14 +348,12 @@ pub(super) struct OverviewThreadCommentRenderState<'a> {
     pub(super) thread_id: &'a str,
     pub(super) markdown: AnyElement,
     pub(super) reaction_action: Option<&'a ReviewReactionAction>,
-    pub(super) reaction_error: Option<&'a ReviewCommentUiError>,
     pub(super) active_comment_edit: Option<&'a str>,
     pub(super) comment_edit_input: Entity<TextareaState>,
     pub(super) edit_body_empty: bool,
     pub(super) is_submitting_edit: bool,
     pub(super) edit_error: Option<&'a ReviewCommentUiError>,
     pub(super) action_comment_id: Option<&'a str>,
-    pub(super) action_error: Option<&'a ReviewCommentUiError>,
     pub(super) view_entity: Entity<AppView>,
 }
 
@@ -375,20 +366,16 @@ pub(super) fn render_overview_thread_comment(
         thread_id,
         markdown,
         reaction_action,
-        reaction_error,
         active_comment_edit,
         comment_edit_input,
         edit_body_empty,
         is_submitting_edit,
         edit_error,
         action_comment_id,
-        action_error,
         view_entity,
     } = state;
     let selector = format!("overview-thread-comment-{thread_id}-{index}");
-    let reaction_error = ReviewCommentUiError::message_for(reaction_error, &comment.id);
     let edit_error = ReviewCommentUiError::message_for(edit_error, &comment.id);
-    let action_error = ReviewCommentUiError::message_for(action_error, &comment.id);
     let ui_state = review_comment_ui_state(
         comment,
         active_comment_edit,
@@ -431,10 +418,11 @@ pub(super) fn render_overview_thread_comment(
                                 .items_center()
                                 .gap_1()
                                 .child(
-                                    div()
-                                        .font_semibold()
-                                        .text_color(color::text_primary())
-                                        .child(comment.author.clone()),
+                                    render_profile_name(
+                                        format!("overview-thread-comment-author-{}", comment.id),
+                                        &comment.author,
+                                    )
+                                    .font_semibold(),
                                 )
                                 .child(render_time_metadata(
                                     format!("overview-thread-comment-time-{}", comment.id),
@@ -477,17 +465,11 @@ pub(super) fn render_overview_thread_comment(
                         view_entity.clone(),
                     ))
                 })
-                .when_some(action_error, |element, error| {
-                    element.child(render_inline_error(error).pt_1())
-                })
                 .child(render_review_reactions(
                     comment,
                     reaction_action,
                     view_entity,
-                ))
-                .when_some(reaction_error, |element, error| {
-                    element.child(render_inline_error(error).pt_1())
-                }),
+                )),
         )
         .into_any_element()
 }

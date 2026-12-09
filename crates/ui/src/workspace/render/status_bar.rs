@@ -69,6 +69,9 @@ impl AppView {
             .when(!self.is_pull_request_open(), |element| {
                 element.right(render_inbox_key_hints())
             })
+            .when_some(self.render_error_log_control(cx), |element, control| {
+                element.right(control)
+            })
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })

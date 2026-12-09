@@ -161,30 +161,10 @@ impl ReviewRuntimeState {
 
     pub(crate) fn start_review_comment_action(&mut self, comment_id: String) {
         self.review_comment_action_comment_id = Some(comment_id);
-        self.review_comment_action_error = None;
     }
 
     pub(crate) fn finish_review_comment_action(&mut self) {
         self.review_comment_action_comment_id = None;
-    }
-
-    pub(crate) fn review_comment_action_error(&self) -> Option<&ReviewCommentUiError> {
-        self.review_comment_action_error.as_ref()
-    }
-
-    pub(crate) fn set_review_comment_action_error(
-        &mut self,
-        comment_id: impl Into<String>,
-        message: impl Into<String>,
-    ) {
-        self.review_comment_action_error = Some(ReviewCommentUiError {
-            comment_id: comment_id.into(),
-            message: message.into(),
-        });
-    }
-
-    pub(crate) fn clear_review_comment_action_error(&mut self) {
-        self.review_comment_action_error = None;
     }
 
     pub(crate) fn thread_action_running(&self) -> bool {
@@ -197,30 +177,10 @@ impl ReviewRuntimeState {
 
     pub(crate) fn start_review_thread_action(&mut self, thread_id: String) {
         self.review_thread_action_thread_id = Some(thread_id);
-        self.review_thread_action_error = None;
     }
 
     pub(crate) fn finish_review_thread_action(&mut self) {
         self.review_thread_action_thread_id = None;
-    }
-
-    pub(crate) fn review_thread_action_error(&self) -> Option<&ReviewThreadUiError> {
-        self.review_thread_action_error.as_ref()
-    }
-
-    pub(crate) fn set_review_thread_action_error(
-        &mut self,
-        thread_id: impl Into<String>,
-        message: impl Into<String>,
-    ) {
-        self.review_thread_action_error = Some(ReviewThreadUiError {
-            thread_id: thread_id.into(),
-            message: message.into(),
-        });
-    }
-
-    pub(crate) fn clear_review_thread_action_error(&mut self) {
-        self.review_thread_action_error = None;
     }
 
     pub(crate) fn reaction_action_running(&self) -> bool {
@@ -233,30 +193,10 @@ impl ReviewRuntimeState {
 
     pub(crate) fn start_review_reaction_action(&mut self, action: ReviewReactionAction) {
         self.review_reaction_action = Some(action);
-        self.review_reaction_error = None;
     }
 
     pub(crate) fn finish_review_reaction_action(&mut self) {
         self.review_reaction_action = None;
-    }
-
-    pub(crate) fn review_reaction_error(&self) -> Option<&ReviewCommentUiError> {
-        self.review_reaction_error.as_ref()
-    }
-
-    pub(crate) fn set_review_reaction_error(
-        &mut self,
-        comment_id: impl Into<String>,
-        message: impl Into<String>,
-    ) {
-        self.review_reaction_error = Some(ReviewCommentUiError {
-            comment_id: comment_id.into(),
-            message: message.into(),
-        });
-    }
-
-    pub(crate) fn clear_review_reaction_error(&mut self) {
-        self.review_reaction_error = None;
     }
 
     pub(crate) fn is_submitting_pending_review(&self) -> bool {
@@ -290,9 +230,7 @@ impl ReviewRuntimeState {
         self.review_thread_reply_error = None;
         self.review_comment_edit_error = None;
         self.review_comment_action_comment_id = None;
-        self.review_comment_action_error = None;
         self.review_reaction_action = None;
-        self.review_reaction_error = None;
     }
 
     pub(crate) fn clear_submission_errors(&mut self) {

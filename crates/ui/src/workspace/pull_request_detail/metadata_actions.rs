@@ -187,7 +187,7 @@ impl AppView {
                             let message = format!("Failed to {}: {error}", request.failure_label());
                             view.action_runtime
                                 .finish_pull_request_metadata_action_failure(message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 

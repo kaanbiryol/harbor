@@ -202,7 +202,7 @@ impl AppView {
         if let Some(blocker) = stack.merge_blocker() {
             self.action_runtime
                 .set_pull_request_action_error(blocker.clone());
-            self.set_status(blocker, cx);
+            self.report_error(blocker, cx);
             return;
         }
         let Some(top) = stack.top_open_pull_request() else {
@@ -259,7 +259,7 @@ impl AppView {
                             let message = format!("Stack #{stack_number}: {error}");
                             view.action_runtime
                                 .finish_pull_request_action_failure(message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
                     view.refresh_selected_pull_request_metadata_only(cx);

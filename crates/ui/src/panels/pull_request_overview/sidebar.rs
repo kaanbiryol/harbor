@@ -4,12 +4,14 @@ use crate::{
     icons::Octicon,
     panels::{
         ImmediateTooltip,
-        people::{render_avatar, render_initial_avatar},
+        people::{link_to_profile, render_avatar, render_initial_avatar},
     },
     visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
-use gpui::{AnyElement, Context, Div, IntoElement, Rgba, SharedString, div, prelude::*, px, rgb};
+use gpui::{
+    AnyElement, Context, Div, IntoElement, Rgba, SharedString, Stateful, div, prelude::*, px, rgb,
+};
 use harbor_domain::{
     Label, PullRequest, PullRequestPerson, PullRequestTeam,
     reviews::{PullRequestReviewer, ReviewerStatus, pull_request_reviewers},
@@ -190,7 +192,7 @@ fn render_wrapping_row(children: Vec<AnyElement>) -> AnyElement {
 fn render_person_chip(person: &PullRequestPerson) -> AnyElement {
     let login = person.login.clone();
     let selector = format!("pull-request-person-{login}");
-    render_person()
+    render_person_link(&login)
         .debug_selector(move || selector.clone())
         .child(render_avatar(
             &person.login,
@@ -208,7 +210,7 @@ fn render_reviewer_chip(reviewer: &PullRequestReviewer) -> AnyElement {
     let (status_label, status_icon, status_tone) = reviewer_status_presentation(reviewer.status);
     let status_colors = tone_colors(status_tone);
 
-    render_person()
+    render_person_link(&login)
         .debug_selector(move || selector.clone())
         .child(render_avatar(
             &reviewer.person.login,
@@ -285,6 +287,17 @@ fn render_chip() -> Div {
         .py_0p5()
         .text_xs()
         .text_color(color::text_secondary())
+}
+
+fn render_person_link(login: &str) -> Stateful<Div> {
+    link_to_profile(
+        render_person()
+            .id(SharedString::from(format!(
+                "pull-request-person-link-{login}"
+            )))
+            .hover(|person| person.text_color(color::accent_hover())),
+        login,
+    )
 }
 
 fn render_person() -> Div {

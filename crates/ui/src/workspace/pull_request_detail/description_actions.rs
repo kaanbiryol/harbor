@@ -215,10 +215,8 @@ impl AppView {
                                     detail_key.as_ref(),
                                     restore_body,
                                 );
-                                view.report_error(message, cx);
-                            } else {
-                                view.status = message;
                             }
+                            view.report_error(message, cx);
                         }
                     }
 

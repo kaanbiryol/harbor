@@ -284,6 +284,12 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
                 .is_some_and(|error| error.contains("Failed to approve pull request"))
         );
         assert!(view.status.contains("approval failed"));
+        assert!(
+            view.error_log
+                .entries()
+                .next()
+                .is_some_and(|entry| entry.message.contains("approval failed"))
+        );
     });
 }
 

@@ -85,7 +85,7 @@ impl AppView {
             Err(message) => {
                 self.action_runtime
                     .set_workflow_action_error(message.clone());
-                self.set_status(message, cx);
+                self.report_error(message, cx);
                 return;
             }
         };
@@ -126,7 +126,7 @@ impl AppView {
                             let message = format!("Failed to {}: {error}", request.failure_label());
                             view.action_runtime
                                 .finish_workflow_action_failure(message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 
@@ -271,7 +271,7 @@ impl AppView {
             Err(message) => {
                 self.action_runtime
                     .set_pull_request_action_error(message.clone());
-                self.set_status(message, cx);
+                self.report_error(message, cx);
                 return;
             }
         };
@@ -360,7 +360,7 @@ impl AppView {
                             let message = format!("Failed to {}: {error}", request.failure_label());
                             view.action_runtime
                                 .finish_pull_request_action_failure(message.clone());
-                            view.status = message;
+                            view.report_error(message, cx);
                         }
                     }
 

@@ -26,6 +26,10 @@ impl SyncRuntimeState {
         self.sync_states.clear();
     }
 
+    pub(crate) fn clear_target(&mut self, target: SyncTarget) {
+        self.sync_states.remove(&target);
+    }
+
     pub(crate) fn new(activity_state: ActivityState, sync_policy: SyncPolicy) -> Self {
         Self {
             activity_state,
@@ -89,6 +93,7 @@ impl SyncRuntimeState {
         let state = self.sync_states.get(&target).unwrap_or(&empty_state);
 
         self.sync_policy
+            .for_target(target)
             .decision(reason, self.activity_state, state, Utc::now())
     }
 

@@ -162,8 +162,9 @@ impl WorkflowLogView {
                         view.state
                             .navigation_jobs
                             .insert(run_id, Err(error.to_string()));
-                        view.state
-                            .apply_jobs_failure(format!("Failed to load workflow jobs: {error}"));
+                        let message = format!("Failed to load workflow jobs: {error}");
+                        view.state.apply_jobs_failure(message.clone());
+                        view.publish_error(message, cx);
                     }
                 }
                 cx.notify();
@@ -202,7 +203,9 @@ impl WorkflowLogView {
                     Err(error) => {
                         let message = workflow_log_error_message(&error);
                         view.state.apply_log_failure(message.clone());
-                        view.status = message;
+                        view.publish_error(message, cx);
+                        cx.notify();
+                        return;
                     }
                 }
 
@@ -351,7 +354,11 @@ impl WorkflowLogView {
                         view.status = "Logs copied".into();
                     }
                     Ok(None) => view.status = "Logs downloaded".into(),
-                    Err(error) => view.status = format!("Failed to download logs: {error}"),
+                    Err(error) => {
+                        view.publish_error(format!("Failed to download logs: {error}"), cx);
+                        cx.notify();
+                        return;
+                    }
                 }
                 view.publish(cx);
                 cx.notify();

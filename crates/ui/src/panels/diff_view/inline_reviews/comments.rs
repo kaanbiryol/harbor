@@ -9,7 +9,6 @@ use crate::{
     workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, review_comment_pending_sync},
 };
 
-use crate::panels::render_inline_error;
 use crate::panels::{
     ReviewCommentActionsMenuState, render_review_comment_actions_menu,
     render_review_comment_edit_composer, render_review_reactions, review_comment_action_visibility,
@@ -23,9 +22,7 @@ pub(in crate::panels::diff_view) struct ReviewCommentListRenderState<'a> {
     pub(in crate::panels::diff_view) is_submitting_edit: bool,
     pub(in crate::panels::diff_view) edit_error: Option<&'a ReviewCommentUiError>,
     pub(in crate::panels::diff_view) action_comment_id: Option<&'a str>,
-    pub(in crate::panels::diff_view) comment_action_error: Option<&'a ReviewCommentUiError>,
     pub(in crate::panels::diff_view) reaction_action: Option<&'a ReviewReactionAction>,
-    pub(in crate::panels::diff_view) reaction_error: Option<&'a ReviewCommentUiError>,
     pub(in crate::panels::diff_view) view_entity: Entity<AppView>,
 }
 
@@ -40,9 +37,7 @@ pub(super) struct ReviewCommentRenderState<'a> {
     review_comment_edit_input: Entity<TextareaState>,
     edit_body_empty: bool,
     edit_error: Option<String>,
-    action_error: Option<String>,
     reaction_action: Option<&'a ReviewReactionAction>,
-    reaction_error: Option<String>,
     view_entity: Entity<AppView>,
 }
 
@@ -72,10 +67,6 @@ impl<'a> ReviewCommentRenderState<'a> {
             list_state.action_comment_id,
         );
         let edit_error = ReviewCommentUiError::message_for(list_state.edit_error, &comment.id);
-        let action_error =
-            ReviewCommentUiError::message_for(list_state.comment_action_error, &comment.id);
-        let reaction_error =
-            ReviewCommentUiError::message_for(list_state.reaction_error, &comment.id);
 
         Self {
             comment,
@@ -88,9 +79,7 @@ impl<'a> ReviewCommentRenderState<'a> {
             review_comment_edit_input: list_state.review_comment_edit_input.clone(),
             edit_body_empty: list_state.edit_body_empty,
             edit_error,
-            action_error,
             reaction_action: list_state.reaction_action,
-            reaction_error,
             view_entity: list_state.view_entity.clone(),
         }
     }
@@ -108,9 +97,7 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
         review_comment_edit_input,
         edit_body_empty,
         edit_error,
-        action_error,
         reaction_action,
-        reaction_error,
         view_entity,
     } = state;
     let comment_id = comment.id.clone();
@@ -229,13 +216,7 @@ pub(super) fn render_review_comment_inline(state: ReviewCommentRenderState<'_>) 
                     comment,
                     reaction_action,
                     view_entity.clone(),
-                ))
-                .when_some(action_error, |element, error| {
-                    element.child(render_inline_error(error).pt_1())
-                })
-                .when_some(reaction_error, |element, error| {
-                    element.child(render_inline_error(error).pt_1())
-                }),
+                )),
         )
         .into_any_element()
 }

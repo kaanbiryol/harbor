@@ -2,6 +2,7 @@ mod account;
 mod changed_files;
 mod checks;
 mod detail;
+mod error_log;
 mod inbox;
 mod inbox_ui;
 mod notification;
@@ -20,6 +21,7 @@ pub(crate) use account::AccountState;
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
+pub(crate) use error_log::ErrorLog;
 pub(crate) use inbox::{
     PullRequestInboxPagination, PullRequestInboxState, PullRequestRowEnrichmentKey,
 };

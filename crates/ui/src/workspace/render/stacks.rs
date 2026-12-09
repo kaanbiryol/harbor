@@ -380,19 +380,6 @@ impl AppView {
                             })),
                     ),
             )
-            .when_some(
-                self.action_runtime.pull_request_action_error(),
-                |element, error| {
-                    element.child(
-                        div()
-                            .px_3()
-                            .pb_2()
-                            .text_xs()
-                            .text_color(color::danger())
-                            .child(error.to_string()),
-                    )
-                },
-            )
     }
 
     fn render_stack_blocker(

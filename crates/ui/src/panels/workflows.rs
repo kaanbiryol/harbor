@@ -38,7 +38,6 @@ pub(crate) struct ActionsPanelRenderInput<'a> {
     pub(crate) selected_pr_workflow_runs: &'a [WorkflowRun],
     pub(crate) selected_pr_workflows_loading: bool,
     pub(crate) selected_pr_workflows_error: Option<&'a str>,
-    pub(crate) action_error: Option<&'a str>,
     pub(crate) running_action: Option<WorkflowAction>,
     pub(crate) workflow_list_state: ListState,
     pub(crate) run_list_state: ListState,
@@ -65,7 +64,6 @@ pub(crate) fn render_actions_panel(
         selected_pr_workflow_runs,
         selected_pr_workflows_loading,
         selected_pr_workflows_error,
-        action_error,
         running_action,
         workflow_list_state,
         run_list_state,
@@ -98,7 +96,6 @@ pub(crate) fn render_actions_panel(
                     selected_pr_workflow_runs,
                     selected_pr_workflows_loading,
                     selected_pr_workflows_error,
-                    action_error,
                     running_action,
                     cx,
                 ))
@@ -141,7 +138,6 @@ fn render_selected_pull_request_workflow_actions(
     workflow_runs: &[WorkflowRun],
     is_loading: bool,
     error: Option<&str>,
-    action_error: Option<&str>,
     running_action: Option<WorkflowAction>,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
@@ -241,9 +237,6 @@ fn render_selected_pull_request_workflow_actions(
             ))
         })
         .when_some(error.map(str::to_string), |element, error| {
-            element.child(render_error_panel_card(error))
-        })
-        .when_some(action_error.map(str::to_string), |element, error| {
             element.child(render_error_panel_card(error))
         })
 }

@@ -69,10 +69,11 @@ impl OctocrabTransport {
                 None,
                 move || {
                     Box::pin(async move {
-                        let response = if method == Method::PUT {
-                            client._put(path, Some(&body)).await
-                        } else {
-                            client._post(path, Some(&body)).await
+                        let response = match method {
+                            Method::PUT => client._put(path, Some(&body)).await,
+                            Method::PATCH => client._patch(path, Some(&body)).await,
+                            Method::DELETE => client._delete(path, Some(&body)).await,
+                            _ => client._post(path, Some(&body)).await,
                         }
                         .map_err(map_octocrab_error)?;
                         octocrab_response(response).await
@@ -151,6 +152,15 @@ impl GitHubTransport for OctocrabTransport {
 
     async fn rest_put(&self, path: &str, body: Value) -> Result<Value> {
         self.rest_write(Method::PUT, path, body).await
+    }
+
+    async fn rest_patch(&self, path: &str, body: Value) -> Result<Value> {
+        self.rest_write(Method::PATCH, path, body).await
+    }
+
+    async fn rest_delete(&self, path: &str) -> Result<Value> {
+        self.rest_write(Method::DELETE, path, Value::Object(Default::default()))
+            .await
     }
 
     async fn workflow_run_log(

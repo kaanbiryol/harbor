@@ -24,6 +24,8 @@ pub(super) struct RecordingTransport {
     pub(super) posts: Arc<Mutex<Vec<(String, Value)>>>,
     pub(super) puts: Arc<Mutex<Vec<(String, Value)>>>,
     pub(super) put_response: Arc<Mutex<Option<Value>>>,
+    pub(super) patches: Arc<Mutex<Vec<(String, Value)>>>,
+    pub(super) deletes: Arc<Mutex<Vec<String>>>,
     pub(super) graphql_calls: Arc<Mutex<Vec<(String, Value)>>>,
     pub(super) graphql_responses: Arc<Mutex<Vec<Value>>>,
     pub(super) graphql_response: Arc<Mutex<Option<Value>>>,
@@ -101,6 +103,22 @@ impl GitHubTransport for RecordingTransport {
             .lock()
             .expect("posts mutex should not be poisoned")
             .push((path.to_string(), body));
+        Ok(Value::Null)
+    }
+
+    async fn rest_patch(&self, path: &str, body: Value) -> Result<Value> {
+        self.patches
+            .lock()
+            .expect("patches mutex should not be poisoned")
+            .push((path.to_string(), body));
+        Ok(Value::Null)
+    }
+
+    async fn rest_delete(&self, path: &str) -> Result<Value> {
+        self.deletes
+            .lock()
+            .expect("deletes mutex should not be poisoned")
+            .push(path.to_string());
         Ok(Value::Null)
     }
 

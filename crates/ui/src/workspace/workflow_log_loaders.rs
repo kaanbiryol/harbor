@@ -51,7 +51,10 @@ impl AppView {
                 view.selected
                     .detail
                     .restore_workflow_jobs(update.jobs.clone());
-                view.status = update.status.clone();
+                match &update.error {
+                    Some(error) => view.report_error(error.clone(), cx),
+                    None => view.status = update.status.clone(),
+                }
                 view.cache_current_pull_request_detail_snapshot();
                 cx.notify();
             },

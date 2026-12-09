@@ -8,7 +8,7 @@ use crate::{
     icons::Octicon,
     panels::{
         count_label,
-        people::{render_avatar, render_time_metadata},
+        people::{render_avatar, render_profile_name, render_time_metadata},
         render_status_pill,
     },
     visual::{Tone, color, font, tone_colors},
@@ -101,10 +101,8 @@ pub(super) fn render_overview_opened_event(pr: &PullRequest) -> Option<AnyElemen
             .text_sm()
             .text_color(color::text_muted())
             .child(
-                div()
-                    .font_medium()
-                    .text_color(color::text_primary())
-                    .child(pr.author.clone()),
+                render_profile_name(format!("overview-opened-author-{}", pr.number), &pr.author)
+                    .font_medium(),
             )
             .child("opened this pull request")
             .child("·")
@@ -216,10 +214,11 @@ pub(super) fn render_overview_comment_event(
                     .border_color(color::border_subtle())
                     .text_xs()
                     .child(
-                        div()
-                            .font_semibold()
-                            .text_color(color::text_primary())
-                            .child(comment.author.clone()),
+                        render_profile_name(
+                            format!("overview-comment-author-{}", comment.id),
+                            &comment.author,
+                        )
+                        .font_semibold(),
                     )
                     .child(div().text_color(color::text_muted()).child("commented"))
                     .child(render_time_metadata(
@@ -277,10 +276,11 @@ pub(super) fn render_overview_review_event(
                             .gap_1()
                             .text_xs()
                             .child(
-                                div()
-                                    .font_semibold()
-                                    .text_color(color::text_primary())
-                                    .child(review.author.clone()),
+                                render_profile_name(
+                                    format!("overview-review-author-{}", review.id),
+                                    &review.author,
+                                )
+                                .font_semibold(),
                             )
                             .child(div().text_color(color::text_secondary()).child(action))
                             .map(|element| match review.submitted_at {

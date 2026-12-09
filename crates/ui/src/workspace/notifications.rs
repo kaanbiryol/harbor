@@ -1,5 +1,9 @@
 use chrono::Utc;
-use harbor_domain::{PullRequest, RepoId};
+use harbor_domain::{
+    PullRequest, RepoId,
+    notifications::{NotificationSubject, NotificationThread},
+};
+use harbor_github::{ConditionalFetch, GitHubError};
 use harbor_sync::{
     PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_involved_pull_request_changes,
 };
@@ -17,6 +21,7 @@ use crate::workspace::{
 };
 
 const GROUPED_NOTIFICATION_PULL_REQUEST_LIMIT: usize = 3;
+const GROUPED_MENTION_LIMIT: usize = 3;
 const VIEW_CHECKS_ACTION: &str = "view-checks";
 const OPEN_ON_GITHUB_ACTION: &str = "open-on-github";
 
@@ -147,6 +152,69 @@ impl HarborNotification {
     }
 }
 
+/// Returns the notification and, for mentions outside pull requests, the page a click opens.
+pub(crate) fn mention_notification(
+    threads: &[NotificationThread],
+) -> Option<(HarborNotification, Option<String>)> {
+    let tag = SharedString::from(mention_key(threads.first()?));
+    match threads {
+        [thread] => {
+            let pull_request = match thread.subject {
+                NotificationSubject::PullRequest(number) => Some(NotificationPullRequest {
+                    repo: thread.repo.clone(),
+                    number,
+                    failed_checks: false,
+                }),
+                NotificationSubject::Issue(_) | NotificationSubject::Other => None,
+            };
+            let url = pull_request.is_none().then(|| thread.html_url());
+            Some((
+                HarborNotification {
+                    tag,
+                    summary: format!("You were mentioned in {}", mention_subject(thread)),
+                    body: thread.title.clone(),
+                    pull_request,
+                },
+                url,
+            ))
+        }
+        threads => {
+            let mut lines = threads
+                .iter()
+                .take(GROUPED_MENTION_LIMIT)
+                .map(|thread| format!("{}: {}", mention_subject(thread), thread.title))
+                .collect::<Vec<_>>();
+            let remaining = threads.len().saturating_sub(GROUPED_MENTION_LIMIT);
+            if remaining > 0 {
+                lines.push(format!("and {remaining} more"));
+            }
+            Some((
+                HarborNotification {
+                    tag,
+                    summary: format!("{} new mentions", threads.len()),
+                    body: lines.join("\n"),
+                    pull_request: None,
+                },
+                None,
+            ))
+        }
+    }
+}
+
+// A thread keeps its id across comments, so the update time tells a new mention apart.
+fn mention_key(thread: &NotificationThread) -> String {
+    format!("mention:{}:{}", thread.id, thread.updated_at.timestamp())
+}
+
+fn mention_subject(thread: &NotificationThread) -> String {
+    match thread.subject {
+        NotificationSubject::PullRequest(number) | NotificationSubject::Issue(number) => {
+            format!("{}#{number}", thread.repo.name)
+        }
+        NotificationSubject::Other => thread.repo.full_name(),
+    }
+}
+
 impl AppView {
     pub(crate) fn handle_pull_request_change_events(
         &mut self,
@@ -172,7 +240,52 @@ impl AppView {
         let Some(notification) = HarborNotification::from_pull_request_changes(&events) else {
             return;
         };
+        self.show_notification(notification, None, cx);
+    }
 
+    /// Marks mentions as seen even when no notification is shown, so they don't appear later.
+    fn handle_notification_threads(
+        &mut self,
+        threads: Vec<NotificationThread>,
+        notify: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let mentions = threads
+            .into_iter()
+            .filter(|thread| {
+                thread.is_mention()
+                    && self
+                        .account
+                        .notification_state
+                        .notification_dedupe
+                        .insert(mention_key(thread))
+            })
+            .collect::<Vec<_>>();
+        let preferences = &self.preferences.value.notifications;
+        if !notify
+            || !self.sync_runtime.is_background()
+            || !preferences.enabled
+            || !preferences.mentions
+        {
+            return;
+        }
+        if let Some((notification, url)) = mention_notification(&mentions) {
+            self.show_notification(notification, url, cx);
+        }
+    }
+
+    fn show_notification(
+        &mut self,
+        notification: HarborNotification,
+        url: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(url) = url {
+            self.account
+                .notification_state
+                .url_targets
+                .insert(notification.tag.clone(), url);
+        }
         let actions = notification
             .pull_request
             .as_ref()
@@ -199,17 +312,25 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let checked_at = Utc::now();
         let notifications_enabled = self.preferences.value.notifications.enabled;
+        let state = &self.account.notification_state;
+        let check_inbox = !state.notification_inbox_unavailable;
+        let inbox_validator = state.notification_inbox_validator.clone();
         self.mark_sync_attempt(SyncTarget::InvolvedPullRequests);
         self.account.notification_state.involved_check_task =
             Some(cx.spawn(async move |this, cx| {
-                let (involved, review_requests) = cx
+                let (involved, review_requests, inbox) = cx
                     .background_spawn(async move {
                         let involved = if notifications_enabled {
                             Some(github_api.list_involved_pull_requests().await)
                         } else {
                             None
                         };
-                        (involved, github_api.count_review_requests().await)
+                        let inbox = if check_inbox {
+                            Some(github_api.list_notifications(inbox_validator).await)
+                        } else {
+                            None
+                        };
+                        (involved, github_api.count_review_requests().await, inbox)
                     })
                     .await;
                 this.update_in_session_or_log(
@@ -238,6 +359,9 @@ impl AppView {
                             }
                             None => {}
                         }
+                        if let Some(inbox) = inbox {
+                            view.apply_notification_inbox(inbox, cx);
+                        }
                         if failed {
                             view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
                         } else {
@@ -246,6 +370,38 @@ impl AppView {
                     },
                 );
             }));
+    }
+
+    pub(crate) fn apply_notification_inbox(
+        &mut self,
+        inbox: harbor_github::Result<ConditionalFetch<Vec<NotificationThread>>>,
+        cx: &mut Context<Self>,
+    ) {
+        let state = &mut self.account.notification_state;
+        match inbox {
+            Ok(ConditionalFetch::Modified { value, validator }) => {
+                let notify = state.mentions_baseline_set;
+                state.mentions_baseline_set = true;
+                state.notification_inbox_validator = validator;
+                state.inbox_threads = Some(value.clone());
+                self.handle_notification_threads(value, notify, cx);
+                cx.notify();
+            }
+            Ok(ConditionalFetch::NotModified { validator }) => {
+                if validator.is_some() {
+                    state.notification_inbox_validator = validator;
+                }
+            }
+            Err(GitHubError::Http {
+                status: 403 | 404, ..
+            }) => {
+                state.notification_inbox_unavailable = true;
+                state.inbox_threads = None;
+                cx.notify();
+                tracing::info!("this sign-in cannot read GitHub notifications; mentions are off");
+            }
+            Err(error) => tracing::warn!(%error, "notification inbox check failed"),
+        }
     }
 
     /// Also runs on render, so clearing the count on sign-out clears the badge.
@@ -311,6 +467,10 @@ impl AppView {
         action_id: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        if let Some(url) = self.account.notification_state.url_targets.remove(tag) {
+            cx.open_url(&url);
+            return;
+        }
         let Some(target) = self.account.notification_state.click_targets.remove(tag) else {
             cx.activate(true);
             return;
@@ -320,7 +480,16 @@ impl AppView {
             cx.open_url(&target.url());
             return;
         }
+        self.open_pull_request_target(target, view_checks, cx);
+    }
 
+    /// Opens the pull request in Harbor when its details are known, otherwise on GitHub.
+    pub(crate) fn open_pull_request_target(
+        &mut self,
+        target: NotificationPullRequest,
+        view_checks: bool,
+        cx: &mut Context<Self>,
+    ) {
         let loaded_index = self
             .pull_request_inbox
             .pull_requests

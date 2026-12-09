@@ -117,7 +117,9 @@ impl AppView {
     }
 
     fn sync_decision(&self, target: SyncTarget, reason: SyncReason) -> SyncDecision {
-        let interval = if self.sync_runtime.is_background() {
+        let interval = if target == SyncTarget::InvolvedPullRequests {
+            self.preferences.value.notifications.check_interval
+        } else if self.sync_runtime.is_background() {
             self.preferences.value.background_refresh
         } else {
             self.preferences.value.focused_refresh

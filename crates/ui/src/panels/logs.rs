@@ -18,17 +18,12 @@ use crate::{
     workflow_logs::WorkflowLogView,
 };
 
-use super::render_error_panel_card;
-
 pub(crate) fn render_logs_panel(
     view: &WorkflowLogView,
     cx: &mut Context<WorkflowLogView>,
 ) -> impl IntoElement {
     let all_skipped = all_jobs_skipped(&view.jobs);
     render_log_header(view, all_skipped, cx)
-        .when_some(view.state.error(), |element, error| {
-            element.child(render_error_panel_card(error.to_string()))
-        })
         .children(render_log_toolbar(view, all_skipped, cx))
         .child(
             div()
@@ -388,13 +383,11 @@ fn render_log_output(
             )
         })
         .when(
-            line_count == 0
-                && !waiting_for_runs
-                && !state.is_loading()
-                && !state.is_filtering
-                && state.error().is_none(),
+            line_count == 0 && !waiting_for_runs && !state.is_loading() && !state.is_filtering,
             |element| {
-                let (title, description) = if run.is_none() {
+                let (title, description) = if let Some(error) = state.error() {
+                    ("Logs unavailable", error)
+                } else if run.is_none() {
                     (
                         "No workflow run available",
                         "No workflow run was found for this pull request head.",
@@ -449,7 +442,7 @@ fn render_log_output(
                                 .max_w(px(320.))
                                 .text_xs()
                                 .text_color(color::text_muted())
-                                .child(description),
+                                .child(description.to_string()),
                         ),
                 )
             },

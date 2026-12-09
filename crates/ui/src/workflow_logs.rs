@@ -26,6 +26,8 @@ pub(crate) struct WorkflowLogUpdate {
     pub(crate) chunk: Option<Arc<LogChunk>>,
     pub(crate) jobs: Arc<Vec<WorkflowJob>>,
     pub(crate) status: String,
+    /// Set when this update reports a failure, so the workspace can raise it as a toast.
+    pub(crate) error: Option<String>,
 }
 
 impl EventEmitter<WorkflowLogUpdate> for WorkflowLogView {}
@@ -98,10 +100,20 @@ impl WorkflowLogView {
     }
 
     fn publish(&self, cx: &mut Context<Self>) {
+        self.emit_update(None, cx);
+    }
+
+    fn publish_error(&mut self, message: String, cx: &mut Context<Self>) {
+        self.status = message.clone();
+        self.emit_update(Some(message), cx);
+    }
+
+    fn emit_update(&self, error: Option<String>, cx: &mut Context<Self>) {
         cx.emit(WorkflowLogUpdate {
             chunk: self.state.shared_chunk(),
             jobs: self.jobs.clone(),
             status: self.status.clone(),
+            error,
         });
     }
 }

@@ -87,6 +87,7 @@ impl ActionStatus {
         matches!(self, Self::Running)
     }
 
+    #[cfg(test)]
     fn error(&self) -> Option<&str> {
         match self {
             Self::Failed(error) => Some(error),
@@ -115,6 +116,7 @@ impl ActionRuntimeState {
         self.workflow_action_kind
     }
 
+    #[cfg(test)]
     pub(crate) fn workflow_action_error(&self) -> Option<&str> {
         self.workflow_action.error()
     }
@@ -147,6 +149,7 @@ impl ActionRuntimeState {
         self.pull_request_action_kind
     }
 
+    #[cfg(test)]
     pub(crate) fn pull_request_action_error(&self) -> Option<&str> {
         self.pull_request_action.error()
     }
@@ -175,6 +178,7 @@ impl ActionRuntimeState {
         self.pull_request_description_action.is_running()
     }
 
+    #[cfg(test)]
     pub(crate) fn pull_request_description_action_error(&self) -> Option<&str> {
         self.pull_request_description_action.error()
     }
@@ -202,10 +206,12 @@ impl ActionRuntimeState {
         self.pull_request_metadata_action.is_running()
     }
 
+    #[cfg(test)]
     pub(crate) fn pull_request_metadata_action_error(&self) -> Option<&str> {
         self.pull_request_metadata_action.error()
     }
 
+    #[cfg(test)]
     pub(crate) fn pull_request_metadata_field(&self) -> Option<PullRequestMetadataField> {
         self.pull_request_metadata_field
     }

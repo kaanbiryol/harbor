@@ -135,12 +135,18 @@ impl AppView {
                     .gap_3()
                     .pr_2()
                     .child(left_controls)
-                    .child(div().flex().items_center().gap_2().when(
-                        show_auth_control,
-                        |element| {
-                            element.child(self.render_github_auth_control(Anchor::TopRight, cx))
-                        },
-                    )),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when(show_auth_control, |element| {
+                                element.child(self.render_github_auth_control(Anchor::TopRight, cx))
+                            })
+                            .when(!show_auth_control, |element| {
+                                element.children(self.render_notification_inbox_control(cx))
+                            }),
+                    ),
             )
     }
 }

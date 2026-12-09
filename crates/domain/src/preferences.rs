@@ -188,24 +188,29 @@ impl Default for InboxLayout {
 #[serde(default)]
 pub struct NotificationPreferences {
     pub enabled: bool,
+    /// Runs on its own timer so notifications stay quick while the inbox refreshes rarely.
+    pub check_interval: RefreshInterval,
     pub checks_failed: bool,
     pub checks_passed: bool,
     pub approvals: bool,
     pub changes_requested: bool,
     pub review_activity: bool,
     pub pull_request_updates: bool,
+    pub mentions: bool,
 }
 
 impl Default for NotificationPreferences {
     fn default() -> Self {
         Self {
             enabled: true,
+            check_interval: RefreshInterval::OneMinute,
             checks_failed: true,
             checks_passed: true,
             approvals: true,
             changes_requested: true,
             review_activity: true,
             pull_request_updates: true,
+            mentions: true,
         }
     }
 }

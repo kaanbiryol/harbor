@@ -14,7 +14,6 @@ use crate::{
 
 use super::{model::*, timeline::*};
 use crate::panels::people::render_avatar;
-use crate::panels::render_inline_error;
 
 impl AppView {
     pub(super) fn ensure_overview_markdown_state(
@@ -239,7 +238,6 @@ impl AppView {
         let reply_body_empty = reply_input.read(cx).value().trim().is_empty();
 
         let reaction_action = self.review_state.review_reaction_action().cloned();
-        let reaction_error = self.review_state.review_reaction_error().cloned();
         let active_comment_edit = self
             .review_state
             .review_composer_state
@@ -257,7 +255,6 @@ impl AppView {
             .review_state
             .review_comment_action_comment_id()
             .map(str::to_string);
-        let action_error = self.review_state.review_comment_action_error().cloned();
         let view_entity = cx.entity().clone();
         // Collapsed threads show only a summary, so skip the diff search and markdown work
         // that scrolling past them would otherwise repeat every frame.
@@ -295,14 +292,12 @@ impl AppView {
                     thread_id: &thread.id,
                     markdown,
                     reaction_action: reaction_action.as_ref(),
-                    reaction_error: reaction_error.as_ref(),
                     active_comment_edit: active_comment_edit.as_deref(),
                     comment_edit_input: comment_edit_input.clone(),
                     edit_body_empty,
                     is_submitting_edit,
                     edit_error: edit_error.as_ref(),
                     action_comment_id: action_comment_id.as_deref(),
-                    action_error: action_error.as_ref(),
                     view_entity: view_entity.clone(),
                 })
             })
@@ -321,7 +316,6 @@ impl AppView {
             is_submitting_reply: self.review_state.is_submitting_review_thread_reply(),
             reply_error: self.review_state.review_thread_reply_error(),
             action_thread_id: self.review_state.review_thread_action_thread_id(),
-            action_error: self.review_state.review_thread_action_error(),
             diff_preview,
             mono_font_family: cx.theme().mono_font_family.clone(),
             comments,
@@ -338,10 +332,6 @@ impl AppView {
         let input_empty = input.read(cx).value().trim().is_empty();
         let action_running = self.action_runtime.pull_request_action_kind()
             == Some(crate::actions::PullRequestActionKind::Comment);
-        let action_error = self
-            .action_runtime
-            .pull_request_action_error()
-            .map(str::to_string);
         let commenter = self.account.login.as_deref().unwrap_or(pr.author.as_str());
 
         // The avatar lines up with the one-line box and stays there as the box grows.
@@ -397,9 +387,6 @@ impl AppView {
                                 }),
                         ),
                 )
-                .when_some(action_error, |element, error| {
-                    element.child(render_inline_error(error))
-                })
                 .into_any_element(),
             true,
             (COMPOSER_MIN_HEIGHT - COMPOSER_AVATAR_SIZE) / 2.0,

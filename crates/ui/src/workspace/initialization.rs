@@ -325,6 +325,7 @@ impl AppView {
             header_copy: Default::default(),
             status,
             pending_error_toasts: Vec::new(),
+            error_log: Default::default(),
             _subscriptions: subscriptions,
         };
 

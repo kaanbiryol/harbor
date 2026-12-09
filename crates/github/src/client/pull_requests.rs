@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use futures::future::try_join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    RepoId, preferences::InboxSections,
+    RepoId,
+    notifications::{NotificationThread, NotificationThreadAction},
+    preferences::InboxSections,
 };
 use serde_json::json;
 
@@ -154,6 +156,53 @@ where
             )
             .await?;
         pull_request_page(dto::pull_request_search_page_from_graphql_value(response)?)
+    }
+
+    /// The most recent threads in the viewer's notification inbox, read ones included. A
+    /// matching `validator` makes GitHub answer 304, which does not count against the rate limit.
+    pub async fn list_notifications(
+        &self,
+        validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
+        let query = [("all", "true"), ("per_page", "50")];
+        match self
+            .transport
+            .rest_get_conditional("/notifications", &query, validator.as_ref())
+            .await?
+        {
+            ConditionalFetch::NotModified { validator } => {
+                Ok(ConditionalFetch::NotModified { validator })
+            }
+            ConditionalFetch::Modified { value, validator } => Ok(ConditionalFetch::Modified {
+                value: dto::notification_threads_from_value(value)?,
+                validator,
+            }),
+        }
+    }
+
+    pub async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()> {
+        let path = format!("/notifications/threads/{thread_id}");
+        match action {
+            NotificationThreadAction::MarkRead => self.transport.rest_patch(&path, json!({})).await,
+            NotificationThreadAction::MarkDone => self.transport.rest_delete(&path).await,
+            NotificationThreadAction::Unsubscribe => {
+                self.transport
+                    .rest_delete(&format!("{path}/subscription"))
+                    .await
+            }
+        }?;
+        Ok(())
+    }
+
+    pub async fn mark_all_notifications_read(&self) -> Result<()> {
+        self.transport
+            .rest_put("/notifications", json!({ "read": true }))
+            .await?;
+        Ok(())
     }
 
     /// Open pull requests in any repository that request the viewer's review.
