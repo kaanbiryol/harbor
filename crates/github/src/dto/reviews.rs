@@ -6,7 +6,7 @@ use harbor_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{ApiUser, GraphQlPageInfo};
+use super::{ApiUser, GraphQlConnection, from_json};
 use crate::{GitHubError, Result};
 
 #[derive(Debug, Deserialize)]
@@ -53,33 +53,7 @@ struct GraphQlReviewThreadsRepository {
 #[derive(Debug, Deserialize)]
 struct GraphQlReviewThreadsPullRequest {
     #[serde(rename = "reviewThreads")]
-    review_threads: GraphQlReviewThreadConnection,
-}
-
-#[derive(Debug, Deserialize)]
-struct GraphQlReviewThreadConnection {
-    #[serde(default)]
-    nodes: Vec<Option<GraphQlReviewThread>>,
-    #[serde(default, rename = "pageInfo")]
-    page_info: GraphQlPageInfo,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(bound(deserialize = "T: Deserialize<'de>"))]
-struct GraphQlConnection<T> {
-    #[serde(default)]
-    nodes: Vec<Option<T>>,
-    #[serde(default, rename = "pageInfo")]
-    page_info: GraphQlPageInfo,
-}
-
-impl<T> Default for GraphQlConnection<T> {
-    fn default() -> Self {
-        Self {
-            nodes: Vec::new(),
-            page_info: GraphQlPageInfo::default(),
-        }
-    }
+    review_threads: GraphQlConnection<GraphQlReviewThread>,
 }
 
 pub(crate) struct ReviewThreadsPage {
@@ -201,8 +175,7 @@ struct GraphQlReactionUsers {
 }
 
 pub fn pull_request_reviews_from_value(value: Value) -> Result<Vec<PullRequestReview>> {
-    let reviews: Vec<ApiPullRequestReview> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let reviews: Vec<ApiPullRequestReview> = from_json(value)?;
 
     Ok(reviews
         .into_iter()
@@ -211,8 +184,7 @@ pub fn pull_request_reviews_from_value(value: Value) -> Result<Vec<PullRequestRe
 }
 
 pub fn pull_request_comments_from_value(value: Value) -> Result<Vec<PullRequestComment>> {
-    let comments: Vec<ApiPullRequestComment> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let comments: Vec<ApiPullRequestComment> = from_json(value)?;
 
     Ok(comments
         .into_iter()
@@ -226,8 +198,7 @@ pub(crate) fn review_threads_from_graphql_value(value: Value) -> Result<Vec<Revi
 }
 
 pub(crate) fn review_threads_page_from_graphql_value(value: Value) -> Result<ReviewThreadsPage> {
-    let response: GraphQlReviewThreadsResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: GraphQlReviewThreadsResponse = from_json(value)?;
     let data = response
         .data
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
@@ -266,8 +237,7 @@ pub(crate) fn review_thread_comments_page_from_graphql_value(
     value: Value,
     cursor: &ReviewThreadCommentCursor,
 ) -> Result<ReviewThreadCommentsPage> {
-    let response: GraphQlReviewThreadCommentsResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: GraphQlReviewThreadCommentsResponse = from_json(value)?;
     let data = response
         .data
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;

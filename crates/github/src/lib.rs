@@ -5,13 +5,18 @@ mod session;
 mod transport;
 
 use client::GitHubClient;
-pub use client::{
+pub use harbor_domain::pages::{
     OpenPullRequestSections, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
     RepositoryList, WorkflowRunPage,
 };
 pub use session::GitHubSession;
-pub use transport::{GhCliTransport, GitHubDeviceFlow, start_oauth_device_flow};
-use transport::{GitHubTransport, GitHubTransportSource, OctocrabTransport};
+use transport::{GhCliTransport, GitHubTransport, GitHubTransportSource, OctocrabTransport};
+pub use transport::{GitHubDeviceFlow, start_oauth_device_flow};
+
+/// Checks that the GitHub CLI is installed and signed in.
+pub async fn gh_cli_preflight() -> Result<()> {
+    GhCliTransport::default().preflight().await
+}
 
 pub type Result<T> = std::result::Result<T, GitHubError>;
 
@@ -52,6 +57,18 @@ pub enum ConditionalFetch<T> {
     NotModified {
         validator: Option<HttpCacheValidator>,
     },
+}
+
+impl<T> ConditionalFetch<T> {
+    pub fn try_map<U>(self, map: impl FnOnce(T) -> Result<U>) -> Result<ConditionalFetch<U>> {
+        match self {
+            Self::Modified { value, validator } => Ok(ConditionalFetch::Modified {
+                value: map(value)?,
+                validator,
+            }),
+            Self::NotModified { validator } => Ok(ConditionalFetch::NotModified { validator }),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,8 +125,8 @@ pub enum GitHubError {
     Mapping(String),
 }
 pub use api::{
-    GitHubApi, GitHubAuthApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
-    GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi, GitHubWorkflowApi,
-    GitHubWorkflowMutationApi, PullRequestCiSource, PullRequestContentSource,
+    GitHubApi, GitHubAuthApi, GitHubNotificationApi, GitHubPullRequestApi,
+    GitHubPullRequestMutationApi, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
+    GitHubWorkflowApi, GitHubWorkflowMutationApi, PullRequestCiSource, PullRequestContentSource,
     PullRequestInboxSource,
 };

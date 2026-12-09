@@ -1,9 +1,8 @@
 use crate::gpui_component::ActiveTheme;
 use gpui::{AppContext, Context, ScrollStrategy};
 use harbor_domain::DiffFile;
-use harbor_sync::{
-    StorageError, SyncTarget, refresh_pull_request_files, refresh_pull_request_metadata,
-};
+use harbor_storage::StorageError;
+use harbor_sync::{SyncTarget, refresh_pull_request_files, refresh_pull_request_metadata};
 
 use crate::{
     diff::{ParsedDiff, parse_files},

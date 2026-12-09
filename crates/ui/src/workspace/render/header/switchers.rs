@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::collections::HashSet;
 
 use crate::gpui_component::{
@@ -69,22 +70,21 @@ impl AppView {
         Popover::new("repository-switcher-popover")
             .appearance(false)
             .anchor(Anchor::TopLeft)
-            .open(!repository_switcher_disabled && self.repository_state.repository_switcher_open)
+            .open(
+                !repository_switcher_disabled && self.is_overlay_open(Overlay::RepositorySwitcher),
+            )
             .on_open_change({
                 let view = view.clone();
                 move |open, window, cx| {
                     view.update(cx, |view, cx| {
                         if view.github_auth_gate_visible() {
-                            view.repository_state.repository_switcher_open = false;
+                            view.close_overlay(Overlay::RepositorySwitcher);
                             cx.notify();
                             return;
                         }
 
-                        view.repository_state.repository_switcher_open = *open;
+                        view.set_overlay_open(Overlay::RepositorySwitcher, *open);
                         if *open {
-                            view.inbox_ui.search_open = false;
-                            view.inbox_ui.filter_popover_open = false;
-                            view.file_filter_popover_open = false;
                             view.status = "Repository search opened".to_string();
                             view.repository_state.repository_search_input.update(
                                 cx,
@@ -202,9 +202,7 @@ impl AppView {
                                                 choice.clone(),
                                                 cx,
                                             );
-                                            view.repository_state.repository_switcher_open = false;
-                                            view.inbox_ui.search_open = false;
-                                            view.inbox_ui.filter_popover_open = false;
+                                            view.close_transient_ui();
                                             cx.notify();
                                         });
                                         popover.update(cx, |popover, cx| {

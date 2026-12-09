@@ -10,7 +10,6 @@ use crate::{diff::ParsedDiff, workspace::status::LoadStatus};
 pub(crate) struct PullRequestDetailUiState {
     pub(crate) stack: Option<Arc<harbor_domain::PullRequestStack>>,
     pub(crate) stack_load: LoadStatus,
-    pub(crate) stack_expanded: bool,
     pub(crate) stack_scroll: UniformListScrollHandle,
     files: Arc<Vec<DiffFile>>,
     diffs: Arc<Vec<Option<ParsedDiff>>>,
@@ -48,7 +47,6 @@ impl PullRequestDetailUiState {
         Self {
             stack: None,
             stack_load: LoadStatus::Idle,
-            stack_expanded: false,
             stack_scroll: UniformListScrollHandle::new(),
             files: Arc::new(Vec::new()),
             diffs: Arc::new(Vec::new()),
@@ -69,7 +67,6 @@ impl PullRequestDetailUiState {
     pub(crate) fn reset_for_selection(&mut self) {
         self.stack = None;
         self.stack_load.reset();
-        self.stack_expanded = false;
         self.details_available = false;
         self.details_load.reset();
         self.files_load.reset();

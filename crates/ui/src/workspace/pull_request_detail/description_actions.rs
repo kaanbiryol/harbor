@@ -3,7 +3,7 @@ use std::ops::Range;
 use gpui::{Context, Window};
 
 use crate::{
-    panels::set_task_checked,
+    markdown::tasks::set_task_checked,
     workspace::{AppView, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt},
 };
 

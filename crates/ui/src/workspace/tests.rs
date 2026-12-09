@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::sync::Arc;
 
 use super::*;
@@ -423,7 +424,7 @@ async fn repository_switcher_starts_closed(cx: &mut TestAppContext) {
     view_entity
         .expect("test AppView should be created")
         .read_with(cx, |view, _| {
-            assert!(!view.repository_state.repository_switcher_open);
+            assert!(!view.is_overlay_open(Overlay::RepositorySwitcher));
         });
 }
 
@@ -463,7 +464,7 @@ async fn repository_switcher_does_not_open_while_auth_gate_is_visible(cx: &mut T
         view.update(cx, |view, cx| {
             view.auth.status = GitHubAuthStatus::SignedOut;
             view.toggle_repository_switcher(&ToggleRepositorySwitcher, window, cx);
-            assert!(!view.repository_state.repository_switcher_open);
+            assert!(!view.is_overlay_open(Overlay::RepositorySwitcher));
         });
         view_entity = Some(view.clone());
         Root::new(view, window, cx)
@@ -472,7 +473,7 @@ async fn repository_switcher_does_not_open_while_auth_gate_is_visible(cx: &mut T
     view_entity
         .expect("test AppView should be created")
         .read_with(cx, |view, _| {
-            assert!(!view.repository_state.repository_switcher_open);
+            assert!(!view.is_overlay_open(Overlay::RepositorySwitcher));
         });
 }
 
@@ -616,14 +617,14 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 
     cx.simulate_keystrokes("cmd-shift-p");
     cx.run_until_parked();
-    assert!(view.read_with(cx, |view, _| view.command_palette_open));
+    assert!(view.read_with(cx, |view, _| view.is_overlay_open(Overlay::CommandPalette)));
     assert!(cx.debug_bounds("command-palette").is_some());
 
     cx.simulate_input("go to checks");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 
-    assert!(!view.read_with(cx, |view, _| view.command_palette_open));
+    assert!(!view.read_with(cx, |view, _| view.is_overlay_open(Overlay::CommandPalette)));
     view.read_with(cx, |view, _| assert_eq!(view.active_tab, PanelTab::Checks));
 }
 
@@ -657,7 +658,7 @@ async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mu
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.repository_state.repository_switcher_open = true;
+            view.open_overlay(Overlay::RepositorySwitcher);
             view.repository_state
                 .repository_search_input
                 .update(cx, |input, cx| input.focus(window, cx));
@@ -667,7 +668,7 @@ async fn workspace_actions_stay_available_after_focused_element_unmounts(cx: &mu
     cx.run_until_parked();
 
     view.update(cx, |view, cx| {
-        view.repository_state.repository_switcher_open = false;
+        view.close_overlay(Overlay::RepositorySwitcher);
         cx.notify();
     });
     cx.run_until_parked();

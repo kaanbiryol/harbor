@@ -19,6 +19,7 @@ harbor-domain = { path = "../domain" }
 harbor-git = { path = "../git" }
 harbor-github = { path = "../github" }
 harbor-logs = { path = "../logs" }
+harbor-storage = { path = "../storage" }
 harbor-sync = { path = "../sync" }
 markdown.workspace = true
 tracing.workspace = true
@@ -26,4 +27,3 @@ tree-sitter-swift.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
-harbor-storage = { path = "../storage" }

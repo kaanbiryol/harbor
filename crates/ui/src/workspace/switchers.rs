@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::collections::HashSet;
 
 use crate::gpui_component::input::{InputEvent, InputState};
@@ -11,7 +12,7 @@ use harbor_domain::{
     },
 };
 
-use crate::workspace::{AppView, state::PullRequestSearchScope};
+use crate::workspace::{AppView, inbox::PullRequestSearchScope};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PullRequestSwitcherResult {
@@ -192,7 +193,7 @@ impl AppView {
 
     pub(crate) fn accept_repository_switcher_selection(&mut self, cx: &mut Context<Self>) {
         if self.github_auth_gate_visible() {
-            self.repository_state.repository_switcher_open = false;
+            self.close_overlay(Overlay::RepositorySwitcher);
             cx.notify();
             return;
         }
@@ -214,9 +215,7 @@ impl AppView {
         };
 
         self.select_repository_choice_from_switcher(choice, cx);
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
+        self.close_transient_ui();
         cx.notify();
     }
 
@@ -250,7 +249,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
+        self.close_overlay(Overlay::InboxFilters);
         self.clear_pull_request_search();
         if result.inbox_index.is_none()
             && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
@@ -298,7 +297,7 @@ impl AppView {
                 cx.notify();
             }
             InputEvent::PressEnter { .. }
-                if is_repository_input && self.repository_state.repository_switcher_open =>
+                if is_repository_input && self.is_overlay_open(Overlay::RepositorySwitcher) =>
             {
                 self.accept_repository_switcher_selection(cx);
             }

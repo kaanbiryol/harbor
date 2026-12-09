@@ -2,8 +2,8 @@ use harbor_domain::{Label, PullRequestPerson, RepoId};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{ApiUser, pull_requests::ApiLabel};
-use crate::{GitHubError, Result};
+use super::{ApiUser, from_json, pull_requests::ApiLabel};
+use crate::Result;
 
 #[derive(Debug, Deserialize)]
 struct ApiRepository {
@@ -31,15 +31,13 @@ struct ApiPermissions {
 }
 
 pub fn current_user_login_from_value(value: Value) -> Result<String> {
-    let user: ApiUser =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let user: ApiUser = from_json(value)?;
 
     Ok(user.into_domain().login)
 }
 
 pub fn repositories_from_value(value: Value) -> Result<Vec<RepoId>> {
-    let repositories: Vec<ApiRepository> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let repositories: Vec<ApiRepository> = from_json(value)?;
 
     Ok(repositories
         .into_iter()
@@ -48,8 +46,7 @@ pub fn repositories_from_value(value: Value) -> Result<Vec<RepoId>> {
 }
 
 pub fn repository_from_value(value: Value) -> Result<RepoId> {
-    let repository: ApiRepository =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let repository: ApiRepository = from_json(value)?;
 
     Ok(repo_id_from_api_repository(repository))
 }
@@ -59,14 +56,12 @@ fn repo_id_from_api_repository(repository: ApiRepository) -> RepoId {
 }
 
 pub fn people_from_value(value: Value) -> Result<Vec<PullRequestPerson>> {
-    let people: Vec<ApiUser> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let people: Vec<ApiUser> = from_json(value)?;
     Ok(people.into_iter().map(ApiUser::into_domain).collect())
 }
 
 pub fn reviewers_from_value(value: Value) -> Result<Vec<PullRequestPerson>> {
-    let collaborators: Vec<ApiCollaborator> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let collaborators: Vec<ApiCollaborator> = from_json(value)?;
     Ok(collaborators
         .into_iter()
         .filter(|collaborator| {
@@ -80,8 +75,7 @@ pub fn reviewers_from_value(value: Value) -> Result<Vec<PullRequestPerson>> {
 }
 
 pub fn labels_from_value(value: Value) -> Result<Vec<Label>> {
-    let labels: Vec<ApiLabel> =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let labels: Vec<ApiLabel> = from_json(value)?;
     Ok(labels.into_iter().map(ApiLabel::into_domain).collect())
 }
 

@@ -88,15 +88,17 @@ impl PullRequestStack {
             {
                 continue;
             }
-            let blocker = merge_blocker(pull_request).or_else(|| {
-                if pull_request.merge_capabilities.queue_state == MergeQueueState::Unknown {
-                    Some("Loading stack merge queue settings from GitHub".into())
-                } else if !pull_request.merge_capabilities.viewer_can_queue {
-                    Some("You do not have permission to merge this stack".into())
-                } else {
-                    None
-                }
-            });
+            let blocker = merge_blocker(pull_request)
+                .map(|blocker| blocker.message(pull_request.number))
+                .or_else(|| {
+                    if pull_request.merge_capabilities.queue_state == MergeQueueState::Unknown {
+                        Some("Loading stack merge queue settings from GitHub".into())
+                    } else if !pull_request.merge_capabilities.viewer_can_queue {
+                        Some("You do not have permission to merge this stack".into())
+                    } else {
+                        None
+                    }
+                });
             if let Some(message) = blocker {
                 return Some(StackMergeBlocker {
                     message,

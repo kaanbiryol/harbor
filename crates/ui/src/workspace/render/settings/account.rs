@@ -8,7 +8,7 @@ use super::preferences::group;
 use crate::{
     actions::SignOutOfGitHub,
     icons::Octicon,
-    panels::people::render_avatar,
+    people::render_avatar,
     visual::color,
     workspace::{AppView, GitHubAuthStatus},
 };

@@ -4,14 +4,13 @@ use crate::gpui_component::{
     skeleton::Skeleton,
     spinner::Spinner,
 };
-use std::sync::Arc;
 
 use gpui::{AnyElement, Context, IntoElement, div, list, prelude::*, px};
-use harbor_domain::{PullRequest, ReviewThreadState};
+use harbor_domain::PullRequest;
 
 use crate::{
     icons::Octicon,
-    panels::render_empty_state,
+    panels::{ReviewRowFrameState, render_empty_state},
     visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };
@@ -22,90 +21,19 @@ mod activity;
 mod description;
 mod events;
 mod metadata_picker;
-mod model;
 mod readiness;
 mod sidebar;
+mod thread;
 mod timeline;
 
+use crate::workspace::overview_model::*;
 use events::*;
-pub(crate) use model::OverviewPanelItemsCache;
-use model::*;
 pub(crate) use readiness::merge_blocker_summary;
-#[cfg(test)]
-use readiness::merge_readiness;
 pub(crate) use sidebar::parse_label_color;
+use thread::overview_thread_expanded;
 use timeline::*;
 
 impl AppView {
-    fn overview_description_items(&self) -> OverviewDescriptionItems {
-        if self.selected.description_editing {
-            return OverviewDescriptionItems::Editor;
-        }
-
-        match self.overview_state.description_block_count() {
-            0 => OverviewDescriptionItems::Empty,
-            block_count => OverviewDescriptionItems::Blocks(block_count),
-        }
-    }
-
-    fn overview_panel_items_cached(
-        &mut self,
-    ) -> (Arc<[OverviewPanelItem]>, usize, OverviewPanelData) {
-        let inputs = OverviewPanelItemsInputs {
-            description: self.overview_description_items(),
-            data: OverviewPanelData {
-                commits: self.selected.detail.shared_commits(),
-                reviews: self.review_state.shared_pull_request_reviews(),
-                comments: self.review_state.shared_pull_request_comments(),
-                threads: self.review_state.shared_review_threads(),
-            },
-            error: self
-                .review_state
-                .reviews_error()
-                .or_else(|| self.selected.detail.commits_load.error())
-                .map(str::to_string),
-            unresolved_threads_only: self.overview_state.unresolved_threads_only(),
-        };
-        if let Some(cache) = self.overview_state.panel_items.as_ref()
-            && cache.inputs.matches(&inputs)
-        {
-            return (
-                cache.items.clone(),
-                cache.unresolved_thread_count,
-                inputs.data,
-            );
-        }
-
-        let items: Arc<[OverviewPanelItem]> = overview_panel_items(
-            inputs.description,
-            &inputs.data.commits,
-            &inputs.data.reviews,
-            &inputs.data.comments,
-            &inputs.data.threads,
-            inputs.error.as_deref(),
-            inputs.unresolved_threads_only,
-        )
-        .into();
-        sync_overview_list_items(
-            &self.overview_state.list_state,
-            &mut self.overview_state.list_item_keys,
-            items.iter().map(OverviewPanelItem::key).collect(),
-        );
-        let unresolved_thread_count = inputs
-            .data
-            .threads
-            .iter()
-            .filter(|thread| thread.state == ReviewThreadState::Unresolved)
-            .count();
-        let data = inputs.data.clone();
-        self.overview_state.panel_items = Some(OverviewPanelItemsCache {
-            inputs,
-            items: items.clone(),
-            unresolved_thread_count,
-        });
-        (items, unresolved_thread_count, data)
-    }
-
     fn render_overview_without_selection(&self) -> AnyElement {
         if self.pull_request_workspace_loading() {
             let message = if self.pull_request_inbox.load.is_loading() {
@@ -169,28 +97,6 @@ impl AppView {
             .into_any_element()
     }
 
-    pub(crate) fn prepare_pull_request_overview(&mut self, cx: &mut Context<Self>) {
-        let Some(detail_key) = self.selected_pull_request_detail_key() else {
-            return;
-        };
-        let metadata_ready = self.selected.detail.details_ready();
-        let initial_data_finished = metadata_ready
-            && self.selected.detail.commits_load.is_finished()
-            && self.review_state.reviews_finished()
-            && !self.selected.detail.files_load.is_loading()
-            && !self.selected.detail.checks_load.is_loading();
-        self.overview_state
-            .prepare_pull_request(detail_key.clone(), initial_data_finished);
-        if (metadata_ready || self.overview_state.is_ready())
-            && !self.overview_state.description_ready()
-        {
-            self.prepare_pull_request_description(detail_key, cx);
-        }
-        if initial_data_finished && self.overview_state.description_ready() {
-            self.overview_state.mark_ready();
-        }
-    }
-
     pub(crate) fn render_pull_request_overview_panel(
         &mut self,
         pr: Option<&PullRequest>,
@@ -204,6 +110,7 @@ impl AppView {
             let activity_loading = self.review_state.reviews_loading()
                 || self.selected.detail.commits_load.is_loading();
             let (panel_items, unresolved_thread_count, data) = self.overview_panel_items_cached();
+            let row_frame = ReviewRowFrameState::new(self, cx);
             list(
                 self.overview_state.list_state.clone(),
                 cx.processor(move |view, index: usize, _window, cx| {
@@ -278,7 +185,9 @@ impl AppView {
                                     thread.state,
                                     view.overview_state.thread_expansion_override(&thread.id),
                                 );
-                                view.render_overview_thread_event(thread, index, expanded, cx)
+                                view.render_overview_thread_event(
+                                    thread, index, expanded, &row_frame, cx,
+                                )
                             })
                             .unwrap_or_else(|| div().into_any_element()),
                         OverviewPanelItem::Message(message) => render_timeline_message(message),

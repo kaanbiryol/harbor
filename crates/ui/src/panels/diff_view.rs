@@ -6,9 +6,6 @@ mod line_style;
 mod row_render;
 mod row_state;
 
-pub(crate) use inline_reviews::review_comment_ui_state;
-pub(crate) use row_state::DiffRowFrameState;
-
 use std::{collections::HashSet, sync::Arc};
 
 use crate::gpui_component::{
@@ -17,15 +14,14 @@ use crate::gpui_component::{
     scroll::Scrollbar,
 };
 use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
-use harbor_domain::{DiffFile, PullRequest, ReviewThread, short_commit_sha};
+use harbor_domain::{DiffFile, PullRequest, short_commit_sha};
 
-use crate::diff::ParsedDiff;
 use crate::icons::Octicon;
 use crate::visual::{color, font};
-use crate::workspace::{AppView, ReviewComposer};
+use crate::workspace::{AppView, LoadStatus};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
-use crate::panels::render_error_panel_card;
+use crate::panels::{ReviewRowFrameState, render_error_panel_card};
 use file_section::render_diff_file_section_header;
 use layout::continuous_diff_section_for_item;
 pub(crate) use layout::{
@@ -54,43 +50,22 @@ pub(crate) struct DiffPanelRenderInput<'a> {
     pub(crate) display: &'a crate::workspace::diff_display::DiffDisplayState,
     pub(crate) pull_request: Option<&'a PullRequest>,
     pub(crate) files: &'a [DiffFile],
-    pub(crate) diffs: &'a [Option<ParsedDiff>],
     pub(crate) visible_file_indices: &'a [usize],
     pub(crate) reviewed_file_paths: &'a HashSet<String>,
-    pub(crate) expanded_diff_file_paths: &'a HashSet<String>,
-    pub(crate) collapsed_diff_file_paths: &'a HashSet<String>,
-    pub(crate) review_threads: &'a [ReviewThread],
     pub(crate) review_thread_index: Arc<ReviewThreadIndex>,
-    pub(crate) review_composer: Option<&'a ReviewComposer>,
     pub(crate) active_file_index: usize,
     pub(crate) commit_sha: Option<&'a str>,
-    pub(crate) is_loading: bool,
-    pub(crate) error: Option<&'a str>,
+    pub(crate) load: &'a LoadStatus,
     pub(crate) list_state: ListState,
     pub(crate) list_items: Arc<[DiffListItem]>,
-    pub(crate) row_frame: DiffRowFrameState,
-}
-
-impl<'a> DiffPanelRenderInput<'a> {
-    fn layout_input(&self) -> ContinuousDiffLayoutInput<'a> {
-        ContinuousDiffLayoutInput {
-            files: self.files,
-            diffs: self.diffs,
-            visible_file_indices: self.visible_file_indices,
-            reviewed_file_paths: self.reviewed_file_paths,
-            expanded_diff_file_paths: self.expanded_diff_file_paths,
-            collapsed_diff_file_paths: self.collapsed_diff_file_paths,
-            review_threads: self.review_threads,
-            review_composer: self.review_composer,
-        }
-    }
+    pub(crate) row_frame: ReviewRowFrameState,
 }
 
 pub(crate) fn render_diff_panel(
     input: DiffPanelRenderInput<'_>,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
-    if input.is_loading && input.files.is_empty() {
+    if input.load.is_loading() && input.files.is_empty() {
         return div()
             .flex()
             .flex_col()
@@ -105,7 +80,7 @@ pub(crate) fn render_diff_panel(
             .into_any_element();
     }
 
-    if let Some(error) = input.error {
+    if let Some(error) = input.load.error() {
         return div()
             .flex()
             .flex_col()
@@ -150,7 +125,8 @@ pub(crate) fn render_diff_panel(
     });
     let logical_scroll_top = input.list_state.logical_scroll_top();
     let sticky_section = continuous_diff_section_for_item(
-        input.layout_input(),
+        input.files,
+        input.reviewed_file_paths,
         &input.list_items,
         logical_scroll_top.item_ix,
     )

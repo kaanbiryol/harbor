@@ -5,16 +5,15 @@ use http::Method;
 use serde_json::Value;
 
 use crate::{
-    ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus, GitHubTransport,
-    HttpCacheValidator, Result,
+    ConditionalFetch, GitHubError, GitHubRateLimitStatus, GitHubTransport, HttpCacheValidator,
+    Result,
 };
 
 use super::{
-    coordinator::{GitHubRequestKind, RequestCoordinator},
+    coordinator::{GitHubRequest, GitHubRequestKind, RequestCoordinator},
     errors::{map_gh_auth_status_failure, map_spawn_error},
     gh_command::gh_command,
-    graphql_field_arg, graphql_operation_name, graphql_read_key, graphql_variables_need_input,
-    is_graphql_mutation, rest_get_read_key, rest_operation_name,
+    graphql_field_arg, graphql_read_key, graphql_variables_need_input, rest_get_read_key,
 };
 
 #[derive(Clone)]
@@ -66,9 +65,7 @@ impl GhCliTransport {
 
         self.coordinator
             .run_json(
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                rest_operation_name(method.as_str(), path),
+                GitHubRequest::rest(GitHubRequestKind::Mutation, method.as_str(), path),
                 None,
                 args,
                 Some(body.to_string()),
@@ -83,9 +80,7 @@ impl GitHubTransport for GhCliTransport {
         let read_key = rest_get_read_key(path, query);
         self.coordinator
             .run_json(
-                GitHubRequestKind::Read,
-                GitHubApiFamily::Rest,
-                rest_operation_name("GET", path),
+                GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 Some(read_key),
                 rest_get_args(path, query, None),
                 None,
@@ -101,9 +96,7 @@ impl GitHubTransport for GhCliTransport {
     ) -> Result<ConditionalFetch<Value>> {
         self.coordinator
             .run_conditional_json(
-                GitHubRequestKind::Read,
-                GitHubApiFamily::Rest,
-                rest_operation_name("GET", path),
+                GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 rest_get_args(path, query, validator),
                 None,
             )
@@ -150,13 +143,9 @@ impl GitHubTransport for GhCliTransport {
     }
 
     async fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
-        let kind = if is_graphql_mutation(query) {
-            GitHubRequestKind::Mutation
-        } else {
-            GitHubRequestKind::Read
-        };
+        let request = GitHubRequest::graphql(query);
         let read_key =
-            (kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
+            (request.kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
 
         if graphql_variables_need_input(&variables) {
             let args = vec![
@@ -169,9 +158,7 @@ impl GitHubTransport for GhCliTransport {
             return self
                 .coordinator
                 .run_json(
-                    kind,
-                    GitHubApiFamily::GraphQl,
-                    graphql_operation_name(query),
+                    request,
                     read_key,
                     args,
                     Some(
@@ -206,14 +193,7 @@ impl GitHubTransport for GhCliTransport {
         }
 
         self.coordinator
-            .run_json(
-                kind,
-                GitHubApiFamily::GraphQl,
-                graphql_operation_name(query),
-                read_key,
-                args,
-                None,
-            )
+            .run_json(request, read_key, args, None)
             .await
     }
 

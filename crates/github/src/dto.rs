@@ -13,7 +13,14 @@ pub use reviews::*;
 pub use workflows::*;
 
 use harbor_domain::PullRequestPerson;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::Value;
+
+use crate::{GitHubError, Result};
+
+pub(crate) fn from_json<T: DeserializeOwned>(value: Value) -> Result<T> {
+    serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))
+}
 
 #[derive(Debug, Deserialize)]
 struct ApiUser {
@@ -37,4 +44,22 @@ struct GraphQlPageInfo {
     has_next_page: bool,
     #[serde(default, rename = "endCursor")]
     end_cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
+struct GraphQlConnection<T> {
+    #[serde(default)]
+    nodes: Vec<Option<T>>,
+    #[serde(default, rename = "pageInfo")]
+    page_info: GraphQlPageInfo,
+}
+
+impl<T> Default for GraphQlConnection<T> {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            page_info: GraphQlPageInfo::default(),
+        }
+    }
 }

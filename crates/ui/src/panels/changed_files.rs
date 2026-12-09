@@ -1,12 +1,14 @@
 use crate::gpui_component::{Icon, Sizable, StyledExt, spinner::Spinner};
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, uniform_list};
 
+mod filters;
+mod rows;
+
+use rows::{render_changed_file_row, render_changed_folder_row};
+
 use crate::{
     icons::Octicon,
-    panels::{
-        render_changed_file_row, render_changed_folder_row, render_empty_state,
-        render_error_panel_card, render_loading_skeleton_rows,
-    },
+    panels::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows},
     visual::{Tone, color, layout, tone_colors},
     workspace::{AppView, ChangedFileTreeRow},
 };

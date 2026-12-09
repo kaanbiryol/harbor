@@ -1,6 +1,6 @@
 use crate::gpui_component::{Icon, StyledExt};
 use gpui::{AnyElement, Context, Div, Stateful, div, prelude::*, px};
-use harbor_domain::{MergeState, PullRequest, ReviewDecision};
+use harbor_domain::{MergeState, PullRequest, ReviewDecision, checks::ChecksOutcome};
 
 use crate::panels::{PullRequestMergeQueueStatus, pull_request_merge_queue_status};
 use crate::{
@@ -29,12 +29,10 @@ struct MergeChecklistItem {
 fn merge_checklist(pr: &PullRequest) -> [MergeChecklistItem; 4] {
     let (review_label, review_tone) = review_readiness(pr.review_decision);
     let checks = pr.checks_summary;
-    let (checks_label, checks_tone) = if checks.failed > 0 {
-        (format!("{} failed", checks.failed), Tone::Danger)
-    } else if checks.pending > 0 {
-        (format!("{} pending", checks.pending), Tone::Warning)
-    } else {
-        (format!("{} passed", checks.passed), Tone::Success)
+    let (checks_label, checks_tone) = match checks.outcome().unwrap_or(ChecksOutcome::Passed) {
+        ChecksOutcome::Failed => (format!("{} failed", checks.failed), Tone::Danger),
+        ChecksOutcome::Pending => (format!("{} pending", checks.pending), Tone::Warning),
+        ChecksOutcome::Passed => (format!("{} passed", checks.passed), Tone::Success),
     };
     let (conflicts_label, conflicts_tone) = if pr.merge_state == Some(MergeState::Dirty) {
         ("Resolve to merge", Tone::Danger)
@@ -253,4 +251,37 @@ pub(super) fn merge_readiness(pr: &PullRequest) -> (&'static str, &'static str, 
     };
 
     (readiness.label(), readiness.description(), tone)
+}
+
+#[cfg(test)]
+mod tests {
+    use harbor_domain::{MergeState, ReviewDecision};
+
+    use super::{merge_blocker_summary, merge_readiness};
+    use crate::test_fixtures::pull_request;
+
+    #[test]
+    fn clean_merge_state_still_requires_approval_and_resolved_conversations() {
+        let mut pull_request = pull_request();
+        pull_request.merge_state = Some(MergeState::Clean);
+        pull_request.review_decision = None;
+        pull_request.unresolved_threads = 5;
+
+        assert_eq!(merge_readiness(&pull_request).0, "Blocked");
+        assert_eq!(
+            merge_blocker_summary(&pull_request).as_deref(),
+            Some("Approval: Pending · Conversations: 5 open")
+        );
+
+        pull_request.review_decision = Some(ReviewDecision::Approved);
+        assert_eq!(merge_readiness(&pull_request).0, "Blocked");
+        assert_eq!(
+            merge_blocker_summary(&pull_request).as_deref(),
+            Some("Conversations: 5 open")
+        );
+
+        pull_request.unresolved_threads = 0;
+        assert_eq!(merge_readiness(&pull_request).0, "Ready");
+        assert_eq!(merge_blocker_summary(&pull_request), None);
+    }
 }

@@ -17,8 +17,6 @@ use crate::{
 
 #[async_trait]
 pub trait PullRequestInboxSource: Send + Sync {
-    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus>;
-
     async fn list_repository_pull_request_page(
         &self,
         repository: &RepoId,
@@ -69,12 +67,6 @@ pub trait PullRequestInboxSource: Send + Sync {
 
     /// Open pull requests in any repository that request the viewer's review.
     async fn count_review_requests(&self) -> Result<usize>;
-
-    /// The most recent threads in the viewer's notification inbox, read ones included.
-    async fn list_notifications(
-        &self,
-        validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<NotificationThread>>>;
 }
 
 #[async_trait]
@@ -112,10 +104,12 @@ pub trait GitHubAuthApi: Send + Sync {
     fn clear_auth(&self) -> Result<()>;
     fn has_auth(&self) -> bool;
     fn latest_rate_limit(&self) -> Option<GitHubRateLimitStatus>;
+    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus>;
 }
 
 pub trait GitHubApi:
     GitHubAuthApi
+    + GitHubNotificationApi
     + GitHubPullRequestApi
     + GitHubPullRequestMutationApi
     + GitHubRepositoryApi
@@ -131,6 +125,7 @@ pub trait GitHubApi:
 
 impl<T> GitHubApi for T where
     T: GitHubAuthApi
+        + GitHubNotificationApi
         + GitHubPullRequestApi
         + GitHubPullRequestMutationApi
         + GitHubRepositoryApi
@@ -167,6 +162,10 @@ pub trait GitHubPullRequestApi: Send + Sync {
         repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestCommit>>;
+}
+
+#[async_trait]
+pub trait GitHubPullRequestMutationApi: Send + Sync {
     async fn mark_pull_request_file_viewed(
         &self,
         pull_request_node_id: &str,
@@ -177,10 +176,6 @@ pub trait GitHubPullRequestApi: Send + Sync {
         pull_request_node_id: &str,
         path: &str,
     ) -> Result<()>;
-}
-
-#[async_trait]
-pub trait GitHubPullRequestMutationApi: Send + Sync {
     async fn merge_pull_request_stack(
         &self,
         repository: &RepoId,
@@ -237,6 +232,15 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
         pull_request_node_id: &str,
         head_sha: &str,
     ) -> Result<()>;
+}
+
+#[async_trait]
+pub trait GitHubNotificationApi: Send + Sync {
+    /// The most recent threads in the viewer's notification inbox, read ones included.
+    async fn list_notifications(
+        &self,
+        validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>>;
     async fn update_notification_thread(
         &self,
         thread_id: &str,

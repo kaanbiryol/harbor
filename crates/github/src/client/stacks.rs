@@ -45,8 +45,7 @@ impl<T: GitHubTransport> GitHubClient<T> {
             repository.owner, repository.name
         );
         let response = self.transport.rest_get(&path, &[]).await?;
-        let stack: dto::ApiPullRequestStack = serde_json::from_value(response)
-            .map_err(|error| GitHubError::Mapping(error.to_string()))?;
+        let stack: dto::ApiPullRequestStack = dto::from_json(response)?;
         if stack.number != number
             || stack.pull_requests.is_empty()
             || stack.pull_requests.len() > 100
@@ -103,8 +102,7 @@ impl<T: GitHubTransport> GitHubClient<T> {
         };
         let mut response = self.transport.rest_put(&path, body).await?;
         for attempt in 0..=MAX_ASYNC_MERGE_POLLS {
-            let status: AsyncMergeResponse = serde_json::from_value(response)
-                .map_err(|error| GitHubError::Mapping(error.to_string()))?;
+            let status: AsyncMergeResponse = dto::from_json(response)?;
             match status {
                 AsyncMergeResponse::Merged {} => return Ok(StackMergeOutcome::Merged),
                 AsyncMergeResponse::Enqueued {} => return Ok(StackMergeOutcome::Enqueued),

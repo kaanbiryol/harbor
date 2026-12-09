@@ -1,4 +1,4 @@
-use super::NotificationState;
+use crate::workspace::notifications::NotificationState;
 use crate::workspace::{
     PullRequestDetailCache, PullRequestInboxCache, changed_file_cache::ChangedFileTreeCache,
 };

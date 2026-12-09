@@ -158,12 +158,7 @@ impl AppView {
             return;
         }
 
-        let target = match self.active_tab {
-            PanelTab::Overview => Some(SyncTarget::SelectedPullRequestReviews),
-            PanelTab::Checks => Some(SyncTarget::SelectedPullRequestChecks),
-            PanelTab::Actions | PanelTab::Logs => Some(SyncTarget::SelectedPullRequestWorkflows),
-            PanelTab::Diff | PanelTab::Commits => None,
-        };
+        let target = active_panel_sync_target(self.active_tab);
 
         let Some(target) = target else {
             return;
@@ -204,12 +199,7 @@ impl AppView {
             )
             .loop_delay();
 
-        let active_panel_target = match self.active_tab {
-            PanelTab::Overview => Some(SyncTarget::SelectedPullRequestReviews),
-            PanelTab::Checks => Some(SyncTarget::SelectedPullRequestChecks),
-            PanelTab::Actions | PanelTab::Logs => Some(SyncTarget::SelectedPullRequestWorkflows),
-            PanelTab::Diff | PanelTab::Commits => None,
-        };
+        let active_panel_target = active_panel_sync_target(self.active_tab);
 
         if let Some(target) = active_panel_target {
             delay = delay.min(
@@ -219,6 +209,15 @@ impl AppView {
         }
 
         delay
+    }
+}
+
+fn active_panel_sync_target(tab: PanelTab) -> Option<SyncTarget> {
+    match tab {
+        PanelTab::Overview => Some(SyncTarget::SelectedPullRequestReviews),
+        PanelTab::Checks => Some(SyncTarget::SelectedPullRequestChecks),
+        PanelTab::Actions | PanelTab::Logs => Some(SyncTarget::SelectedPullRequestWorkflows),
+        PanelTab::Diff | PanelTab::Commits => None,
     }
 }
 

@@ -13,11 +13,12 @@ use harbor_domain::{
     preferences::InboxSections,
 };
 use harbor_github::{
-    ConditionalFetch, GitHubAuthApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
-    GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
-    GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator, OpenPullRequestSections,
-    PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter,
-    PullRequestPage, PullRequestPageCursor, RepositoryList, Result, WorkflowRunPage,
+    ConditionalFetch, GitHubAuthApi, GitHubNotificationApi, GitHubPullRequestApi,
+    GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi,
+    GitHubReviewMutationApi, GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator,
+    OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource,
+    PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
+    WorkflowRunPage,
 };
 
 use super::queues::{FakeQueue, pop_result, push_pending_result, push_result};
@@ -129,6 +130,10 @@ impl FakeGitHubApi {
 
     pub(crate) fn pending_files(&self) -> futures::channel::oneshot::Sender<Result<Vec<DiffFile>>> {
         push_pending_result(&self.files)
+    }
+
+    pub(crate) fn pending_add_reaction(&self) -> futures::channel::oneshot::Sender<Result<()>> {
+        push_pending_result(&self.add_reaction_results)
     }
 
     pub(crate) fn pending_current_user(&self) -> futures::channel::oneshot::Sender<Result<String>> {
@@ -399,6 +404,11 @@ impl FakeGitHubApi {
             .clone()
     }
 
+    async fn respond<T>(&self, queue: &FakeQueue<T>, name: &str) -> Result<T> {
+        self.record_call(name);
+        pop_result(queue, name).await
+    }
+
     fn record_call(&self, name: &str) {
         self.calls
             .lock()
@@ -417,10 +427,6 @@ fn page_from_pull_requests(pull_requests: Vec<PullRequest>) -> PullRequestPage {
 
 #[async_trait]
 impl PullRequestInboxSource for FakeGitHubApi {
-    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
-        Vec::new()
-    }
-
     async fn list_repository_pull_request_page(
         &self,
         _repository: &RepoId,
@@ -461,8 +467,8 @@ impl PullRequestInboxSource for FakeGitHubApi {
         _repository: &RepoId,
         _filter: PullRequestListFilter,
     ) -> Result<usize> {
-        self.record_call("count_repository_pull_requests");
-        pop_result(&self.pull_request_counts, "count_repository_pull_requests").await
+        self.respond(&self.pull_request_counts, "count_repository_pull_requests")
+            .await
     }
 
     async fn list_open_pull_request_sections(
@@ -518,8 +524,7 @@ impl PullRequestInboxSource for FakeGitHubApi {
         &self,
         _node_ids: &[String],
     ) -> Result<Vec<PullRequestEnrichment>> {
-        self.record_call("enrich_pull_requests_by_node_ids");
-        pop_result(
+        self.respond(
             &self.pull_request_enrichments,
             "enrich_pull_requests_by_node_ids",
         )
@@ -527,32 +532,17 @@ impl PullRequestInboxSource for FakeGitHubApi {
     }
 
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
-        self.record_call("list_involved_pull_requests");
-        pop_result(&self.involved_pull_requests, "list_involved_pull_requests").await
+        self.respond(&self.involved_pull_requests, "list_involved_pull_requests")
+            .await
     }
 
     async fn count_review_requests(&self) -> Result<usize> {
-        self.record_call("count_review_requests");
-        pop_result(&self.review_request_counts, "count_review_requests").await
+        self.respond(&self.review_request_counts, "count_review_requests")
+            .await
     }
 
     // Unqueued checks answer "not modified" so tests that don't care about mentions need no
     // setup and keep their recorded call lists.
-    async fn list_notifications(
-        &self,
-        _validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
-        let queued = !self
-            .notification_threads
-            .lock()
-            .expect("fake notification queue")
-            .is_empty();
-        if !queued {
-            return Ok(ConditionalFetch::NotModified { validator: None });
-        }
-        self.record_call("list_notifications");
-        pop_result(&self.notification_threads, "list_notifications").await
-    }
 }
 
 #[async_trait]
@@ -562,8 +552,7 @@ impl PullRequestCiSource for FakeGitHubApi {
         _repository: &RepoId,
         _head_sha: &str,
     ) -> Result<Vec<CheckRun>> {
-        self.record_call("list_check_runs");
-        pop_result(&self.check_runs, "list_check_runs").await
+        self.respond(&self.check_runs, "list_check_runs").await
     }
 
     async fn list_workflow_runs_for_head(
@@ -571,16 +560,16 @@ impl PullRequestCiSource for FakeGitHubApi {
         _repository: &RepoId,
         _head_sha: &str,
     ) -> Result<Vec<WorkflowRun>> {
-        self.record_call("list_workflow_runs_for_head");
-        pop_result(&self.workflow_runs, "list_workflow_runs_for_head").await
+        self.respond(&self.workflow_runs, "list_workflow_runs_for_head")
+            .await
     }
 }
 
 #[async_trait]
 impl PullRequestContentSource for FakeGitHubApi {
     async fn get_pull_request(&self, _repository: &RepoId, _number: u64) -> Result<PullRequest> {
-        self.record_call("get_pull_request");
-        pop_result(&self.pull_request_details, "get_pull_request").await
+        self.respond(&self.pull_request_details, "get_pull_request")
+            .await
     }
 
     async fn list_pull_request_files(
@@ -588,18 +577,20 @@ impl PullRequestContentSource for FakeGitHubApi {
         _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<DiffFile>> {
-        self.record_call("list_pull_request_files");
-        pop_result(&self.files, "list_pull_request_files").await
+        self.respond(&self.files, "list_pull_request_files").await
     }
 
     async fn list_commit_files(&self, _repository: &RepoId, _sha: &str) -> Result<Vec<DiffFile>> {
-        self.record_call("list_commit_files");
-        pop_result(&self.files, "list_commit_files").await
+        self.respond(&self.files, "list_commit_files").await
     }
 }
 
 #[async_trait]
 impl GitHubAuthApi for FakeGitHubApi {
+    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
+        Vec::new()
+    }
+
     fn latest_rate_limit(&self) -> Option<GitHubRateLimitStatus> {
         None
     }
@@ -630,26 +621,24 @@ impl GitHubAuthApi for FakeGitHubApi {
 #[async_trait]
 impl GitHubRepositoryApi for FakeGitHubApi {
     async fn list_repositories(&self) -> Result<RepositoryList> {
-        self.record_call("list_repositories");
-        pop_result(&self.repositories, "list_repositories").await
+        self.respond(&self.repositories, "list_repositories").await
     }
 
     async fn get_repository(&self, _repository: &RepoId) -> Result<RepoId> {
-        self.record_call("get_repository");
-        pop_result(&self.repository_lookups, "get_repository").await
+        self.respond(&self.repository_lookups, "get_repository")
+            .await
     }
 
     async fn list_pull_request_metadata_options(
         &self,
         _repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions> {
-        self.record_call("list_pull_request_metadata_options");
-        pop_result(&self.metadata_options, "list_pull_request_metadata_options").await
+        self.respond(&self.metadata_options, "list_pull_request_metadata_options")
+            .await
     }
 
     async fn current_user(&self) -> Result<String> {
-        self.record_call("current_user");
-        pop_result(&self.current_user, "current_user").await
+        self.respond(&self.current_user, "current_user").await
     }
 }
 
@@ -660,50 +649,22 @@ impl GitHubPullRequestApi for FakeGitHubApi {
         _repository: &RepoId,
         _number: u64,
     ) -> Result<harbor_domain::PullRequestStack> {
-        self.record_call("get_pull_request_stack");
-        pop_result(&self.stacks, "get_pull_request_stack").await
+        self.respond(&self.stacks, "get_pull_request_stack").await
     }
     async fn list_pull_request_commits(
         &self,
         _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
-        self.record_call("list_pull_request_commits");
-        pop_result(&self.commits, "list_pull_request_commits").await
-    }
-
-    async fn mark_pull_request_file_viewed(
-        &self,
-        _pull_request_node_id: &str,
-        _path: &str,
-    ) -> Result<()> {
-        self.record_call("mark_pull_request_file_viewed");
-        pop_result(
-            &self.mark_file_viewed_results,
-            "mark_pull_request_file_viewed",
-        )
-        .await
-    }
-
-    async fn unmark_pull_request_file_viewed(
-        &self,
-        _pull_request_node_id: &str,
-        _path: &str,
-    ) -> Result<()> {
-        self.record_call("unmark_pull_request_file_viewed");
-        pop_result(
-            &self.unmark_file_viewed_results,
-            "unmark_pull_request_file_viewed",
-        )
-        .await
+        self.respond(&self.commits, "list_pull_request_commits")
+            .await
     }
 }
 
 #[async_trait]
 impl GitHubWorkflowApi for FakeGitHubApi {
     async fn list_workflows(&self, _repository: &RepoId) -> Result<Vec<Workflow>> {
-        self.record_call("list_workflows");
-        pop_result(&self.workflows, "list_workflows").await
+        self.respond(&self.workflows, "list_workflows").await
     }
 
     async fn list_repository_workflow_run_page(
@@ -711,8 +672,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
         _repository: &RepoId,
         _page: usize,
     ) -> Result<WorkflowRunPage> {
-        self.record_call("list_repository_workflow_runs");
-        pop_result(
+        self.respond(
             &self.repository_workflow_runs,
             "list_repository_workflow_runs",
         )
@@ -725,8 +685,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
         _workflow_id: u64,
         _page: usize,
     ) -> Result<WorkflowRunPage> {
-        self.record_call("list_workflow_runs_for_workflow");
-        pop_result(
+        self.respond(
             &self.workflow_runs_for_workflow,
             "list_workflow_runs_for_workflow",
         )
@@ -739,8 +698,8 @@ impl GitHubWorkflowApi for FakeGitHubApi {
         _run_id: u64,
         _attempt: Option<u64>,
     ) -> Result<Vec<WorkflowJob>> {
-        self.record_call("list_workflow_jobs_for_run");
-        pop_result(&self.workflow_jobs, "list_workflow_jobs_for_run").await
+        self.respond(&self.workflow_jobs, "list_workflow_jobs_for_run")
+            .await
     }
 
     async fn workflow_run_log(
@@ -749,8 +708,7 @@ impl GitHubWorkflowApi for FakeGitHubApi {
         _run_id: u64,
         _attempt: Option<u64>,
     ) -> Result<String> {
-        self.record_call("workflow_run_log");
-        pop_result(&self.workflow_logs, "workflow_run_log").await
+        self.respond(&self.workflow_logs, "workflow_run_log").await
     }
 }
 
@@ -769,8 +727,8 @@ impl GitHubReviewApi for FakeGitHubApi {
         _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestReview>> {
-        self.record_call("list_pull_request_reviews");
-        pop_result(&self.reviews, "list_pull_request_reviews").await
+        self.respond(&self.reviews, "list_pull_request_reviews")
+            .await
     }
 
     async fn list_pull_request_comments(
@@ -778,8 +736,8 @@ impl GitHubReviewApi for FakeGitHubApi {
         _repository: &RepoId,
         _number: u64,
     ) -> Result<Vec<PullRequestComment>> {
-        self.record_call("list_pull_request_comments");
-        pop_result(&self.pull_request_comments, "list_pull_request_comments").await
+        self.respond(&self.pull_request_comments, "list_pull_request_comments")
+            .await
     }
 
     async fn pull_request_review_comment_count(
@@ -788,8 +746,7 @@ impl GitHubReviewApi for FakeGitHubApi {
         _number: u64,
         _review_id: &str,
     ) -> Result<usize> {
-        self.record_call("pull_request_review_comment_count");
-        pop_result(
+        self.respond(
             &self.review_comment_counts,
             "pull_request_review_comment_count",
         )
@@ -824,32 +781,40 @@ impl GitHubWorkflowMutationApi for FakeGitHubApi {
         _workflow_id: u64,
         _git_ref: &str,
     ) -> Result<()> {
-        self.record_call("dispatch_workflow");
-        pop_result(&self.dispatch_workflow_results, "dispatch_workflow").await
+        self.respond(&self.dispatch_workflow_results, "dispatch_workflow")
+            .await
     }
 
     async fn rerun_failed_jobs(&self, _repository: &RepoId, _run_id: u64) -> Result<()> {
-        self.record_call("rerun_failed_jobs");
-        pop_result(&self.rerun_failed_jobs_results, "rerun_failed_jobs").await
+        self.respond(&self.rerun_failed_jobs_results, "rerun_failed_jobs")
+            .await
     }
 }
 
 #[async_trait]
 impl GitHubPullRequestMutationApi for FakeGitHubApi {
-    async fn update_notification_thread(
+    async fn mark_pull_request_file_viewed(
         &self,
-        thread_id: &str,
-        action: NotificationThreadAction,
+        _pull_request_node_id: &str,
+        _path: &str,
     ) -> Result<()> {
-        self.record_call(&format!(
-            "update_notification_thread:{thread_id}:{action:?}"
-        ));
-        Ok(())
+        self.respond(
+            &self.mark_file_viewed_results,
+            "mark_pull_request_file_viewed",
+        )
+        .await
     }
 
-    async fn mark_all_notifications_read(&self) -> Result<()> {
-        self.record_call("mark_all_notifications_read");
-        Ok(())
+    async fn unmark_pull_request_file_viewed(
+        &self,
+        _pull_request_node_id: &str,
+        _path: &str,
+    ) -> Result<()> {
+        self.respond(
+            &self.unmark_file_viewed_results,
+            "unmark_pull_request_file_viewed",
+        )
+        .await
     }
 
     async fn merge_pull_request_stack(
@@ -871,8 +836,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _pull_request_node_id: &str,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("update_pull_request_body");
-        pop_result(
+        self.respond(
             &self.update_pull_request_body_results,
             "update_pull_request_body",
         )
@@ -885,8 +849,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _reviewer: &str,
     ) -> Result<()> {
-        self.record_call("request_pull_request_reviewer");
-        pop_result(
+        self.respond(
             &self.request_reviewer_results,
             "request_pull_request_reviewer",
         )
@@ -899,8 +862,8 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _assignee: &str,
     ) -> Result<()> {
-        self.record_call("add_pull_request_assignee");
-        pop_result(&self.add_assignee_results, "add_pull_request_assignee").await
+        self.respond(&self.add_assignee_results, "add_pull_request_assignee")
+            .await
     }
 
     async fn add_pull_request_label(
@@ -909,8 +872,8 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _label: &str,
     ) -> Result<()> {
-        self.record_call("add_pull_request_label");
-        pop_result(&self.add_label_results, "add_pull_request_label").await
+        self.respond(&self.add_label_results, "add_pull_request_label")
+            .await
     }
 
     async fn create_pull_request_comment(
@@ -919,8 +882,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("create_pull_request_comment");
-        pop_result(
+        self.respond(
             &self.create_pull_request_comment_results,
             "create_pull_request_comment",
         )
@@ -933,8 +895,8 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _body: Option<&str>,
     ) -> Result<()> {
-        self.record_call("approve_pull_request");
-        pop_result(&self.approve_results, "approve_pull_request").await
+        self.respond(&self.approve_results, "approve_pull_request")
+            .await
     }
 
     async fn request_pull_request_changes(
@@ -943,8 +905,7 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _number: u64,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("request_pull_request_changes");
-        pop_result(
+        self.respond(
             &self.request_changes_results,
             "request_pull_request_changes",
         )
@@ -958,8 +919,8 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _head_sha: &str,
         _method: MergeMethod,
     ) -> Result<()> {
-        self.record_call("merge_pull_request");
-        pop_result(&self.merge_results, "merge_pull_request").await
+        self.respond(&self.merge_results, "merge_pull_request")
+            .await
     }
 
     async fn merge_pull_request_when_ready(
@@ -967,12 +928,46 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         _pull_request_node_id: &str,
         _head_sha: &str,
     ) -> Result<()> {
-        self.record_call("merge_pull_request_when_ready");
-        pop_result(
+        self.respond(
             &self.merge_when_ready_results,
             "merge_pull_request_when_ready",
         )
         .await
+    }
+}
+
+#[async_trait]
+impl GitHubNotificationApi for FakeGitHubApi {
+    async fn list_notifications(
+        &self,
+        _validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
+        let queued = !self
+            .notification_threads
+            .lock()
+            .expect("fake notification queue")
+            .is_empty();
+        if !queued {
+            return Ok(ConditionalFetch::NotModified { validator: None });
+        }
+        self.respond(&self.notification_threads, "list_notifications")
+            .await
+    }
+
+    async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()> {
+        self.record_call(&format!(
+            "update_notification_thread:{thread_id}:{action:?}"
+        ));
+        Ok(())
+    }
+
+    async fn mark_all_notifications_read(&self) -> Result<()> {
+        self.record_call("mark_all_notifications_read");
+        Ok(())
     }
 }
 
@@ -984,8 +979,8 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _event: SubmitPullRequestReviewEvent,
         _body: Option<&str>,
     ) -> Result<()> {
-        self.record_call("submit_pull_request_review");
-        pop_result(&self.submit_review_results, "submit_pull_request_review").await
+        self.respond(&self.submit_review_results, "submit_pull_request_review")
+            .await
     }
 
     async fn create_pull_request_review_comment(
@@ -996,8 +991,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _range: &ReviewCommentRange,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("create_pull_request_review_comment");
-        pop_result(
+        self.respond(
             &self.create_comment_results,
             "create_pull_request_review_comment",
         )
@@ -1011,8 +1005,8 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _range: &ReviewCommentRange,
         _body: &str,
     ) -> Result<String> {
-        self.record_call("start_pull_request_review");
-        pop_result(&self.start_review_results, "start_pull_request_review").await
+        self.respond(&self.start_review_results, "start_pull_request_review")
+            .await
     }
 
     async fn add_pending_review_thread(
@@ -1021,8 +1015,8 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _range: &ReviewCommentRange,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("add_pending_review_thread");
-        pop_result(&self.pending_thread_results, "add_pending_review_thread").await
+        self.respond(&self.pending_thread_results, "add_pending_review_thread")
+            .await
     }
 
     async fn add_review_thread_reply(
@@ -1031,28 +1025,28 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _pull_request_review_node_id: Option<&str>,
         _body: &str,
     ) -> Result<()> {
-        self.record_call("add_review_thread_reply");
-        pop_result(&self.reply_results, "add_review_thread_reply").await
+        self.respond(&self.reply_results, "add_review_thread_reply")
+            .await
     }
 
     async fn resolve_review_thread(&self, _thread_id: &str) -> Result<()> {
-        self.record_call("resolve_review_thread");
-        pop_result(&self.resolve_thread_results, "resolve_review_thread").await
+        self.respond(&self.resolve_thread_results, "resolve_review_thread")
+            .await
     }
 
     async fn unresolve_review_thread(&self, _thread_id: &str) -> Result<()> {
-        self.record_call("unresolve_review_thread");
-        pop_result(&self.unresolve_thread_results, "unresolve_review_thread").await
+        self.respond(&self.unresolve_thread_results, "unresolve_review_thread")
+            .await
     }
 
     async fn update_review_comment(&self, _comment_id: &str, _body: &str) -> Result<()> {
-        self.record_call("update_review_comment");
-        pop_result(&self.update_comment_results, "update_review_comment").await
+        self.respond(&self.update_comment_results, "update_review_comment")
+            .await
     }
 
     async fn delete_review_comment(&self, _comment_id: &str) -> Result<()> {
-        self.record_call("delete_review_comment");
-        pop_result(&self.delete_comment_results, "delete_review_comment").await
+        self.respond(&self.delete_comment_results, "delete_review_comment")
+            .await
     }
 
     async fn add_review_comment_reaction(
@@ -1060,8 +1054,8 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _comment_id: &str,
         _content: ReactionContent,
     ) -> Result<()> {
-        self.record_call("add_review_comment_reaction");
-        pop_result(&self.add_reaction_results, "add_review_comment_reaction").await
+        self.respond(&self.add_reaction_results, "add_review_comment_reaction")
+            .await
     }
 
     async fn remove_review_comment_reaction(
@@ -1069,8 +1063,7 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
         _comment_id: &str,
         _content: ReactionContent,
     ) -> Result<()> {
-        self.record_call("remove_review_comment_reaction");
-        pop_result(
+        self.respond(
             &self.remove_reaction_results,
             "remove_review_comment_reaction",
         )

@@ -1,8 +1,28 @@
+use harbor_domain::preferences::GitHubAuthSource;
 use sqlx::Row;
 
 use crate::{Result, SqliteStore};
 
+const GITHUB_AUTH_SOURCE_SETTING_KEY: &str = "github.auth_source";
+
 impl SqliteStore {
+    pub async fn load_github_auth_source(&self) -> Result<Option<GitHubAuthSource>> {
+        Ok(self
+            .load_app_setting(GITHUB_AUTH_SOURCE_SETTING_KEY)
+            .await?
+            .and_then(|value| auth_source_from_setting(&value)))
+    }
+
+    pub async fn save_github_auth_source(&self, source: GitHubAuthSource) -> Result<()> {
+        self.save_app_setting(GITHUB_AUTH_SOURCE_SETTING_KEY, auth_source_setting(source))
+            .await
+    }
+
+    pub async fn delete_github_auth_source(&self) -> Result<()> {
+        self.delete_app_setting(GITHUB_AUTH_SOURCE_SETTING_KEY)
+            .await
+    }
+
     pub async fn load_preferences(&self) -> Result<harbor_domain::preferences::AppPreferences> {
         let mut preferences: harbor_domain::preferences::AppPreferences = self
             .load_app_setting("preferences")
@@ -61,5 +81,20 @@ impl SqliteStore {
         .await?;
 
         Ok(())
+    }
+}
+
+fn auth_source_setting(source: GitHubAuthSource) -> &'static str {
+    match source {
+        GitHubAuthSource::OAuth => "oauth",
+        GitHubAuthSource::GhCli => "gh_cli",
+    }
+}
+
+fn auth_source_from_setting(value: &str) -> Option<GitHubAuthSource> {
+    match value.trim() {
+        "oauth" => Some(GitHubAuthSource::OAuth),
+        "gh_cli" => Some(GitHubAuthSource::GhCli),
+        _ => None,
     }
 }

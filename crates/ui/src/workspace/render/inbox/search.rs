@@ -9,9 +9,9 @@ use gpui::{
 
 use crate::{
     icons::Octicon,
-    panels::{palette_panel, render_palette_hints, render_palette_overlay},
+    palette::{palette_panel, render_palette_hints, render_palette_overlay},
     visual::color,
-    workspace::{AppView, state::PullRequestSearchScope},
+    workspace::{AppView, inbox::PullRequestSearchScope},
 };
 
 use super::search_rows::{

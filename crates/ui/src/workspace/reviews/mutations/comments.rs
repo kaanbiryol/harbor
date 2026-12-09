@@ -1,7 +1,7 @@
 use crate::gpui_component::input::Position;
 use gpui::{Context, Window};
 
-use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
+use crate::workspace::{AppView, PullRequestDetailCacheKey};
 
 impl AppView {
     pub(crate) fn open_review_comment_edit(
@@ -58,7 +58,6 @@ impl AppView {
         comment_id: String,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if self.review_state.is_submitting_review_comment_edit() {
             self.set_status(
                 "A review comment edit is already being submitted".to_string(),
@@ -112,45 +111,48 @@ impl AppView {
             .start_review_comment_edit_submission(comment_id.clone());
         self.set_status(format!("Updating review comment on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
-        cx.spawn(async move |this, cx| {
-            let result = github_api.update_review_comment(&comment_id, &body).await;
+        self.spawn_in_session(
+            "failed to update review comment edit state",
+            {
+                let comment_id = comment_id.clone();
+                let body = body.clone();
+                async move { github_api.update_review_comment(&comment_id, &body).await }
+            },
+            move |view, result, cx| {
+                view.review_state.finish_review_comment_edit_submission();
+                let is_still_selected = view.selected_pull_request_matches(&detail_key);
 
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review comment edit state",
-                move |view, cx| {
-                    view.review_state.finish_review_comment_edit_submission();
-
-                    match result {
-                        Ok(()) => {
+                match result {
+                    Ok(()) => {
+                        view.status = format!("Updated review comment on PR #{}", pr.number);
+                        if is_still_selected {
                             if let Some(comment) = view.review_state.review_comment_mut(&comment_id)
                             {
                                 comment.body = body;
                             }
                             view.review_state.review_composer_state.clear();
                             view.review_state.clear_review_comment_edit_error();
-                            view.status = format!("Updated review comment on PR #{}", pr.number);
                             view.load_selected_review_data(cx);
                         }
-                        Err(error) => {
-                            let message = format!("Failed to update review comment: {error}");
+                    }
+                    Err(error) => {
+                        let message = format!("Failed to update review comment: {error}");
+                        if is_still_selected {
                             view.review_state
                                 .set_review_comment_edit_error(comment_id, message.clone());
-                            view.status = message;
                         }
+                        view.status = message;
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                }
+            },
+            cx,
+        )
         .detach();
     }
 
     pub(crate) fn delete_review_comment(&mut self, comment_id: String, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         if self.review_state.comment_action_running() {
             self.set_status("A review comment action is already running".to_string(), cx);
             return;
@@ -178,37 +180,42 @@ impl AppView {
             .start_review_comment_action(comment_id.clone());
         self.set_status(format!("Deleting review comment on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
-        cx.spawn(async move |this, cx| {
-            let result = github_api.delete_review_comment(&comment_id).await;
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review comment action state",
-                move |view, cx| {
+        self.spawn_in_session(
+            "failed to update review comment action state",
+            {
+                let comment_id = comment_id.clone();
+                async move { github_api.delete_review_comment(&comment_id).await }
+            },
+            move |view, result, cx| {
+                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+                // Selection changes already cleared the action flag, and a new action may
+                // own it now.
+                if is_still_selected {
                     view.review_state.finish_review_comment_action();
+                }
 
-                    match result {
-                        Ok(()) => {
+                match result {
+                    Ok(()) => {
+                        view.status = format!("Deleted review comment on PR #{}", pr.number);
+                        if is_still_selected {
                             view.review_state.remove_review_comment(&comment_id);
                             view.review_state
                                 .review_composer_state
                                 .take_active_comment_edit_if(|active_id| active_id == comment_id);
                             view.sync_unresolved_thread_count();
-                            view.status = format!("Deleted review comment on PR #{}", pr.number);
                             view.load_selected_review_data(cx);
                         }
-                        Err(error) => {
-                            let message = format!("Failed to delete review comment: {error}");
-                            view.report_error(message, cx);
-                        }
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                    Err(error) => {
+                        let message = format!("Failed to delete review comment: {error}");
+                        view.report_error(message, cx);
+                    }
+                }
+            },
+            cx,
+        )
         .detach();
     }
 }

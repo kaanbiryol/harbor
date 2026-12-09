@@ -6,14 +6,14 @@ use crate::{
     actions::{KEY_CONTEXT, PanelTab},
     panels::{
         ActionsPanelRenderInput, CheckPanelRenderInput, CommitsPanelRenderInput,
-        DiffPanelRenderInput, DiffRowFrameState, navigation_tab, render_actions_panel,
+        DiffPanelRenderInput, ReviewRowFrameState, navigation_tab, render_actions_panel,
         render_checks_panel, render_commits_panel, render_diff_panel, render_tab_count,
     },
     visual::{Tone, color},
     workspace::AppView,
 };
 
-use super::inbox::pull_request_row::{pull_request_check_indicator, render_check_indicator};
+use super::inbox::pull_request_row::render_check_indicator;
 
 impl AppView {
     pub(super) fn render_panel_tabs(
@@ -28,7 +28,7 @@ impl AppView {
             .unwrap_or_default();
         let check_indicator = self
             .selected_pull_request()
-            .and_then(|pull_request| pull_request_check_indicator(pull_request.checks_summary));
+            .and_then(|pull_request| pull_request.checks_summary.outcome());
         let commit_count = self
             .selected
             .detail
@@ -152,33 +152,18 @@ impl AppView {
                                     display: &self.diff_display,
                                     pull_request: pr,
                                     files: self.selected.detail.files(),
-                                    diffs: self.selected.detail.diffs(),
                                     visible_file_indices: &visible_file_indices,
                                     reviewed_file_paths: &self
                                         .selected
                                         .changed_files
                                         .reviewed_file_paths,
-                                    expanded_diff_file_paths: &self
-                                        .selected
-                                        .changed_files
-                                        .expanded_diff_file_paths,
-                                    collapsed_diff_file_paths: &self
-                                        .selected
-                                        .changed_files
-                                        .collapsed_diff_file_paths,
-                                    review_threads: self.review_state.review_threads(),
                                     review_thread_index: self.review_state.review_thread_index(),
-                                    review_composer: self
-                                        .review_state
-                                        .review_composer_state
-                                        .inline_composer(),
                                     active_file_index: self.active_file_index(),
                                     commit_sha: self.selected.active_commit_sha.as_deref(),
-                                    is_loading: self.selected.detail.files_load.is_loading(),
-                                    error: self.selected.detail.files_load.error(),
+                                    load: &self.selected.detail.files_load,
                                     list_state: self.diff_list_state.clone(),
                                     list_items: self.diff_list_items.clone(),
-                                    row_frame: DiffRowFrameState::new(self, cx),
+                                    row_frame: ReviewRowFrameState::new(self, cx),
                                 },
                                 cx,
                             )
@@ -187,11 +172,10 @@ impl AppView {
                         PanelTab::Checks => render_checks_panel(
                             CheckPanelRenderInput {
                                 summary: pr.map(|pr| pr.checks_summary).unwrap_or_default(),
-                                check_runs: self.selected.detail.check_runs(),
+                                check_runs: self.selected.detail.shared_check_runs(),
                                 expanded_groups: self.expanded_check_groups(),
                                 active_filter: self.checks_filter(),
-                                is_loading: self.selected.detail.checks_load.is_loading(),
-                                error: self.selected.detail.checks_load.error(),
+                                load: &self.selected.detail.checks_load,
                                 list_state: self.panel_list_state.checks.clone(),
                             },
                             cx,
@@ -199,9 +183,8 @@ impl AppView {
                         .into_any_element(),
                         PanelTab::Commits => render_commits_panel(
                             CommitsPanelRenderInput {
-                                commits: self.selected.detail.commits(),
-                                is_loading: self.selected.detail.commits_load.is_loading(),
-                                error: self.selected.detail.commits_load.error(),
+                                commits: self.selected.detail.shared_commits(),
+                                load: &self.selected.detail.commits_load,
                                 list_state: self.panel_list_state.commits.clone(),
                             },
                             cx,
@@ -225,41 +208,15 @@ impl AppView {
                                     .repository_actions_state
                                     .next_workflow_run_page()
                                     .is_some(),
-                                repository_workflows_loading: self
+                                repository_workflows_load: &self
                                     .repository_actions_state
-                                    .workflows_load
-                                    .is_loading(),
-                                repository_runs_loading: self
+                                    .workflows_load,
+                                repository_runs_load: &self.repository_actions_state.runs_load,
+                                repository_more_runs_load: &self
                                     .repository_actions_state
-                                    .runs_load
-                                    .is_loading(),
-                                repository_runs_loading_more: self
-                                    .repository_actions_state
-                                    .more_runs_load
-                                    .is_loading(),
-                                repository_workflows_error: self
-                                    .repository_actions_state
-                                    .workflows_load
-                                    .error(),
-                                repository_runs_error: self
-                                    .repository_actions_state
-                                    .runs_load
-                                    .error(),
-                                repository_runs_load_more_error: self
-                                    .repository_actions_state
-                                    .more_runs_load
-                                    .error(),
+                                    .more_runs_load,
                                 selected_pr_workflow_runs: self.selected.detail.workflow_runs(),
-                                selected_pr_workflows_loading: self
-                                    .selected
-                                    .detail
-                                    .workflows_load
-                                    .is_loading(),
-                                selected_pr_workflows_error: self
-                                    .selected
-                                    .detail
-                                    .workflows_load
-                                    .error(),
+                                selected_pr_workflows_load: &self.selected.detail.workflows_load,
                                 running_action: self.action_runtime.workflow_action_kind(),
                                 workflow_list_state: self.panel_list_state.action_workflows.clone(),
                                 run_list_state: self.panel_list_state.action_runs.clone(),

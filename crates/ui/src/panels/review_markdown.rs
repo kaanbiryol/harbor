@@ -246,17 +246,14 @@ fn markdown_language_registered(language: &str) -> bool {
     LanguageRegistry::singleton().language(language).is_some()
 }
 
-mod preparation;
-use preparation::{ReviewMarkdownSection, review_markdown_sections};
-pub(crate) use preparation::{
-    review_markdown_has_suggestion, set_task_checked, task_count, task_index_at,
-};
+pub(crate) use crate::markdown::review_markdown_has_suggestion;
+use crate::markdown::{ReviewMarkdownSection, review_markdown_sections};
 
 pub(crate) fn review_markdown_body(body: &str) -> String {
-    preparation::review_markdown_body(body, markdown_language_registered)
+    crate::markdown::review_markdown_body(body, markdown_language_registered)
 }
 pub(crate) fn overview_markdown_blocks(body: &str) -> Vec<String> {
-    preparation::overview_markdown_blocks(body, markdown_language_registered)
+    crate::markdown::overview_markdown_blocks(body, markdown_language_registered)
 }
 
 #[cfg(test)]

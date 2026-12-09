@@ -13,3 +13,6 @@ harbor-domain = { path = "../domain" }
 harbor-github = { path = "../github" }
 harbor-storage = { path = "../storage" }
 tracing.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true

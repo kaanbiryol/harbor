@@ -2,8 +2,7 @@ use gpui::Context;
 use harbor_domain::ReactionContent;
 
 use crate::workspace::{
-    AppView, ReviewReactionAction,
-    async_updates::AppViewAsyncUpdateExt,
+    AppView, PullRequestDetailCacheKey, ReviewReactionAction,
     reviews::{ReviewReactionKey, review_reaction},
 };
 
@@ -14,7 +13,6 @@ impl AppView {
         content: ReactionContent,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if self.review_state.reaction_action_running() {
             self.set_status(
                 "A review reaction action is already running".to_string(),
@@ -58,48 +56,60 @@ impl AppView {
         self.set_status(format!("Updating reaction on PR #{}", pr.number), cx);
         let github_api = self.github_api_for_request();
         let overview_comment_id = comment_id.clone();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
 
-        cx.spawn(async move |this, cx| {
-            let result = if had_reacted {
-                github_api
-                    .remove_review_comment_reaction(&comment_id, content)
-                    .await
-            } else {
-                github_api
-                    .add_review_comment_reaction(&comment_id, content)
-                    .await
-            };
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review reaction state",
-                move |view, cx| {
+        self.spawn_in_session(
+            "failed to update review reaction state",
+            {
+                let comment_id = comment_id.clone();
+                async move {
+                    if had_reacted {
+                        github_api
+                            .remove_review_comment_reaction(&comment_id, content)
+                            .await
+                    } else {
+                        github_api
+                            .add_review_comment_reaction(&comment_id, content)
+                            .await
+                    }
+                }
+            },
+            move |view, result, cx| {
+                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+                // Selection changes already cleared the action flag, and a new action may
+                // own it now.
+                if is_still_selected {
                     view.review_state.finish_review_reaction_action();
+                }
 
-                    match result {
-                        Ok(()) => {
-                            view.status = format!("Updated reaction on PR #{}", pr.number);
+                match result {
+                    Ok(()) => {
+                        view.status = format!("Updated reaction on PR #{}", pr.number);
+                        if is_still_selected {
                             view.load_selected_review_data(cx);
                         }
-                        Err(error) => {
-                            view.review_state
-                                .remove_review_reaction_override(&reaction_key);
+                    }
+                    Err(error) => {
+                        view.review_state
+                            .remove_review_reaction_override(&reaction_key);
+                        if is_still_selected {
                             view.review_state.set_review_comment_reaction(
                                 &comment_id,
                                 content,
                                 had_reacted,
                             );
-                            let message = format!("Failed to update reaction: {error}");
-                            view.report_error(message, cx);
                         }
+                        let message = format!("Failed to update reaction: {error}");
+                        view.report_error(message, cx);
                     }
+                }
 
+                if is_still_selected {
                     view.remeasure_overview_thread_item_for_comment(&overview_comment_id);
-                    cx.notify();
-                },
-            );
-        })
+                }
+            },
+            cx,
+        )
         .detach();
     }
 }

@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use crate::list_sync::sync_virtual_list_item_count;
+use std::{collections::HashSet, sync::Arc};
 
 use crate::gpui_component::{Icon, Sizable, StyledExt};
 use chrono::Duration;
@@ -9,30 +10,29 @@ use crate::{
     date_time::short_duration_label,
     icons::Octicon,
     visual::{Tone, color, tone_colors},
-    workspace::AppView,
+    workspace::{AppView, LoadStatus},
 };
 
 use super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton, render_panel_card, sync_virtual_list_item_count,
+    render_loading_panel_skeleton, render_panel_card,
 };
-use crate::panels::count_label;
+use crate::labels::count_label;
 
 const CHECK_GROUP_HEADER_HEIGHT: f32 = 42.0;
 const CHECK_RUN_ROW_HEIGHT: f32 = 40.0;
 
 pub(crate) use harbor_domain::checks::CheckRunFilter;
 use harbor_domain::checks::{
-    CheckPanelRow, CheckRunGroup, check_panel_rows, check_run_display_name,
+    CheckPanelRow, CheckRunGroup, actions_run_id, check_panel_rows, check_run_display_name,
 };
 
 pub(crate) struct CheckPanelRenderInput<'a> {
     pub(crate) summary: ChecksSummary,
-    pub(crate) check_runs: &'a [CheckRun],
+    pub(crate) check_runs: Arc<Vec<CheckRun>>,
     pub(crate) expanded_groups: &'a HashSet<String>,
     pub(crate) active_filter: CheckRunFilter,
-    pub(crate) is_loading: bool,
-    pub(crate) error: Option<&'a str>,
+    pub(crate) load: &'a LoadStatus,
     pub(crate) list_state: ListState,
 }
 
@@ -45,11 +45,12 @@ pub(crate) fn render_checks_panel(
         check_runs,
         expanded_groups,
         active_filter,
-        is_loading,
-        error,
+        load,
         list_state,
     } = input;
-    let rows = check_panel_rows(check_runs, expanded_groups, active_filter);
+    let is_loading = load.is_loading();
+    let error = load.error();
+    let rows = check_panel_rows(&check_runs, expanded_groups, active_filter);
     sync_virtual_list_item_count(&list_state, rows.len());
 
     div()
@@ -157,7 +158,7 @@ pub(crate) fn render_checks_panel(
                     .child(
                         list(
                             list_state,
-                            cx.processor(move |view, index: usize, _window, cx| {
+                            cx.processor(move |_view, index: usize, _window, cx| {
                                 let Some(row) = rows.get(index) else {
                                     return div().into_any_element();
                                 };
@@ -168,9 +169,7 @@ pub(crate) fn render_checks_panel(
                                             .into_any_element()
                                     }
                                     CheckPanelRow::Check { check_index } => {
-                                        let Some(check_run) =
-                                            view.selected.detail.check_runs().get(*check_index)
-                                        else {
+                                        let Some(check_run) = check_runs.get(*check_index) else {
                                             return div().into_any_element();
                                         };
 
@@ -441,18 +440,6 @@ fn render_check_run(
         )
 }
 
-fn actions_run_id(url: &str) -> Option<u64> {
-    let path = url
-        .strip_prefix("https://github.com/")?
-        .split(['?', '#'])
-        .next()?;
-    let mut segments = path.split('/').skip(2);
-    if segments.next()? != "actions" || segments.next()? != "runs" {
-        return None;
-    }
-    segments.next()?.parse().ok()
-}
-
 fn check_run_metadata_label(check_run: &CheckRun) -> String {
     check_run_duration_label(check_run).unwrap_or_default()
 }
@@ -545,19 +532,6 @@ mod tests {
 
     use super::*;
     use crate::test_fixtures::check_run;
-
-    #[test]
-    fn resolves_actions_job_links_to_their_workflow_run() {
-        assert_eq!(
-            actions_run_id("https://github.com/acme/app/actions/runs/42/job/15?pr=9"),
-            Some(42)
-        );
-        assert_eq!(
-            actions_run_id("https://ci.example.com/acme/app/actions/runs/42"),
-            None
-        );
-        assert_eq!(actions_run_id("https://github.com/acme/app/runs/15"), None);
-    }
 
     #[test]
     fn formats_check_group_counts_without_false_plurals() {

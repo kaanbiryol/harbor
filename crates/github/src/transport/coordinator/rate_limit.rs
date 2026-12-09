@@ -124,3 +124,92 @@ fn rate_limit_spent(
 
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(
+        resource: Option<&str>,
+        remaining: Option<u64>,
+        used: Option<u64>,
+    ) -> GitHubRateLimitStatus {
+        GitHubRateLimitStatus {
+            resource: resource.map(str::to_string),
+            remaining,
+            used,
+            limit: Some(5000),
+            ..Default::default()
+        }
+    }
+
+    fn record(
+        coordinator: &RequestCoordinator,
+        family: GitHubApiFamily,
+        rate_limit: &GitHubRateLimitStatus,
+    ) {
+        coordinator.record_rate_limit_and_attribution(
+            family,
+            "Operation".to_string(),
+            rate_limit,
+            Duration::from_millis(1),
+            None,
+        );
+    }
+
+    #[test]
+    fn spent_prefers_used_delta() {
+        let previous = status(None, Some(100), Some(10));
+        let current = status(None, Some(50), Some(13));
+
+        assert_eq!(rate_limit_spent(Some(&previous), &current), Some(3));
+    }
+
+    #[test]
+    fn spent_falls_back_to_remaining_delta() {
+        let previous = status(None, Some(100), None);
+        let current = status(None, Some(96), None);
+
+        assert_eq!(rate_limit_spent(Some(&previous), &current), Some(4));
+    }
+
+    #[test]
+    fn spent_is_unknown_without_previous_or_after_reset() {
+        let current = status(None, Some(96), Some(4));
+        let before_reset = status(None, Some(10), Some(4990));
+
+        assert_eq!(rate_limit_spent(None, &current), None);
+        assert_eq!(rate_limit_spent(Some(&before_reset), &current), None);
+    }
+
+    #[test]
+    fn ignores_responses_without_rate_limit_headers() {
+        let coordinator = RequestCoordinator::default();
+
+        record(
+            &coordinator,
+            GitHubApiFamily::Rest,
+            &GitHubRateLimitStatus::default(),
+        );
+
+        assert_eq!(coordinator.latest_rate_limit(), None);
+        assert!(coordinator.latest_rate_limits().is_empty());
+    }
+
+    #[test]
+    fn tracks_latest_status_per_resource_with_family_fallback() {
+        let coordinator = RequestCoordinator::default();
+        let core = status(Some("core"), Some(4999), Some(1));
+        let unlabeled_graphql = status(None, Some(4000), Some(1000));
+        let newer_core = status(Some("core"), Some(4998), Some(2));
+
+        record(&coordinator, GitHubApiFamily::Rest, &core);
+        record(&coordinator, GitHubApiFamily::GraphQl, &unlabeled_graphql);
+        record(&coordinator, GitHubApiFamily::Rest, &newer_core);
+
+        assert_eq!(coordinator.latest_rate_limit(), Some(newer_core.clone()));
+        let mut latest = coordinator.latest_rate_limits();
+        latest.sort_by_key(|status| status.remaining);
+        assert_eq!(latest, vec![unlabeled_graphql, newer_core]);
+    }
+}

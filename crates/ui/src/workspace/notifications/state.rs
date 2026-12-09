@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use chrono::{DateTime, Utc};
 use gpui::{SharedString, Task};
 use harbor_domain::{PullRequest, notifications::NotificationThread};
-use harbor_github::HttpCacheValidator;
+use harbor_sync::NotificationInboxValidator;
 
 use crate::workspace::notifications::NotificationPullRequest;
 
@@ -19,7 +19,7 @@ pub(crate) struct NotificationState {
     /// outside pull requests.
     pub(crate) url_targets: HashMap<SharedString, String>,
     /// Lets an unchanged notification inbox answer 304, which costs no rate limit.
-    pub(crate) notification_inbox_validator: Option<HttpCacheValidator>,
+    pub(crate) notification_inbox_validator: NotificationInboxValidator,
     /// The first inbox read only marks existing mentions as seen.
     pub(crate) mentions_baseline_set: bool,
     /// Some sign-ins, such as fine-grained tokens, cannot read the notification inbox.
@@ -41,6 +41,19 @@ pub(crate) struct NotificationState {
 }
 
 impl NotificationState {
+    /// Cancels checks and drops their results. Click targets, dedupe keys and the pending
+    /// pull request stay so notifications already shown keep working.
+    pub(crate) fn stop_checks(&mut self) {
+        self.involved_check_task = None;
+        self.inbox_refresh_task = None;
+        self.inbox_threads = None;
+        self.involved_pull_requests = None;
+        self.review_request_count = None;
+        self.notification_inbox_validator = NotificationInboxValidator::default();
+        // Turning checks back on starts from a fresh baseline instead of a burst of old changes.
+        self.mentions_baseline_set = false;
+    }
+
     pub(crate) fn involved_pull_request(
         &self,
         repo: &harbor_domain::RepoId,
@@ -100,5 +113,25 @@ mod tests {
         assert!(dedupe.insert("overflow".to_string()));
         assert_eq!(dedupe.keys.len(), NOTIFICATION_DEDUPE_CAPACITY);
         assert!(dedupe.insert("first".to_string()));
+    }
+
+    #[test]
+    fn stopping_checks_resets_the_mention_baseline_and_keeps_click_targets() {
+        let mut state = NotificationState {
+            mentions_baseline_set: true,
+            review_request_count: Some(3),
+            inbox_threads: Some(Vec::new()),
+            ..Default::default()
+        };
+        state
+            .url_targets
+            .insert("tag".into(), "https://github.com".into());
+
+        state.stop_checks();
+
+        assert!(!state.mentions_baseline_set);
+        assert_eq!(state.review_request_count, None);
+        assert!(state.inbox_threads.is_none());
+        assert_eq!(state.url_targets.len(), 1);
     }
 }

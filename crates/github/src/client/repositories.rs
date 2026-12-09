@@ -2,10 +2,7 @@ use harbor_domain::{PullRequestMetadataOptions, RepoId};
 
 use crate::{GitHubTransport, RepositoryList, Result, dto};
 
-use super::{
-    GitHubClient,
-    requests::{REPOSITORY_PAGE_SIZE, REPOSITORY_PAGE_SIZE_QUERY},
-};
+use super::{GitHubClient, REST_PAGE_SIZE, REST_PAGE_SIZE_QUERY};
 
 impl<T> GitHubClient<T>
 where
@@ -24,13 +21,13 @@ where
                 "/user/repos",
                 &[
                     ("affiliation", "owner,collaborator,organization_member"),
-                    ("per_page", REPOSITORY_PAGE_SIZE_QUERY),
+                    ("per_page", REST_PAGE_SIZE_QUERY),
                     ("sort", "updated"),
                 ],
             )
             .await?;
         let repositories = dto::repositories_from_value(response)?;
-        let possibly_limited = repositories.len() == REPOSITORY_PAGE_SIZE;
+        let possibly_limited = repositories.len() == REST_PAGE_SIZE;
 
         Ok(RepositoryList {
             repositories,
@@ -47,12 +44,14 @@ where
 
     pub async fn list_pull_request_metadata_options(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions> {
-        let collaborators_path = format!("/repos/{owner}/{repo}/collaborators");
-        let assignees_path = format!("/repos/{owner}/{repo}/assignees");
-        let labels_path = format!("/repos/{owner}/{repo}/labels");
+        let collaborators_path = format!(
+            "/repos/{}/{}/collaborators",
+            repository.owner, repository.name
+        );
+        let assignees_path = format!("/repos/{}/{}/assignees", repository.owner, repository.name);
+        let labels_path = format!("/repos/{}/{}/labels", repository.owner, repository.name);
         let reviewers = self
             .transport
             .rest_get(&collaborators_path, &[("per_page", "100")])

@@ -1,0 +1,343 @@
+use std::sync::Arc;
+
+use gpui::{SystemNotificationResponse, TestAppContext};
+use harbor_github::ConditionalFetch;
+
+use crate::{
+    test_fixtures::pull_request,
+    workspace::{PullRequestInboxMode, test_support::FakeGitHubApi},
+};
+
+use super::{enqueue_successful_detail_load, init_workspace_service_test};
+
+#[gpui::test]
+async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let first_pull_request = pull_request();
+    let mut second_pull_request = pull_request();
+    second_pull_request.number = 8;
+    second_pull_request.node_id = "pr-node-8".to_string();
+    let mut refreshed_second_pull_request = second_pull_request.clone();
+    refreshed_second_pull_request.head_sha = "def456".to_string();
+    let refreshed = vec![
+        first_pull_request.clone(),
+        refreshed_second_pull_request.clone(),
+    ];
+    api.push_open_pull_requests(Ok(refreshed.clone()));
+    enqueue_successful_detail_load(&api, &refreshed_second_pull_request);
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.repository_state
+            .select_repository(first_pull_request.repo.clone());
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.pull_request_inbox.pull_requests =
+            vec![first_pull_request.clone(), second_pull_request.clone()];
+        view.refresh_pull_requests_light(first_pull_request.repo.clone(), cx);
+    });
+    cx.run_until_parked();
+
+    let recorded = cx.shown_system_notifications();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].title, "Pull request updated #8");
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(first_pull_request.number)
+        );
+    });
+
+    cx.simulate_system_notification_response(SystemNotificationResponse {
+        tag: recorded[0].tag.clone(),
+        action_id: None,
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(8)
+        );
+    });
+}
+
+#[gpui::test]
+async fn involved_pull_request_check_notifies_about_other_repositories(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut other_repository = pull_request();
+    other_repository.repo = harbor_domain::RepoId::new("acme", "api");
+    let mut failed = other_repository.clone();
+    failed.checks_summary.failed = 1;
+    api.push_involved_pull_requests(Ok(vec![other_repository]));
+    api.push_involved_pull_requests(Ok(vec![failed]));
+    api.push_review_request_count(Ok(3));
+    api.push_review_request_count(Ok(0));
+    let badges = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    cx.update(|cx| {
+        cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor");
+        let badges = badges.clone();
+        cx.set_global(crate::DockBadge::new(move |count| {
+            badges.borrow_mut().push(count)
+        }));
+    });
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    assert!(cx.shown_system_notifications().is_empty());
+    assert_eq!(*badges.borrow(), vec![Some(3)]);
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].title, "Checks failed #7");
+    assert_eq!(*badges.borrow(), vec![Some(3), None]);
+    assert_eq!(
+        api.calls(),
+        vec![
+            "list_involved_pull_requests",
+            "count_review_requests",
+            "list_involved_pull_requests",
+            "count_review_requests",
+        ]
+    );
+}
+
+#[gpui::test]
+async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    enqueue_successful_detail_load(&api, &pull_request);
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_request_inbox.pull_requests = vec![pull_request.clone()];
+        view.account.notification_state.click_targets.insert(
+            "failed".into(),
+            crate::workspace::notifications::NotificationPullRequest {
+                repo: pull_request.repo.clone(),
+                number: pull_request.number,
+                failed_checks: true,
+            },
+        );
+        view.open_notification_pull_request("failed", Some("view-checks"), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(pull_request.number)
+        );
+        assert_eq!(view.active_tab, crate::actions::PanelTab::Checks);
+        assert!(view.account.notification_state.click_targets.is_empty());
+    });
+}
+
+#[gpui::test]
+async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = pull_request();
+    let mut inbox_row = pull_request();
+    inbox_row.repo = harbor_domain::RepoId::new("acme", "api");
+    inbox_row.number = 1;
+    inbox_row.node_id = "pr-node-1".to_string();
+    let mut target = inbox_row.clone();
+    target.number = 42;
+    target.node_id = "pr-node-42".to_string();
+    let mut failed = target.clone();
+    failed.checks_summary.failed = 1;
+    api.push_involved_pull_requests(Ok(vec![target.clone()]));
+    api.push_involved_pull_requests(Ok(vec![failed.clone()]));
+    api.push_open_pull_requests(Ok(vec![inbox_row.clone()]));
+    enqueue_successful_detail_load(&api, &failed);
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.repository_state
+            .select_repository(current.repo.clone());
+        view.pull_request_inbox.pull_requests = vec![current.clone()];
+        view.check_involved_pull_requests(cx);
+    });
+    cx.run_until_parked();
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+
+    cx.simulate_system_notification_response(SystemNotificationResponse {
+        tag: shown[0].tag.clone(),
+        action_id: None,
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.repository_state.configured_repo(),
+            Some(&harbor_domain::RepoId::new("acme", "api"))
+        );
+        assert_eq!(
+            view.selected_pull_request()
+                .map(|pull_request| pull_request.number),
+            Some(42)
+        );
+        assert!(
+            view.account
+                .notification_state
+                .pending_pull_request
+                .is_none()
+        );
+    });
+}
+
+#[gpui::test]
+async fn notification_inbox_check_notifies_about_new_mentions(cx: &mut TestAppContext) {
+    use harbor_domain::notifications::{
+        NotificationReason, NotificationSubject, NotificationThread,
+    };
+
+    let thread = |id: &str, reason, minute| NotificationThread {
+        id: id.to_string(),
+        reason,
+        repo: harbor_domain::RepoId::new("acme", "api"),
+        subject: NotificationSubject::PullRequest(12),
+        title: "Fix login".to_string(),
+        updated_at: chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 5, 1, 10, minute, 0)
+            .single()
+            .expect("valid test time"),
+        unread: true,
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    let earlier = thread("1", NotificationReason::Mention, 0);
+    let modified = |threads| {
+        Ok(ConditionalFetch::Modified {
+            value: threads,
+            validator: None,
+        })
+    };
+    api.push_notification_threads(modified(vec![earlier.clone()]));
+    api.push_notification_threads(modified(vec![
+        earlier,
+        thread("2", NotificationReason::Mention, 5),
+        thread("3", NotificationReason::Other, 5),
+    ]));
+    api.push_notification_threads(Err(harbor_github::GitHubError::Http {
+        status: 403,
+        message: "Resource not accessible by personal access token".to_string(),
+    }));
+    for _ in 0..3 {
+        api.push_involved_pull_requests(Ok(Vec::new()));
+        api.push_review_request_count(Ok(0));
+    }
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    assert!(cx.shown_system_notifications().is_empty());
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].title, "You were mentioned in api#12");
+
+    view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert!(
+            view.account
+                .notification_state
+                .notification_inbox_unavailable
+        );
+    });
+}
+
+#[gpui::test]
+async fn notification_inbox_actions_update_the_list_and_github(cx: &mut TestAppContext) {
+    use harbor_domain::notifications::{
+        NotificationReason, NotificationSubject, NotificationThread, NotificationThreadAction,
+    };
+
+    let thread = |id: &str| NotificationThread {
+        id: id.to_string(),
+        reason: NotificationReason::ReviewRequested,
+        repo: harbor_domain::RepoId::new("acme", "api"),
+        subject: NotificationSubject::Issue(3),
+        title: "Crash on start".to_string(),
+        updated_at: chrono::Utc::now(),
+        unread: true,
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_notification_threads(Ok(ConditionalFetch::Modified {
+        value: vec![thread("1"), thread("2"), thread("3")],
+        validator: None,
+    }));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| view.refresh_notification_inbox(cx));
+    cx.run_until_parked();
+    view_entity.update(cx, |view, cx| {
+        assert_eq!(view.unread_notification_count(), 3);
+        view.update_notification_thread("1".to_string(), NotificationThreadAction::MarkDone, cx);
+        view.open_notification_thread("2", cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |view, cx| {
+        let threads = view.account.notification_state.inbox_threads.clone();
+        let ids = threads
+            .iter()
+            .flatten()
+            .map(|thread| (thread.id.as_str().to_string(), thread.unread))
+            .collect::<Vec<_>>();
+        assert_eq!(ids, vec![("2".to_string(), false), ("3".to_string(), true)]);
+        view.mark_all_notifications_read(cx);
+        assert_eq!(view.unread_notification_count(), 0);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        api.calls(),
+        vec![
+            "list_notifications",
+            "update_notification_thread:1:MarkDone",
+            "update_notification_thread:2:MarkRead",
+            "mark_all_notifications_read",
+        ]
+    );
+}
+
+#[gpui::test]
+async fn turning_notification_checks_off_stops_github_requests(cx: &mut TestAppContext) {
+    use harbor_domain::preferences::RefreshInterval;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_notification_threads(Ok(ConditionalFetch::Modified {
+        value: Vec::new(),
+        validator: None,
+    }));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    view_entity.update(cx, |view, cx| view.refresh_notification_inbox(cx));
+    cx.run_until_parked();
+
+    view_entity.update(cx, |view, cx| {
+        view.account.notification_state.review_request_count = Some(2);
+        view.update_preferences(
+            |preferences| preferences.notifications.check_interval = RefreshInterval::Manual,
+            cx,
+        );
+        assert!(view.account.notification_state.inbox_threads.is_none());
+        assert_eq!(view.account.notification_state.review_request_count, None);
+        view.refresh_notification_inbox(cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(api.calls(), vec!["list_notifications"]);
+}

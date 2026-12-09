@@ -1,4 +1,6 @@
-use gpui::{AppContext, Context, WeakEntity, Window};
+use std::future::Future;
+
+use gpui::{AppContext, Context, Task, WeakEntity, Window};
 
 use crate::workspace::{AppView, log_entity_update_error};
 
@@ -89,5 +91,27 @@ impl AppViewAsyncUpdateExt for WeakEntity<AppView> {
                 None
             }
         }
+    }
+}
+
+impl AppView {
+    /// Runs `work` off the UI thread, then hands its output to `apply` if the auth session
+    /// that started it is still current. Callers keep their own staleness checks inside
+    /// `apply` and decide where to store or detach the returned task.
+    pub(crate) fn spawn_in_session<T: Send + 'static>(
+        &self,
+        context: &'static str,
+        work: impl Future<Output = T> + Send + 'static,
+        apply: impl FnOnce(&mut AppView, T, &mut Context<AppView>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let auth_generation = self.auth_generation;
+        cx.spawn(async move |this, cx| {
+            let output = cx.background_spawn(work).await;
+            this.update_in_session_or_log(cx, auth_generation, context, move |view, cx| {
+                apply(view, output, cx);
+                cx.notify();
+            });
+        })
     }
 }

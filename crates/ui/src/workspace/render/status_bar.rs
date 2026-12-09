@@ -11,7 +11,7 @@ use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
 use crate::{
     actions::{KEY_CONTEXT, RefreshView, ToggleSidebar},
     icons::Octicon,
-    panels::render_key_hint,
+    palette::render_key_hint,
     visual::color,
     workspace::{AppView, status::LoadStatus},
 };

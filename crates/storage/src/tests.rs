@@ -7,6 +7,7 @@ use super::*;
 use chrono::DateTime;
 use harbor_domain::{
     ChecksSummary, MergeState, PullRequest, PullRequestState, RepoId, ReviewDecision,
+    preferences::GitHubAuthSource,
 };
 
 #[test]
@@ -692,4 +693,32 @@ fn pull_request(number: u64) -> PullRequest {
         created_at: DateTime::from_timestamp(1_777_777_777, 0),
         updated_at: DateTime::from_timestamp(1_777_777_777, 0),
     }
+}
+
+#[test]
+fn github_auth_source_round_trips_and_ignores_unknown_values() {
+    smol::block_on(async {
+        let database_path = test_database_path("auth-source");
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .expect("connect sqlite store");
+
+        store
+            .save_github_auth_source(GitHubAuthSource::GhCli)
+            .await
+            .expect("save auth source");
+        assert_eq!(
+            store.load_github_auth_source().await.expect("load"),
+            Some(GitHubAuthSource::GhCli)
+        );
+
+        store
+            .save_app_setting("github.auth_source", "unknown")
+            .await
+            .expect("save unknown value");
+        assert_eq!(store.load_github_auth_source().await.expect("load"), None);
+        cleanup_database(database_path);
+    });
 }

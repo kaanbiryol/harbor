@@ -11,7 +11,7 @@ use crate::{
 
 use super::super::{render_diff_stats, render_file_review_button};
 use super::{DIFF_FILE_HEADER_HEIGHT, DIFF_ROW_HEIGHT};
-use crate::panels::leading_truncated_path;
+use crate::labels::leading_truncated_path;
 
 pub(super) fn render_diff_file_section_header(
     file_index: usize,

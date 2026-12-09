@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use crate::gpui_component::{ActiveTheme, input::TextareaState};
-use gpui::{App, Entity, SharedString};
+use crate::gpui_component::input::TextareaState;
+use gpui::{Entity, SharedString};
 use harbor_domain::ReviewThread;
 
+use crate::panels::ReviewRowFrameState;
 use crate::workspace::{
     AppView, PendingReviewSession, ReviewCommentUiError, ReviewComposer, ReviewLineSelection,
     ReviewReactionAction, ReviewThreadUiError,
@@ -40,33 +41,10 @@ pub(super) struct DiffRowRenderState<'a> {
     pub(super) wrap_lines: bool,
 }
 
-/// Values that are identical for every diff row in a frame, computed once per render
-/// instead of once per row because reading the textarea values walks their buffers.
-#[derive(Clone)]
-pub(crate) struct DiffRowFrameState {
-    review_comment_body_empty: bool,
-    review_thread_reply_body_empty: bool,
-    review_comment_edit_body_empty: bool,
-    mono_font_family: SharedString,
-}
-
-impl DiffRowFrameState {
-    pub(crate) fn new(view: &AppView, cx: &App) -> Self {
-        let composer = &view.review_state.review_composer_state;
-        let is_empty = |input: &Entity<TextareaState>| input.read(cx).value().trim().is_empty();
-        Self {
-            review_comment_body_empty: is_empty(&composer.comment_input),
-            review_thread_reply_body_empty: is_empty(&composer.thread_reply_input),
-            review_comment_edit_body_empty: is_empty(&composer.comment_edit_input),
-            mono_font_family: cx.theme().mono_font_family.clone(),
-        }
-    }
-}
-
 impl<'a> DiffRowRenderState<'a> {
     pub(super) fn from_view(
         view: &'a AppView,
-        frame: &DiffRowFrameState,
+        frame: &ReviewRowFrameState,
         view_entity: Entity<AppView>,
         review_thread_index: Arc<ReviewThreadIndex>,
     ) -> Self {

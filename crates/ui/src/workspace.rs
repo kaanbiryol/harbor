@@ -10,8 +10,8 @@ mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
-mod notification_inbox;
 mod notifications;
+mod overlay;
 mod pull_request_detail;
 mod render;
 mod repository;
@@ -56,6 +56,8 @@ pub(crate) use harbor_domain::pull_request_filters::{
 pub(crate) use harbor_domain::repository_switcher::{
     RepositorySwitcherChoice, normalized_search_query,
 };
+use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
+use repository::RepositoryActionsUiState;
 use reviews::ReviewReactionKey;
 pub(crate) use reviews::{
     PendingReviewSession, ReviewActionCommentDialogState, ReviewActionCommentTarget,
@@ -63,20 +65,24 @@ pub(crate) use reviews::{
     ReviewLineSelection, ReviewLineTarget, ReviewReactionAction, ReviewRuntimeState,
     ReviewThreadUiError, review_comment_pending_sync, review_range_from_targets, review_reaction,
 };
-pub(crate) use state::OverviewMarkdownState;
 use state::{
-    AccountState, ErrorLog, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
-    PullRequestInboxState, PullRequestRowEnrichmentKey, PullRequestSelectionState,
-    RepositoryActionsTaskKind, RepositoryActionsUiState, RepositoryUiState,
+    AccountState, ErrorLog, OverviewUiState, PanelListState, PullRequestEditorState,
+    PullRequestSelectionState, RepositoryActionsTaskKind, RepositoryUiState,
     SelectedPullRequestState, SelectedPullRequestTaskKind, SyncRuntimeState, WorkflowLogPanelState,
     WorkspaceTasks,
 };
+pub(crate) use state::{OverviewMarkdownState, overview_model};
 use status::ActionRuntimeState;
+pub(crate) use status::LoadStatus;
+
+pub(crate) use overlay::Overlay;
 
 pub use auth::state::GitHubAuthSource;
-pub(crate) use auth::state::{AuthUiState, GitHubAuthStatus, GitHubCliAvailability};
+pub(crate) use auth::state::{
+    AuthSwitchStatus, AuthUiState, GitHubAuthStatus, GitHubCliAvailability,
+};
 pub use notifications::DockBadge;
-pub(crate) use settings::{AuthSwitchStatus, SettingsSection, SettingsUiState};
+pub(crate) use settings::{SettingsSection, SettingsUiState};
 
 pub(super) fn log_entity_update_error(context: &'static str, error: impl std::fmt::Display) {
     tracing::warn!(%error, "{}", context);
@@ -112,10 +118,9 @@ pub struct AppView {
     pub(crate) active_tab: PanelTab,
     pub(crate) pull_request_inbox: PullRequestInboxState,
     pub(crate) inbox_ui: InboxUiState,
-    pub(crate) file_filter_popover_open: bool,
     review_action_comment: ReviewActionCommentDialogState,
+    active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
-    command_palette_open: bool,
     pub(crate) overview_comment_input: Entity<TextareaState>,
     pub(crate) pull_request_editor: PullRequestEditorState,
     pub(crate) action_runtime: ActionRuntimeState,
@@ -141,7 +146,7 @@ impl AppView {
         self.set_status(message, cx);
     }
 
-    fn report_cache_error(&mut self, error: Option<harbor_sync::StorageError>) {
+    fn report_cache_error(&mut self, error: Option<harbor_storage::StorageError>) {
         if let Some(error) = error {
             self.repository_state.set_error(error.to_string());
         }
@@ -188,13 +193,7 @@ impl AppView {
     }
 
     pub(crate) fn set_checks_filter(&mut self, filter: CheckRunFilter, cx: &mut Context<Self>) {
-        let filter = if filter == CheckRunFilter::All || self.selected.checks.filter == filter {
-            CheckRunFilter::All
-        } else {
-            filter
-        };
-
-        self.selected.checks.filter = filter;
+        let filter = self.selected.checks.toggle_filter(filter);
         self.panel_list_state
             .checks
             .scroll_to(ListOffset::default());
@@ -202,14 +201,10 @@ impl AppView {
     }
 
     pub(crate) fn toggle_check_group(&mut self, group_name: String, cx: &mut Context<Self>) {
-        self.status = if self.selected.checks.expanded_groups.remove(&group_name) {
-            format!("Collapsed {group_name} checks")
-        } else {
-            self.selected
-                .checks
-                .expanded_groups
-                .insert(group_name.clone());
+        self.status = if self.selected.checks.toggle_group(&group_name) {
             format!("Expanded {group_name} checks")
+        } else {
+            format!("Collapsed {group_name} checks")
         };
         cx.notify();
     }

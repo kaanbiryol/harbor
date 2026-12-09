@@ -168,10 +168,12 @@ impl PullRequestInboxPagination {
             .unwrap_or_default()
             .div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE)
             .max(last_loaded + 1);
-        if matches!(
-            self.info.next_cursor,
-            Some(PullRequestPageCursor::GraphQl(_))
-        ) {
+        if self
+            .info
+            .next_cursor
+            .as_ref()
+            .is_some_and(PullRequestPageCursor::is_search)
+        {
             // GitHub search exposes at most 1,000 matches through its cursors.
             return total_pages.min(1_000_usize.div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE));
         }

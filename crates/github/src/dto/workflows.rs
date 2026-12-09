@@ -5,7 +5,8 @@ use harbor_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{GitHubError, Result};
+use super::from_json;
+use crate::Result;
 
 #[derive(Debug, Deserialize)]
 struct ApiWorkflowsResponse {
@@ -96,8 +97,7 @@ struct ApiWorkflowStep {
 }
 
 pub fn workflows_from_value(value: Value) -> Result<Vec<Workflow>> {
-    let response: ApiWorkflowsResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: ApiWorkflowsResponse = from_json(value)?;
 
     Ok(response
         .workflows
@@ -140,12 +140,11 @@ pub(crate) fn workflow_run_page_from_value(
 }
 
 fn workflow_runs_response_from_value(value: Value) -> Result<ApiWorkflowRunsResponse> {
-    serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))
+    from_json(value)
 }
 
 pub fn workflow_jobs_from_value(value: Value) -> Result<Vec<WorkflowJob>> {
-    let response: ApiWorkflowJobsResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: ApiWorkflowJobsResponse = from_json(value)?;
 
     Ok(response
         .jobs

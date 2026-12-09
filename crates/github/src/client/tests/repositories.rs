@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use super::super::{
     GitHubClient,
-    test_support::{REPOSITORY_PAGE_SIZE, RecordingTransport},
+    test_support::{REST_PAGE_SIZE, RecordingTransport},
 };
 
 #[test]
@@ -63,7 +63,7 @@ fn lists_first_repository_page_only() {
         .get_responses
         .lock()
         .expect("get responses mutex should not be poisoned") = vec![Value::Array(
-        (0..REPOSITORY_PAGE_SIZE)
+        (0..REST_PAGE_SIZE)
             .map(|index| {
                 json!({
                     "name": format!("app-{index}"),
@@ -76,7 +76,7 @@ fn lists_first_repository_page_only() {
 
     let repositories = smol::block_on(client.list_repositories()).unwrap();
 
-    assert_eq!(repositories.repositories.len(), REPOSITORY_PAGE_SIZE);
+    assert_eq!(repositories.repositories.len(), REST_PAGE_SIZE);
     assert!(repositories.possibly_limited);
 
     let gets = transport
@@ -127,7 +127,9 @@ fn lists_pull_request_metadata_options() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let options = smol::block_on(client.list_pull_request_metadata_options("acme", "app")).unwrap();
+    let options =
+        smol::block_on(client.list_pull_request_metadata_options(&RepoId::new("acme", "app")))
+            .unwrap();
 
     assert_eq!(options.reviewers.len(), 1);
     assert_eq!(options.reviewers[0].login, "reviewer");

@@ -2,25 +2,26 @@ use crate::gpui_component::{
     StyledExt,
     menu::{ContextMenuExt, PopupMenuItem},
 };
+use crate::list_sync::sync_virtual_list_item_count;
 use gpui::{Context, IntoElement, ListState, SharedString, div, list, prelude::*};
 use harbor_domain::{PullRequestCommit, short_commit_sha};
+use std::sync::Arc;
 
 use crate::{
     date_time::natural_time_label,
     icons::Octicon,
     visual::{color, font},
-    workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, LoadStatus, async_updates::AppViewAsyncUpdateExt},
 };
 
 use super::{
-    people::render_avatar, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton, render_panel_card, sync_virtual_list_item_count,
+    render_empty_state, render_error_panel_card, render_loading_panel_skeleton, render_panel_card,
 };
+use crate::people::render_avatar;
 
 pub(crate) struct CommitsPanelRenderInput<'a> {
-    pub(crate) commits: &'a [PullRequestCommit],
-    pub(crate) is_loading: bool,
-    pub(crate) error: Option<&'a str>,
+    pub(crate) commits: Arc<Vec<PullRequestCommit>>,
+    pub(crate) load: &'a LoadStatus,
     pub(crate) list_state: ListState,
 }
 
@@ -30,10 +31,11 @@ pub(crate) fn render_commits_panel(
 ) -> impl IntoElement {
     let CommitsPanelRenderInput {
         commits,
-        is_loading,
-        error,
+        load,
         list_state,
     } = input;
+    let is_loading = load.is_loading();
+    let error = load.error();
     sync_virtual_list_item_count(&list_state, commits.len());
 
     div()
@@ -78,12 +80,10 @@ pub(crate) fn render_commits_panel(
                     .child(
                         list(
                             list_state,
-                            cx.processor(|view, index, _window, _cx| {
-                                view.selected
-                                    .detail
-                                    .commits()
+                            cx.processor(move |_view, index, _window, cx| {
+                                commits
                                     .get(index)
-                                    .map(|commit| render_commit_row(commit, _cx))
+                                    .map(|commit| render_commit_row(commit, cx))
                                     .unwrap_or_else(|| div().into_any_element())
                             }),
                         )

@@ -2,17 +2,17 @@ mod cache_loader;
 mod ci_loaders;
 mod commit_loaders;
 mod content_loaders;
+mod description;
 mod description_actions;
 pub(super) mod metadata_actions;
 
-use gpui::{AppContext, Context};
+use gpui::Context;
 use harbor_domain::{MergeState, PullRequest, RepoId};
 
 use crate::{
     actions::PanelTab,
     workspace::{
         AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,
-        async_updates::AppViewAsyncUpdateExt,
         reviews::{ReviewDataLoadMode, ReviewDataLoadTarget},
     },
 };
@@ -269,9 +269,6 @@ impl AppView {
     }
 
     fn reset_selected_pull_request_detail_state(&mut self, number: u64, cx: &mut Context<Self>) {
-        self.tasks.cancel_selected_pull_request_tasks();
-        self.clear_detail_errors();
-        self.clear_action_errors();
         self.clear_selected_pull_request_detail_state();
         self.sync_diff_list_items(cx);
         self.status = format!("Loading PR #{number} details and changed files");
@@ -305,26 +302,19 @@ impl AppView {
         apply: impl FnOnce(&mut AppView, T, &mut Context<AppView>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
-        self.tasks.set_selected_pull_request_task(
-            kind,
-            cx.spawn(async move |this, cx| {
-                let result = cx.background_spawn(load).await;
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    update_error_context,
-                    move |view, cx| {
-                        if !view.selected_pull_request_matches(&detail_key) {
-                            return;
-                        }
-                        apply(view, result, cx);
-                        view.cache_current_pull_request_detail_snapshot();
-                        cx.notify();
-                    },
-                );
-            }),
+        let task = self.spawn_in_session(
+            update_error_context,
+            load,
+            move |view, result, cx| {
+                if !view.selected_pull_request_matches(&detail_key) {
+                    return;
+                }
+                apply(view, result, cx);
+                view.cache_current_pull_request_detail_snapshot();
+            },
+            cx,
         );
+        self.tasks.set_selected_pull_request_task(kind, task);
     }
 }
 

@@ -9,13 +9,13 @@ use harbor_domain::{RepoId, Workflow, WorkflowRun, WorkflowStatus};
 use crate::date_time::{natural_time_label, short_duration_label};
 use crate::icons::Octicon;
 use crate::visual::{color, tone_colors};
-use crate::workspace::AppView;
+use crate::workspace::{AppView, LoadStatus};
 
 use super::super::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
     render_inline_error, render_loading_panel_skeleton,
 };
-use crate::panels::count_label;
+use crate::labels::count_label;
 
 pub(super) struct RepositoryWorkflowRunsRenderInput<'a> {
     pub(super) repository: &'a RepoId,
@@ -24,10 +24,8 @@ pub(super) struct RepositoryWorkflowRunsRenderInput<'a> {
     pub(super) workflow_runs: &'a [WorkflowRun],
     pub(super) total_count: Option<usize>,
     pub(super) has_next_page: bool,
-    pub(super) is_loading: bool,
-    pub(super) is_loading_more: bool,
-    pub(super) error: Option<&'a str>,
-    pub(super) load_more_error: Option<&'a str>,
+    pub(super) load: &'a LoadStatus,
+    pub(super) more_load: &'a LoadStatus,
     pub(super) list_state: ListState,
 }
 
@@ -42,12 +40,14 @@ pub(super) fn render_repository_workflow_runs(
         workflow_runs,
         total_count,
         has_next_page,
-        is_loading,
-        is_loading_more,
-        error,
-        load_more_error,
+        load,
+        more_load,
         list_state,
     } = input;
+    let is_loading = load.is_loading();
+    let error = load.error();
+    let is_loading_more = more_load.is_loading();
+    let load_more_error = more_load.error();
     let selected_workflow = selected_workflow_id
         .and_then(|workflow_id| workflows.iter().find(|workflow| workflow.id == workflow_id));
     let title = selected_workflow

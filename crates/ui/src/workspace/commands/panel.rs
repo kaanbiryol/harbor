@@ -1,8 +1,9 @@
+use crate::workspace::Overlay;
 use gpui::{Context, Window};
 use harbor_domain::RepoId;
 
 use crate::actions::*;
-use crate::workspace::{AppView, state::PullRequestSearchScope};
+use crate::workspace::{AppView, inbox::PullRequestSearchScope};
 
 impl AppView {
     pub(in crate::workspace) fn cycle_panel_tab(
@@ -75,12 +76,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.pull_request_inbox.toggle_visible();
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
-        self.file_filter_popover_open = false;
-        self.selected.detail.stack_expanded = false;
-        self.review_action_comment.target = None;
+        self.close_transient_ui();
         cx.notify();
     }
 
@@ -112,20 +108,15 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.github_auth_gate_visible() {
-            self.repository_state.repository_switcher_open = false;
+            self.close_overlay(Overlay::RepositorySwitcher);
             cx.notify();
             return;
         }
 
-        self.repository_state.repository_switcher_open =
-            !self.repository_state.repository_switcher_open;
-        if self.repository_state.repository_switcher_open {
+        let is_open = self.toggle_overlay(Overlay::RepositorySwitcher);
+        if is_open {
             // The switcher lives in the list sidebar, so it needs the list on screen.
             self.pull_request_inbox.set_visible(true);
-            self.inbox_ui.search_open = false;
-            self.inbox_ui.filter_popover_open = false;
-            self.file_filter_popover_open = false;
-            self.review_action_comment.target = None;
             self.repository_state
                 .repository_search_input
                 .update(cx, |input, cx| {
@@ -135,7 +126,7 @@ impl AppView {
             self.reset_repository_switcher_selection(cx);
         }
         self.set_status(
-            if self.repository_state.repository_switcher_open {
+            if is_open {
                 "Repository switcher opened".to_string()
             } else {
                 "Repository switcher closed".to_string()
@@ -158,11 +149,8 @@ impl AppView {
             return;
         }
 
+        self.close_transient_ui();
         self.inbox_ui.search_open = true;
-        self.command_palette_open = false;
-        self.repository_state.repository_switcher_open = false;
-        self.file_filter_popover_open = false;
-        self.review_action_comment.target = None;
         self.clear_pull_request_search();
         self.inbox_ui.search_scope = PullRequestSearchScope::default();
         self.inbox_ui.search_input.update(cx, |input, cx| {
@@ -185,11 +173,8 @@ impl AppView {
             return;
         }
 
-        let transient_ui_open = self.repository_state.repository_switcher_open
+        let transient_ui_open = self.active_overlay.is_some()
             || self.inbox_ui.search_open
-            || self.inbox_ui.filter_popover_open
-            || self.file_filter_popover_open
-            || self.selected.detail.stack_expanded
             || self.review_action_comment.target.is_some();
         // Escape inside a text field (a comment draft, a search box) belongs to that field.
         let workspace_has_focus = self.focus_handle.is_focused(window);
@@ -205,12 +190,7 @@ impl AppView {
         }
 
         self.settings.open = false;
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
-        self.file_filter_popover_open = false;
-        self.selected.detail.stack_expanded = false;
-        self.review_action_comment.target = None;
+        self.close_transient_ui();
         self.set_status("Closed transient UI".to_string(), cx);
     }
 
@@ -234,13 +214,9 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.file_filter_popover_open = !self.file_filter_popover_open;
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
-        self.review_action_comment.target = None;
+        let is_open = self.toggle_overlay(Overlay::FileFilters);
         self.set_status(
-            if self.file_filter_popover_open {
+            if is_open {
                 "Opened changed-file filters".to_string()
             } else {
                 "Closed changed-file filters".to_string()

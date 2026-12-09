@@ -65,7 +65,6 @@ impl AppView {
         submission: ReviewCommentSubmission,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if self.review_state.is_submitting_review_comment() {
             self.set_status(
                 "A review comment is already being submitted".to_string(),
@@ -145,86 +144,81 @@ impl AppView {
         self.set_status(submission.pending_status(pr.number), cx);
         let github_api = self.github_api_for_request();
 
-        cx.spawn(async move |this, cx| {
-            let result = match submission {
-                ReviewCommentSubmission::SingleComment => github_api
-                    .create_pull_request_review_comment(
-                        &pr.repo,
-                        pr.number,
-                        &pr.head_sha,
-                        &composer.range,
-                        &body,
-                    )
-                    .await
-                    .map(|()| None),
-                ReviewCommentSubmission::StartReview => github_api
-                    .start_pull_request_review(&pr.node_id, &pr.head_sha, &composer.range, &body)
-                    .await
-                    .map(Some),
-                ReviewCommentSubmission::AddToReview => {
-                    if let Some(pending_review_node_id) = pending_review_node_id {
-                        github_api
-                            .add_pending_review_thread(
-                                &pending_review_node_id,
-                                &composer.range,
-                                &body,
-                            )
-                            .await
-                            .map(|()| None)
-                    } else {
-                        Err(GitHubError::Transport(
-                            "missing pending review id".to_string(),
-                        ))
+        let number = pr.number;
+        let range = composer.range.clone();
+
+        self.spawn_in_session(
+            "failed to update review comment submission state",
+            async move {
+                match submission {
+                    ReviewCommentSubmission::SingleComment => github_api
+                        .create_pull_request_review_comment(
+                            &pr.repo,
+                            pr.number,
+                            &pr.head_sha,
+                            &range,
+                            &body,
+                        )
+                        .await
+                        .map(|()| None),
+                    ReviewCommentSubmission::StartReview => github_api
+                        .start_pull_request_review(&pr.node_id, &pr.head_sha, &range, &body)
+                        .await
+                        .map(Some),
+                    ReviewCommentSubmission::AddToReview => {
+                        if let Some(pending_review_node_id) = pending_review_node_id {
+                            github_api
+                                .add_pending_review_thread(&pending_review_node_id, &range, &body)
+                                .await
+                                .map(|()| None)
+                        } else {
+                            Err(GitHubError::Transport(
+                                "missing pending review id".to_string(),
+                            ))
+                        }
                     }
                 }
-            };
+            },
+            move |view, result, cx| {
+                if submission == ReviewCommentSubmission::StartReview {
+                    view.review_state.finish_review_comment_submission();
+                }
 
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review comment submission state",
-                move |view, cx| {
-                    if submission == ReviewCommentSubmission::StartReview {
-                        view.review_state.finish_review_comment_submission();
-                    }
-
-                    match result {
-                        Ok(new_pending_review_node_id) => {
-                            if let (ReviewCommentSubmission::StartReview, Some(node_id)) =
-                                (submission, new_pending_review_node_id)
-                            {
-                                view.set_pending_review_for_detail(
-                                    &detail_key,
-                                    PendingReviewSession {
-                                        node_id,
-                                        comment_count: 1,
-                                    },
-                                );
-                            }
-
-                            if view.selected_pull_request_matches(&detail_key) {
-                                view.review_state.clear_review_comment_error();
-                                view.status = submission.success_status(pr.number);
-                                view.load_selected_review_data(cx);
-                            }
+                match result {
+                    Ok(new_pending_review_node_id) => {
+                        if let (ReviewCommentSubmission::StartReview, Some(node_id)) =
+                            (submission, new_pending_review_node_id)
+                        {
+                            view.set_pending_review_for_detail(
+                                &detail_key,
+                                PendingReviewSession {
+                                    node_id,
+                                    comment_count: 1,
+                                },
+                            );
                         }
-                        Err(error) => view.rollback_review_comment_submission(
-                            ReviewCommentRollback {
-                                detail_key,
-                                optimistic_comment_id: optimistic_comment.comment_id,
-                                pending_review_before_increment,
-                                composer,
-                                line_selection,
-                            },
-                            format!("Failed to submit review comment: {error}"),
-                            cx,
-                        ),
-                    }
 
-                    cx.notify();
-                },
-            );
-        })
+                        if view.selected_pull_request_matches(&detail_key) {
+                            view.review_state.clear_review_comment_error();
+                            view.status = submission.success_status(number);
+                            view.load_selected_review_data(cx);
+                        }
+                    }
+                    Err(error) => view.rollback_review_comment_submission(
+                        ReviewCommentRollback {
+                            detail_key,
+                            optimistic_comment_id: optimistic_comment.comment_id,
+                            pending_review_before_increment,
+                            composer,
+                            line_selection,
+                        },
+                        format!("Failed to submit review comment: {error}"),
+                        cx,
+                    ),
+                }
+            },
+            cx,
+        )
         .detach();
     }
 }

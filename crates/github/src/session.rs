@@ -2,11 +2,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
     ConditionalFetch, GhCliTransport, GitHubAuthApi, GitHubClient, GitHubError,
-    GitHubPullRequestApi, GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi,
-    GitHubReviewApi, GitHubReviewMutationApi, GitHubTransportSource, GitHubWorkflowApi,
-    GitHubWorkflowMutationApi, HttpCacheValidator, OctocrabTransport, OpenPullRequestSections,
-    PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource, PullRequestListFilter,
-    PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
+    GitHubNotificationApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
+    GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
+    GitHubTransportSource, GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator,
+    OctocrabTransport, OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource,
+    PullRequestInboxSource, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
+    RepositoryList, Result,
 };
 use async_trait::async_trait;
 use harbor_domain::{
@@ -67,14 +68,6 @@ impl GitHubSession {
 
 #[async_trait]
 impl PullRequestInboxSource for GitHubSession {
-    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
-        self.state()
-            .client
-            .as_ref()
-            .map(GitHubClient::latest_rate_limits)
-            .unwrap_or_default()
-    }
-
     async fn list_repository_pull_request_page(
         &self,
         repository: &RepoId,
@@ -159,21 +152,12 @@ impl PullRequestInboxSource for GitHubSession {
     async fn count_review_requests(&self) -> Result<usize> {
         self.client()?.count_review_requests().await
     }
-
-    async fn list_notifications(
-        &self,
-        validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
-        self.client()?.list_notifications(validator).await
-    }
 }
 
 #[async_trait]
 impl PullRequestCiSource for GitHubSession {
     async fn list_check_runs(&self, repository: &RepoId, head_sha: &str) -> Result<Vec<CheckRun>> {
-        self.client()?
-            .list_check_runs(&repository.owner, &repository.name, head_sha)
-            .await
+        self.client()?.list_check_runs(repository, head_sha).await
     }
 
     async fn list_workflow_runs_for_head(
@@ -182,7 +166,7 @@ impl PullRequestCiSource for GitHubSession {
         head_sha: &str,
     ) -> Result<Vec<WorkflowRun>> {
         self.client()?
-            .list_workflow_runs_for_head(&repository.owner, &repository.name, head_sha)
+            .list_workflow_runs_for_head(repository, head_sha)
             .await
     }
 }
@@ -190,9 +174,7 @@ impl PullRequestCiSource for GitHubSession {
 #[async_trait]
 impl PullRequestContentSource for GitHubSession {
     async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest> {
-        self.client()?
-            .get_pull_request(&repository.owner, &repository.name, number)
-            .await
+        self.client()?.get_pull_request(repository, number).await
     }
 
     async fn list_pull_request_files(
@@ -201,19 +183,25 @@ impl PullRequestContentSource for GitHubSession {
         number: u64,
     ) -> Result<Vec<DiffFile>> {
         self.client()?
-            .list_pull_request_files(&repository.owner, &repository.name, number)
+            .list_pull_request_files(repository, number)
             .await
     }
 
     async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>> {
-        self.client()?
-            .list_commit_files(&repository.owner, &repository.name, sha)
-            .await
+        self.client()?.list_commit_files(repository, sha).await
     }
 }
 
 #[async_trait]
 impl GitHubAuthApi for GitHubSession {
+    fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
+        self.state()
+            .client
+            .as_ref()
+            .map(GitHubClient::latest_rate_limits)
+            .unwrap_or_default()
+    }
+
     fn snapshot(&self) -> Option<Arc<dyn crate::GitHubApi>> {
         Some(Arc::new(Self {
             state: Arc::new(Mutex::new(self.state().clone())),
@@ -264,7 +252,7 @@ impl GitHubRepositoryApi for GitHubSession {
         repository: &RepoId,
     ) -> Result<PullRequestMetadataOptions> {
         self.client()?
-            .list_pull_request_metadata_options(&repository.owner, &repository.name)
+            .list_pull_request_metadata_options(repository)
             .await
     }
 
@@ -302,27 +290,7 @@ impl GitHubPullRequestApi for GitHubSession {
         number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
         self.client()?
-            .list_pull_request_commits(&repository.owner, &repository.name, number)
-            .await
-    }
-
-    async fn mark_pull_request_file_viewed(
-        &self,
-        pull_request_node_id: &str,
-        path: &str,
-    ) -> Result<()> {
-        self.client()?
-            .mark_pull_request_file_viewed(pull_request_node_id, path)
-            .await
-    }
-
-    async fn unmark_pull_request_file_viewed(
-        &self,
-        pull_request_node_id: &str,
-        path: &str,
-    ) -> Result<()> {
-        self.client()?
-            .unmark_pull_request_file_viewed(pull_request_node_id, path)
+            .list_pull_request_commits(repository, number)
             .await
     }
 }
@@ -330,9 +298,7 @@ impl GitHubPullRequestApi for GitHubSession {
 #[async_trait]
 impl GitHubWorkflowApi for GitHubSession {
     async fn list_workflows(&self, repository: &RepoId) -> Result<Vec<Workflow>> {
-        self.client()?
-            .list_workflows(&repository.owner, &repository.name)
-            .await
+        self.client()?.list_workflows(repository).await
     }
 
     async fn list_repository_workflow_run_page(
@@ -341,7 +307,7 @@ impl GitHubWorkflowApi for GitHubSession {
         page: usize,
     ) -> Result<crate::WorkflowRunPage> {
         self.client()?
-            .list_repository_workflow_run_page(&repository.owner, &repository.name, page)
+            .list_repository_workflow_run_page(repository, page)
             .await
     }
 
@@ -352,12 +318,7 @@ impl GitHubWorkflowApi for GitHubSession {
         page: usize,
     ) -> Result<crate::WorkflowRunPage> {
         self.client()?
-            .list_workflow_run_page_for_workflow(
-                &repository.owner,
-                &repository.name,
-                workflow_id,
-                page,
-            )
+            .list_workflow_run_page_for_workflow(repository, workflow_id, page)
             .await
     }
 
@@ -368,7 +329,7 @@ impl GitHubWorkflowApi for GitHubSession {
         attempt: Option<u64>,
     ) -> Result<Vec<WorkflowJob>> {
         self.client()?
-            .list_workflow_jobs_for_run(&repository.owner, &repository.name, run_id, attempt)
+            .list_workflow_jobs_for_run(repository, run_id, attempt)
             .await
     }
 
@@ -379,7 +340,7 @@ impl GitHubWorkflowApi for GitHubSession {
         attempt: Option<u64>,
     ) -> Result<String> {
         self.client()?
-            .workflow_run_log(&repository.owner, &repository.name, run_id, attempt)
+            .workflow_run_log(repository, run_id, attempt)
             .await
     }
 }
@@ -393,14 +354,12 @@ impl GitHubWorkflowMutationApi for GitHubSession {
         git_ref: &str,
     ) -> Result<()> {
         self.client()?
-            .dispatch_workflow(&repository.owner, &repository.name, workflow_id, git_ref)
+            .dispatch_workflow(repository, workflow_id, git_ref)
             .await
     }
 
     async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()> {
-        self.client()?
-            .rerun_failed_jobs(&repository.owner, &repository.name, run_id)
-            .await
+        self.client()?.rerun_failed_jobs(repository, run_id).await
     }
 }
 
@@ -412,7 +371,7 @@ impl GitHubReviewApi for GitHubSession {
         number: u64,
     ) -> Result<Vec<PullRequestReview>> {
         self.client()?
-            .list_pull_request_reviews(&repository.owner, &repository.name, number)
+            .list_pull_request_reviews(repository, number)
             .await
     }
 
@@ -422,7 +381,7 @@ impl GitHubReviewApi for GitHubSession {
         number: u64,
     ) -> Result<Vec<PullRequestComment>> {
         self.client()?
-            .list_pull_request_comments(&repository.owner, &repository.name, number)
+            .list_pull_request_comments(repository, number)
             .await
     }
 
@@ -433,12 +392,7 @@ impl GitHubReviewApi for GitHubSession {
         review_id: &str,
     ) -> Result<usize> {
         self.client()?
-            .pull_request_review_comment_count(
-                &repository.owner,
-                &repository.name,
-                number,
-                review_id,
-            )
+            .pull_request_review_comment_count(repository, number, review_id)
             .await
     }
 
@@ -449,7 +403,7 @@ impl GitHubReviewApi for GitHubSession {
         on_page: &(dyn for<'page> Fn(&'page [ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
         self.client()?
-            .list_review_threads(&repository.owner, &repository.name, number, on_page)
+            .list_review_threads(repository, number, on_page)
             .await
     }
 }
@@ -476,14 +430,7 @@ impl GitHubReviewMutationApi for GitHubSession {
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .create_pull_request_review_comment(
-                &repository.owner,
-                &repository.name,
-                number,
-                commit_id,
-                range,
-                body,
-            )
+            .create_pull_request_review_comment(repository, number, commit_id, range, body)
             .await
     }
 
@@ -560,18 +507,24 @@ impl GitHubReviewMutationApi for GitHubSession {
 
 #[async_trait]
 impl GitHubPullRequestMutationApi for GitHubSession {
-    async fn update_notification_thread(
+    async fn mark_pull_request_file_viewed(
         &self,
-        thread_id: &str,
-        action: NotificationThreadAction,
+        pull_request_node_id: &str,
+        path: &str,
     ) -> Result<()> {
         self.client()?
-            .update_notification_thread(thread_id, action)
+            .mark_pull_request_file_viewed(pull_request_node_id, path)
             .await
     }
 
-    async fn mark_all_notifications_read(&self) -> Result<()> {
-        self.client()?.mark_all_notifications_read().await
+    async fn unmark_pull_request_file_viewed(
+        &self,
+        pull_request_node_id: &str,
+        path: &str,
+    ) -> Result<()> {
+        self.client()?
+            .unmark_pull_request_file_viewed(pull_request_node_id, path)
+            .await
     }
 
     async fn merge_pull_request_stack(
@@ -598,7 +551,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         reviewer: &str,
     ) -> Result<()> {
         self.client()?
-            .request_pull_request_reviewer(&repository.owner, &repository.name, number, reviewer)
+            .request_pull_request_reviewer(repository, number, reviewer)
             .await
     }
 
@@ -609,7 +562,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         assignee: &str,
     ) -> Result<()> {
         self.client()?
-            .add_pull_request_assignee(&repository.owner, &repository.name, number, assignee)
+            .add_pull_request_assignee(repository, number, assignee)
             .await
     }
 
@@ -620,7 +573,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         label: &str,
     ) -> Result<()> {
         self.client()?
-            .add_pull_request_label(&repository.owner, &repository.name, number, label)
+            .add_pull_request_label(repository, number, label)
             .await
     }
 
@@ -631,7 +584,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .create_pull_request_comment(&repository.owner, &repository.name, number, body)
+            .create_pull_request_comment(repository, number, body)
             .await
     }
 
@@ -642,7 +595,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         body: Option<&str>,
     ) -> Result<()> {
         self.client()?
-            .approve_pull_request(&repository.owner, &repository.name, number, body)
+            .approve_pull_request(repository, number, body)
             .await
     }
 
@@ -653,7 +606,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         body: &str,
     ) -> Result<()> {
         self.client()?
-            .request_pull_request_changes(&repository.owner, &repository.name, number, body)
+            .request_pull_request_changes(repository, number, body)
             .await
     }
 
@@ -665,13 +618,7 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         method: MergeMethod,
     ) -> Result<()> {
         self.client()?
-            .merge_pull_request(
-                &repository.owner,
-                &repository.name,
-                number,
-                head_sha,
-                method,
-            )
+            .merge_pull_request(repository, number, head_sha, method)
             .await
     }
 
@@ -683,6 +630,30 @@ impl GitHubPullRequestMutationApi for GitHubSession {
         self.client()?
             .merge_pull_request_when_ready(pull_request_node_id, head_sha)
             .await
+    }
+}
+
+#[async_trait]
+impl GitHubNotificationApi for GitHubSession {
+    async fn list_notifications(
+        &self,
+        validator: Option<HttpCacheValidator>,
+    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
+        self.client()?.list_notifications(validator).await
+    }
+
+    async fn update_notification_thread(
+        &self,
+        thread_id: &str,
+        action: NotificationThreadAction,
+    ) -> Result<()> {
+        self.client()?
+            .update_notification_thread(thread_id, action)
+            .await
+    }
+
+    async fn mark_all_notifications_read(&self) -> Result<()> {
+        self.client()?.mark_all_notifications_read().await
     }
 }
 

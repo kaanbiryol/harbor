@@ -5,7 +5,7 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Context, div, prelude::*, px};
 use harbor_domain::DiffFile;
 
-use crate::panels::leading_truncated_path;
+use crate::labels::leading_truncated_path;
 use crate::{
     file_icons::render_file_icon,
     icons::Octicon,
@@ -16,7 +16,7 @@ use crate::{
     },
 };
 
-pub(crate) fn render_changed_folder_row(
+pub(super) fn render_changed_folder_row(
     folder: &ChangedFileFolderRow,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
@@ -67,7 +67,7 @@ pub(crate) fn render_changed_folder_row(
         .into_any_element()
 }
 
-pub(crate) fn render_changed_file_row(
+pub(super) fn render_changed_file_row(
     row: &ChangedFileRow,
     file: &DiffFile,
     selected: bool,

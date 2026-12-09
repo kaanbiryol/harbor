@@ -23,11 +23,9 @@ use crate::{
         RebasePullRequest, ToggleMergeRequirementsBypass,
     },
     icons::Octicon,
-    panels::{
-        merge_blocker_summary,
-        people::{link_to_profile, render_avatar},
-        render_key_hint, review_action_blocker,
-    },
+    palette::render_key_hint,
+    panels::{merge_blocker_summary, review_action_blocker},
+    people::{link_to_profile, render_avatar},
     visual::{color, layout},
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt, log_entity_update_error},
 };

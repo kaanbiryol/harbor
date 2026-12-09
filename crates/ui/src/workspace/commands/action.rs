@@ -11,10 +11,10 @@ use crate::{
         ToggleMergeRequirementsBypass, WorkflowAction,
     },
     panels::{
-        merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
+        MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
         review_action_blocker,
     },
-    workspace::{AppView, ReviewActionCommentTarget, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, ReviewActionCommentTarget},
 };
 
 impl AppView {
@@ -72,7 +72,6 @@ impl AppView {
     }
 
     pub(crate) fn run_workflow_action(&mut self, action: WorkflowAction, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         self.active_tab = PanelTab::Actions;
 
         if self.action_runtime.workflow_action_running() {
@@ -93,47 +92,48 @@ impl AppView {
         self.action_runtime.start_workflow_action(action);
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
+        let detail_key = self.selected_pull_request_detail_key();
 
-        cx.spawn(async move |this, cx| {
-            let result = match &request {
-                WorkflowActionRequest::DispatchBuild {
-                    repository,
-                    workflow_id,
-                    git_ref,
-                    ..
-                } => {
-                    github_api
-                        .dispatch_workflow(repository, *workflow_id, git_ref)
-                        .await
-                }
-                WorkflowActionRequest::RerunFailedJobs {
-                    repository, run_id, ..
-                } => github_api.rerun_failed_jobs(repository, *run_id).await,
-            };
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update workflow action state",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.action_runtime.finish_workflow_action_success();
-                            view.refresh_selected_pull_request(cx);
-                            view.status = request.success_status();
-                        }
-                        Err(error) => {
-                            let message = format!("Failed to {}: {error}", request.failure_label());
-                            view.action_runtime
-                                .finish_workflow_action_failure(message.clone());
-                            view.report_error(message, cx);
-                        }
+        self.spawn_in_session(
+            "failed to update workflow action state",
+            async move {
+                let result = match &request {
+                    WorkflowActionRequest::DispatchBuild {
+                        repository,
+                        workflow_id,
+                        git_ref,
+                        ..
+                    } => {
+                        github_api
+                            .dispatch_workflow(repository, *workflow_id, git_ref)
+                            .await
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                    WorkflowActionRequest::RerunFailedJobs {
+                        repository, run_id, ..
+                    } => github_api.rerun_failed_jobs(repository, *run_id).await,
+                };
+                (request, result)
+            },
+            move |view, (request, result), cx| match result {
+                Ok(()) => {
+                    view.action_runtime.finish_workflow_action_success();
+                    if detail_key
+                        .as_ref()
+                        .is_some_and(|key| view.selected_pull_request_matches(key))
+                    {
+                        view.refresh_selected_pull_request(cx);
+                    }
+                    view.status = request.success_status();
+                }
+                Err(error) => {
+                    let message = format!("Failed to {}: {error}", request.failure_label());
+                    view.action_runtime
+                        .finish_workflow_action_failure(message.clone());
+                    view.report_error(message, cx);
+                }
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -193,18 +193,17 @@ impl AppView {
                 } else {
                     match pr.merge_capabilities.queue_state {
                         harbor_domain::MergeQueueState::Unknown => {
-                            Some("Loading merge queue settings from GitHub".to_string())
+                            Some(MergeBlocker::QueueSettingsLoading)
                         }
                         harbor_domain::MergeQueueState::Enabled
-                        | harbor_domain::MergeQueueState::Queued => Some(format!(
-                            "PR #{} must be merged through its merge queue",
-                            pr.number
-                        )),
+                        | harbor_domain::MergeQueueState::Queued => {
+                            Some(MergeBlocker::RequiresMergeQueue)
+                        }
                         harbor_domain::MergeQueueState::Disabled => merge_blocker(pr),
                     }
                 };
                 if let Some(blocker) = blocker {
-                    return Err(blocker);
+                    return Err(blocker.message(pr.number));
                 }
 
                 Ok(PullRequestActionRequest::Merge {
@@ -219,7 +218,7 @@ impl AppView {
                     return Err("Open the stack controls to enqueue this stack".into());
                 }
                 if let Some(blocker) = merge_when_ready_blocker(pr) {
-                    return Err(blocker);
+                    return Err(blocker.message(pr.number));
                 }
 
                 Ok(PullRequestActionRequest::MergeWhenReady {
@@ -237,7 +236,6 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if self.review_state.has_pending_review() {
             match action {
                 PullRequestAction::Approve { .. } => {
@@ -281,93 +279,92 @@ impl AppView {
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
-        cx.spawn(async move |this, cx| {
-            let result = match &request {
-                PullRequestActionRequest::Comment {
-                    repository,
-                    number,
-                    body,
-                } => {
-                    github_api
-                        .create_pull_request_comment(repository, *number, body)
-                        .await
-                }
-                PullRequestActionRequest::Approve {
-                    repository,
-                    number,
-                    body,
-                } => {
-                    github_api
-                        .approve_pull_request(repository, *number, body.as_deref())
-                        .await
-                }
-                PullRequestActionRequest::RequestChanges {
-                    repository,
-                    number,
-                    body,
-                } => {
-                    github_api
-                        .request_pull_request_changes(repository, *number, body)
-                        .await
-                }
-                PullRequestActionRequest::Merge {
-                    repository,
-                    number,
-                    head_sha,
-                    method,
-                } => {
-                    github_api
-                        .merge_pull_request(repository, *number, head_sha, *method)
-                        .await
-                }
-                PullRequestActionRequest::MergeWhenReady {
-                    pull_request_node_id,
-                    head_sha,
-                    ..
-                } => {
-                    github_api
-                        .merge_pull_request_when_ready(pull_request_node_id, head_sha)
-                        .await
-                }
-            };
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update pull request action state",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            let status = request.success_status();
-                            view.action_runtime.finish_pull_request_action();
-                            if matches!(
-                                &request,
-                                PullRequestActionRequest::Merge { .. }
-                                    | PullRequestActionRequest::MergeWhenReady { .. }
-                            ) {
-                                view.selected.merge_bypass_enabled = false;
-                            }
-                            if matches!(&request, PullRequestActionRequest::Comment { .. })
-                                && view.selected_pull_request_number() == Some(request.number())
-                            {
-                                view.load_selected_review_data(cx);
-                            } else {
-                                view.reload_pull_request_inbox(cx);
-                            }
-                            view.status = status;
-                        }
-                        Err(error) => {
-                            let message = format!("Failed to {}: {error}", request.failure_label());
-                            view.action_runtime
-                                .finish_pull_request_action_failure(message.clone());
-                            view.report_error(message, cx);
-                        }
+        self.spawn_in_session(
+            "failed to update pull request action state",
+            async move {
+                let result = match &request {
+                    PullRequestActionRequest::Comment {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .create_pull_request_comment(repository, *number, body)
+                            .await
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                    PullRequestActionRequest::Approve {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .approve_pull_request(repository, *number, body.as_deref())
+                            .await
+                    }
+                    PullRequestActionRequest::RequestChanges {
+                        repository,
+                        number,
+                        body,
+                    } => {
+                        github_api
+                            .request_pull_request_changes(repository, *number, body)
+                            .await
+                    }
+                    PullRequestActionRequest::Merge {
+                        repository,
+                        number,
+                        head_sha,
+                        method,
+                    } => {
+                        github_api
+                            .merge_pull_request(repository, *number, head_sha, *method)
+                            .await
+                    }
+                    PullRequestActionRequest::MergeWhenReady {
+                        pull_request_node_id,
+                        head_sha,
+                        ..
+                    } => {
+                        github_api
+                            .merge_pull_request_when_ready(pull_request_node_id, head_sha)
+                            .await
+                    }
+                };
+                (request, result)
+            },
+            |view, (request, result), cx| match result {
+                Ok(()) => {
+                    let status = request.success_status();
+                    view.action_runtime.finish_pull_request_action();
+                    let is_still_selected =
+                        view.selected_pull_request_number() == Some(request.number());
+                    if is_still_selected
+                        && matches!(
+                            &request,
+                            PullRequestActionRequest::Merge { .. }
+                                | PullRequestActionRequest::MergeWhenReady { .. }
+                        )
+                    {
+                        view.selected.merge_bypass_enabled = false;
+                    }
+                    if is_still_selected
+                        && matches!(&request, PullRequestActionRequest::Comment { .. })
+                    {
+                        view.load_selected_review_data(cx);
+                    } else {
+                        view.reload_pull_request_inbox(cx);
+                    }
+                    view.status = status;
+                }
+                Err(error) => {
+                    let message = format!("Failed to {}: {error}", request.failure_label());
+                    view.action_runtime
+                        .finish_pull_request_action_failure(message.clone());
+                    view.report_error(message, cx);
+                }
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -417,11 +414,8 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_transient_ui();
         self.review_action_comment.target = Some(target);
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
-        self.file_filter_popover_open = false;
         self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.set_placeholder(target.placeholder(), window, cx);

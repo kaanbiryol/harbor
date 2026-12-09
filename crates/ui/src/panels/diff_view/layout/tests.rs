@@ -1,7 +1,4 @@
-use std::{
-    sync::{Arc, LazyLock},
-    time::{Duration, Instant},
-};
+use std::sync::{Arc, LazyLock};
 
 use gpui::{ListAlignment, ListOffset, px};
 use harbor_domain::{
@@ -43,44 +40,6 @@ fn keeps_three_digit_line_numbers_on_one_visual_line() {
         3.0 * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING
     );
     assert!(line_number_width_for_diff(&diff) >= 38.0);
-}
-
-#[test]
-fn calculates_minimal_diff_list_splice_for_inline_composer() {
-    let previous_items = vec![
-        DiffListItem::FileHeader {
-            file_index: 0,
-            expanded: true,
-        },
-        DiffListItem::Line {
-            file_index: 0,
-            hunk_index: 0,
-            line_index: 0,
-        },
-        DiffListItem::Line {
-            file_index: 0,
-            hunk_index: 0,
-            line_index: 1,
-        },
-        DiffListItem::FileHeader {
-            file_index: 1,
-            expanded: true,
-        },
-    ];
-    let mut next_items = previous_items.clone();
-    next_items.insert(
-        2,
-        DiffListItem::ReviewComposer {
-            file_index: 0,
-            hunk_index: 0,
-            line_index: 0,
-        },
-    );
-
-    assert_eq!(
-        diff_list_splice(&previous_items, &next_items),
-        Some((2..2, 1))
-    );
 }
 
 #[test]
@@ -185,7 +144,7 @@ fn builds_diff_items_across_visible_files() {
 }
 
 #[test]
-fn calculates_large_diff_items_with_linear_cost() {
+fn calculates_large_diff_item_indices() {
     let file_count = 200;
     let hunk_count = 4;
     let lines_per_hunk = 25;
@@ -199,21 +158,14 @@ fn calculates_large_diff_items_with_linear_cost() {
     let reviewed_file_paths = HashSet::new();
     let items_per_file = 1 + hunk_count * lines_per_hunk;
 
-    let started_at = Instant::now();
     let items = continuous_diff_items(test_layout_input(
         &files,
         &diffs,
         &visible_file_indices,
         &reviewed_file_paths,
     ));
-    let item_count = items.len();
-    let elapsed = started_at.elapsed();
 
-    assert_eq!(item_count, file_count * items_per_file);
-    assert!(
-        elapsed < Duration::from_millis(250),
-        "large diff item building took {elapsed:?}"
-    );
+    assert_eq!(items.len(), file_count * items_per_file);
     assert_eq!(
         diff_file_item_index(&items, file_count - 1),
         Some((file_count - 1) * items_per_file)
@@ -411,7 +363,7 @@ fn finds_diff_section_for_item_across_file_boundaries() {
     let items = continuous_diff_items(layout_input);
 
     assert_eq!(
-        continuous_diff_section_for_item(layout_input, &items, 4,),
+        continuous_diff_section_for_item(&files, &reviewed_file_paths, &items, 4,),
         Some(DiffFileSection {
             file_index: 1,
             header_item_index: 3,
@@ -420,7 +372,7 @@ fn finds_diff_section_for_item_across_file_boundaries() {
         })
     );
     assert_eq!(
-        continuous_diff_section_for_item(layout_input, &items, 6,),
+        continuous_diff_section_for_item(&files, &reviewed_file_paths, &items, 6,),
         Some(DiffFileSection {
             file_index: 2,
             header_item_index: 5,

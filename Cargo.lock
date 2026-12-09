@@ -3495,6 +3495,7 @@ dependencies = [
  "chrono",
  "futures",
  "harbor-domain",
+ "harbor-logs",
  "http",
  "http-body-util",
  "octocrab",
@@ -3506,7 +3507,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "zip",
 ]
 
 [[package]]
@@ -3516,6 +3516,7 @@ dependencies = [
  "chrono",
  "harbor-domain",
  "serde",
+ "zip",
 ]
 
 [[package]]
@@ -3536,6 +3537,7 @@ dependencies = [
 name = "harbor-sync"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "futures-lite",
  "harbor-domain",

@@ -51,7 +51,7 @@ impl AppView {
                     &head_sha,
                 )
                 .await?;
-                Ok::<_, harbor_sync::StorageError>(CachedSelectedPullRequestDetail {
+                Ok::<_, harbor_storage::StorageError>(CachedSelectedPullRequestDetail {
                     metadata: cached.metadata,
                     files: cached.files.map(|files| {
                         let diffs = parse_files(&files);

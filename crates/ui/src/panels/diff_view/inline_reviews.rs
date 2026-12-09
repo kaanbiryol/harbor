@@ -1,8 +1,6 @@
 mod comments;
 mod threads;
 
-pub(crate) use comments::review_comment_ui_state;
-
 use crate::gpui_component::{
     Disableable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
@@ -27,9 +25,9 @@ use super::{
     DIFF_ROW_HEIGHT, INLINE_REVIEW_FONT_SIZE, REVIEW_COMPOSER_MAX_WIDTH, REVIEW_MARKER_WIDTH,
     inline_review_layout::review_comment_range_label, render_line_number,
 };
-use crate::panels::count_label;
+use crate::labels::count_label;
 use crate::panels::render_inline_error;
-pub(super) use comments::ReviewCommentListRenderState;
+pub(super) use crate::panels::review::thread_chrome::ReviewCommentListRenderState;
 use comments::{ReviewCommentRenderState, render_review_comment_inline};
 use threads::{ReviewThreadHeaderState, render_review_thread_header};
 

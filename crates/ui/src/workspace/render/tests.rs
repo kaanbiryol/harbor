@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::sync::Arc;
 
 use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
@@ -385,12 +386,12 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
     cx.update(|window, cx| window.click("stack-navigate-up", cx));
     entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request_number(), Some(51));
-        assert!(view.selected.detail.stack_expanded);
+        assert!(view.is_overlay_open(Overlay::Stack));
     });
     cx.update(|window, cx| window.press("shift-j", cx));
     entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request_number(), Some(50));
-        assert!(view.selected.detail.stack_expanded);
+        assert!(view.is_overlay_open(Overlay::Stack));
     });
 
     cx.update(|window, cx| window.click("stack-blocker", cx));
@@ -399,7 +400,7 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
     assert!(cx.debug_bounds("stack-pr-row-1").is_some());
     entity.read_with(cx, |view, _| {
         assert_eq!(view.selected_pull_request_number(), Some(1));
-        assert!(view.selected.detail.stack_expanded);
+        assert!(view.is_overlay_open(Overlay::Stack));
     });
 }
 
@@ -423,7 +424,7 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
             view.pull_request_inbox.pull_requests = vec![members[1].clone()];
             view.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
             view.selected.detail.stack_load.succeed();
-            view.selected.detail.stack_expanded = true;
+            view.open_overlay(Overlay::Stack);
             view.pull_request_inbox.set_visible(false);
             view.active_tab = PanelTab::Overview;
             cx.notify();

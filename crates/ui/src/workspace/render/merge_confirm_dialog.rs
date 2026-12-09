@@ -7,7 +7,7 @@ use gpui::{Context, Window, div, prelude::*, px};
 use crate::{
     actions::{ConfirmMergePullRequest, MergePullRequest, OpenSelectedPullRequest},
     icons::Octicon,
-    panels::{palette_dialog, render_palette_hints, render_palette_title},
+    palette::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
     workspace::AppView,
 };

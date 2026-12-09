@@ -1,9 +1,9 @@
-use std::{collections::HashSet, ops::Range, sync::Arc};
+use std::{collections::HashSet, sync::Arc};
 
 use gpui::{ListState, Pixels, px};
 use harbor_domain::{DiffFile, ReviewThread, diff_reviews::ReviewThreadIndex};
 
-use crate::{diff::ParsedDiff, workspace::ReviewComposer};
+use crate::{diff::ParsedDiff, list_sync::list_splice, workspace::ReviewComposer};
 
 use super::{
     LINE_NUMBER_DIGIT_WIDTH, LINE_NUMBER_PADDING, MIN_LINE_NUMBER_WIDTH,
@@ -143,41 +143,11 @@ pub(crate) fn sync_diff_list_state(
         return false;
     }
 
-    if let Some((old_range, inserted_item_count)) = diff_list_splice(previous_items, &next_items) {
+    if let Some((old_range, inserted_item_count)) = list_splice(previous_items, &next_items) {
         list_state.splice(old_range, inserted_item_count);
     }
     *previous_items = next_items.into();
     true
-}
-
-fn diff_list_splice(
-    previous_items: &[DiffListItem],
-    next_items: &[DiffListItem],
-) -> Option<(Range<usize>, usize)> {
-    let prefix_len = previous_items
-        .iter()
-        .zip(next_items)
-        .take_while(|(previous, next)| previous == next)
-        .count();
-
-    if prefix_len == previous_items.len() && prefix_len == next_items.len() {
-        return None;
-    }
-
-    let mut previous_suffix_start = previous_items.len();
-    let mut next_suffix_start = next_items.len();
-    while previous_suffix_start > prefix_len
-        && next_suffix_start > prefix_len
-        && previous_items[previous_suffix_start - 1] == next_items[next_suffix_start - 1]
-    {
-        previous_suffix_start -= 1;
-        next_suffix_start -= 1;
-    }
-
-    Some((
-        prefix_len..previous_suffix_start,
-        next_suffix_start - prefix_len,
-    ))
 }
 
 #[cfg(test)]
@@ -265,7 +235,8 @@ pub(super) struct DiffFileSection {
 }
 
 pub(super) fn continuous_diff_section_for_item(
-    input: ContinuousDiffLayoutInput<'_>,
+    files: &[DiffFile],
+    reviewed_file_paths: &HashSet<String>,
     items: &[DiffListItem],
     target_item_index: usize,
 ) -> Option<DiffFileSection> {
@@ -277,11 +248,11 @@ pub(super) fn continuous_diff_section_for_item(
             expanded,
         } = items[header_item_index]
         {
-            let file = input.files.get(file_index)?;
+            let file = files.get(file_index)?;
             return Some(DiffFileSection {
                 file_index,
                 header_item_index,
-                reviewed: file_is_reviewed(file, input.reviewed_file_paths),
+                reviewed: file_is_reviewed(file, reviewed_file_paths),
                 expanded,
             });
         }

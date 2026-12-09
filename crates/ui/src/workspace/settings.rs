@@ -1,4 +1,5 @@
 use crate::gpui_component::{Root, WindowExt};
+use crate::workspace::AuthSwitchStatus;
 use gpui::{AppContext, Context, PathPromptOptions, Task, Window};
 use harbor_domain::preferences::AppPreferences;
 use harbor_sync::SyncPolicy;
@@ -70,39 +71,6 @@ pub(crate) struct PreferencesState {
     save_task: Option<Task<()>>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum AuthSwitchStatus {
-    CheckingGitHubCli,
-    StartingOAuth,
-    WaitingOAuth {
-        user_code: String,
-        verification_uri: String,
-    },
-    Failed(String),
-}
-
-impl AuthSwitchStatus {
-    pub(crate) fn label(&self) -> &'static str {
-        match self {
-            Self::CheckingGitHubCli => "Checking GitHub CLI",
-            Self::StartingOAuth => "Starting GitHub OAuth",
-            Self::WaitingOAuth { .. } => "Waiting for GitHub OAuth",
-            Self::Failed(_) => "Auth switch failed",
-        }
-    }
-
-    pub(crate) fn message(&self) -> String {
-        match self {
-            Self::CheckingGitHubCli => "Checking your authenticated gh session.".to_string(),
-            Self::StartingOAuth => "Starting GitHub device login.".to_string(),
-            Self::WaitingOAuth { .. } => {
-                "Enter the device code in your browser. Your current GitHub session remains active until this completes.".to_string()
-            }
-            Self::Failed(error) => error.clone(),
-        }
-    }
-}
-
 impl AppView {
     #[cfg(test)]
     pub(crate) fn settings_open(&self) -> bool {
@@ -122,11 +90,7 @@ impl AppView {
         self.settings.open = true;
         self.settings.section = SettingsSection::GitHub;
         self.auth.popover_open = false;
-        self.repository_state.repository_switcher_open = false;
-        self.inbox_ui.search_open = false;
-        self.inbox_ui.filter_popover_open = false;
-        self.file_filter_popover_open = false;
-        self.review_action_comment.target = None;
+        self.close_transient_ui();
         if self.current_github_auth_source() == Some(GitHubAuthSource::OAuth) {
             self.probe_github_cli_availability(cx);
         }

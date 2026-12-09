@@ -1,7 +1,4 @@
-use std::io::{Cursor, Write};
-
 use serde_json::json;
-use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::errors::{map_gh_auth_status_failure, map_http_failure};
 use super::*;
@@ -218,63 +215,4 @@ fn maps_gh_failures_to_http_status() {
 
     let without_status = map_failed_status(b"", b"connection reset");
     assert!(matches!(without_status, GitHubError::Transport(_)));
-}
-
-#[test]
-fn extracts_workflow_log_archive_in_name_order() {
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    archive
-        .start_file("2_test.txt", SimpleFileOptions::default())
-        .unwrap();
-    archive.write_all(b"test\n").unwrap();
-    archive
-        .start_file("1_build.txt", SimpleFileOptions::default())
-        .unwrap();
-    archive.write_all(b"build").unwrap();
-    let bytes = archive.finish().unwrap().into_inner();
-
-    let text = workflow_log_text_from_zip(&bytes).unwrap();
-
-    assert_eq!(text, "build\tOutput\tbuild\ntest\tOutput\ttest\n");
-}
-
-#[test]
-fn preserves_step_context_and_numeric_order_without_duplicate_job_logs() {
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in [
-        ("0_test.txt", "duplicate"),
-        ("test/10_Cleanup.txt", "cleanup"),
-        ("test/2_Build.txt", "build"),
-        ("1_other.txt", "other"),
-    ] {
-        archive
-            .start_file(name, SimpleFileOptions::default())
-            .unwrap();
-        archive.write_all(text.as_bytes()).unwrap();
-    }
-    let bytes = archive.finish().unwrap().into_inner();
-    assert_eq!(
-        workflow_log_text_from_zip(&bytes).unwrap(),
-        "other\tOutput\tother\ntest\tBuild\tbuild\ntest\tCleanup\tcleanup\n"
-    );
-}
-
-#[test]
-fn system_logs_do_not_replace_the_main_job_output() {
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in [
-        ("2_profile _ branch.txt", "\u{feff}build\ntests"),
-        ("profile _ branch/system.txt", "runner ready"),
-    ] {
-        archive
-            .start_file(name, SimpleFileOptions::default())
-            .unwrap();
-        archive.write_all(text.as_bytes()).unwrap();
-    }
-    let bytes = archive.finish().unwrap().into_inner();
-    let text = workflow_log_text_from_zip(&bytes).unwrap();
-    assert!(text.contains("profile _ branch\tOutput\tbuild\n"));
-    assert!(text.contains("profile _ branch\tOutput\ttests\n"));
-    assert!(!text.contains("runner ready"));
-    assert_eq!(text.lines().count(), 2);
 }

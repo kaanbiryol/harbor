@@ -1,32 +1,4 @@
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GitHubAuthSource {
-    OAuth,
-    GhCli,
-}
-
-impl GitHubAuthSource {
-    pub(crate) fn storage_value(self) -> &'static str {
-        match self {
-            Self::OAuth => "oauth",
-            Self::GhCli => "gh_cli",
-        }
-    }
-
-    pub(in crate::workspace) fn from_storage_value(value: &str) -> Option<Self> {
-        match value.trim() {
-            "oauth" => Some(Self::OAuth),
-            "gh_cli" => Some(Self::GhCli),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::OAuth => "GitHub OAuth",
-            Self::GhCli => "GitHub CLI",
-        }
-    }
-}
+pub use harbor_domain::preferences::GitHubAuthSource;
 
 pub(crate) struct AuthUiState {
     pub(crate) status: GitHubAuthStatus,
@@ -105,25 +77,35 @@ impl GitHubAuthStatus {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum AuthSwitchStatus {
+    CheckingGitHubCli,
+    StartingOAuth,
+    WaitingOAuth {
+        user_code: String,
+        verification_uri: String,
+    },
+    Failed(String),
+}
 
-    #[test]
-    fn auth_source_round_trips_storage_values() {
-        assert_eq!(
-            GitHubAuthSource::from_storage_value(GitHubAuthSource::OAuth.storage_value()),
-            Some(GitHubAuthSource::OAuth)
-        );
-        assert_eq!(
-            GitHubAuthSource::from_storage_value(GitHubAuthSource::GhCli.storage_value()),
-            Some(GitHubAuthSource::GhCli)
-        );
+impl AuthSwitchStatus {
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Self::CheckingGitHubCli => "Checking GitHub CLI",
+            Self::StartingOAuth => "Starting GitHub OAuth",
+            Self::WaitingOAuth { .. } => "Waiting for GitHub OAuth",
+            Self::Failed(_) => "Auth switch failed",
+        }
     }
 
-    #[test]
-    fn auth_source_rejects_unknown_storage_values() {
-        assert_eq!(GitHubAuthSource::from_storage_value(""), None);
-        assert_eq!(GitHubAuthSource::from_storage_value("github"), None);
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::CheckingGitHubCli => "Checking your authenticated gh session.".to_string(),
+            Self::StartingOAuth => "Starting GitHub device login.".to_string(),
+            Self::WaitingOAuth { .. } => {
+                "Enter the device code in your browser. Your current GitHub session remains active until this completes.".to_string()
+            }
+            Self::Failed(error) => error.clone(),
+        }
     }
 }

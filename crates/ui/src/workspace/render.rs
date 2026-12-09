@@ -3,6 +3,7 @@ use crate::gpui_component::{
     notification::Notification,
     resizable::{h_resizable, resizable_panel},
 };
+use crate::workspace::Overlay;
 use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, Pixels, Render, StyleRefinement, Window,
     div, prelude::*, px,
@@ -48,7 +49,7 @@ impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_dock_badge(cx);
         if !self.sync_runtime.did_focus() {
-            if self.repository_state.repository_switcher_open {
+            if self.is_overlay_open(Overlay::RepositorySwitcher) {
                 self.repository_state
                     .repository_search_input
                     .update(cx, |input, cx| input.focus(window, cx));
@@ -232,7 +233,7 @@ impl Render for AppView {
             .when(!show_auth_gate && self.inbox_ui.search_open, |element| {
                 element.child(self.render_pull_request_search_palette(cx))
             })
-            .when(self.command_palette_open, |element| {
+            .when(self.is_overlay_open(Overlay::CommandPalette), |element| {
                 element.child(self.render_command_palette(cx))
             })
     }

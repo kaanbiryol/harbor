@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use gpui::{ListOffset, px};
+
+use crate::list_sync::list_splice;
 use harbor_domain::{
     PullRequestComment, PullRequestCommit, PullRequestReview, ReviewThread, ReviewThreadState,
     reviews::{OverviewTimelineItem, overview_timeline_items},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum OverviewPanelItem {
+pub(crate) enum OverviewPanelItem {
     DescriptionHeader,
     DescriptionBlock { index: usize },
     DescriptionEmpty,
@@ -23,7 +25,7 @@ pub(super) enum OverviewPanelItem {
 }
 
 impl OverviewPanelItem {
-    pub(super) fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         match self {
             Self::DescriptionHeader => "description:header".to_string(),
             Self::DescriptionBlock { index } => format!("description:block:{index}"),
@@ -45,20 +47,20 @@ impl OverviewPanelItem {
 /// Overview rows built from one set of loaded data, reused until that data changes so
 /// scrolling does not rebuild and re-sort the whole timeline every frame.
 pub(crate) struct OverviewPanelItemsCache {
-    pub(super) inputs: OverviewPanelItemsInputs,
-    pub(super) items: Arc<[OverviewPanelItem]>,
-    pub(super) unresolved_thread_count: usize,
+    pub(crate) inputs: OverviewPanelItemsInputs,
+    pub(crate) items: Arc<[OverviewPanelItem]>,
+    pub(crate) unresolved_thread_count: usize,
 }
 
-pub(super) struct OverviewPanelItemsInputs {
-    pub(super) description: OverviewDescriptionItems,
-    pub(super) data: OverviewPanelData,
-    pub(super) error: Option<String>,
-    pub(super) unresolved_threads_only: bool,
+pub(crate) struct OverviewPanelItemsInputs {
+    pub(crate) description: OverviewDescriptionItems,
+    pub(crate) data: OverviewPanelData,
+    pub(crate) error: Option<String>,
+    pub(crate) unresolved_threads_only: bool,
 }
 
 impl OverviewPanelItemsInputs {
-    pub(super) fn matches(&self, other: &Self) -> bool {
+    pub(crate) fn matches(&self, other: &Self) -> bool {
         self.description == other.description
             && self.data.is_same(&other.data)
             && self.error == other.error
@@ -69,15 +71,15 @@ impl OverviewPanelItemsInputs {
 /// Loaded data is replaced with new `Arc`s rather than edited in place, and holding these
 /// clones keeps the old allocations alive, so pointer equality means the data is unchanged.
 #[derive(Clone)]
-pub(super) struct OverviewPanelData {
-    pub(super) commits: Arc<Vec<PullRequestCommit>>,
-    pub(super) reviews: Arc<Vec<PullRequestReview>>,
-    pub(super) comments: Arc<Vec<PullRequestComment>>,
-    pub(super) threads: Arc<Vec<ReviewThread>>,
+pub(crate) struct OverviewPanelData {
+    pub(crate) commits: Arc<Vec<PullRequestCommit>>,
+    pub(crate) reviews: Arc<Vec<PullRequestReview>>,
+    pub(crate) comments: Arc<Vec<PullRequestComment>>,
+    pub(crate) threads: Arc<Vec<ReviewThread>>,
 }
 
 impl OverviewPanelData {
-    fn is_same(&self, other: &Self) -> bool {
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.commits, &other.commits)
             && Arc::ptr_eq(&self.reviews, &other.reviews)
             && Arc::ptr_eq(&self.comments, &other.comments)
@@ -86,19 +88,19 @@ impl OverviewPanelData {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum OverviewDescriptionItems {
+pub(crate) enum OverviewDescriptionItems {
     Blocks(usize),
     Empty,
     Editor,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum OverviewTimelineMessage {
+pub(crate) enum OverviewTimelineMessage {
     Empty,
     Error(String),
 }
 
-pub(super) fn sync_overview_list_items(
+pub(crate) fn sync_overview_list_items(
     list_state: &gpui::ListState,
     previous_keys: &mut Vec<String>,
     next_keys: Vec<String>,
@@ -119,51 +121,23 @@ pub(super) fn sync_overview_list_items(
         return;
     }
 
-    if previous_keys == &next_keys {
+    let Some((replaced, inserted_count)) = list_splice(previous_keys, &next_keys) else {
         return;
-    }
-
-    let prefix_len = previous_keys
-        .iter()
-        .zip(&next_keys)
-        .take_while(|(previous, next)| previous == next)
-        .count();
-    let mut previous_suffix_start = previous_keys.len();
-    let mut next_suffix_start = next_keys.len();
-    while previous_suffix_start > prefix_len
-        && next_suffix_start > prefix_len
-        && previous_keys[previous_suffix_start - 1] == next_keys[next_suffix_start - 1]
-    {
-        previous_suffix_start -= 1;
-        next_suffix_start -= 1;
-    }
-
-    list_state.splice(
-        prefix_len..previous_suffix_start,
-        next_suffix_start - prefix_len,
-    );
+    };
+    list_state.splice(replaced, inserted_count);
     if was_at_top {
         list_state.scroll_to(ListOffset::default());
     }
     *previous_keys = next_keys;
 }
 
-pub(super) fn overview_has_unresolved_threads(threads: &[ReviewThread]) -> bool {
+pub(crate) fn overview_has_unresolved_threads(threads: &[ReviewThread]) -> bool {
     threads
         .iter()
         .any(|thread| thread.state == ReviewThreadState::Unresolved)
 }
 
-pub(super) fn overview_thread_item_index(
-    items: &[OverviewPanelItem],
-    thread_id: &str,
-) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| matches!(item, OverviewPanelItem::Thread { id } if id == thread_id))
-}
-
-pub(super) fn overview_panel_items(
+pub(crate) fn overview_panel_items(
     description: OverviewDescriptionItems,
     commits: &[PullRequestCommit],
     reviews: &[PullRequestReview],
@@ -226,4 +200,148 @@ pub(super) fn overview_panel_items(
 
     items.push(OverviewPanelItem::Opened);
     items
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{ListAlignment, ListOffset, ListState, px};
+    use harbor_domain::{ReviewThread, ReviewThreadState};
+
+    use super::*;
+    use crate::test_fixtures::review_thread;
+
+    #[test]
+    fn finds_thread_index_in_virtual_overview_items() {
+        let thread = review_thread(ReviewThreadState::Unresolved);
+        let items = overview_panel_items(
+            OverviewDescriptionItems::Empty,
+            &[],
+            &[],
+            &[],
+            &[thread],
+            None,
+            false,
+        );
+
+        assert_eq!(
+            items.get(4),
+            Some(&OverviewPanelItem::Thread {
+                id: "thread-1".into()
+            })
+        );
+    }
+
+    #[test]
+    fn preserves_scroll_anchor_when_timeline_item_is_inserted_above() {
+        let list_state = ListState::new(3, ListAlignment::Top, px(160.0));
+        list_state.scroll_to(ListOffset {
+            item_ix: 1,
+            offset_in_item: px(18.0),
+        });
+        let mut previous_keys = vec![
+            "comment:1".to_string(),
+            "thread:1".to_string(),
+            "composer".to_string(),
+        ];
+        let next_keys = vec![
+            "review:1".to_string(),
+            "comment:1".to_string(),
+            "thread:1".to_string(),
+            "composer".to_string(),
+        ];
+
+        sync_overview_list_items(&list_state, &mut previous_keys, next_keys.clone());
+
+        assert_eq!(previous_keys, next_keys);
+        assert_eq!(list_state.item_count(), 4);
+        assert_eq!(list_state.logical_scroll_top().item_ix, 2);
+        assert_eq!(list_state.logical_scroll_top().offset_in_item, px(18.0));
+    }
+
+    #[test]
+    fn unresolved_filter_keeps_only_unresolved_threads_until_none_remain() {
+        let mut unresolved = review_thread(ReviewThreadState::Unresolved);
+        unresolved.id = "thread-unresolved".to_string();
+        let mut resolved = review_thread(ReviewThreadState::Resolved);
+        resolved.id = "thread-resolved".to_string();
+        let activity_keys = |threads: &[ReviewThread]| {
+            overview_panel_items(
+                OverviewDescriptionItems::Empty,
+                &[],
+                &[],
+                &[],
+                threads,
+                None,
+                true,
+            )
+            .iter()
+            .map(OverviewPanelItem::key)
+            .filter(|key| key.starts_with("thread:"))
+            .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            activity_keys(&[unresolved, resolved.clone()]),
+            vec!["thread:thread-unresolved"]
+        );
+        assert_eq!(activity_keys(&[resolved]), vec!["thread:thread-resolved"]);
+    }
+
+    #[test]
+    fn overview_rows_include_description_and_activity_in_one_list() {
+        let keys = overview_panel_items(
+            OverviewDescriptionItems::Empty,
+            &[],
+            &[],
+            &[],
+            &[],
+            None,
+            false,
+        )
+        .iter()
+        .map(OverviewPanelItem::key)
+        .collect::<Vec<_>>();
+
+        assert_eq!(
+            keys,
+            vec![
+                "description:header",
+                "description:empty",
+                "activity:header",
+                "composer",
+                "activity:empty",
+                "activity:opened"
+            ]
+        );
+    }
+
+    #[test]
+    fn description_markdown_blocks_are_individual_overview_rows() {
+        let keys = overview_panel_items(
+            OverviewDescriptionItems::Blocks(3),
+            &[],
+            &[],
+            &[],
+            &[],
+            None,
+            false,
+        )
+        .iter()
+        .map(OverviewPanelItem::key)
+        .collect::<Vec<_>>();
+
+        assert_eq!(
+            keys,
+            vec![
+                "description:header",
+                "description:block:0",
+                "description:block:1",
+                "description:block:2",
+                "activity:header",
+                "composer",
+                "activity:empty",
+                "activity:opened"
+            ]
+        );
+    }
 }

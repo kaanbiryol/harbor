@@ -1,24 +1,24 @@
+mod inbox;
+mod state;
+
+pub(crate) use state::{InvolvedPullRequests, NotificationState};
+
 use chrono::Utc;
 use harbor_domain::{
     PullRequest, RepoId,
     notifications::{NotificationSubject, NotificationThread},
 };
-use harbor_github::{ConditionalFetch, GitHubError};
+use harbor_sync::{NotificationInboxFetch, NotificationInboxValidator, fetch_notification_inbox};
 use harbor_sync::{
     PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_involved_pull_request_changes,
 };
 
 use std::cell::Cell;
 
-use gpui::{
-    App, AppContext, Context, Global, SharedString, SystemNotification, SystemNotificationAction,
-};
+use gpui::{App, Context, Global, SharedString, SystemNotification, SystemNotificationAction};
 
 use crate::actions::PanelTab;
-use crate::workspace::{
-    AppView, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt,
-    state::InvolvedPullRequests,
-};
+use crate::workspace::{AppView, PullRequestInboxMode};
 
 const GROUPED_NOTIFICATION_PULL_REQUEST_LIMIT: usize = 3;
 const GROUPED_MENTION_LIMIT: usize = 3;
@@ -308,7 +308,6 @@ impl AppView {
     /// Watches pull requests in every repository, not only the open inbox, so notifications
     /// and the Dock badge cover everything the user is involved in.
     pub(crate) fn check_involved_pull_requests(&mut self, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         let github_api = self.github_api_for_request();
         let checked_at = Utc::now();
         let notifications_enabled = self.preferences.value.notifications.enabled;
@@ -316,85 +315,77 @@ impl AppView {
         let check_inbox = !state.notification_inbox_unavailable;
         let inbox_validator = state.notification_inbox_validator.clone();
         self.mark_sync_attempt(SyncTarget::InvolvedPullRequests);
-        self.account.notification_state.involved_check_task =
-            Some(cx.spawn(async move |this, cx| {
-                let (involved, review_requests, inbox) = cx
-                    .background_spawn(async move {
-                        let involved = if notifications_enabled {
-                            Some(github_api.list_involved_pull_requests().await)
-                        } else {
-                            None
-                        };
-                        let inbox = if check_inbox {
-                            Some(github_api.list_notifications(inbox_validator).await)
-                        } else {
-                            None
-                        };
-                        (involved, github_api.count_review_requests().await, inbox)
-                    })
-                    .await;
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update involved pull requests",
-                    move |view, cx| {
-                        let mut failed = false;
-                        match review_requests {
-                            Ok(count) => {
-                                view.account.notification_state.review_request_count = Some(count);
-                                view.sync_dock_badge(cx);
-                            }
-                            Err(error) => {
-                                failed = true;
-                                tracing::warn!(%error, "review request count failed");
-                            }
-                        }
-                        match involved {
-                            Some(Ok(pull_requests)) => {
-                                view.apply_involved_pull_requests(pull_requests, checked_at, cx);
-                            }
-                            Some(Err(error)) => {
-                                failed = true;
-                                tracing::warn!(%error, "involved pull request check failed");
-                            }
-                            None => {}
-                        }
-                        if let Some(inbox) = inbox {
-                            view.apply_notification_inbox(inbox, cx);
-                        }
-                        if failed {
-                            view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
-                        } else {
-                            view.mark_sync_success(SyncTarget::InvolvedPullRequests);
-                        }
-                    },
-                );
-            }));
+        let task = self.spawn_in_session(
+            "failed to update involved pull requests",
+            async move {
+                let involved = if notifications_enabled {
+                    Some(github_api.list_involved_pull_requests().await)
+                } else {
+                    None
+                };
+                let inbox = if check_inbox {
+                    Some(fetch_notification_inbox(&*github_api, inbox_validator).await)
+                } else {
+                    None
+                };
+                (involved, github_api.count_review_requests().await, inbox)
+            },
+            move |view, (involved, review_requests, inbox), cx| {
+                let mut failed = false;
+                match review_requests {
+                    Ok(count) => {
+                        view.account.notification_state.review_request_count = Some(count);
+                        view.sync_dock_badge(cx);
+                    }
+                    Err(error) => {
+                        failed = true;
+                        tracing::warn!(%error, "review request count failed");
+                    }
+                }
+                match involved {
+                    Some(Ok(pull_requests)) => {
+                        view.apply_involved_pull_requests(pull_requests, checked_at, cx);
+                    }
+                    Some(Err(error)) => {
+                        failed = true;
+                        tracing::warn!(%error, "involved pull request check failed");
+                    }
+                    None => {}
+                }
+                if let Some(inbox) = inbox {
+                    view.apply_notification_inbox(inbox, cx);
+                }
+                if failed {
+                    view.mark_sync_failure(SyncTarget::InvolvedPullRequests);
+                } else {
+                    view.mark_sync_success(SyncTarget::InvolvedPullRequests);
+                }
+            },
+            cx,
+        );
+        self.account.notification_state.involved_check_task = Some(task);
     }
 
     pub(crate) fn apply_notification_inbox(
         &mut self,
-        inbox: harbor_github::Result<ConditionalFetch<Vec<NotificationThread>>>,
+        inbox: harbor_github::Result<(NotificationInboxFetch, NotificationInboxValidator)>,
         cx: &mut Context<Self>,
     ) {
         let state = &mut self.account.notification_state;
         match inbox {
-            Ok(ConditionalFetch::Modified { value, validator }) => {
+            Ok((NotificationInboxFetch::Updated(threads), validator)) => {
                 let notify = state.mentions_baseline_set;
                 state.mentions_baseline_set = true;
                 state.notification_inbox_validator = validator;
-                state.inbox_threads = Some(value.clone());
-                self.handle_notification_threads(value, notify, cx);
+                state.inbox_threads = Some(threads.clone());
+                self.handle_notification_threads(threads, notify, cx);
                 cx.notify();
             }
-            Ok(ConditionalFetch::NotModified { validator }) => {
-                if validator.is_some() {
-                    state.notification_inbox_validator = validator;
-                }
+            Ok((NotificationInboxFetch::NotModified, validator)) => {
+                state.notification_inbox_validator = validator;
             }
-            Err(GitHubError::Http {
-                status: 403 | 404, ..
-            }) => {
+            Ok((NotificationInboxFetch::Unavailable, validator)) => {
+                state.notification_inbox_validator = validator;
                 state.notification_inbox_unavailable = true;
                 state.inbox_threads = None;
                 cx.notify();

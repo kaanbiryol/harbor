@@ -1,7 +1,6 @@
 use crate::gpui_component::{
     Icon, Selectable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
-    dialog::Dialog,
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle},
     skeleton::Skeleton,
     tab::Tab,
@@ -9,8 +8,7 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, ListState, MouseButton, RenderOnce, SharedString,
-    Stateful, Window, deferred, div, prelude::*, px, rgba,
+    AnyElement, Div, ElementId, IntoElement, RenderOnce, SharedString, div, prelude::*, px,
 };
 
 use harbor_domain::{CheckConclusion, CheckStatus};
@@ -351,14 +349,6 @@ pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> 
     .child(label.into())
 }
 
-pub(crate) fn count_label(count: usize, singular: &str, plural: &str) -> String {
-    if count == 1 {
-        format!("1 {singular}")
-    } else {
-        format!("{count} {plural}")
-    }
-}
-
 pub(crate) fn render_inline_error(message: impl Into<SharedString>) -> Div {
     div()
         .text_xs()
@@ -410,226 +400,14 @@ pub(crate) fn ci_status_icon(
     }
 }
 
-pub(crate) fn sync_virtual_list_item_count(list_state: &ListState, item_count: usize) {
-    let current_item_count = list_state.item_count();
-    if current_item_count == item_count {
-        return;
-    }
-
-    if current_item_count == 0 {
-        list_state.reset(item_count);
-    } else {
-        list_state.splice(0..current_item_count, item_count);
-    }
-}
-
-pub(crate) fn leading_truncated_path(path: &str, max_chars: usize) -> String {
-    let path_char_count = path.chars().count();
-    if path_char_count <= max_chars || max_chars == 0 {
-        return path.to_string();
-    }
-
-    let marker = "...";
-    if max_chars <= marker.len() {
-        return trailing_chars(path, max_chars);
-    }
-
-    let segments = path
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect::<Vec<_>>();
-    let Some(file_name) = segments.last().copied() else {
-        return format!("{marker}{}", trailing_chars(path, max_chars - marker.len()));
-    };
-
-    let slash_marker = ".../";
-    if file_name.chars().count() + slash_marker.len() > max_chars {
-        return format!(
-            "{marker}{}",
-            trailing_chars(file_name, max_chars - marker.len())
-        );
-    }
-
-    let mut suffix = file_name.to_string();
-    for segment in segments[..segments.len().saturating_sub(1)].iter().rev() {
-        let candidate = format!("{segment}/{suffix}");
-        if candidate.chars().count() + slash_marker.len() > max_chars {
-            break;
-        }
-        suffix = candidate;
-    }
-
-    format!("{slash_marker}{suffix}")
-}
-
-fn trailing_chars(text: &str, max_chars: usize) -> String {
-    let char_count = text.chars().count();
-    text.chars()
-        .skip(char_count.saturating_sub(max_chars))
-        .collect()
-}
-
-pub(crate) fn render_key_hint(key: impl Into<SharedString>) -> Div {
-    div()
-        .flex_none()
-        .px_1()
-        .min_w(layout::scaled(16.))
-        .flex()
-        .justify_center()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(color::border_strong())
-        .bg(color::elevated_background())
-        .text_size(layout::scaled(11.))
-        .line_height(layout::scaled(16.))
-        .text_color(color::text_muted())
-        .child(key.into())
-}
-
-/// A centered panel over the whole window, shared by pull request search and the command menu.
-pub(crate) fn render_palette_overlay(
-    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
-    panel: impl IntoElement,
-) -> impl IntoElement {
-    deferred(
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_start()
-            .justify_center()
-            .pt(px(96.))
-            // Matches the dialog overlay, so the palettes and dialogs dim the window alike.
-            .bg(rgba(0x0000008c))
-            // Without this, the click that closes the palette also lands on the list below.
-            .occlude()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                on_dismiss(window, cx)
-            })
-            .child(panel),
-    )
-    .with_priority(1)
-}
-
-pub(crate) fn palette_panel(id: &'static str) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || id.to_string())
-        .occlude()
-        .w(px(600.))
-        .max_h(px(520.))
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .rounded_lg()
-        .border_1()
-        .border_color(color::border_strong())
-        .bg(color::elevated_background())
-        .shadow_lg()
-}
-
-/// Frames a dialog like the search and command panels, so every modal shares one look.
-pub(crate) fn palette_dialog(dialog: Dialog, width: f32) -> Dialog {
-    dialog
-        .close_button(false)
-        .w(px(width))
-        .margin_top(px(96.))
-        .p_0()
-        .gap_0()
-        .bg(color::elevated_background())
-        .border_color(color::border_strong())
-}
-
-/// The title row of a palette-framed dialog, matching the search field row of the palettes.
-pub(crate) fn render_palette_title(icon: Icon, title: impl Into<SharedString>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_3()
-        .h(px(48.))
-        .border_b_1()
-        .border_color(color::border())
-        .child(icon.small().flex_none())
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_sm()
-                .font_medium()
-                .text_color(color::text_primary())
-                .child(title.into()),
-        )
-}
-
-pub(crate) fn render_palette_hints(hints: &[(&'static str, &'static str)]) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_3()
-        .h(px(32.))
-        .border_t_1()
-        .border_color(color::border())
-        .text_xs()
-        .text_color(color::text_muted())
-        .children(hints.iter().map(|(key, label)| {
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .child(render_key_hint(*key))
-                .child(*label)
-        }))
-}
-
 #[cfg(test)]
 mod tests {
-    use gpui::{ListAlignment, ListOffset, ListState, px};
-
-    use super::{diff_stat_color, leading_truncated_path, sync_virtual_list_item_count};
+    use super::diff_stat_color;
     use crate::visual::color;
 
     #[test]
     fn zero_diff_stats_use_muted_text() {
         assert_eq!(diff_stat_color(0, color::danger()), color::text_muted());
         assert_eq!(diff_stat_color(1, color::danger()), color::danger());
-    }
-
-    #[test]
-    fn sync_virtual_list_item_count_keeps_empty_list_at_top_when_items_arrive() {
-        let list_state = ListState::new(0, ListAlignment::Top, px(160.0));
-        list_state.scroll_to(ListOffset::default());
-
-        sync_virtual_list_item_count(&list_state, 6);
-
-        let scroll_top = list_state.logical_scroll_top();
-        assert_eq!(scroll_top.item_ix, 0);
-        assert_eq!(scroll_top.offset_in_item, px(0.0));
-    }
-
-    #[test]
-    fn leaves_short_paths_unchanged() {
-        assert_eq!(leading_truncated_path("src/lib.rs", 16), "src/lib.rs");
-    }
-
-    #[test]
-    fn truncates_paths_from_the_front() {
-        assert_eq!(
-            leading_truncated_path(
-                "android/libraries/services/src/main/kotlin/com/acme/android/Service.kt",
-                48,
-            ),
-            ".../src/main/kotlin/com/acme/android/Service.kt"
-        );
-    }
-
-    #[test]
-    fn preserves_the_end_of_very_long_file_names() {
-        assert_eq!(
-            leading_truncated_path("src/generated/really_long_generated_file_name.rs", 24),
-            "...enerated_file_name.rs"
-        );
     }
 }

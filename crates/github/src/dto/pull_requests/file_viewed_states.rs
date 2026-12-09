@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{GitHubError, Result};
 
-use crate::dto::GraphQlPageInfo;
+use crate::dto::{GraphQlPageInfo, from_json};
 
 #[derive(Debug, Deserialize)]
 struct GraphQlPullRequestFileViewedStatesResponse {
@@ -56,8 +56,7 @@ pub(crate) struct PullRequestFileViewedState {
 pub(crate) fn pull_request_file_viewed_states_page_from_graphql_value(
     value: Value,
 ) -> Result<PullRequestFileViewedStatesPage> {
-    let response: GraphQlPullRequestFileViewedStatesResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: GraphQlPullRequestFileViewedStatesResponse = from_json(value)?;
     let data = response
         .data
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;

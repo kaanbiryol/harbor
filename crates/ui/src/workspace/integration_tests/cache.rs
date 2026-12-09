@@ -2,13 +2,16 @@ use std::sync::Arc;
 
 use gpui::TestAppContext;
 use harbor_domain::{FileStatus, PullRequestStackMembership, RepoId};
+use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
     diff::parse_files,
     panels::DiffListItem,
     test_fixtures::{diff_file, patched_diff_file, pull_request},
-    workspace::{AppView, PullRequestInboxMode, test_support::FakeGitHubApi},
+    workspace::{
+        AppView, PullRequestInboxMode, ReviewActionCommentTarget, test_support::FakeGitHubApi,
+    },
 };
 
 use super::init_workspace_service_test;
@@ -34,6 +37,34 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
                 .and_then(|pr| pr.stack.as_ref()),
             Some(&membership)
         );
+    });
+}
+
+#[gpui::test]
+async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppContext) {
+    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(cx, |view, cx| {
+        view.pull_request_inbox.pull_requests = vec![pull_request()];
+        mark_detail_sections_loaded(view);
+        view.cache_current_pull_request_detail_snapshot();
+
+        view.sync_runtime
+            .mark_success(SyncTarget::SelectedPullRequestChecks);
+        view.sync_runtime.mark_success(SyncTarget::ActiveInbox);
+        view.review_action_comment.target = Some(ReviewActionCommentTarget::Approve);
+
+        assert!(view.restore_selected_pull_request_detail_snapshot(cx));
+        assert!(
+            view.sync_runtime
+                .sync_state(SyncTarget::SelectedPullRequestChecks)
+                .is_none()
+        );
+        assert!(
+            view.sync_runtime
+                .sync_state(SyncTarget::ActiveInbox)
+                .is_some()
+        );
+        assert_eq!(view.review_action_comment.target, None);
     });
 }
 

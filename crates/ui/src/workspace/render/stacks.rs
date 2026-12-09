@@ -6,6 +6,7 @@ use crate::gpui_component::{
     spinner::Spinner,
     tooltip::Tooltip,
 };
+use crate::workspace::Overlay;
 
 use gpui::{
     AnyElement, Context, IntoElement, Rgba, ScrollStrategy, WeakEntity, div, prelude::*, px,
@@ -39,12 +40,12 @@ impl AppView {
         Popover::new("pull-request-stack-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopLeft)
-            .open(self.selected.detail.stack_expanded)
+            .open(self.is_overlay_open(Overlay::Stack))
             .on_open_change({
                 let view = view.clone();
                 move |open, _, cx| {
                     view.update_or_log(cx, "failed to open pull request stack", |view, cx| {
-                        view.selected.detail.stack_expanded = *open;
+                        view.set_overlay_open(Overlay::Stack, *open);
                         if *open {
                             view.reveal_selected_stack_pull_request(ScrollStrategy::Center);
                             if !view.selected.detail.stack_load.is_loading() {
@@ -287,7 +288,7 @@ impl AppView {
                             .ghost()
                             .tooltip("Close stack")
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.selected.detail.stack_expanded = false;
+                                view.close_overlay(Overlay::Stack);
                                 cx.notify();
                             })),
                     ),
@@ -496,7 +497,10 @@ fn render_stack_row(
     } else if pull_request.merge_capabilities.queue_state == MergeQueueState::Queued {
         "In the merge queue".to_string()
     } else {
-        merge_blocker(pull_request).unwrap_or_else(|| status.to_string())
+        merge_blocker(pull_request).map_or_else(
+            || status.to_string(),
+            |blocker| blocker.message(pull_request.number),
+        )
     };
     ListItem::new(("stack-pr", pull_request.number))
         .debug_selector(|| format!("stack-pr-row-{member_number}"))

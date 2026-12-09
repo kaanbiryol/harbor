@@ -9,8 +9,8 @@ use crate::gpui_component::{
     scroll::ScrollableElement,
     spinner::Spinner,
 };
-use crate::panels::people::render_initial_avatar;
 use crate::panels::render_inline_error;
+use crate::people::render_initial_avatar;
 use crate::{
     actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
@@ -31,29 +31,6 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let input = self.pull_request_metadata_input(field);
-        let input_value = input.read(cx).value();
-        let query = input_value.trim();
-        let query = match field {
-            PullRequestMetadataField::Reviewer | PullRequestMetadataField::Assignee => {
-                query.trim_start_matches('@')
-            }
-            PullRequestMetadataField::Label => query,
-        };
-        let display_query = query.to_string();
-        let query = query.to_lowercase();
-        let input_is_empty = query.is_empty();
-        let choices = metadata_choices(
-            field,
-            &self.pull_request_editor.metadata_options.options,
-            self.selected_pull_request(),
-            &query,
-        );
-        let has_exact_choice = choices
-            .iter()
-            .any(|choice| choice.name.eq_ignore_ascii_case(&query));
-        let choices_loading = self.pull_request_editor.metadata_options.loading;
-        let choices_error = self.pull_request_editor.metadata_options.error.clone();
-        let action_running = self.action_runtime.pull_request_metadata_action_running();
         let view = cx.entity().clone();
         let field_name = field.name();
         div()
@@ -99,6 +76,35 @@ impl AppView {
                     })
                     .content(move |_, _window, popover_cx| {
                         let popover = popover_cx.entity().clone();
+                        // Filtering every option is only needed while the menu is open, so it
+                        // runs here instead of on each sidebar render.
+                        let input_value = input.read(popover_cx).value();
+                        let query = input_value.trim();
+                        let query = match field {
+                            PullRequestMetadataField::Reviewer
+                            | PullRequestMetadataField::Assignee => query.trim_start_matches('@'),
+                            PullRequestMetadataField::Label => query,
+                        };
+                        let display_query = query.to_string();
+                        let query = query.to_lowercase();
+                        let input_is_empty = query.is_empty();
+                        let workspace = view.read(popover_cx);
+                        let choices = metadata_choices(
+                            field,
+                            &workspace.pull_request_editor.metadata_options.options,
+                            workspace.selected_pull_request(),
+                            &query,
+                        );
+                        let has_exact_choice = choices
+                            .iter()
+                            .any(|choice| choice.name.eq_ignore_ascii_case(&query));
+                        let choices_loading =
+                            workspace.pull_request_editor.metadata_options.loading;
+                        let choices_error =
+                            workspace.pull_request_editor.metadata_options.error.clone();
+                        let action_running = workspace
+                            .action_runtime
+                            .pull_request_metadata_action_running();
                         let mut content = dropdown_menu_surface(popover_cx, 280.0)
                             .debug_selector(move || format!("add-{field_name}-menu"))
                             .max_h(px(360.0))
@@ -133,7 +139,7 @@ impl AppView {
                                     .child(Spinner::new().small())
                                     .child("Loading choices…"),
                             );
-                        } else if let Some(choices_error) = choices_error.clone() {
+                        } else if let Some(choices_error) = choices_error {
                             content =
                                 content.child(render_inline_error(choices_error).px_2().py_2());
                         } else if choices.is_empty() && input_is_empty {

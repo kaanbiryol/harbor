@@ -18,7 +18,7 @@ use crate::{
     workflow_logs::WorkflowLogView,
 };
 
-pub(crate) fn render_logs_panel(
+pub(super) fn render_logs_panel(
     view: &WorkflowLogView,
     cx: &mut Context<WorkflowLogView>,
 ) -> impl IntoElement {
@@ -35,7 +35,7 @@ pub(crate) fn render_logs_panel(
                 .border_t_1()
                 .border_color(color::border_subtle())
                 .when(view.selected_workflow_run_for_logs().is_some(), |element| {
-                    element.child(navigation::render_log_navigation(view, cx))
+                    element.child(super::navigation::render_log_navigation(view, cx))
                 })
                 .child(render_log_output(view, all_skipped, cx)),
         )
@@ -486,5 +486,3 @@ fn render_log_line_with_timestamps(
         }))
         .into_any_element()
 }
-
-mod navigation;

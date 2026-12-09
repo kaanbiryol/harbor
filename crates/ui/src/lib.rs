@@ -8,7 +8,12 @@ mod diff;
 mod dropdown;
 mod file_icons;
 mod icons;
+mod labels;
+mod list_sync;
+mod markdown;
+mod palette;
 mod panels;
+mod people;
 #[cfg(test)]
 mod test_fixtures;
 mod visual;

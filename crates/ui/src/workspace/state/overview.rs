@@ -1,14 +1,24 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     ops::Range,
+    sync::Arc,
 };
+
+use harbor_domain::ReviewThreadState;
 
 use crate::gpui_component::text::TextViewState;
 use gpui::{Entity, ListState, Subscription};
 
 use crate::{
-    panels::{OverviewPanelItemsCache, task_count, task_index_at},
+    markdown::tasks::{task_count, task_index_at},
     workspace::PullRequestDetailCacheKey,
+};
+
+pub(crate) mod model;
+
+use model::{
+    OverviewPanelData, OverviewPanelItem, OverviewPanelItemsCache, OverviewPanelItemsInputs,
+    overview_panel_items, sync_overview_list_items,
 };
 
 pub(crate) struct OverviewMarkdownState {
@@ -71,6 +81,52 @@ impl OverviewUiState {
         self.content = OverviewContentState::default();
         self.list_item_keys.clear();
         self.panel_items = None;
+    }
+
+    /// Returns the overview rows, the unresolved thread count and the data they were built
+    /// from, rebuilding only when the inputs changed since the last call.
+    pub(crate) fn panel_items(
+        &mut self,
+        inputs: OverviewPanelItemsInputs,
+    ) -> (Arc<[OverviewPanelItem]>, usize, OverviewPanelData) {
+        if let Some(cache) = self.panel_items.as_ref()
+            && cache.inputs.matches(&inputs)
+        {
+            return (
+                cache.items.clone(),
+                cache.unresolved_thread_count,
+                inputs.data,
+            );
+        }
+
+        let items: Arc<[OverviewPanelItem]> = overview_panel_items(
+            inputs.description,
+            &inputs.data.commits,
+            &inputs.data.reviews,
+            &inputs.data.comments,
+            &inputs.data.threads,
+            inputs.error.as_deref(),
+            inputs.unresolved_threads_only,
+        )
+        .into();
+        sync_overview_list_items(
+            &self.list_state,
+            &mut self.list_item_keys,
+            items.iter().map(OverviewPanelItem::key).collect(),
+        );
+        let unresolved_thread_count = inputs
+            .data
+            .threads
+            .iter()
+            .filter(|thread| thread.state == ReviewThreadState::Unresolved)
+            .count();
+        let data = inputs.data.clone();
+        self.panel_items = Some(OverviewPanelItemsCache {
+            inputs,
+            items: items.clone(),
+            unresolved_thread_count,
+        });
+        (items, unresolved_thread_count, data)
     }
 
     pub(crate) fn cache_current_content(&mut self) {

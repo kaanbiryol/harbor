@@ -5,14 +5,16 @@ use crate::gpui_component::{
 };
 use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{
-    ChecksSummary, PullRequest, PullRequestState, ReviewDecision,
+    PullRequest, PullRequestState, ReviewDecision,
+    checks::ChecksOutcome,
     pull_request_signals::{PullRequestInboxGroup, PullRequestRowSignal, pull_request_row_signal},
 };
 
 use crate::{
     date_time::month_day_label,
     icons::Octicon,
-    panels::people::render_avatar,
+    labels::count_label,
+    people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
     workspace::{AppView, async_updates::AppViewAsyncUpdateExt},
 };
@@ -52,34 +54,13 @@ fn render_status_indicator(
         .child(Icon::new(icon).xsmall().text_color(text_color))
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::workspace::render) enum PullRequestCheckIndicator {
-    Failed,
-    Pending,
-    Passed,
-}
-
-pub(in crate::workspace::render) fn pull_request_check_indicator(
-    summary: ChecksSummary,
-) -> Option<PullRequestCheckIndicator> {
-    if summary.failed > 0 {
-        Some(PullRequestCheckIndicator::Failed)
-    } else if summary.pending > 0 {
-        Some(PullRequestCheckIndicator::Pending)
-    } else if summary.total > 0 {
-        Some(PullRequestCheckIndicator::Passed)
-    } else {
-        None
-    }
-}
-
 pub(in crate::workspace::render) fn render_check_indicator(
-    indicator: PullRequestCheckIndicator,
+    outcome: ChecksOutcome,
 ) -> impl IntoElement {
-    let (icon, tone, tooltip) = match indicator {
-        PullRequestCheckIndicator::Failed => (Octicon::XCircle, Tone::Danger, "CI failed"),
-        PullRequestCheckIndicator::Pending => (Octicon::Clock, Tone::Warning, "CI pending"),
-        PullRequestCheckIndicator::Passed => (Octicon::Check, Tone::Neutral, "CI passed"),
+    let (icon, tone, tooltip) = match outcome {
+        ChecksOutcome::Failed => (Octicon::XCircle, Tone::Danger, "CI failed"),
+        ChecksOutcome::Pending => (Octicon::Clock, Tone::Warning, "CI pending"),
+        ChecksOutcome::Passed => (Octicon::Check, Tone::Neutral, "CI passed"),
     };
 
     render_status_indicator("pr-ci-status", icon, tone, tooltip)
@@ -99,11 +80,11 @@ fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
 }
 
 fn render_unresolved_threads(count: usize) -> impl IntoElement {
-    let tooltip: SharedString = if count == 1 {
-        "1 unresolved thread".into()
-    } else {
-        format!("{count} unresolved threads").into()
-    };
+    let tooltip = SharedString::from(count_label(
+        count,
+        "unresolved thread",
+        "unresolved threads",
+    ));
 
     div()
         .id("pr-unresolved-threads")
@@ -192,7 +173,7 @@ pub(super) fn render_pull_request_row(
     } else {
         Octicon::GitPullRequest
     };
-    let check_indicator = pull_request_check_indicator(pr.checks_summary);
+    let check_indicator = pr.checks_summary.outcome();
     let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
         .then_some(pr.unresolved_threads);
     let date_label = pr
@@ -379,42 +360,6 @@ pub(super) fn render_pull_request_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ci_indicator_prioritizes_failure_then_pending_without_inventing_missing_status() {
-        for (summary, expected) in [
-            (ChecksSummary::default(), None),
-            (
-                ChecksSummary {
-                    total: 1,
-                    passed: 1,
-                    ..Default::default()
-                },
-                Some(PullRequestCheckIndicator::Passed),
-            ),
-            (
-                ChecksSummary {
-                    total: 2,
-                    passed: 1,
-                    pending: 1,
-                    ..Default::default()
-                },
-                Some(PullRequestCheckIndicator::Pending),
-            ),
-            (
-                ChecksSummary {
-                    total: 3,
-                    passed: 1,
-                    pending: 1,
-                    failed: 1,
-                    ..Default::default()
-                },
-                Some(PullRequestCheckIndicator::Failed),
-            ),
-        ] {
-            assert_eq!(pull_request_check_indicator(summary), expected);
-        }
-    }
 
     fn pull_request_with(state: PullRequestState) -> PullRequest {
         let mut pull_request = crate::test_fixtures::pull_request();

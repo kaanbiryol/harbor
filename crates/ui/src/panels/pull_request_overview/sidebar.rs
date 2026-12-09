@@ -2,10 +2,8 @@ use crate::gpui_component::{Icon, Sizable, tooltip::Tooltip};
 use crate::{
     actions::PullRequestMetadataField,
     icons::Octicon,
-    panels::{
-        ImmediateTooltip,
-        people::{link_to_profile, render_avatar, render_initial_avatar},
-    },
+    panels::ImmediateTooltip,
+    people::{link_to_profile, render_avatar, render_initial_avatar},
     visual::{Tone, color, layout, tone_colors},
     workspace::AppView,
 };

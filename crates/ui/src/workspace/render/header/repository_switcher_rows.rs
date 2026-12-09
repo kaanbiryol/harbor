@@ -8,7 +8,7 @@ use harbor_domain::RepoId;
 
 use crate::{
     icons::Octicon,
-    panels::people::render_avatar,
+    people::render_avatar,
     visual::{color, layout},
     workspace::AppView,
 };

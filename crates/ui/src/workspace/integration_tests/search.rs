@@ -9,7 +9,7 @@ use crate::{
     test_fixtures::pull_request,
     workspace::{
         AppView, PullRequestInboxMode,
-        state::PullRequestSearchScope,
+        inbox::PullRequestSearchScope,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
 };

@@ -1,20 +1,24 @@
 mod changes;
 mod inbox;
+mod notifications;
 mod policy;
 mod pull_request_detail;
 mod pull_request_reviews;
-mod settings;
+#[cfg(test)]
+mod test_support;
 
 pub use changes::{
     PullRequestChangeEvent, PullRequestChangeKind, detect_involved_pull_request_changes,
     detect_pull_request_changes,
 };
-pub use harbor_storage::{RecentRepository, SqliteStore, StorageError};
 pub use inbox::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
     PullRequestInboxRefresh, PullRequestInboxRefreshIntent, PullRequestInboxRefreshRequest,
     append_pull_request_page, cache_pull_request_inbox_refresh, fetch_pull_request_inbox_page,
     refresh_pull_request_inbox,
+};
+pub use notifications::{
+    NotificationInboxFetch, NotificationInboxValidator, fetch_notification_inbox,
 };
 pub use policy::{
     ActivityState, SyncBackoff, SyncDecision, SyncPolicy, SyncReason, SyncState, SyncTarget,
@@ -26,8 +30,4 @@ pub use pull_request_detail::{
 };
 pub use pull_request_reviews::{
     PullRequestReviewRefresh, PullRequestReviewRefreshRequest, refresh_pull_request_reviews,
-};
-pub use settings::{
-    StoredRepositories, delete_github_auth_source, load_github_auth_source,
-    load_stored_repositories, save_github_auth_source,
 };

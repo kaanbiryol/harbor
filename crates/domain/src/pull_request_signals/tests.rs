@@ -154,7 +154,9 @@ fn blocks_merge_until_pull_request_is_ready() {
     pr.checks_summary.pending = 1;
 
     assert_eq!(
-        merge_blocker(&pr).as_deref(),
+        merge_blocker(&pr)
+            .map(|blocker| blocker.message(pr.number))
+            .as_deref(),
         Some("PR #7 still has pending checks")
     );
 
@@ -162,7 +164,9 @@ fn blocks_merge_until_pull_request_is_ready() {
     pr.unresolved_threads = 2;
 
     assert_eq!(
-        merge_blocker(&pr).as_deref(),
+        merge_blocker(&pr)
+            .map(|blocker| blocker.message(pr.number))
+            .as_deref(),
         Some("PR #7 still has 2 unresolved review threads")
     );
 }
@@ -187,14 +191,18 @@ fn merge_when_ready_allows_pending_requirements_for_queue() {
 
     pr.merge_capabilities.queue_state = MergeQueueState::Queued;
     assert_eq!(
-        merge_when_ready_blocker(&pr).as_deref(),
+        merge_when_ready_blocker(&pr)
+            .map(|blocker| blocker.message(pr.number))
+            .as_deref(),
         Some("PR #7 is already queued to merge")
     );
 
     pr.merge_capabilities.queue_state = MergeQueueState::Enabled;
     pr.merge_capabilities.viewer_can_queue = false;
     assert_eq!(
-        merge_when_ready_blocker(&pr).as_deref(),
+        merge_when_ready_blocker(&pr)
+            .map(|blocker| blocker.message(pr.number))
+            .as_deref(),
         Some("You do not have permission to queue PR #7")
     );
 }
@@ -211,7 +219,9 @@ fn admin_bypass_ignores_requirements_but_not_conflicts() {
 
     pr.merge_state = Some(MergeState::Dirty);
     assert_eq!(
-        merge_without_requirements_blocker(&pr).as_deref(),
+        merge_without_requirements_blocker(&pr)
+            .map(|blocker| blocker.message(pr.number))
+            .as_deref(),
         Some("PR #7 has merge conflicts")
     );
 }

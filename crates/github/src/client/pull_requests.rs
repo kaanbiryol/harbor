@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use futures::future::try_join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
-    RepoId,
-    notifications::{NotificationThread, NotificationThreadAction},
-    preferences::InboxSections,
+    RepoId, preferences::InboxSections,
 };
 use serde_json::json;
 
@@ -16,13 +14,12 @@ use crate::{
 
 use super::{
     GitHubClient, OpenPullRequestSections, PullRequestListFilter,
-    requests::{
-        INVOLVED_PULL_REQUESTS_SEARCH_QUERY, MARK_FILE_AS_VIEWED_MUTATION,
-        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
-        PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
-        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
-        REVIEW_REQUESTS_SEARCH_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
-        repository_pull_request_search_query, repository_pull_requests_query,
+    queries::{
+        MARK_FILE_AS_VIEWED_MUTATION, MERGE_PULL_REQUEST_WHEN_READY_MUTATION,
+        OPEN_PULL_REQUEST_SECTIONS_QUERY, PULL_REQUEST_ENRICHMENT_QUERY,
+        PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
+        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
+        UPDATE_PULL_REQUEST_MUTATION,
     },
 };
 
@@ -32,6 +29,12 @@ const PINNED_PULL_REQUEST_SECTION_SIZE: usize = 100;
 const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
 const PULL_REQUEST_FILE_PAGE_SIZE: usize = 100;
 const PULL_REQUEST_COMMIT_PAGE_LIMIT: usize = 3;
+
+/// Includes closed and merged pull requests so their final state changes can be noticed.
+const INVOLVED_PULL_REQUESTS_SEARCH_QUERY: &str =
+    "is:pr involves:@me archived:false sort:updated-desc";
+
+const REVIEW_REQUESTS_SEARCH_QUERY: &str = "is:pr is:open archived:false review-requested:@me";
 
 impl<T> GitHubClient<T>
 where
@@ -158,53 +161,6 @@ where
         pull_request_page(dto::pull_request_search_page_from_graphql_value(response)?)
     }
 
-    /// The most recent threads in the viewer's notification inbox, read ones included. A
-    /// matching `validator` makes GitHub answer 304, which does not count against the rate limit.
-    pub async fn list_notifications(
-        &self,
-        validator: Option<HttpCacheValidator>,
-    ) -> Result<ConditionalFetch<Vec<NotificationThread>>> {
-        let query = [("all", "true"), ("per_page", "50")];
-        match self
-            .transport
-            .rest_get_conditional("/notifications", &query, validator.as_ref())
-            .await?
-        {
-            ConditionalFetch::NotModified { validator } => {
-                Ok(ConditionalFetch::NotModified { validator })
-            }
-            ConditionalFetch::Modified { value, validator } => Ok(ConditionalFetch::Modified {
-                value: dto::notification_threads_from_value(value)?,
-                validator,
-            }),
-        }
-    }
-
-    pub async fn update_notification_thread(
-        &self,
-        thread_id: &str,
-        action: NotificationThreadAction,
-    ) -> Result<()> {
-        let path = format!("/notifications/threads/{thread_id}");
-        match action {
-            NotificationThreadAction::MarkRead => self.transport.rest_patch(&path, json!({})).await,
-            NotificationThreadAction::MarkDone => self.transport.rest_delete(&path).await,
-            NotificationThreadAction::Unsubscribe => {
-                self.transport
-                    .rest_delete(&format!("{path}/subscription"))
-                    .await
-            }
-        }?;
-        Ok(())
-    }
-
-    pub async fn mark_all_notifications_read(&self) -> Result<()> {
-        self.transport
-            .rest_put("/notifications", json!({ "read": true }))
-            .await?;
-        Ok(())
-    }
-
     /// Open pull requests in any repository that request the viewer's review.
     pub async fn count_review_requests(&self) -> Result<usize> {
         let response = self
@@ -292,27 +248,19 @@ where
             }
         };
 
-        match fetch {
-            ConditionalFetch::NotModified { validator } => {
-                Ok(ConditionalFetch::NotModified { validator })
-            }
-            ConditionalFetch::Modified { value, validator } => {
-                let pull_requests = dto::pull_requests_from_value(repository.clone(), value)?;
-                let next_cursor = if pull_requests.len() == page_size {
-                    Some(PullRequestPageCursor::RestPage(page + 1))
-                } else {
-                    None
-                };
-                Ok(ConditionalFetch::Modified {
-                    value: PullRequestPage {
-                        pull_requests,
-                        total_count: None,
-                        next_cursor,
-                    },
-                    validator,
-                })
-            }
-        }
+        fetch.try_map(|value| {
+            let pull_requests = dto::pull_requests_from_value(repository.clone(), value)?;
+            let next_cursor = if pull_requests.len() == page_size {
+                Some(PullRequestPageCursor::RestPage(page + 1))
+            } else {
+                None
+            };
+            Ok(PullRequestPage {
+                pull_requests,
+                total_count: None,
+                next_cursor,
+            })
+        })
     }
 
     pub async fn enrich_pull_requests_by_node_ids(
@@ -332,25 +280,25 @@ where
         Ok(enrichments)
     }
 
-    pub async fn get_pull_request(
-        &self,
-        owner: &str,
-        repo: &str,
-        number: u64,
-    ) -> Result<PullRequest> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}");
+    pub async fn get_pull_request(&self, repository: &RepoId, number: u64) -> Result<PullRequest> {
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}",
+            repository.owner, repository.name
+        );
         let response = self.transport.rest_get(&path, &[]).await?;
 
-        dto::pull_request_from_value(RepoId::new(owner, repo), response)
+        dto::pull_request_from_value(repository.clone(), response)
     }
 
     pub async fn list_pull_request_files(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<DiffFile>> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/files");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/files",
+            repository.owner, repository.name
+        );
         let (mut files, viewed_states) = try_join(
             self.rest_get_pages(
                 &path,
@@ -358,7 +306,7 @@ where
                 PULL_REQUEST_FILE_PAGE_LIMIT,
                 dto::diff_files_from_value,
             ),
-            self.list_pull_request_file_viewed_states(owner, repo, number),
+            self.list_pull_request_file_viewed_states(repository, number),
         )
         .await?;
         for file in &mut files {
@@ -370,13 +318,11 @@ where
         Ok(files)
     }
 
-    pub async fn list_commit_files(
-        &self,
-        owner: &str,
-        repo: &str,
-        sha: &str,
-    ) -> Result<Vec<DiffFile>> {
-        let path = format!("/repos/{owner}/{repo}/commits/{sha}");
+    pub async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>> {
+        let path = format!(
+            "/repos/{}/{}/commits/{sha}",
+            repository.owner, repository.name
+        );
         let response = self.transport.rest_get(&path, &[]).await?;
         let files = response
             .get("files")
@@ -388,11 +334,13 @@ where
 
     pub async fn list_pull_request_commits(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestCommit>> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/commits");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/commits",
+            repository.owner, repository.name
+        );
         self.rest_get_pages(
             &path,
             &[],
@@ -404,8 +352,7 @@ where
 
     async fn list_pull_request_file_viewed_states(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<HashMap<String, FileViewedState>> {
         let mut viewed_states = HashMap::new();
@@ -425,8 +372,8 @@ where
                 .graphql(
                     PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
                     json!({
-                        "owner": owner,
-                        "repo": repo,
+                        "owner": repository.owner,
+                        "repo": repository.name,
                         "number": number,
                         "first": PULL_REQUEST_FILE_PAGE_SIZE,
                         "after": after,
@@ -514,12 +461,14 @@ where
 
     pub async fn request_pull_request_reviewer(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         reviewer: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/requested_reviewers");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/requested_reviewers",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, json!({ "reviewers": [reviewer] }))
             .await?;
@@ -529,12 +478,14 @@ where
 
     pub async fn add_pull_request_assignee(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         assignee: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/issues/{number}/assignees");
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/assignees",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, json!({ "assignees": [assignee] }))
             .await?;
@@ -544,12 +495,14 @@ where
 
     pub async fn add_pull_request_label(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         label: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/issues/{number}/labels");
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/labels",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, json!({ "labels": [label] }))
             .await?;
@@ -559,13 +512,15 @@ where
 
     pub async fn merge_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         head_sha: &str,
         method: MergeMethod,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/merge");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/merge",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_put(
                 &path,
@@ -639,4 +594,41 @@ fn pull_request_rest_state(filter: PullRequestListFilter) -> &'static str {
         | PullRequestListFilter::ReadyToMerge
         | PullRequestListFilter::Drafts => "open",
     }
+}
+
+fn repository_pull_requests_query(repository: &RepoId, filter: PullRequestListFilter) -> String {
+    repository_pull_request_search_query(repository, filter, "")
+}
+
+fn repository_pull_request_search_query(
+    repository: &RepoId,
+    filter: PullRequestListFilter,
+    query: &str,
+) -> String {
+    let mode = match filter {
+        PullRequestListFilter::Open => "is:open archived:false",
+        PullRequestListFilter::OpenOthers => {
+            "is:open archived:false -author:@me -review-requested:@me"
+        }
+        PullRequestListFilter::Closed => "is:closed archived:false",
+        PullRequestListFilter::NeedsReview => "is:open archived:false review-requested:@me",
+        PullRequestListFilter::Authored => "is:open archived:false author:@me",
+        PullRequestListFilter::FailingChecks => "is:open archived:false status:failure",
+        PullRequestListFilter::ReadyToMerge => {
+            "is:open archived:false draft:false review:approved status:success"
+        }
+        PullRequestListFilter::Drafts => "is:open archived:false draft:true",
+    };
+
+    let query = query.trim();
+    let search = if query.is_empty() {
+        String::new()
+    } else {
+        format!(" ({query})")
+    };
+
+    format!(
+        "repo:{} is:pr {mode}{search} sort:created-desc",
+        repository.full_name(),
+    )
 }

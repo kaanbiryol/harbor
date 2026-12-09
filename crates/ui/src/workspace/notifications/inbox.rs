@@ -1,10 +1,8 @@
-use gpui::{AppContext, Context};
+use gpui::Context;
 use harbor_domain::notifications::{NotificationSubject, NotificationThreadAction};
-use harbor_sync::SyncTarget;
+use harbor_sync::{NotificationInboxValidator, SyncTarget, fetch_notification_inbox};
 
-use crate::workspace::{
-    AppView, async_updates::AppViewAsyncUpdateExt, notifications::NotificationPullRequest,
-};
+use crate::workspace::{AppView, notifications::NotificationPullRequest};
 
 impl AppView {
     /// Off sends no notification requests to GitHub at all, to save rate limit.
@@ -20,15 +18,7 @@ impl AppView {
     /// Cancels requests in flight and drops what earlier checks loaded, so the bell and the
     /// Dock badge don't keep showing stale counts.
     pub(crate) fn stop_notification_checks(&mut self, cx: &mut Context<Self>) {
-        let state = &mut self.account.notification_state;
-        state.involved_check_task = None;
-        state.inbox_refresh_task = None;
-        state.inbox_threads = None;
-        state.involved_pull_requests = None;
-        state.review_request_count = None;
-        state.notification_inbox_validator = None;
-        // Turning checks back on starts from a fresh baseline instead of a burst of old changes.
-        state.mentions_baseline_set = false;
+        self.account.notification_state.stop_checks();
         self.sync_runtime
             .clear_target(SyncTarget::InvolvedPullRequests);
         self.sync_dock_badge(cx);
@@ -45,19 +35,13 @@ impl AppView {
         }
         let validator = state.notification_inbox_validator.clone();
         let github_api = self.github_api_for_request();
-        let auth_generation = self.auth_generation;
-        self.account.notification_state.inbox_refresh_task =
-            Some(cx.spawn(async move |this, cx| {
-                let inbox = cx
-                    .background_spawn(async move { github_api.list_notifications(validator).await })
-                    .await;
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to refresh the notification inbox",
-                    move |view, cx| view.apply_notification_inbox(inbox, cx),
-                );
-            }));
+        let task = self.spawn_in_session(
+            "failed to refresh the notification inbox",
+            async move { fetch_notification_inbox(&*github_api, validator).await },
+            |view, inbox, cx| view.apply_notification_inbox(inbox, cx),
+            cx,
+        );
+        self.account.notification_state.inbox_refresh_task = Some(task);
     }
 
     pub(crate) fn unread_notification_count(&self) -> usize {
@@ -101,32 +85,25 @@ impl AppView {
         cx.notify();
 
         let github_api = self.github_api_for_request();
-        let auth_generation = self.auth_generation;
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move {
+        self.spawn_in_session(
+            "failed to update a notification",
+            async move {
+                github_api
+                    .update_notification_thread(&thread_id, action)
+                    .await?;
+                // Unsubscribing leaves the thread unread on GitHub, which would bring it back.
+                if action == NotificationThreadAction::Unsubscribe {
                     github_api
-                        .update_notification_thread(&thread_id, action)
+                        .update_notification_thread(&thread_id, NotificationThreadAction::MarkRead)
                         .await?;
-                    // Unsubscribing leaves the thread unread on GitHub, which would bring it back.
-                    if action == NotificationThreadAction::Unsubscribe {
-                        github_api
-                            .update_notification_thread(
-                                &thread_id,
-                                NotificationThreadAction::MarkRead,
-                            )
-                            .await?;
-                    }
-                    Ok::<_, harbor_github::GitHubError>(())
-                })
-                .await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update a notification",
-                move |view, cx| view.finish_notification_update(result, action_label(action), cx),
-            );
-        })
+                }
+                Ok::<_, harbor_github::GitHubError>(())
+            },
+            move |view, result, cx| {
+                view.finish_notification_update(result, action_label(action), cx)
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -143,20 +120,14 @@ impl AppView {
         cx.notify();
 
         let github_api = self.github_api_for_request();
-        let auth_generation = self.auth_generation;
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move { github_api.mark_all_notifications_read().await })
-                .await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to mark notifications as read",
-                move |view, cx| {
-                    view.finish_notification_update(result, "mark notifications as read", cx)
-                },
-            );
-        })
+        self.spawn_in_session(
+            "failed to mark notifications as read",
+            async move { github_api.mark_all_notifications_read().await },
+            |view, result, cx| {
+                view.finish_notification_update(result, "mark notifications as read", cx)
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -168,7 +139,8 @@ impl AppView {
     ) {
         if let Err(error) = result {
             self.report_error(format!("Failed to {label}: {error}"), cx);
-            self.account.notification_state.notification_inbox_validator = None;
+            self.account.notification_state.notification_inbox_validator =
+                NotificationInboxValidator::default();
             self.refresh_notification_inbox(cx);
         }
     }

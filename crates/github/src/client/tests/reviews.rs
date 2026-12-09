@@ -7,7 +7,7 @@ use super::super::{
         RecordingTransport, review_thread_comment_json,
     },
 };
-use harbor_domain::{ReactionContent, ReviewCommentRange, ReviewSide};
+use harbor_domain::{ReactionContent, RepoId, ReviewCommentRange, ReviewSide};
 
 #[test]
 fn gets_pull_request_reviews_endpoint() {
@@ -18,7 +18,7 @@ fn gets_pull_request_reviews_endpoint() {
         .expect("get response mutex should not be poisoned") = Some(json!([]));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_pull_request_reviews("acme", "app", 7)).unwrap();
+    smol::block_on(client.list_pull_request_reviews(&RepoId::new("acme", "app"), 7)).unwrap();
 
     let gets = transport
         .gets
@@ -67,7 +67,8 @@ fn paginates_pull_request_comments_endpoint() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let comments = smol::block_on(client.list_pull_request_comments("acme", "app", 7)).unwrap();
+    let comments =
+        smol::block_on(client.list_pull_request_comments(&RepoId::new("acme", "app"), 7)).unwrap();
 
     assert_eq!(comments.len(), 101);
     let gets = transport
@@ -98,8 +99,12 @@ fn posts_pull_request_comment_body() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.create_pull_request_comment("acme", "app", 7, "Looks ready to me."))
-        .unwrap();
+    smol::block_on(client.create_pull_request_comment(
+        &RepoId::new("acme", "app"),
+        7,
+        "Looks ready to me.",
+    ))
+    .unwrap();
 
     let posts = transport
         .posts
@@ -121,8 +126,12 @@ fn counts_pull_request_review_comments_endpoint() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let count = smol::block_on(client.pull_request_review_comment_count("acme", "app", 7, "12345"))
-        .unwrap();
+    let count = smol::block_on(client.pull_request_review_comment_count(
+        &RepoId::new("acme", "app"),
+        7,
+        "12345",
+    ))
+    .unwrap();
 
     assert_eq!(count, REST_PAGE_SIZE + 2);
     let gets = transport
@@ -167,7 +176,7 @@ fn queries_pull_request_review_threads() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
+    smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {})).unwrap();
 
     let calls = transport
         .graphql_calls
@@ -230,9 +239,11 @@ fn paginates_pull_request_review_threads() {
     let client = GitHubClient::new(transport.clone());
     let reported_pages = std::sync::Mutex::new(0);
 
-    smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {
-        *reported_pages.lock().unwrap() += 1;
-    }))
+    smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {
+            *reported_pages.lock().unwrap() += 1;
+        }),
+    )
     .unwrap();
 
     assert_eq!(*reported_pages.lock().unwrap(), 1);
@@ -343,7 +354,9 @@ fn paginates_pull_request_review_thread_comments() {
     ];
     let client = GitHubClient::new(transport.clone());
 
-    let threads = smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
+    let threads =
+        smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {}))
+            .unwrap();
 
     assert_eq!(threads.len(), 2);
     assert!(threads.iter().all(|thread| thread.comments_complete));
@@ -452,7 +465,9 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
         .expect("graphql responses mutex should not be poisoned") = responses;
     let client = GitHubClient::new(transport.clone());
 
-    let threads = smol::block_on(client.list_review_threads("acme", "app", 7, &|_| {})).unwrap();
+    let threads =
+        smol::block_on(client.list_review_threads(&RepoId::new("acme", "app"), 7, &|_| {}))
+            .unwrap();
 
     assert_eq!(threads.len(), 1);
     assert_eq!(
@@ -480,8 +495,7 @@ fn posts_single_review_comment_body() {
     };
 
     smol::block_on(client.create_pull_request_review_comment(
-        "acme",
-        "app",
+        &RepoId::new("acme", "app"),
         7,
         "abc123",
         &range,

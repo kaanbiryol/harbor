@@ -1,10 +1,7 @@
 use gpui::{Context, Window};
 use harbor_domain::ReviewThreadState;
 
-use crate::workspace::{
-    AppView, PullRequestDetailCacheKey, async_updates::AppViewAsyncUpdateExt,
-    reviews::is_local_review_thread_id,
-};
+use crate::workspace::{AppView, PullRequestDetailCacheKey, reviews::is_local_review_thread_id};
 
 impl AppView {
     pub(crate) fn open_review_thread_reply(
@@ -75,7 +72,6 @@ impl AppView {
     }
 
     pub(crate) fn submit_review_thread_reply(&mut self, thread_id: String, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Select a pull request before replying");
@@ -156,60 +152,64 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
 
-        cx.spawn(async move |this, cx| {
-            let result = github_api
-                .add_review_thread_reply(&thread_id, pending_review_node_id.as_deref(), &body)
-                .await;
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review thread reply state",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            if view.selected_pull_request_matches(&detail_key) {
-                                view.review_state.clear_review_thread_reply_error();
-                                view.status = format!("Posted reply on PR #{}", pr.number);
-                                view.load_selected_review_data(cx);
-                            }
-                        }
-                        Err(error) => {
-                            view.remove_optimistic_review_comment_for_detail(
-                                &detail_key,
-                                &optimistic_comment.comment_id,
-                            );
-                            if increments_pending_review_count {
-                                view.rollback_pending_review_comment_count_for_detail(
-                                    &detail_key,
-                                    pending_review_before_increment.as_ref(),
-                                );
-                            }
-
-                            let message = format!("Failed to post reply: {error}");
-                            if view.selected_pull_request_matches(&detail_key) {
-                                if view
-                                    .review_state
-                                    .review_composer_state
-                                    .active_thread_reply()
-                                    .is_none()
-                                {
-                                    view.review_state
-                                        .review_composer_state
-                                        .open_thread_reply(thread_id.clone());
-                                }
-                                view.review_state
-                                    .set_review_thread_reply_error(thread_id, message.clone());
-                                view.status = message;
-                            }
+        self.spawn_in_session(
+            "failed to update review thread reply state",
+            {
+                let thread_id = thread_id.clone();
+                async move {
+                    github_api
+                        .add_review_thread_reply(
+                            &thread_id,
+                            pending_review_node_id.as_deref(),
+                            &body,
+                        )
+                        .await
+                }
+            },
+            move |view, result, cx| {
+                match result {
+                    Ok(()) => {
+                        if view.selected_pull_request_matches(&detail_key) {
+                            view.review_state.clear_review_thread_reply_error();
+                            view.status = format!("Posted reply on PR #{}", pr.number);
+                            view.load_selected_review_data(cx);
                         }
                     }
+                    Err(error) => {
+                        view.remove_optimistic_review_comment_for_detail(
+                            &detail_key,
+                            &optimistic_comment.comment_id,
+                        );
+                        if increments_pending_review_count {
+                            view.rollback_pending_review_comment_count_for_detail(
+                                &detail_key,
+                                pending_review_before_increment.as_ref(),
+                            );
+                        }
 
-                    view.remeasure_overview_thread_item(&overview_thread_id);
-                    cx.notify();
-                },
-            );
-        })
+                        let message = format!("Failed to post reply: {error}");
+                        if view.selected_pull_request_matches(&detail_key) {
+                            if view
+                                .review_state
+                                .review_composer_state
+                                .active_thread_reply()
+                                .is_none()
+                            {
+                                view.review_state
+                                    .review_composer_state
+                                    .open_thread_reply(thread_id.clone());
+                            }
+                            view.review_state
+                                .set_review_thread_reply_error(thread_id, message.clone());
+                            view.status = message;
+                        }
+                    }
+                }
+
+                view.remeasure_overview_thread_item(&overview_thread_id);
+            },
+            cx,
+        )
         .detach();
     }
 }
@@ -237,7 +237,6 @@ impl AppView {
         resolved: bool,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if self.review_state.thread_action_running() {
             self.set_status("A review thread action is already running".to_string(), cx);
             return;
@@ -283,56 +282,56 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
 
-        cx.spawn(async move |this, cx| {
-            let result = if resolved {
-                github_api.resolve_review_thread(&thread_id).await
-            } else {
-                github_api.unresolve_review_thread(&thread_id).await
-            };
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update review thread action state",
-                move |view, cx| {
-                    view.review_state.finish_review_thread_action();
-
-                    match result {
-                        Ok(()) => {
-                            view.review_state
-                                .set_review_thread_state(&thread_id, desired_state);
-                            view.sync_unresolved_thread_count();
-                            view.status = if resolved {
-                                format!("Resolved review thread on PR #{}", pr.number)
-                            } else {
-                                format!("Reopened review thread on PR #{}", pr.number)
-                            };
-                            view.load_selected_review_data(cx);
-                        }
-                        Err(error) => {
-                            view.review_state
-                                .remove_review_thread_state_override(&thread_id);
-                            if let Some(previous_state) = previous_state {
-                                view.review_state
-                                    .set_review_thread_state(&thread_id, previous_state);
-                                view.sync_unresolved_thread_count();
-                            }
-                            view.overview_state
-                                .set_thread_expansion_override(thread_id.clone(), resolved);
-                            let message = if resolved {
-                                format!("Failed to resolve review thread: {error}")
-                            } else {
-                                format!("Failed to reopen review thread: {error}")
-                            };
-                            view.report_error(message, cx);
-                        }
+        self.spawn_in_session(
+            "failed to update review thread action state",
+            {
+                let thread_id = thread_id.clone();
+                async move {
+                    if resolved {
+                        github_api.resolve_review_thread(&thread_id).await
+                    } else {
+                        github_api.unresolve_review_thread(&thread_id).await
                     }
+                }
+            },
+            move |view, result, cx| {
+                view.review_state.finish_review_thread_action();
 
-                    view.remeasure_overview_thread_item(&overview_thread_id);
-                    cx.notify();
-                },
-            );
-        })
+                match result {
+                    Ok(()) => {
+                        view.review_state
+                            .set_review_thread_state(&thread_id, desired_state);
+                        view.sync_unresolved_thread_count();
+                        view.status = if resolved {
+                            format!("Resolved review thread on PR #{}", pr.number)
+                        } else {
+                            format!("Reopened review thread on PR #{}", pr.number)
+                        };
+                        view.load_selected_review_data(cx);
+                    }
+                    Err(error) => {
+                        view.review_state
+                            .remove_review_thread_state_override(&thread_id);
+                        if let Some(previous_state) = previous_state {
+                            view.review_state
+                                .set_review_thread_state(&thread_id, previous_state);
+                            view.sync_unresolved_thread_count();
+                        }
+                        view.overview_state
+                            .set_thread_expansion_override(thread_id.clone(), resolved);
+                        let message = if resolved {
+                            format!("Failed to resolve review thread: {error}")
+                        } else {
+                            format!("Failed to reopen review thread: {error}")
+                        };
+                        view.report_error(message, cx);
+                    }
+                }
+
+                view.remeasure_overview_thread_item(&overview_thread_id);
+            },
+            cx,
+        )
         .detach();
     }
 }

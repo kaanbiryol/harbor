@@ -1,11 +1,12 @@
+use crate::workspace::Overlay;
 use std::sync::Arc;
 
-use gpui::{AppContext, Context, ScrollStrategy};
+use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, StackMergeAction, StackMergeOutcome};
 
 use crate::{
     actions::PullRequestActionKind,
-    workspace::{AppView, SelectedPullRequestTaskKind, async_updates::AppViewAsyncUpdateExt},
+    workspace::{AppView, SelectedPullRequestTaskKind},
 };
 
 impl AppView {
@@ -16,7 +17,7 @@ impl AppView {
         let Some(membership) = pull_request.stack.as_ref() else {
             self.selected.detail.stack = None;
             self.selected.detail.stack_load.reset();
-            self.selected.detail.stack_expanded = false;
+            self.close_overlay(Overlay::Stack);
             return;
         };
         let number = membership.number;
@@ -49,7 +50,7 @@ impl AppView {
                     Ok(stack) => {
                         view.selected.detail.stack = Some(Arc::new(stack));
                         view.selected.detail.stack_load.succeed();
-                        if view.selected.detail.stack_expanded {
+                        if view.is_overlay_open(Overlay::Stack) {
                             view.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
                         }
                     }
@@ -76,7 +77,7 @@ impl AppView {
             return;
         }
         let stack = self.selected.detail.stack.clone();
-        let expanded = self.selected.detail.stack_expanded;
+        let expanded = self.is_overlay_open(Overlay::Stack);
         let scroll = self.selected.detail.stack_scroll.clone();
         let index = match self
             .pull_request_inbox
@@ -97,8 +98,8 @@ impl AppView {
         };
         self.select_pull_request(index, cx);
         self.selected.detail.stack = stack;
-        self.selected.detail.stack_expanded = expanded;
         if expanded {
+            self.open_overlay(Overlay::Stack);
             self.selected.detail.stack_scroll = scroll;
             self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
         }
@@ -218,7 +219,6 @@ impl AppView {
             StackMergeAction::Merge(harbor_domain::MergeMethod::Squash)
         };
         let github_api = self.github_api_for_request();
-        let auth_generation = self.auth_generation;
         self.action_runtime
             .start_pull_request_action(PullRequestActionKind::Merge);
         self.set_status(
@@ -228,45 +228,37 @@ impl AppView {
             },
             cx,
         );
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move {
-                    github_api
-                        .merge_pull_request_stack(&repository, number, &head_sha, action)
-                        .await
-                })
-                .await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update stack merge state",
-                |view, cx| {
-                    match result {
-                        Ok(outcome) => {
-                            view.action_runtime.finish_pull_request_action();
-                            view.selected.detail.stack_expanded = false;
-                            view.reload_pull_request_inbox(cx);
-                            view.status = match outcome {
-                                StackMergeOutcome::Merged => {
-                                    format!("Merged stack #{stack_number}")
-                                }
-                                StackMergeOutcome::Enqueued => {
-                                    format!("Stack #{stack_number} entered the merge queue")
-                                }
-                            };
-                        }
-                        Err(error) => {
-                            let message = format!("Stack #{stack_number}: {error}");
-                            view.action_runtime
-                                .finish_pull_request_action_failure(message.clone());
-                            view.report_error(message, cx);
-                        }
+        self.spawn_in_session(
+            "failed to update stack merge state",
+            async move {
+                github_api
+                    .merge_pull_request_stack(&repository, number, &head_sha, action)
+                    .await
+            },
+            move |view, result, cx| {
+                match result {
+                    Ok(outcome) => {
+                        view.action_runtime.finish_pull_request_action();
+                        view.close_overlay(Overlay::Stack);
+                        view.reload_pull_request_inbox(cx);
+                        view.status = match outcome {
+                            StackMergeOutcome::Merged => format!("Merged stack #{stack_number}"),
+                            StackMergeOutcome::Enqueued => {
+                                format!("Stack #{stack_number} entered the merge queue")
+                            }
+                        };
                     }
-                    view.refresh_selected_pull_request_metadata_only(cx);
-                    cx.notify();
-                },
-            );
-        })
+                    Err(error) => {
+                        let message = format!("Stack #{stack_number}: {error}");
+                        view.action_runtime
+                            .finish_pull_request_action_failure(message.clone());
+                        view.report_error(message, cx);
+                    }
+                }
+                view.refresh_selected_pull_request_metadata_only(cx);
+            },
+            cx,
+        )
         .detach();
     }
 }

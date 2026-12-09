@@ -6,12 +6,11 @@ use std::{
 use crate::gpui_component::input::InputState;
 use gpui::Entity;
 use harbor_domain::RepoId;
-use harbor_sync::SqliteStore;
+use harbor_storage::SqliteStore;
 
 pub(crate) struct RepositoryUiState {
     repositories: Vec<RepoId>,
     pinned_repositories: HashSet<RepoId>,
-    pub(crate) repository_switcher_open: bool,
     pub(crate) repository_switcher_selection: usize,
     pub(crate) repository_search_input: Entity<InputState>,
     configured_repo: Option<RepoId>,
@@ -36,7 +35,6 @@ impl RepositoryUiState {
         Self {
             repositories: Vec::new(),
             pinned_repositories: HashSet::new(),
-            repository_switcher_open: false,
             repository_switcher_selection: 0,
             repository_search_input,
             configured_repo: None,

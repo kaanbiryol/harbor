@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::collections::HashMap;
 
 use crate::gpui_component::{
@@ -12,7 +13,8 @@ use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 use crate::{
     dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
     icons::Octicon,
-    panels::{ImmediateTooltip, parse_label_color, people::render_avatar, render_checkbox},
+    panels::{ImmediateTooltip, parse_label_color, render_checkbox},
+    people::render_avatar,
     visual::{color, layout},
     workspace::{AppView, PullRequestFilterFacet, PullRequestFilterOption},
 };
@@ -36,7 +38,7 @@ impl AppView {
         Popover::new("pull-request-filter-popover")
             .appearance(false)
             .anchor(gpui::Anchor::TopRight)
-            .open(self.inbox_ui.filter_popover_open)
+            .open(self.is_overlay_open(Overlay::InboxFilters))
             .on_open_change({
                 let view = view.clone();
                 let filter_query_input = filter_query_input.clone();
@@ -49,12 +51,8 @@ impl AppView {
                         }
                     });
                     view.update(cx, |view, cx| {
-                        view.inbox_ui.filter_popover_open = *open;
+                        view.set_overlay_open(Overlay::InboxFilters, *open);
                         if *open {
-                            view.repository_state.repository_switcher_open = false;
-                            view.inbox_ui.search_open = false;
-                            view.file_filter_popover_open = false;
-                            view.review_action_comment.target = None;
                             view.status = "Pull request filters opened".to_string();
                         }
                         cx.notify();

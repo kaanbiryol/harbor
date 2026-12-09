@@ -6,11 +6,9 @@ use harbor_domain::{
 
 use crate::{
     icons::Octicon,
-    panels::{
-        count_label,
-        people::{render_avatar, render_profile_name, render_time_metadata},
-        render_status_pill,
-    },
+    labels::count_label,
+    panels::render_status_pill,
+    people::{render_avatar, render_profile_name, render_time_metadata},
     visual::{Tone, color, font, tone_colors},
     workspace::AppView,
 };

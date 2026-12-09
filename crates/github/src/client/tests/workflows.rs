@@ -1,3 +1,4 @@
+use harbor_domain::RepoId;
 use serde_json::json;
 
 use super::super::{GitHubClient, test_support::RecordingTransport};
@@ -11,7 +12,8 @@ fn loads_check_runs_after_the_first_page() {
         json!({"check_runs": [check(101)]}),
     ];
     let client = GitHubClient::new(transport.clone());
-    let checks = smol::block_on(client.list_check_runs("acme", "app", "head")).unwrap();
+    let checks =
+        smol::block_on(client.list_check_runs(&RepoId::new("acme", "app"), "head")).unwrap();
     assert_eq!(checks.len(), 101);
     assert_eq!(checks.last().unwrap().id, Some(101));
     assert!(
@@ -38,7 +40,9 @@ fn loads_workflow_runs_after_the_first_page_for_the_same_head() {
         json!({"workflow_runs": [run(101)]}),
     ];
     let client = GitHubClient::new(transport.clone());
-    let runs = smol::block_on(client.list_workflow_runs_for_head("acme", "app", "head")).unwrap();
+    let runs =
+        smol::block_on(client.list_workflow_runs_for_head(&RepoId::new("acme", "app"), "head"))
+            .unwrap();
     assert_eq!(runs.len(), 101);
     assert_eq!(runs.last().unwrap().id, 101);
     let gets = transport.gets.lock().unwrap();
@@ -61,7 +65,7 @@ fn gets_repository_workflows() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_workflows("acme", "app")).unwrap();
+    smol::block_on(client.list_workflows(&RepoId::new("acme", "app"))).unwrap();
 
     let gets = transport
         .gets
@@ -84,7 +88,9 @@ fn gets_repository_workflow_runs() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    let page = smol::block_on(client.list_repository_workflow_run_page("acme", "app", 1)).unwrap();
+    let page =
+        smol::block_on(client.list_repository_workflow_run_page(&RepoId::new("acme", "app"), 1))
+            .unwrap();
 
     let gets = transport
         .gets
@@ -108,7 +114,9 @@ fn gets_second_repository_workflow_run_page() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    let page = smol::block_on(client.list_repository_workflow_run_page("acme", "app", 2)).unwrap();
+    let page =
+        smol::block_on(client.list_repository_workflow_run_page(&RepoId::new("acme", "app"), 2))
+            .unwrap();
 
     let gets = transport
         .gets
@@ -138,7 +146,8 @@ fn gets_workflow_run_page_for_workflow() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.list_workflow_run_page_for_workflow("acme", "app", 901, 1)).unwrap();
+    smol::block_on(client.list_workflow_run_page_for_workflow(&RepoId::new("acme", "app"), 901, 1))
+        .unwrap();
 
     let gets = transport
         .gets
@@ -154,7 +163,7 @@ fn posts_rerun_failed_jobs_endpoint() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.rerun_failed_jobs("acme", "app", 42)).unwrap();
+    smol::block_on(client.rerun_failed_jobs(&RepoId::new("acme", "app"), 42)).unwrap();
 
     let posts = transport
         .posts
@@ -173,7 +182,8 @@ fn posts_workflow_dispatch_ref() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.dispatch_workflow("acme", "app", 9, "feature/build")).unwrap();
+    smol::block_on(client.dispatch_workflow(&RepoId::new("acme", "app"), 9, "feature/build"))
+        .unwrap();
 
     let posts = transport
         .posts
@@ -189,7 +199,8 @@ fn delegates_workflow_run_log() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    let log = smol::block_on(client.workflow_run_log("acme", "app", 42, None)).unwrap();
+    let log =
+        smol::block_on(client.workflow_run_log(&RepoId::new("acme", "app"), 42, None)).unwrap();
 
     assert_eq!(log, "acme/app#42");
     assert_eq!(
@@ -207,7 +218,8 @@ fn loads_jobs_for_the_selected_attempt() {
     let transport = RecordingTransport::default();
     *transport.get_response.lock().unwrap() = Some(json!({"jobs": []}));
     let client = GitHubClient::new(transport.clone());
-    smol::block_on(client.list_workflow_jobs_for_run("acme", "app", 42, Some(2))).unwrap();
+    smol::block_on(client.list_workflow_jobs_for_run(&RepoId::new("acme", "app"), 42, Some(2)))
+        .unwrap();
     assert_eq!(
         transport.gets.lock().unwrap()[0].0,
         "/repos/acme/app/actions/runs/42/attempts/2/jobs"

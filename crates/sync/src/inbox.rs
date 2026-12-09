@@ -256,3 +256,6 @@ pub async fn fetch_pull_request_inbox_page<S: PullRequestInboxSource + ?Sized>(
             .await
     }
 }
+
+#[cfg(test)]
+mod tests;

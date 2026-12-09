@@ -1,12 +1,10 @@
 use std::time::Duration;
 
-use gpui::{AppContext, Context, ScrollStrategy, Window};
+use gpui::{Context, ScrollStrategy, Window};
 use harbor_domain::RepoId;
 use harbor_github::PullRequestPage;
 
-use crate::workspace::{
-    AppView, async_updates::AppViewAsyncUpdateExt, state::PullRequestSearchScope,
-};
+use crate::workspace::{AppView, inbox::PullRequestSearchScope};
 
 const PULL_REQUEST_SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PULL_REQUEST_SEARCH_PAGE_SIZE: usize = 25;
@@ -61,7 +59,6 @@ impl AppView {
         if !self.inbox_ui.github_search_active() {
             return;
         }
-        let auth_generation = self.auth_generation;
         let query = self.github_pull_request_search_query(cx);
         if let Some((repository, number)) = RepoId::parse_pull_request_link(&query) {
             self.look_up_linked_pull_request(repository, number, query, cx);
@@ -85,62 +82,55 @@ impl AppView {
         self.inbox_ui.switcher_selection = 0;
         self.status = format!("Searching {} on GitHub…", mode.status_label());
 
-        self.tasks
-            .set_pull_request_search_task(cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(PULL_REQUEST_SEARCH_DEBOUNCE)
-                    .await;
-                let result = cx
-                    .background_spawn({
-                        let repository = repository.clone();
-                        let query = query.clone();
-                        async move {
-                            github_api
-                                .search_repository_pull_request_page(
-                                    &repository,
-                                    mode.list_filter(),
-                                    &query,
-                                    None,
-                                    PULL_REQUEST_SEARCH_PAGE_SIZE,
-                                )
-                                .await
-                        }
-                    })
-                    .await;
+        let executor = cx.background_executor().clone();
 
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update pull request search",
-                    move |view, cx| {
-                        if view.current_repository() != Some(&repository)
-                            || view.pull_request_inbox.mode() != mode
-                            || !view.inbox_ui.search.matches(request_id, &query)
-                        {
-                            return;
-                        }
+        let task = self.spawn_in_session(
+            "failed to update pull request search",
+            {
+                let repository = repository.clone();
+                let query = query.clone();
+                async move {
+                    executor.timer(PULL_REQUEST_SEARCH_DEBOUNCE).await;
+                    github_api
+                        .search_repository_pull_request_page(
+                            &repository,
+                            mode.list_filter(),
+                            &query,
+                            None,
+                            PULL_REQUEST_SEARCH_PAGE_SIZE,
+                        )
+                        .await
+                }
+            },
+            move |view, result, _| {
+                if view.current_repository() != Some(&repository)
+                    || view.pull_request_inbox.mode() != mode
+                    || !view.inbox_ui.search.matches(request_id, &query)
+                {
+                    return;
+                }
 
-                        match result {
-                            Ok(page) => {
-                                let result_count = page.pull_requests.len();
-                                let total_count = page.total_count;
-                                view.inbox_ui.search.apply_success(page);
-                                view.status = match total_count {
-                                    Some(total_count) => {
-                                        format!("Found {total_count} matching pull requests")
-                                    }
-                                    None => format!("Found {result_count} matching pull requests"),
-                                };
+                match result {
+                    Ok(page) => {
+                        let result_count = page.pull_requests.len();
+                        let total_count = page.total_count;
+                        view.inbox_ui.search.apply_success(page);
+                        view.status = match total_count {
+                            Some(total_count) => {
+                                format!("Found {total_count} matching pull requests")
                             }
-                            Err(error) => {
-                                view.inbox_ui.search.apply_failure(error.to_string());
-                                view.status = "Pull request search failed".to_string();
-                            }
-                        }
-                        cx.notify();
-                    },
-                );
-            }));
+                            None => format!("Found {result_count} matching pull requests"),
+                        };
+                    }
+                    Err(error) => {
+                        view.inbox_ui.search.apply_failure(error.to_string());
+                        view.status = "Pull request search failed".to_string();
+                    }
+                }
+            },
+            cx,
+        );
+        self.tasks.set_pull_request_search_task(task);
         cx.notify();
     }
 
@@ -153,48 +143,40 @@ impl AppView {
         query: String,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         let request_id = self.inbox_ui.search.start(query.clone());
         let github_api = self.github_api_for_request();
         self.inbox_ui.switcher_selection = 0;
         self.status = format!("Looking up {}#{number}…", repository.full_name());
 
-        self.tasks
-            .set_pull_request_search_task(cx.spawn(async move |this, cx| {
-                let result = cx
-                    .background_spawn({
-                        let repository = repository.clone();
-                        async move { github_api.get_pull_request(&repository, number).await }
-                    })
-                    .await;
+        let task = self.spawn_in_session(
+            "failed to update linked pull request lookup",
+            {
+                let repository = repository.clone();
+                async move { github_api.get_pull_request(&repository, number).await }
+            },
+            move |view, result, _| {
+                if !view.inbox_ui.search.matches(request_id, &query) {
+                    return;
+                }
 
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update linked pull request lookup",
-                    move |view, cx| {
-                        if !view.inbox_ui.search.matches(request_id, &query) {
-                            return;
-                        }
-
-                        match result {
-                            Ok(pull_request) => {
-                                view.inbox_ui.search.apply_success(PullRequestPage {
-                                    pull_requests: vec![pull_request],
-                                    total_count: Some(1),
-                                    next_cursor: None,
-                                });
-                                view.status = format!("Found {}#{number}", repository.full_name());
-                            }
-                            Err(error) => {
-                                view.inbox_ui.search.apply_failure(error.to_string());
-                                view.status = "Pull request lookup failed".to_string();
-                            }
-                        }
-                        cx.notify();
-                    },
-                );
-            }));
+                match result {
+                    Ok(pull_request) => {
+                        view.inbox_ui.search.apply_success(PullRequestPage {
+                            pull_requests: vec![pull_request],
+                            total_count: Some(1),
+                            next_cursor: None,
+                        });
+                        view.status = format!("Found {}#{number}", repository.full_name());
+                    }
+                    Err(error) => {
+                        view.inbox_ui.search.apply_failure(error.to_string());
+                        view.status = "Pull request lookup failed".to_string();
+                    }
+                }
+            },
+            cx,
+        );
+        self.tasks.set_pull_request_search_task(task);
         cx.notify();
     }
 
@@ -203,7 +185,6 @@ impl AppView {
     }
 
     pub(crate) fn load_more_pull_request_search_results(&mut self, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         if !self.inbox_ui.github_search_active()
             || self.inbox_ui.search.is_loading()
             || self.inbox_ui.search.is_loading_more()
@@ -223,49 +204,42 @@ impl AppView {
         let github_api = self.github_api_for_request();
         self.inbox_ui.search.start_loading_more();
 
-        self.tasks
-            .set_pull_request_search_task(cx.spawn(async move |this, cx| {
-                let result = cx
-                    .background_spawn({
-                        let repository = repository.clone();
-                        let query = query.clone();
-                        async move {
-                            github_api
-                                .search_repository_pull_request_page(
-                                    &repository,
-                                    mode.list_filter(),
-                                    &query,
-                                    Some(cursor),
-                                    PULL_REQUEST_SEARCH_PAGE_SIZE,
-                                )
-                                .await
-                        }
-                    })
-                    .await;
+        let task = self.spawn_in_session(
+            "failed to update additional pull request search results",
+            {
+                let repository = repository.clone();
+                let query = query.clone();
+                async move {
+                    github_api
+                        .search_repository_pull_request_page(
+                            &repository,
+                            mode.list_filter(),
+                            &query,
+                            Some(cursor),
+                            PULL_REQUEST_SEARCH_PAGE_SIZE,
+                        )
+                        .await
+                }
+            },
+            move |view, result, _| {
+                if view.current_repository() != Some(&repository)
+                    || view.pull_request_inbox.mode() != mode
+                    || !view.inbox_ui.search.matches(request_id, &query)
+                {
+                    return;
+                }
 
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update additional pull request search results",
-                    move |view, cx| {
-                        if view.current_repository() != Some(&repository)
-                            || view.pull_request_inbox.mode() != mode
-                            || !view.inbox_ui.search.matches(request_id, &query)
-                        {
-                            return;
-                        }
-
-                        match result {
-                            Ok(page) => view.inbox_ui.search.apply_load_more_success(page),
-                            Err(error) => view
-                                .inbox_ui
-                                .search
-                                .apply_load_more_failure(error.to_string()),
-                        }
-                        cx.notify();
-                    },
-                );
-            }));
+                match result {
+                    Ok(page) => view.inbox_ui.search.apply_load_more_success(page),
+                    Err(error) => view
+                        .inbox_ui
+                        .search
+                        .apply_load_more_failure(error.to_string()),
+                }
+            },
+            cx,
+        );
+        self.tasks.set_pull_request_search_task(task);
         cx.notify();
     }
 

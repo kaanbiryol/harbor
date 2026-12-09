@@ -2,7 +2,7 @@ use crate::gpui_component::ActiveTheme;
 use gpui::{AppContext, Context};
 use harbor_domain::short_commit_sha;
 
-use crate::{actions::PanelTab, diff::parse_files, panels::count_label};
+use crate::{actions::PanelTab, diff::parse_files, labels::count_label};
 
 use crate::workspace::{
     AppView, PullRequestDetailCacheKey, SelectedPullRequestTaskKind,

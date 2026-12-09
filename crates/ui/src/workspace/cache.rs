@@ -10,9 +10,9 @@ use harbor_domain::{
 };
 use harbor_logs::LogChunk;
 
-use super::state::{
-    ChangedFilesUiState, PullRequestDetailLoadedState, PullRequestInboxPagination,
-    PullRequestRowEnrichmentKey,
+use super::{
+    inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey},
+    state::{ChangedFilesUiState, PullRequestDetailLoadedState},
 };
 use crate::{
     actions::PanelTab,
@@ -409,7 +409,7 @@ impl AppView {
             return false;
         };
 
-        self.prepare_detail_snapshot_restore();
+        self.reset_selection_scoped_state();
         self.apply_detail_snapshot(&snapshot, cx);
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
@@ -446,16 +446,6 @@ impl AppView {
             detail,
             selected_pr: self.selected_pull_request_index(),
         }
-    }
-
-    fn prepare_detail_snapshot_restore(&mut self) {
-        self.tasks.cancel_selected_pull_request_tasks();
-        self.selected.reset();
-        self.clear_detail_loaded_state();
-        self.clear_detail_errors();
-        self.clear_action_errors();
-        self.clear_review_submission_errors();
-        self.review_state.clear_composer_and_action_state();
     }
 
     fn apply_detail_snapshot(
@@ -525,7 +515,7 @@ impl AppView {
         self.tasks.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.pending_open_refresh = None;
-        self.prepare_detail_snapshot_restore();
+        self.reset_selection_scoped_state();
 
         self.pull_request_inbox.pull_requests = pull_requests;
         let visibility = self.pull_request_inbox_layout().sections;

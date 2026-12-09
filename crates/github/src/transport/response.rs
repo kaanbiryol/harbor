@@ -1,8 +1,5 @@
-use std::io::{Cursor, Read};
-
 use http::{HeaderMap, StatusCode, header};
 use serde_json::Value;
-use zip::ZipArchive;
 
 use crate::{GitHubError, GitHubRateLimitStatus, HttpCacheValidator, Result};
 
@@ -153,75 +150,8 @@ pub(super) fn json_value_from_body(body: &[u8]) -> Result<Value> {
 }
 
 pub(super) fn workflow_log_text_from_zip(body: &[u8]) -> Result<String> {
-    let reader = Cursor::new(body);
-    let mut archive =
-        ZipArchive::new(reader).map_err(|error| GitHubError::Mapping(error.to_string()))?;
-    let mut entries = Vec::new();
-
-    for index in 0..archive.len() {
-        let mut file = archive
-            .by_index(index)
-            .map_err(|error| GitHubError::Mapping(error.to_string()))?;
-        let name = file
-            .name()
-            .map_err(|error| GitHubError::Mapping(error.to_string()))?
-            .into_owned();
-        if file.is_dir() || name.rsplit('/').next() == Some("system.txt") {
-            continue;
-        }
-
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
-            .map_err(|error| GitHubError::Mapping(error.to_string()))?;
-        entries.push((name, bytes));
-    }
-
-    fn entry_context(name: &str) -> (&str, &str, u32) {
-        fn numbered_name(name: &str) -> (u32, &str) {
-            let name = name.trim_end_matches(".txt");
-            name.split_once('_')
-                .and_then(|(number, name)| number.parse().ok().map(|number| (number, name)))
-                .unwrap_or((0, name))
-        }
-        match name.rsplit_once('/') {
-            Some((job, step)) => {
-                let (number, step) = numbered_name(step);
-                (job, step, number)
-            }
-            None => (numbered_name(name).1, "Output", 0),
-        }
-    }
-    entries.sort_by(|left, right| {
-        let left = entry_context(&left.0);
-        let right = entry_context(&right.0);
-        (left.0, left.2, left.1).cmp(&(right.0, right.2, right.1))
-    });
-    let step_jobs: std::collections::HashSet<String> = entries
-        .iter()
-        .filter(|(name, _)| name.contains('/') && !name.ends_with("/system.txt"))
-        .map(|(name, _)| entry_context(name).0.to_string())
-        .collect();
-    let output_capacity = entries.iter().map(|(_, bytes)| bytes.len() + 1).sum();
-    let mut output = String::with_capacity(output_capacity);
-    for (name, bytes) in entries {
-        let (job, step, _) = entry_context(&name);
-        if !name.contains('/') && step_jobs.contains(job) {
-            continue;
-        }
-        for line in String::from_utf8_lossy(&bytes)
-            .trim_start_matches('\u{feff}')
-            .lines()
-        {
-            output.push_str(job);
-            output.push('\t');
-            output.push_str(step);
-            output.push('\t');
-            output.push_str(line);
-            output.push('\n');
-        }
-    }
-
-    Ok(output)
+    harbor_logs::extract_workflow_log_archive(body)
+        .map_err(|error| GitHubError::Mapping(error.to_string()))
 }
 
 fn http_status_code(line: &str) -> Option<u16> {

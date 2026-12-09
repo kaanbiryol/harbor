@@ -8,6 +8,8 @@ use harbor_logs::LogChunk;
 use crate::gpui_component::input::{InputEvent, InputState};
 
 mod loading;
+mod navigation;
+mod render;
 mod state;
 pub(crate) use state::WorkflowLogState;
 
@@ -120,6 +122,6 @@ impl WorkflowLogView {
 
 impl Render for WorkflowLogView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::panels::render_logs_panel(self, cx)
+        render::render_logs_panel(self, cx)
     }
 }

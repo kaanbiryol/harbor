@@ -2,7 +2,8 @@ use harbor_domain::{CheckConclusion, CheckRun, CheckStatus};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{GitHubError, Result};
+use super::from_json;
+use crate::Result;
 
 #[derive(Debug, Deserialize)]
 struct ApiCheckRunsResponse {
@@ -27,8 +28,7 @@ struct ApiCheckRun {
 }
 
 pub fn check_runs_from_value(value: Value) -> Result<Vec<CheckRun>> {
-    let response: ApiCheckRunsResponse =
-        serde_json::from_value(value).map_err(|error| GitHubError::Mapping(error.to_string()))?;
+    let response: ApiCheckRunsResponse = from_json(value)?;
 
     Ok(response
         .check_runs

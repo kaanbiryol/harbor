@@ -1,20 +1,26 @@
 use std::time::Duration;
 
-use gpui::{AppContext, Context, ScrollStrategy};
+use gpui::{Context, ScrollStrategy};
 use harbor_domain::{
     PullRequest, RepoId,
     preferences::{InboxLayout, InboxSections},
 };
-use harbor_github::OpenPullRequestSections;
+use harbor_github::{GitHubError, OpenPullRequestSections};
+use harbor_storage::StorageError;
 use harbor_sync::{
     PullRequestInboxPageInfo, PullRequestInboxRefresh, PullRequestInboxRefreshIntent,
     PullRequestInboxRefreshRequest, cache_pull_request_inbox_refresh, detect_pull_request_changes,
     refresh_pull_request_inbox,
 };
 
-use crate::workspace::{
-    AppView, PullRequestInboxCacheKey, PullRequestInboxMode, async_updates::AppViewAsyncUpdateExt,
-};
+use crate::workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode};
+
+struct InboxRefreshContext {
+    key: PullRequestInboxCacheKey,
+    sections: InboxSections,
+    tracks_sync: bool,
+    previous_pull_requests: Vec<PullRequest>,
+}
 
 mod filters;
 pub(crate) use filters::PullRequestInboxListRow;
@@ -22,6 +28,14 @@ mod pagination;
 mod prefetch_counts;
 mod prefetch_visible_rows;
 mod search;
+mod search_state;
+mod state;
+mod ui_state;
+pub(crate) use search_state::PullRequestSearchState;
+pub(crate) use state::{
+    PullRequestInboxPagination, PullRequestInboxState, PullRequestRowEnrichmentKey,
+};
+pub(crate) use ui_state::{InboxUiState, PullRequestSearchScope};
 
 impl AppView {
     pub(crate) fn pull_request_inbox_layout(&self) -> InboxLayout {
@@ -260,10 +274,10 @@ impl AppView {
         if refresh_intent.resets_detail_state() {
             self.clear_detail_errors();
 
-            self.clear_action_errors();
+            self.action_runtime.clear_errors();
             self.tasks.cancel_selected_pull_request_tasks();
             self.clear_review_data_state();
-            self.clear_review_submission_errors();
+            self.review_state.clear_submission_errors();
             self.selected.changed_files.reset();
             self.clear_detail_loaded_state();
 
@@ -296,7 +310,6 @@ impl AppView {
         let mode = key.mode();
         let tracks_sync = mode != PullRequestInboxMode::Open
             || sections == self.pull_request_inbox_layout().sections;
-        let auth_generation = self.auth_generation;
         self.pull_request_inbox.start_loading();
         if tracks_sync {
             self.mark_sync_attempt(mode.active_sync_target());
@@ -306,138 +319,147 @@ impl AppView {
         let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
         let filter_query = key.filter_query.clone();
 
-        self.tasks
-            .set_pull_request_list_task(cx.spawn(async move |this, cx| {
-                let (refresh, cache_result) = cx
-                    .background_spawn({
-                        let repo = repo.clone();
-                        let previous_pull_requests = previous_pull_requests.clone();
-                        async move {
-                            let refresh = refresh_pull_request_inbox(
-                                github_api.as_ref(),
-                                PullRequestInboxRefreshRequest {
-                                    store: store.as_ref(),
-                                    repository: &repo,
-                                    mode,
-                                    sections,
-                                    filter_query: &filter_query,
-                                    page_cursor: None,
-                                    previous_pull_requests: &previous_pull_requests,
-                                    force_enrichment,
-                                },
-                            )
-                            .await;
-                            let cache_result = cache_pull_request_inbox_refresh(
-                                store.as_ref(),
-                                &repo,
-                                mode,
-                                &refresh,
-                            )
-                            .await;
-                            (refresh, cache_result)
-                        }
-                    })
+        let task = self.spawn_in_session(
+            "failed to update pull request inbox state",
+            {
+                let previous_pull_requests = previous_pull_requests.clone();
+                async move {
+                    let refresh = refresh_pull_request_inbox(
+                        github_api.as_ref(),
+                        PullRequestInboxRefreshRequest {
+                            store: store.as_ref(),
+                            repository: &repo,
+                            mode,
+                            sections,
+                            filter_query: &filter_query,
+                            page_cursor: None,
+                            previous_pull_requests: &previous_pull_requests,
+                            force_enrichment,
+                        },
+                    )
                     .await;
-
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update pull request inbox state",
-                    move |view, cx| {
-                        if view.current_pull_request_inbox_key().as_ref() != Some(&key) {
-                            return;
-                        }
-
-                        view.pull_request_inbox.load.succeed();
-                        if let Err(error) = cache_result {
-                            view.repository_state.set_error(error.to_string());
-                        }
-                        if tracks_sync {
-                            if refresh.is_ok() {
-                                view.mark_sync_success(mode.active_sync_target());
-                            } else {
-                                view.mark_sync_failure(mode.active_sync_target());
-                            }
-                        }
-
-                        match refresh {
-                            Ok(PullRequestInboxRefresh::Open(pages)) => {
-                                view.apply_open_inbox_refresh(&key, sections, pages, cx);
-                                let events = detect_pull_request_changes(
-                                    &previous_pull_requests,
-                                    &view.pull_request_inbox.pull_requests,
-                                );
-                                view.handle_pull_request_change_events(events, cx);
-                            }
-                            Ok(PullRequestInboxRefresh::NotModified) => {
-                                view.account.inbox_cache.clear_row_enrichment_attempts();
-                                view.status = format!(
-                                    "{} from {} unchanged",
-                                    mode.status_label(),
-                                    repo.full_name()
-                                );
-                            }
-                            Ok(PullRequestInboxRefresh::Modified {
-                                pull_requests,
-                                page_info,
-                                enrichment_error,
-                            }) => {
-                                let count = pull_requests.len();
-                                let status = pull_request_inbox_loaded_status(
-                                    &repo, mode, count, &page_info,
-                                );
-                                let change_events = detect_pull_request_changes(
-                                    &previous_pull_requests,
-                                    &pull_requests,
-                                );
-                                view.apply_loaded_pull_request_inbox(
-                                    repo.clone(),
-                                    mode,
-                                    pull_requests,
-                                    page_info,
-                                    true,
-                                    cx,
-                                );
-                                if enrichment_error.is_none() {
-                                    view.account.inbox_cache.mark_rows_enriched(
-                                        &key,
-                                        &view.pull_request_inbox.pull_requests,
-                                    );
-                                }
-                                view.status = enrichment_error
-                                    .map(|error| format!("{status}; rich refresh failed: {error}"))
-                                    .unwrap_or(status);
-                                view.handle_pull_request_change_events(change_events, cx);
-                            }
-                            Err(error) => {
-                                let mut status = pull_request_inbox_failed_status(&repo, mode);
-                                if mode != PullRequestInboxMode::Open
-                                    || view.selected_pull_request().is_none()
-                                {
-                                    view.clear_detail_loaded_state();
-                                }
-
-                                view.pull_request_inbox.load.fail(error.to_string());
-                                if !view.pull_request_inbox.pull_requests.is_empty() {
-                                    status = format!("{status}; showing existing data");
-                                } else {
-                                    view.clear_selected_pull_request_detail_state();
-                                    view.selection_state.reset_pull_request_index();
-                                    view.inbox_ui
-                                        .list_scroll
-                                        .scroll_to_item(0, ScrollStrategy::Top);
-                                }
-                                view.status = status;
-                            }
-                        }
-
-                        if mode == PullRequestInboxMode::Open {
-                            view.refresh_newly_visible_open_sections(cx);
-                        }
-                        cx.notify();
+                    let cache_result =
+                        cache_pull_request_inbox_refresh(store.as_ref(), &repo, mode, &refresh)
+                            .await;
+                    (refresh, cache_result)
+                }
+            },
+            move |view, (refresh, cache_result), cx| {
+                view.apply_inbox_refresh_result(
+                    InboxRefreshContext {
+                        key,
+                        sections,
+                        tracks_sync,
+                        previous_pull_requests,
                     },
+                    refresh,
+                    cache_result,
+                    cx,
                 );
-            }));
+            },
+            cx,
+        );
+        self.tasks.set_pull_request_list_task(task);
+    }
+
+    fn apply_inbox_refresh_result(
+        &mut self,
+        context: InboxRefreshContext,
+        refresh: Result<PullRequestInboxRefresh, GitHubError>,
+        cache_result: Result<(), StorageError>,
+        cx: &mut Context<Self>,
+    ) {
+        let InboxRefreshContext {
+            key,
+            sections,
+            tracks_sync,
+            previous_pull_requests,
+        } = context;
+        let repo = key.repository().clone();
+        let mode = key.mode();
+        if self.current_pull_request_inbox_key().as_ref() != Some(&key) {
+            return;
+        }
+
+        self.pull_request_inbox.load.succeed();
+        if let Err(error) = cache_result {
+            self.repository_state.set_error(error.to_string());
+        }
+        if tracks_sync {
+            if refresh.is_ok() {
+                self.mark_sync_success(mode.active_sync_target());
+            } else {
+                self.mark_sync_failure(mode.active_sync_target());
+            }
+        }
+
+        match refresh {
+            Ok(PullRequestInboxRefresh::Open(pages)) => {
+                self.apply_open_inbox_refresh(&key, sections, pages, cx);
+                let events = detect_pull_request_changes(
+                    &previous_pull_requests,
+                    &self.pull_request_inbox.pull_requests,
+                );
+                self.handle_pull_request_change_events(events, cx);
+            }
+            Ok(PullRequestInboxRefresh::NotModified) => {
+                self.account.inbox_cache.clear_row_enrichment_attempts();
+                self.status = format!(
+                    "{} from {} unchanged",
+                    mode.status_label(),
+                    repo.full_name()
+                );
+            }
+            Ok(PullRequestInboxRefresh::Modified {
+                pull_requests,
+                page_info,
+                enrichment_error,
+            }) => {
+                let count = pull_requests.len();
+                let status = pull_request_inbox_loaded_status(&repo, mode, count, &page_info);
+                let change_events =
+                    detect_pull_request_changes(&previous_pull_requests, &pull_requests);
+                self.apply_loaded_pull_request_inbox(
+                    repo.clone(),
+                    mode,
+                    pull_requests,
+                    page_info,
+                    true,
+                    cx,
+                );
+                if enrichment_error.is_none() {
+                    self.account
+                        .inbox_cache
+                        .mark_rows_enriched(&key, &self.pull_request_inbox.pull_requests);
+                }
+                self.status = enrichment_error
+                    .map(|error| format!("{status}; rich refresh failed: {error}"))
+                    .unwrap_or(status);
+                self.handle_pull_request_change_events(change_events, cx);
+            }
+            Err(error) => {
+                let mut status = pull_request_inbox_failed_status(&repo, mode);
+                if mode != PullRequestInboxMode::Open || self.selected_pull_request().is_none() {
+                    self.clear_detail_loaded_state();
+                }
+
+                self.pull_request_inbox.load.fail(error.to_string());
+                if !self.pull_request_inbox.pull_requests.is_empty() {
+                    status = format!("{status}; showing existing data");
+                } else {
+                    self.clear_selected_pull_request_detail_state();
+                    self.selection_state.reset_pull_request_index();
+                    self.inbox_ui
+                        .list_scroll
+                        .scroll_to_item(0, ScrollStrategy::Top);
+                }
+                self.status = status;
+            }
+        }
+
+        if mode == PullRequestInboxMode::Open {
+            self.refresh_newly_visible_open_sections(cx);
+        }
     }
 
     fn apply_open_inbox_refresh(

@@ -2,22 +2,21 @@ use std::collections::VecDeque;
 
 use futures::future::join_all;
 use harbor_domain::{
-    PullRequestComment, PullRequestReview, ReactionContent, ReviewCommentRange, ReviewThread,
+    PullRequestComment, PullRequestReview, ReactionContent, RepoId, ReviewCommentRange, ReviewSide,
+    ReviewThread,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::{GitHubError, GitHubTransport, Result, dto};
 
 use super::{
     GitHubClient, SubmitPullRequestReviewEvent,
-    requests::{
+    queries::{
         ADD_PULL_REQUEST_REVIEW_MUTATION, ADD_PULL_REQUEST_REVIEW_THREAD_MUTATION,
         ADD_PULL_REQUEST_REVIEW_THREAD_REPLY_MUTATION, ADD_REACTION_MUTATION,
         DELETE_REVIEW_COMMENT_MUTATION, REMOVE_REACTION_MUTATION, RESOLVE_REVIEW_THREAD_MUTATION,
         REVIEW_THREAD_COMMENTS_QUERY, REVIEW_THREADS_QUERY, SUBMIT_PULL_REQUEST_REVIEW_MUTATION,
         UNRESOLVE_REVIEW_THREAD_MUTATION, UPDATE_REVIEW_COMMENT_MUTATION,
-        add_review_thread_reply_input, graphql_review_thread_input, graphql_string_at,
-        rest_review_comment_body, submit_pull_request_review_input,
     },
 };
 
@@ -38,23 +37,27 @@ where
 {
     pub async fn list_pull_request_reviews(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestReview>> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/reviews",
+            repository.owner, repository.name
+        );
         self.rest_get_pages(&path, &[], usize::MAX, dto::pull_request_reviews_from_value)
             .await
     }
 
     pub async fn pull_request_review_comment_count(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         review_id: &str,
     ) -> Result<usize> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews/{review_id}/comments");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/reviews/{review_id}/comments",
+            repository.owner, repository.name
+        );
         let comments = self
             .rest_get_pages(&path, &[], usize::MAX, |response| match response {
                 Value::Array(comments) => Ok(comments),
@@ -69,11 +72,13 @@ where
 
     pub async fn list_pull_request_comments(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
     ) -> Result<Vec<PullRequestComment>> {
-        let path = format!("/repos/{owner}/{repo}/issues/{number}/comments");
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/comments",
+            repository.owner, repository.name
+        );
         self.rest_get_pages(
             &path,
             &[],
@@ -85,12 +90,14 @@ where
 
     pub async fn create_pull_request_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/issues/{number}/comments");
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/comments",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, json!({ "body": body }))
             .await?;
@@ -102,8 +109,7 @@ where
     /// page except the last, so a large pull request can show its first threads early.
     pub async fn list_review_threads(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         on_page: &(dyn Fn(&[ReviewThread]) + Sync),
     ) -> Result<Vec<ReviewThread>> {
@@ -125,8 +131,8 @@ where
                 .graphql(
                     REVIEW_THREADS_QUERY,
                     json!({
-                        "owner": owner,
-                        "repo": repo,
+                        "owner": repository.owner,
+                        "repo": repository.name,
                         "number": number,
                         "after": after,
                         "threadPageSize": REVIEW_THREAD_PAGE_SIZE,
@@ -240,14 +246,16 @@ where
 
     pub async fn create_pull_request_review_comment(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         head_sha: &str,
         range: &ReviewCommentRange,
         body: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/comments");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/comments",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, rest_review_comment_body(head_sha, range, body))
             .await?;
@@ -449,12 +457,14 @@ where
 
     pub async fn approve_pull_request(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: Option<&str>,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/reviews",
+            repository.owner, repository.name
+        );
         let body = match body.filter(|body| !body.trim().is_empty()) {
             Some(body) => json!({ "event": "APPROVE", "body": body }),
             None => json!({ "event": "APPROVE" }),
@@ -466,12 +476,14 @@ where
 
     pub async fn request_pull_request_changes(
         &self,
-        owner: &str,
-        repo: &str,
+        repository: &RepoId,
         number: u64,
         body: &str,
     ) -> Result<()> {
-        let path = format!("/repos/{owner}/{repo}/pulls/{number}/reviews");
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/reviews",
+            repository.owner, repository.name
+        );
         self.transport
             .rest_post(&path, json!({ "event": "REQUEST_CHANGES", "body": body }))
             .await?;
@@ -491,4 +503,119 @@ fn graphql_reaction_content(content: ReactionContent) -> &'static str {
         ReactionContent::Rocket => "ROCKET",
         ReactionContent::Eyes => "EYES",
     }
+}
+
+fn rest_review_comment_body(head_sha: &str, range: &ReviewCommentRange, body: &str) -> Value {
+    let mut payload = Map::new();
+    payload.insert("body".to_string(), Value::String(body.to_string()));
+    payload.insert("commit_id".to_string(), Value::String(head_sha.to_string()));
+    payload.insert("path".to_string(), Value::String(range.path.clone()));
+    payload.insert("line".to_string(), json!(range.line));
+    payload.insert(
+        "side".to_string(),
+        Value::String(review_side(range.side).to_string()),
+    );
+
+    if let Some(start_line) = range.start_line {
+        payload.insert("start_line".to_string(), json!(start_line));
+    }
+
+    if let Some(start_side) = range.start_side {
+        payload.insert(
+            "start_side".to_string(),
+            Value::String(review_side(start_side).to_string()),
+        );
+    }
+
+    Value::Object(payload)
+}
+
+fn graphql_review_thread_input(range: &ReviewCommentRange, body: &str) -> Map<String, Value> {
+    let mut input = Map::new();
+    input.insert("body".to_string(), Value::String(body.to_string()));
+    input.insert("path".to_string(), Value::String(range.path.clone()));
+    input.insert("line".to_string(), json!(range.line));
+    input.insert(
+        "side".to_string(),
+        Value::String(review_side(range.side).to_string()),
+    );
+
+    if let Some(start_line) = range.start_line {
+        input.insert("startLine".to_string(), json!(start_line));
+    }
+
+    if let Some(start_side) = range.start_side {
+        input.insert(
+            "startSide".to_string(),
+            Value::String(review_side(start_side).to_string()),
+        );
+    }
+
+    input
+}
+
+fn add_review_thread_reply_input(
+    review_thread_node_id: &str,
+    pull_request_review_node_id: Option<&str>,
+    body: &str,
+) -> Map<String, Value> {
+    let mut input = Map::new();
+    input.insert(
+        "pullRequestReviewThreadId".to_string(),
+        Value::String(review_thread_node_id.to_string()),
+    );
+    input.insert("body".to_string(), Value::String(body.to_string()));
+
+    if let Some(pull_request_review_node_id) = pull_request_review_node_id {
+        input.insert(
+            "pullRequestReviewId".to_string(),
+            Value::String(pull_request_review_node_id.to_string()),
+        );
+    }
+
+    input
+}
+
+fn submit_pull_request_review_input(
+    pull_request_review_node_id: &str,
+    event: SubmitPullRequestReviewEvent,
+    body: Option<&str>,
+) -> Map<String, Value> {
+    let mut input = Map::new();
+    input.insert(
+        "pullRequestReviewId".to_string(),
+        Value::String(pull_request_review_node_id.to_string()),
+    );
+    input.insert(
+        "event".to_string(),
+        Value::String(submit_pull_request_review_event(event).to_string()),
+    );
+    if let Some(body) = body.filter(|body| !body.trim().is_empty()) {
+        input.insert("body".to_string(), Value::String(body.to_string()));
+    }
+
+    input
+}
+
+fn review_side(side: ReviewSide) -> &'static str {
+    match side {
+        ReviewSide::Left => "LEFT",
+        ReviewSide::Right => "RIGHT",
+    }
+}
+
+fn submit_pull_request_review_event(event: SubmitPullRequestReviewEvent) -> &'static str {
+    match event {
+        SubmitPullRequestReviewEvent::Approve => "APPROVE",
+        SubmitPullRequestReviewEvent::Comment => "COMMENT",
+        SubmitPullRequestReviewEvent::RequestChanges => "REQUEST_CHANGES",
+    }
+}
+
+fn graphql_string_at(value: Value, pointer: &str, label: &str) -> Result<String> {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+        .ok_or_else(|| GitHubError::Mapping(format!("missing {label}")))
 }

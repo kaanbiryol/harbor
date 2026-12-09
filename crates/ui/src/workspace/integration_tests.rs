@@ -13,6 +13,7 @@ mod file_viewed_state;
 mod focus;
 mod inbox;
 mod loading;
+mod notifications;
 mod review;
 mod search;
 mod selected_pull_request;

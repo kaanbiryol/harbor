@@ -20,6 +20,7 @@ use super::response::{
     graphql_response_cost, json_value_from_body, parse_json_output, parse_response_metadata,
     response_metadata_from_headers,
 };
+use super::{graphql_operation_name, is_graphql_mutation, rest_operation_name};
 
 mod dedupe;
 mod rate_limit;
@@ -61,12 +62,39 @@ impl RequestCoordinatorState {
     }
 }
 
+pub(super) struct GitHubRequest {
+    pub(super) kind: GitHubRequestKind,
+    family: GitHubApiFamily,
+    operation_name: String,
+}
+
+impl GitHubRequest {
+    pub(super) fn rest(kind: GitHubRequestKind, method: &str, path: &str) -> Self {
+        Self {
+            kind,
+            family: GitHubApiFamily::Rest,
+            operation_name: rest_operation_name(method, path),
+        }
+    }
+
+    pub(super) fn graphql(query: &str) -> Self {
+        let kind = if is_graphql_mutation(query) {
+            GitHubRequestKind::Mutation
+        } else {
+            GitHubRequestKind::Read
+        };
+        Self {
+            kind,
+            family: GitHubApiFamily::GraphQl,
+            operation_name: graphql_operation_name(query),
+        }
+    }
+}
+
 impl RequestCoordinator {
     pub(super) async fn run_json(
         self: &Arc<Self>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
+        request: GitHubRequest,
         read_key: Option<String>,
         args: Vec<String>,
         input: Option<String>,
@@ -74,8 +102,8 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_deduped_json(kind, read_key, || {
-                coordinator.run_json_without_dedupe(kind, family, operation_name, args, input)
+            coordinator.run_deduped_json(request.kind, read_key, || {
+                coordinator.run_json_without_dedupe(request, args, input)
             })
         })
         .await
@@ -83,22 +111,40 @@ impl RequestCoordinator {
 
     pub(super) async fn run_conditional_json(
         self: &Arc<Self>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
+        request: GitHubRequest,
         args: Vec<String>,
         input: Option<String>,
     ) -> Result<ConditionalFetch<Value>> {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_conditional_json_without_dedupe(
-                kind,
-                family,
-                operation_name,
-                args,
-                input,
-            )
+            let _request_guard = coordinator.acquire(request.kind);
+            let started_at = Instant::now();
+            let output = run_gh_command(args, input)?;
+            let parsed = parse_json_output(&output.stdout)?;
+
+            coordinator.record_rate_limit_and_attribution(
+                request.family,
+                request.operation_name,
+                &parsed.metadata.rate_limit,
+                started_at.elapsed(),
+                None,
+            );
+
+            if parsed.metadata.status_code == Some(304) {
+                return Ok(ConditionalFetch::NotModified {
+                    validator: parsed.metadata.validator,
+                });
+            }
+
+            if !output.status.success() {
+                return Err(map_failed_status(&output.stdout, &output.stderr));
+            }
+
+            Ok(ConditionalFetch::Modified {
+                value: parsed.value,
+                validator: parsed.metadata.validator,
+            })
         })
         .await
     }
@@ -123,11 +169,9 @@ impl RequestCoordinator {
     pub(super) async fn run_octocrab_json<F>(
         self: &Arc<Self>,
         runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
+        request: GitHubRequest,
         read_key: Option<String>,
-        request: F,
+        send: F,
     ) -> Result<Value>
     where
         F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
@@ -135,14 +179,8 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_deduped_json(kind, read_key, || {
-                coordinator.run_octocrab_json_without_dedupe(
-                    runtime,
-                    kind,
-                    family,
-                    operation_name,
-                    request,
-                )
+            coordinator.run_deduped_json(request.kind, read_key, || {
+                coordinator.run_octocrab_json_without_dedupe(runtime, request, send)
             })
         })
         .await
@@ -151,10 +189,8 @@ impl RequestCoordinator {
     pub(super) async fn run_octocrab_conditional_json<F>(
         self: &Arc<Self>,
         runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
+        request: GitHubRequest,
+        send: F,
     ) -> Result<ConditionalFetch<Value>>
     where
         F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
@@ -162,13 +198,27 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_octocrab_conditional_json_blocking(
-                runtime,
-                kind,
-                family,
-                operation_name,
-                request,
-            )
+            let response = coordinator.run_octocrab_response(runtime, request, send)?;
+            let metadata = response_metadata_from_headers(response.status, &response.headers);
+
+            if response.status == StatusCode::NOT_MODIFIED {
+                return Ok(ConditionalFetch::NotModified {
+                    validator: metadata.validator,
+                });
+            }
+
+            if !response.status.is_success() {
+                return Err(map_http_failure(
+                    response.status,
+                    &response.headers,
+                    &response.body,
+                ));
+            }
+
+            Ok(ConditionalFetch::Modified {
+                value: json_value_from_body(&response.body)?,
+                validator: metadata.validator,
+            })
         })
         .await
     }
@@ -176,10 +226,8 @@ impl RequestCoordinator {
     pub(super) async fn run_octocrab_text<F, M>(
         self: &Arc<Self>,
         runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
+        request: GitHubRequest,
+        send: F,
         map_body: M,
     ) -> Result<String>
     where
@@ -189,92 +237,30 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            coordinator.run_octocrab_text_blocking(
-                runtime,
-                kind,
-                family,
-                operation_name,
-                request,
-                map_body,
-            )
+            let response = coordinator.run_octocrab_response(runtime, request, send)?;
+            if !response.status.is_success() {
+                return Err(map_http_failure(
+                    response.status,
+                    &response.headers,
+                    &response.body,
+                ));
+            }
+
+            map_body(&response.body)
         })
         .await
-    }
-
-    fn run_octocrab_conditional_json_blocking<F>(
-        &self,
-        runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
-    ) -> Result<ConditionalFetch<Value>>
-    where
-        F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
-    {
-        let response =
-            self.run_octocrab_response(runtime, kind, family, operation_name, request)?;
-        let metadata = response_metadata_from_headers(response.status, &response.headers);
-
-        if response.status == StatusCode::NOT_MODIFIED {
-            return Ok(ConditionalFetch::NotModified {
-                validator: metadata.validator,
-            });
-        }
-
-        if !response.status.is_success() {
-            return Err(map_http_failure(
-                response.status,
-                &response.headers,
-                &response.body,
-            ));
-        }
-
-        Ok(ConditionalFetch::Modified {
-            value: json_value_from_body(&response.body)?,
-            validator: metadata.validator,
-        })
-    }
-
-    fn run_octocrab_text_blocking<F, M>(
-        &self,
-        runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
-        map_body: M,
-    ) -> Result<String>
-    where
-        F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
-        M: FnOnce(&[u8]) -> Result<String> + Send + 'static,
-    {
-        let response =
-            self.run_octocrab_response(runtime, kind, family, operation_name, request)?;
-        if !response.status.is_success() {
-            return Err(map_http_failure(
-                response.status,
-                &response.headers,
-                &response.body,
-            ));
-        }
-
-        map_body(&response.body)
     }
 
     fn run_octocrab_json_without_dedupe<F>(
         &self,
         runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
+        request: GitHubRequest,
+        send: F,
     ) -> Result<Value>
     where
         F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
     {
-        let response =
-            self.run_octocrab_response(runtime, kind, family, operation_name, request)?;
+        let response = self.run_octocrab_response(runtime, request, send)?;
         let metadata = response_metadata_from_headers(response.status, &response.headers);
 
         if !response.status.is_success() {
@@ -296,19 +282,17 @@ impl RequestCoordinator {
     fn run_octocrab_response<F>(
         &self,
         runtime: Arc<tokio::runtime::Runtime>,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        request: F,
+        request: GitHubRequest,
+        send: F,
     ) -> Result<OctocrabResponse>
     where
         F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
     {
-        let _request_guard = self.acquire(kind);
+        let _request_guard = self.acquire(request.kind);
         let started_at = Instant::now();
-        let response = runtime.block_on(request())?;
+        let response = runtime.block_on(send())?;
         let metadata = response_metadata_from_headers(response.status, &response.headers);
-        let graphql_cost = (family == GitHubApiFamily::GraphQl)
+        let graphql_cost = (request.family == GitHubApiFamily::GraphQl)
             .then(|| {
                 json_value_from_body(&response.body)
                     .ok()
@@ -317,8 +301,8 @@ impl RequestCoordinator {
             .flatten();
 
         self.record_rate_limit_and_attribution(
-            family,
-            operation_name,
+            request.family,
+            request.operation_name,
             &metadata.rate_limit,
             started_at.elapsed(),
             graphql_cost,
@@ -329,21 +313,19 @@ impl RequestCoordinator {
 
     fn run_json_without_dedupe(
         &self,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
+        request: GitHubRequest,
         args: Vec<String>,
         input: Option<String>,
     ) -> Result<Value> {
-        let _request_guard = self.acquire(kind);
+        let _request_guard = self.acquire(request.kind);
         let started_at = Instant::now();
         let output = run_gh_command(args, input)?;
 
         if !output.status.success() {
             let metadata = parse_response_metadata(&output.stdout);
             self.record_rate_limit_and_attribution(
-                family,
-                operation_name,
+                request.family,
+                request.operation_name,
                 &metadata.rate_limit,
                 started_at.elapsed(),
                 None,
@@ -352,11 +334,11 @@ impl RequestCoordinator {
         }
 
         let parsed = parse_json_output(&output.stdout)?;
-        let graphql_cost =
-            (family == GitHubApiFamily::GraphQl).then(|| graphql_response_cost(&parsed.value));
+        let graphql_cost = (request.family == GitHubApiFamily::GraphQl)
+            .then(|| graphql_response_cost(&parsed.value));
         self.record_rate_limit_and_attribution(
-            family,
-            operation_name,
+            request.family,
+            request.operation_name,
             &parsed.metadata.rate_limit,
             started_at.elapsed(),
             graphql_cost.flatten(),
@@ -366,43 +348,6 @@ impl RequestCoordinator {
         }
 
         Ok(parsed.value)
-    }
-
-    fn run_conditional_json_without_dedupe(
-        &self,
-        kind: GitHubRequestKind,
-        family: GitHubApiFamily,
-        operation_name: String,
-        args: Vec<String>,
-        input: Option<String>,
-    ) -> Result<ConditionalFetch<Value>> {
-        let _request_guard = self.acquire(kind);
-        let started_at = Instant::now();
-        let output = run_gh_command(args, input)?;
-        let parsed = parse_json_output(&output.stdout)?;
-
-        self.record_rate_limit_and_attribution(
-            family,
-            operation_name,
-            &parsed.metadata.rate_limit,
-            started_at.elapsed(),
-            None,
-        );
-
-        if parsed.metadata.status_code == Some(304) {
-            return Ok(ConditionalFetch::NotModified {
-                validator: parsed.metadata.validator,
-            });
-        }
-
-        if !output.status.success() {
-            return Err(map_failed_status(&output.stdout, &output.stderr));
-        }
-
-        Ok(ConditionalFetch::Modified {
-            value: parsed.value,
-            validator: parsed.metadata.validator,
-        })
     }
 
     fn acquire(&self, kind: GitHubRequestKind) -> RequestGuard<'_> {

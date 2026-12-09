@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use std::collections::HashMap;
 
 use gpui::{Context, Entity, ScrollStrategy, Window};
@@ -193,7 +194,7 @@ impl AppView {
 
     pub(crate) fn reset_pull_request_filters(&mut self) {
         self.inbox_ui.filters.clear();
-        self.inbox_ui.filter_popover_open = false;
+        self.close_overlay(Overlay::InboxFilters);
     }
 
     fn after_pull_request_filter_change(&mut self, cx: &mut Context<Self>) {

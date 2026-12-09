@@ -6,7 +6,7 @@ use crate::gpui_component::{
 };
 use gpui::{AppContext, Context, ListAlignment, ListState, UniformListScrollHandle, Window, px};
 use harbor_github::GitHubApi;
-use harbor_sync::SqliteStore;
+use harbor_storage::SqliteStore;
 use harbor_sync::{ActivityState, SyncPolicy};
 
 use crate::actions::{PanelTab, PullRequestMetadataField};
@@ -15,11 +15,12 @@ use super::{
     ActionRuntimeState, AppView, AuthUiState, DIFF_LIST_OVERDRAW, OVERVIEW_LIST_OVERDRAW,
     PANEL_LIST_OVERDRAW, PullRequestFilters, ReviewActionCommentDialogState, ReviewComposerState,
     ReviewRuntimeState, SettingsUiState,
+    inbox::{InboxUiState, PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState},
+    repository::RepositoryActionsUiState,
     state::{
-        AccountState, InboxUiState, OverviewUiState, PanelListState, PullRequestEditorState,
-        PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState,
-        PullRequestSelectionState, RepositoryActionsUiState, RepositoryUiState,
-        SelectedPullRequestState, SyncRuntimeState, WorkflowLogPanelState, WorkspaceTasks,
+        AccountState, OverviewUiState, PanelListState, PullRequestEditorState,
+        PullRequestSelectionState, RepositoryUiState, SelectedPullRequestState, SyncRuntimeState,
+        WorkflowLogPanelState, WorkspaceTasks,
     },
 };
 
@@ -302,18 +303,16 @@ impl AppView {
                 search_input: pull_request_search_input,
                 search_scroll: UniformListScrollHandle::new(),
                 switcher_selection: 0,
-                filter_popover_open: false,
                 filter_query_input: pull_request_filter_query_input,
                 filters: PullRequestFilters::default(),
                 prefetch_counts: start_startup_tasks,
             },
-            file_filter_popover_open: false,
             review_action_comment: ReviewActionCommentDialogState {
                 target: None,
                 input: review_action_comment_input,
             },
             command_palette,
-            command_palette_open: false,
+            active_overlay: None,
             overview_comment_input,
             pull_request_editor: PullRequestEditorState {
                 description_input: pull_request_description_input,

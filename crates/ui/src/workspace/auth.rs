@@ -3,7 +3,7 @@ pub(super) mod oauth;
 pub(super) mod state;
 
 use gpui::{AppContext, Context, Window};
-use harbor_sync::SqliteStore;
+use harbor_storage::SqliteStore;
 
 use crate::{
     actions::SignOutOfGitHub,
@@ -295,49 +295,41 @@ impl AppView {
     }
 
     fn refresh_authenticated_github_user(&self, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         let github_api = self.github_api.clone();
-        let task = cx.background_spawn(async move { github_api.current_user().await });
 
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update github account state",
-                move |view, cx| match result {
-                    Ok(login) => {
-                        if let GitHubAuthStatus::SignedIn { source, .. } = view.auth.status {
-                            if !view.github_api.has_auth() {
-                                view.repository_state.finish_loading();
-                                cx.notify();
-                                return;
-                            }
-                            view.auth.status = GitHubAuthStatus::SignedIn {
-                                login: Some(login.clone()),
-                                source,
-                            };
-                            view.account.login = Some(login);
-                            view.load_repository_preferences(cx);
-                            cx.notify();
+        self.spawn_in_session(
+            "failed to update github account state",
+            async move { github_api.current_user().await },
+            |view, result, cx| match result {
+                Ok(login) => {
+                    if let GitHubAuthStatus::SignedIn { source, .. } = view.auth.status {
+                        if !view.github_api.has_auth() {
+                            view.repository_state.finish_loading();
+                            return;
                         }
+                        view.auth.status = GitHubAuthStatus::SignedIn {
+                            login: Some(login.clone()),
+                            source,
+                        };
+                        view.account.login = Some(login);
+                        view.load_repository_preferences(cx);
                     }
-                    Err(error) => {
-                        if matches!(view.auth.status, GitHubAuthStatus::SignedIn { .. }) {
-                            tracing::warn!(%error, "failed to load signed-in github account");
-                            view.load_repository_preferences(cx);
-                            view.report_error(
-                                format!(
-                                    "Could not identify GitHub account; disk cache disabled: {error}"
-                                ),
-                                cx,
-                            );
-                        }
+                }
+                Err(error) => {
+                    if matches!(view.auth.status, GitHubAuthStatus::SignedIn { .. }) {
+                        tracing::warn!(%error, "failed to load signed-in github account");
+                        view.load_repository_preferences(cx);
+                        view.report_error(
+                            format!(
+                                "Could not identify GitHub account; disk cache disabled: {error}"
+                            ),
+                            cx,
+                        );
                     }
-                },
-            );
-        })
+                }
+            },
+            cx,
+        )
         .detach();
     }
 }
@@ -346,11 +338,10 @@ pub(super) async fn load_saved_github_auth_source(
     store: Option<SqliteStore>,
 ) -> std::result::Result<Option<GitHubAuthSource>, String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
-    let value = harbor_sync::load_github_auth_source(&store)
+    store
+        .load_github_auth_source()
         .await
-        .map_err(|error| error.to_string())?;
-
-    Ok(value.and_then(|value| GitHubAuthSource::from_storage_value(&value)))
+        .map_err(|error| error.to_string())
 }
 
 pub(super) async fn save_github_auth_source(
@@ -358,7 +349,8 @@ pub(super) async fn save_github_auth_source(
     source: GitHubAuthSource,
 ) -> std::result::Result<(), String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
-    harbor_sync::save_github_auth_source(&store, source.storage_value())
+    store
+        .save_github_auth_source(source)
         .await
         .map_err(|error| error.to_string())
 }
@@ -367,7 +359,8 @@ async fn delete_saved_github_auth_source(
     store: Option<SqliteStore>,
 ) -> std::result::Result<(), String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
-    harbor_sync::delete_github_auth_source(&store)
+    store
+        .delete_github_auth_source()
         .await
         .map_err(|error| error.to_string())
 }
@@ -394,15 +387,6 @@ mod tests {
     use gpui::{AppContext, TestAppContext};
 
     use crate::workspace::{AuthSwitchStatus, test_support::open_workspace_window};
-
-    #[test]
-    fn saved_auth_source_parses_settings() {
-        assert_eq!(
-            GitHubAuthSource::from_storage_value("gh_cli"),
-            Some(GitHubAuthSource::GhCli)
-        );
-        assert_eq!(GitHubAuthSource::from_storage_value("unknown"), None);
-    }
 
     #[test]
     fn normalizes_github_oauth_client_ids() {

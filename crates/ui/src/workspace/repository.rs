@@ -1,17 +1,19 @@
 mod actions_loaders;
+mod actions_state;
+
+pub(crate) use actions_state::RepositoryActionsUiState;
 
 use std::sync::Arc;
 
-use gpui::{AppContext, Context};
+use gpui::Context;
 use harbor_domain::RepoId;
-use harbor_sync::RecentRepository;
+use harbor_storage::RecentRepository;
 
-use crate::workspace::{AppView, async_updates::AppViewAsyncUpdateExt};
+use crate::workspace::AppView;
 use harbor_github::GitHubApi;
 
 impl AppView {
     pub(super) fn load_repository_preferences(&mut self, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         let configured_repo = self.repository_state.configured_repo_cloned();
         let Some(store) = self.repository_state.store() else {
             self.repository_state.finish_loading();
@@ -23,129 +25,118 @@ impl AppView {
             return;
         };
         self.repository_state.start_loading();
-        let task = cx.background_spawn(async move {
-            harbor_sync::load_stored_repositories(&store, configured_repo)
-                .await
-                .map(|load| (store, load))
-        });
 
-        self.tasks.set_repository_task(cx.spawn(async move |this, cx| {
-            let result = task.await;
+        let task = self.spawn_in_session(
+            "failed to update repository store state",
+            async move {
+                store
+                    .load_stored_repositories(configured_repo)
+                    .await
+                    .map(|load| (store, load))
+            },
+            |view, result, cx| match result {
+                Ok((store, load)) => {
+                    let repository_count = load.pinned_repositories.len();
+                    let last_selected_repository = load.last_selected_repository.clone();
+                    view.repository_state.set_store(store);
 
-            this.update_in_session_or_log(cx, auth_generation, "failed to update repository store state", move |view, cx| {
-                match result {
-                    Ok((store, load)) => {
-                        let repository_count = load.pinned_repositories.len();
-                        let last_selected_repository = load.last_selected_repository.clone();
-                        view.repository_state.set_store(store);
+                    if !view.github_api.has_auth() {
+                        view.show_github_sign_in_required();
+                        return;
+                    }
 
-                        if !view.github_api.has_auth() {
-                            view.show_github_sign_in_required();
-                            cx.notify();
-                            return;
-                        }
-
-                        view.apply_stored_repositories(
-                            load.pinned_repositories,
-                            load.repositories_with_local_paths,
+                    view.apply_stored_repositories(
+                        load.pinned_repositories,
+                        load.repositories_with_local_paths,
+                    );
+                    if let Some(repository) = view.repository_state.configured_repo_cloned() {
+                        view.record_selected_repository(repository, cx);
+                    } else if let Some(repository) = last_selected_repository {
+                        view.status = format!("Opening last repository {}", repository.full_name());
+                        view.load_repository_pull_requests_from_cache(
+                            repository,
+                            view.pull_request_inbox.mode(),
+                            cx,
                         );
-                        if let Some(repository) = view.repository_state.configured_repo_cloned() {
-                            view.record_selected_repository(repository, cx);
-                        } else if let Some(repository) = last_selected_repository {
-                            view.status =
-                                format!("Opening last repository {}", repository.full_name());
-                            view.load_repository_pull_requests_from_cache(
-                                repository,
-                                view.pull_request_inbox.mode(),
-                                cx,
-                            );
-                        } else if !view.repository_state.has_configured_repo()
-                            && !view.pull_request_inbox.load.is_loading()
-                            && view.pull_request_inbox.pull_requests.is_empty()
-                        {
-                            view.status = if repository_count == 0 {
-                                "Loading repositories…".to_string()
-                            } else {
-                                format!(
-                                    "Loaded {repository_count} pinned repositories. Choose one from the header or type owner/repo"
-                                )
-                            };
-                        }
-
-                        view.refresh_repositories_from_github(cx);
-                    }
-                    Err(error) => {
-                        view.repository_state.clear_store_with_error(error.to_string());
-                        view.status = "Failed to initialize repository storage".to_string();
-                    }
-                }
-
-                cx.notify();
-            });
-        }));
-    }
-
-    fn refresh_repositories_from_github(&mut self, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
-        self.repository_state.start_loading();
-        let github_api = self.github_api_for_request();
-        let task = cx.background_spawn(async move { refresh_repositories(github_api).await });
-
-        self.tasks.set_repository_task(cx.spawn(async move |this, cx| {
-            let load = task.await;
-
-            this.update_in_session_or_log(cx, auth_generation,
-                "failed to update repository refresh state",
-                move |view, cx| {
-                    view.repository_state.finish_loading();
-
-                    let repository_error = load.repository_error.clone();
-                    let repository_notice = load.repository_notice.clone();
-                    if let Some(error) = load.repository_error {
-                        view.repository_state.set_error(error);
-                    } else if let Some(notice) = load.repository_notice {
-                        view.repository_state.set_notice(notice);
-                    } else {
-                        view.repository_state.clear_error();
-                        view.repository_state.clear_notice();
-                    }
-                    view.repository_state
-                        .replace_fetched_repositories(load.repositories);
-                    let repository_count = view.repository_state.repositories().len();
-
-                    if !view.repository_state.has_configured_repo()
+                    } else if !view.repository_state.has_configured_repo()
                         && !view.pull_request_inbox.load.is_loading()
                         && view.pull_request_inbox.pull_requests.is_empty()
                     {
-                        view.status =
-                            match (repository_count, repository_error, repository_notice) {
-                                (0, Some(error), _) => error,
-                                (0, None, _) => {
-                                    "No repositories found. Type owner/repo to open a repository"
-                                        .to_string()
-                                }
-                                (count, Some(_), _) => {
-                                    format!(
-                                        "Loaded {count} pinned repositories; GitHub refresh failed. Choose one from the header or type owner/repo"
-                                    )
-                                }
-                                (count, None, Some(_)) => {
-                                    format!(
-                                        "Loaded {count} repositories, including pins. Type owner/repo to open another repository"
-                                    )
-                                }
-                                (count, None, None) => {
-                                    format!(
-                                        "Loaded {count} repositories. Choose one from the header or type owner/repo"
-                                    )
-                                }
-                            };
+                        view.status = if repository_count == 0 {
+                            "Loading repositories…".to_string()
+                        } else {
+                            format!(
+                                "Loaded {repository_count} pinned repositories. Choose one from the header or type owner/repo"
+                            )
+                        };
                     }
 
-                    cx.notify();
-                },
-            );
-        }));
+                    view.refresh_repositories_from_github(cx);
+                }
+                Err(error) => {
+                    view.repository_state.clear_store_with_error(error.to_string());
+                    view.status = "Failed to initialize repository storage".to_string();
+                }
+            },
+            cx,
+        );
+        self.tasks.set_repository_task(task);
+    }
+
+    fn refresh_repositories_from_github(&mut self, cx: &mut Context<Self>) {
+        self.repository_state.start_loading();
+        let github_api = self.github_api_for_request();
+
+        let task = self.spawn_in_session(
+            "failed to update repository refresh state",
+            refresh_repositories(github_api),
+            |view, load, _| {
+                view.repository_state.finish_loading();
+
+                let repository_error = load.repository_error.clone();
+                let repository_notice = load.repository_notice.clone();
+                if let Some(error) = load.repository_error {
+                    view.repository_state.set_error(error);
+                } else if let Some(notice) = load.repository_notice {
+                    view.repository_state.set_notice(notice);
+                } else {
+                    view.repository_state.clear_error();
+                    view.repository_state.clear_notice();
+                }
+                view.repository_state
+                    .replace_fetched_repositories(load.repositories);
+                let repository_count = view.repository_state.repositories().len();
+
+                if !view.repository_state.has_configured_repo()
+                    && !view.pull_request_inbox.load.is_loading()
+                    && view.pull_request_inbox.pull_requests.is_empty()
+                {
+                    view.status = match (repository_count, repository_error, repository_notice) {
+                        (0, Some(error), _) => error,
+                        (0, None, _) => {
+                            "No repositories found. Type owner/repo to open a repository".to_string()
+                        }
+                        (count, Some(_), _) => {
+                            format!(
+                                "Loaded {count} pinned repositories; GitHub refresh failed. Choose one from the header or type owner/repo"
+                            )
+                        }
+                        (count, None, Some(_)) => {
+                            format!(
+                                "Loaded {count} repositories, including pins. Type owner/repo to open another repository"
+                            )
+                        }
+                        (count, None, None) => {
+                            format!(
+                                "Loaded {count} repositories. Choose one from the header or type owner/repo"
+                            )
+                        }
+                    };
+                }
+            },
+            cx,
+        );
+        self.tasks.set_repository_task(task);
     }
 
     fn apply_stored_repositories(
@@ -164,7 +155,6 @@ impl AppView {
     }
 
     pub(crate) fn toggle_repository_pin(&mut self, repository: RepoId, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
         let pinned = !self.repository_state.is_pinned(&repository);
         self.repository_state.set_pinned(repository.clone(), pinned);
         let Some(store) = self.repository_state.store() else {
@@ -172,36 +162,29 @@ impl AppView {
             return;
         };
 
-        let task = cx.background_spawn({
-            let repository = repository.clone();
-            async move { store.set_repository_pinned(&repository, pinned).await }
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update repository pin",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.repository_state.clear_error();
-                            view.status = format!(
-                                "{} {}",
-                                if pinned { "Pinned" } else { "Unpinned" },
-                                repository.full_name()
-                            );
-                        }
-                        Err(error) => {
-                            view.repository_state
-                                .set_pinned(repository.clone(), !pinned);
-                            view.repository_state.set_error(error.to_string());
-                        }
-                    }
-                    cx.notify();
-                },
-            );
-        })
+        self.spawn_in_session(
+            "failed to update repository pin",
+            {
+                let repository = repository.clone();
+                async move { store.set_repository_pinned(&repository, pinned).await }
+            },
+            move |view, result, _| match result {
+                Ok(()) => {
+                    view.repository_state.clear_error();
+                    view.status = format!(
+                        "{} {}",
+                        if pinned { "Pinned" } else { "Unpinned" },
+                        repository.full_name()
+                    );
+                }
+                Err(error) => {
+                    view.repository_state
+                        .set_pinned(repository.clone(), !pinned);
+                    view.repository_state.set_error(error.to_string());
+                }
+            },
+            cx,
+        )
         .detach();
         cx.notify();
     }
@@ -211,36 +194,25 @@ impl AppView {
         repository: RepoId,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         self.remember_repository(repository.clone());
 
         let Some(store) = self.repository_state.store() else {
             return;
         };
 
-        let task = cx.background_spawn(async move { store.record_repository(&repository).await });
-
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-
-            this.update_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update repository write state",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.repository_state.clear_error();
-                        }
-                        Err(error) => {
-                            view.repository_state.set_error(error.to_string());
-                        }
-                    }
-
-                    cx.notify();
-                },
-            );
-        })
+        self.spawn_in_session(
+            "failed to update repository write state",
+            async move { store.record_repository(&repository).await },
+            |view, result, _| match result {
+                Ok(()) => {
+                    view.repository_state.clear_error();
+                }
+                Err(error) => {
+                    view.repository_state.set_error(error.to_string());
+                }
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -249,7 +221,6 @@ impl AppView {
         repository: RepoId,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
         if !self.github_api.has_auth() {
             self.show_github_sign_in_required();
             cx.notify();
@@ -260,37 +231,29 @@ impl AppView {
         let requested_repository = repository.clone();
         self.repository_state.start_loading();
         self.status = format!("Opening repository {}", repository.full_name());
-        let task = cx.background_spawn(async move { github_api.get_repository(&repository).await });
 
-        self.tasks
-            .set_repository_task(cx.spawn(async move |this, cx| {
-                let result = task.await;
-
-                this.update_in_session_or_log(
-                    cx,
-                    auth_generation,
-                    "failed to update repository lookup state",
-                    move |view, cx| {
-                        view.repository_state.finish_loading();
-                        match result {
-                            Ok(repository) => {
-                                view.repository_state.clear_error();
-                                view.repository_state.clear_notice();
-                                view.load_pull_requests(repository, cx);
-                            }
-                            Err(error) => {
-                                let repository = requested_repository.full_name();
-                                let error =
-                                    format!("failed to open repository {repository}: {error}");
-                                view.repository_state.set_error(error.clone());
-                                view.report_error(error, cx);
-                            }
-                        }
-
-                        cx.notify();
-                    },
-                );
-            }));
+        let task = self.spawn_in_session(
+            "failed to update repository lookup state",
+            async move { github_api.get_repository(&repository).await },
+            move |view, result, cx| {
+                view.repository_state.finish_loading();
+                match result {
+                    Ok(repository) => {
+                        view.repository_state.clear_error();
+                        view.repository_state.clear_notice();
+                        view.load_pull_requests(repository, cx);
+                    }
+                    Err(error) => {
+                        let repository = requested_repository.full_name();
+                        let error = format!("failed to open repository {repository}: {error}");
+                        view.repository_state.set_error(error.clone());
+                        view.report_error(error, cx);
+                    }
+                }
+            },
+            cx,
+        );
+        self.tasks.set_repository_task(task);
     }
 }
 

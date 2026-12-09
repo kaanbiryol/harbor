@@ -12,6 +12,29 @@ pub struct ChecksSummary {
     pub skipped: usize,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChecksOutcome {
+    Failed,
+    Pending,
+    Passed,
+}
+
+impl ChecksSummary {
+    /// Any failure outweighs pending checks, which outweigh passes. Skipped checks count as
+    /// passed, and `None` means there are no checks at all.
+    pub fn outcome(self) -> Option<ChecksOutcome> {
+        if self.failed > 0 {
+            Some(ChecksOutcome::Failed)
+        } else if self.pending > 0 {
+            Some(ChecksOutcome::Pending)
+        } else if self.total > 0 {
+            Some(ChecksOutcome::Passed)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum CheckStatus {
     Queued,
@@ -244,9 +267,61 @@ pub fn check_run_display_name(check_run: &CheckRun) -> String {
         .unwrap_or_else(|| name.to_string())
 }
 
+/// The GitHub Actions run id in a check's `https://github.com/{owner}/{repo}/actions/runs/{id}` URL.
+pub fn actions_run_id(url: &str) -> Option<u64> {
+    let path = url
+        .strip_prefix("https://github.com/")?
+        .split(['?', '#'])
+        .next()?;
+    let mut segments = path.split('/').skip(2);
+    if segments.next()? != "actions" || segments.next()? != "runs" {
+        return None;
+    }
+    segments.next()?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outcome_prefers_failures_then_pending_then_passed() {
+        let summary = |failed, pending, passed, skipped| ChecksSummary {
+            total: failed + pending + passed + skipped,
+            passed,
+            failed,
+            pending,
+            skipped,
+        };
+
+        assert_eq!(summary(1, 1, 1, 0).outcome(), Some(ChecksOutcome::Failed));
+        assert_eq!(summary(0, 1, 1, 0).outcome(), Some(ChecksOutcome::Pending));
+        assert_eq!(summary(0, 0, 1, 1).outcome(), Some(ChecksOutcome::Passed));
+        assert_eq!(summary(0, 0, 0, 2).outcome(), Some(ChecksOutcome::Passed));
+        assert_eq!(ChecksSummary::default().outcome(), None);
+    }
+
+    #[test]
+    fn reads_actions_run_id_from_check_urls() {
+        assert_eq!(
+            actions_run_id("https://github.com/acme/app/actions/runs/42/job/7?pr=3#step:2:1"),
+            Some(42)
+        );
+        assert_eq!(
+            actions_run_id("https://github.com/acme/app/actions/runs/42"),
+            Some(42)
+        );
+        assert_eq!(
+            actions_run_id("https://github.com/acme/app/actions/runs/latest"),
+            None
+        );
+        assert_eq!(actions_run_id("https://github.com/acme/app/pull/42"), None);
+        assert_eq!(
+            actions_run_id("https://example.com/acme/app/actions/runs/42"),
+            None
+        );
+        assert_eq!(actions_run_id("https://github.com/acme/app"), None);
+    }
 
     #[test]
     fn summarizes_check_runs() {

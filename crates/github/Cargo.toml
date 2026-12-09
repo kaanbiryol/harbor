@@ -12,6 +12,7 @@ bytes.workspace = true
 chrono.workspace = true
 futures.workspace = true
 harbor-domain = { path = "../domain" }
+harbor-logs = { path = "../logs" }
 http.workspace = true
 http-body-util.workspace = true
 octocrab.workspace = true
@@ -23,4 +24,3 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
-zip.workspace = true

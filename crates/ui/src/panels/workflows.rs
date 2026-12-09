@@ -2,18 +2,16 @@ use crate::gpui_component::{
     Disableable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
 };
+use crate::list_sync::sync_virtual_list_item_count;
 use gpui::{Context, IntoElement, ListState, div, prelude::*};
 use harbor_domain::{PullRequest, RepoId, Workflow, WorkflowRun};
 
 use crate::actions::WorkflowAction;
 use crate::icons::Octicon;
 use crate::visual::color;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, LoadStatus};
 
-use super::{
-    render_empty_state, render_error_panel_card, render_loading_skeleton_rows,
-    sync_virtual_list_item_count,
-};
+use super::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows};
 
 mod runs;
 mod sidebar;
@@ -29,15 +27,11 @@ pub(crate) struct ActionsPanelRenderInput<'a> {
     pub(crate) repository_workflow_runs: &'a [WorkflowRun],
     pub(crate) repository_workflow_run_total_count: Option<usize>,
     pub(crate) repository_workflow_runs_has_next_page: bool,
-    pub(crate) repository_workflows_loading: bool,
-    pub(crate) repository_runs_loading: bool,
-    pub(crate) repository_runs_loading_more: bool,
-    pub(crate) repository_workflows_error: Option<&'a str>,
-    pub(crate) repository_runs_error: Option<&'a str>,
-    pub(crate) repository_runs_load_more_error: Option<&'a str>,
+    pub(crate) repository_workflows_load: &'a LoadStatus,
+    pub(crate) repository_runs_load: &'a LoadStatus,
+    pub(crate) repository_more_runs_load: &'a LoadStatus,
     pub(crate) selected_pr_workflow_runs: &'a [WorkflowRun],
-    pub(crate) selected_pr_workflows_loading: bool,
-    pub(crate) selected_pr_workflows_error: Option<&'a str>,
+    pub(crate) selected_pr_workflows_load: &'a LoadStatus,
     pub(crate) running_action: Option<WorkflowAction>,
     pub(crate) workflow_list_state: ListState,
     pub(crate) run_list_state: ListState,
@@ -55,15 +49,11 @@ pub(crate) fn render_actions_panel(
         repository_workflow_runs,
         repository_workflow_run_total_count,
         repository_workflow_runs_has_next_page,
-        repository_workflows_loading,
-        repository_runs_loading,
-        repository_runs_loading_more,
-        repository_workflows_error,
-        repository_runs_error,
-        repository_runs_load_more_error,
+        repository_workflows_load,
+        repository_runs_load,
+        repository_more_runs_load,
         selected_pr_workflow_runs,
-        selected_pr_workflows_loading,
-        selected_pr_workflows_error,
+        selected_pr_workflows_load,
         running_action,
         workflow_list_state,
         run_list_state,
@@ -94,8 +84,7 @@ pub(crate) fn render_actions_panel(
                 .child(render_selected_pull_request_workflow_actions(
                     pr,
                     selected_pr_workflow_runs,
-                    selected_pr_workflows_loading,
-                    selected_pr_workflows_error,
+                    selected_pr_workflows_load,
                     running_action,
                     cx,
                 ))
@@ -108,8 +97,7 @@ pub(crate) fn render_actions_panel(
                         .gap_2()
                         .child(render_workflow_sidebar(
                             repository_workflows,
-                            repository_workflows_loading,
-                            repository_workflows_error,
+                            repository_workflows_load,
                             workflow_list_state,
                             cx,
                         ))
@@ -121,10 +109,8 @@ pub(crate) fn render_actions_panel(
                                 workflow_runs: repository_workflow_runs,
                                 total_count: repository_workflow_run_total_count,
                                 has_next_page: repository_workflow_runs_has_next_page,
-                                is_loading: repository_runs_loading,
-                                is_loading_more: repository_runs_loading_more,
-                                error: repository_runs_error,
-                                load_more_error: repository_runs_load_more_error,
+                                load: repository_runs_load,
+                                more_load: repository_more_runs_load,
                                 list_state: run_list_state,
                             },
                             cx,
@@ -136,11 +122,12 @@ pub(crate) fn render_actions_panel(
 fn render_selected_pull_request_workflow_actions(
     pr: Option<&PullRequest>,
     workflow_runs: &[WorkflowRun],
-    is_loading: bool,
-    error: Option<&str>,
+    load: &LoadStatus,
     running_action: Option<WorkflowAction>,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
+    let is_loading = load.is_loading();
+    let error = load.error();
     let rerun_target = workflow_runs
         .iter()
         .find(|run| run.failed())

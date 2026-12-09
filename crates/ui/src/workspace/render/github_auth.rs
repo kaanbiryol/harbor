@@ -11,7 +11,8 @@ use crate::{
     actions::SignOutOfGitHub,
     dropdown::dropdown_menu_surface,
     icons::Octicon,
-    panels::{ImmediateTooltip, people::avatar_url},
+    panels::ImmediateTooltip,
+    people::avatar_url,
     visual::color,
     workspace::{AppView, GitHubAuthSource, GitHubAuthStatus},
 };

@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{PullRequestReview, PullRequestReviewState, ReviewThreadState};
+use harbor_domain::{
+    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewThreadState,
+};
 
 use crate::{
     test_fixtures::{pull_request, review_thread, test_time},
-    workspace::test_support::FakeGitHubApi,
+    workspace::{ReviewReactionAction, test_support::FakeGitHubApi},
 };
 
 use super::{github_error, init_workspace_service_test};
@@ -161,6 +163,53 @@ async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mu
         assert_eq!(
             view.overview_state.thread_expansion_override(&thread.id),
             Some(false)
+        );
+    });
+}
+
+#[gpui::test]
+async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let comment_id = thread.comments[0].id.clone();
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(vec![thread]));
+    let reaction_result = api.pending_add_reaction();
+    let (view, cx) = init_workspace_service_test(cx, api);
+    view.update(cx, |view, cx| {
+        let mut next_pull_request = pull_request();
+        next_pull_request.number += 1;
+        view.pull_request_inbox.pull_requests = vec![pull_request(), next_pull_request];
+        view.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| {
+        view.toggle_review_comment_reaction(comment_id, ReactionContent::Heart, cx);
+        view.select_pull_request(1, cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, _| {
+        view.review_state
+            .start_review_reaction_action(ReviewReactionAction {
+                comment_id: "next-comment".into(),
+                content: ReactionContent::Heart,
+            });
+    });
+    reaction_result
+        .send(Ok(()))
+        .expect("reaction request should still be waiting");
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.review_state
+                .review_reaction_action()
+                .map(|action| action.comment_id.as_str()),
+            Some("next-comment")
         );
     });
 }

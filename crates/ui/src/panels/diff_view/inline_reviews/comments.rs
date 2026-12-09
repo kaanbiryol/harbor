@@ -3,28 +3,19 @@ use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
 use harbor_domain::ReviewComment;
 
 use crate::{
-    panels::people::{render_author_link, render_avatar, render_time_metadata},
     panels::review_markdown::{ReviewSuggestionContext, render_review_markdown_body_with_context},
+    people::{render_author_link, render_avatar, render_time_metadata},
     visual::color,
     workspace::{AppView, ReviewCommentUiError, ReviewReactionAction, review_comment_pending_sync},
 };
 
 use crate::panels::{
     ReviewCommentActionsMenuState, render_review_comment_actions_menu,
-    render_review_comment_edit_composer, render_review_reactions, review_comment_action_visibility,
+    render_review_comment_edit_composer, render_review_reactions,
+    review::thread_chrome::{
+        ReviewCommentListRenderState, ReviewCommentUiState, review_comment_ui_state,
+    },
 };
-
-#[derive(Clone)]
-pub(in crate::panels::diff_view) struct ReviewCommentListRenderState<'a> {
-    pub(in crate::panels::diff_view) active_review_comment_edit: Option<&'a str>,
-    pub(in crate::panels::diff_view) review_comment_edit_input: Entity<TextareaState>,
-    pub(in crate::panels::diff_view) edit_body_empty: bool,
-    pub(in crate::panels::diff_view) is_submitting_edit: bool,
-    pub(in crate::panels::diff_view) edit_error: Option<&'a ReviewCommentUiError>,
-    pub(in crate::panels::diff_view) action_comment_id: Option<&'a str>,
-    pub(in crate::panels::diff_view) reaction_action: Option<&'a ReviewReactionAction>,
-    pub(in crate::panels::diff_view) view_entity: Entity<AppView>,
-}
 
 pub(super) struct ReviewCommentRenderState<'a> {
     comment: &'a ReviewComment,
@@ -39,15 +30,6 @@ pub(super) struct ReviewCommentRenderState<'a> {
     edit_error: Option<String>,
     reaction_action: Option<&'a ReviewReactionAction>,
     view_entity: Entity<AppView>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ReviewCommentUiState {
-    pub(crate) can_update: bool,
-    pub(crate) can_delete: bool,
-    pub(crate) active_edit: bool,
-    pub(crate) edit_submitting: bool,
-    pub(crate) action_running: bool,
 }
 
 impl<'a> ReviewCommentRenderState<'a> {
@@ -264,50 +246,4 @@ fn render_review_comment_body(
             body,
             suggestion_context,
         ))
-}
-
-pub(crate) fn review_comment_ui_state(
-    comment: &ReviewComment,
-    active_review_comment_edit: Option<&str>,
-    is_submitting_edit: bool,
-    action_comment_id: Option<&str>,
-) -> ReviewCommentUiState {
-    let (can_update, can_delete) = review_comment_action_visibility(comment);
-    let active_edit = active_review_comment_edit == Some(comment.id.as_str());
-
-    ReviewCommentUiState {
-        can_update,
-        can_delete,
-        active_edit,
-        edit_submitting: active_edit && is_submitting_edit,
-        action_running: action_comment_id == Some(comment.id.as_str()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-
-    use crate::test_fixtures::review_comment;
-
-    use super::*;
-
-    #[test]
-    fn derives_inline_review_comment_ui_state() {
-        let mut comment = review_comment();
-        comment.viewer_can_update = true;
-
-        let state = review_comment_ui_state(&comment, Some("comment"), true, Some("other"));
-
-        assert!(state.can_update);
-        assert!(!state.can_delete);
-        assert!(state.active_edit);
-        assert!(state.edit_submitting);
-        assert!(!state.action_running);
-
-        let state = review_comment_ui_state(&comment, None, true, Some("comment"));
-
-        assert!(!state.active_edit);
-        assert!(!state.edit_submitting);
-        assert!(state.action_running);
-    }
 }

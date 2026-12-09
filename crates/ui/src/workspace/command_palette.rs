@@ -2,12 +2,13 @@ use crate::gpui_component::{
     WindowExt,
     command::{Command, CommandGroup, CommandItem},
 };
+use crate::workspace::Overlay;
 use gpui::{
     Action, Context, Focusable, IntoElement, ParentElement, SharedString, Styled, Window, px,
 };
 
 use crate::actions::*;
-use crate::panels::{palette_panel, render_palette_hints, render_palette_overlay};
+use crate::palette::{palette_panel, render_palette_hints, render_palette_overlay};
 use crate::visual::color;
 use crate::workspace::AppView;
 
@@ -121,11 +122,8 @@ impl AppView {
             return;
         }
 
-        self.inbox_ui.search_open = false;
         self.clear_pull_request_search();
-        self.repository_state.repository_switcher_open = false;
-        self.file_filter_popover_open = false;
-        self.command_palette_open = true;
+        self.open_overlay(Overlay::CommandPalette);
         self.command_palette.update(cx, |palette, cx| {
             palette.set_query("", window, cx);
             palette.focus_handle(cx).focus(window, cx);
@@ -134,7 +132,7 @@ impl AppView {
     }
 
     fn close_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.command_palette_open = false;
+        self.close_overlay(Overlay::CommandPalette);
         window.focus(&self.focus_handle, cx);
         cx.notify();
     }
@@ -147,7 +145,7 @@ impl AppView {
             .read(cx)
             .focus_handle(cx)
             .contains_focused(window, cx);
-        self.command_palette_open = false;
+        self.close_overlay(Overlay::CommandPalette);
         if palette_focused {
             window.focus(&self.focus_handle, cx);
         }

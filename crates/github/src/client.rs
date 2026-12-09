@@ -1,12 +1,16 @@
+mod notifications;
 mod pull_requests;
+mod queries;
 mod repositories;
-mod requests;
 mod reviews;
 mod stacks;
 mod workflows;
 
 use futures::future::join_all;
-use harbor_domain::{PullRequest, RepoId, SubmitPullRequestReviewEvent, WorkflowRun};
+use harbor_domain::{
+    SubmitPullRequestReviewEvent,
+    pages::{OpenPullRequestSections, PullRequestListFilter},
+};
 use serde_json::Value;
 
 use crate::{GitHubRateLimitStatus, GitHubTransport, Result};
@@ -20,71 +24,6 @@ const REST_CONCURRENT_PAGES: usize = 4;
 #[derive(Clone, Debug)]
 pub struct GitHubClient<T> {
     transport: T,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PullRequestListFilter {
-    Open,
-    /// Open pull requests that neither request the viewer's review nor are authored by them.
-    OpenOthers,
-    Closed,
-    NeedsReview,
-    Authored,
-    FailingChecks,
-    ReadyToMerge,
-    Drafts,
-}
-
-impl PullRequestListFilter {
-    /// REST `pulls` only filters by state, so the other filters must go through search.
-    pub fn requires_search(self) -> bool {
-        !matches!(self, Self::Open | Self::Closed)
-    }
-}
-
-impl From<harbor_domain::preferences::InboxSection> for PullRequestListFilter {
-    fn from(section: harbor_domain::preferences::InboxSection) -> Self {
-        use harbor_domain::preferences::InboxSection;
-        match section {
-            InboxSection::ReviewRequests => Self::NeedsReview,
-            InboxSection::Authored => Self::Authored,
-            InboxSection::Others => Self::OpenOthers,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PullRequestPageCursor {
-    GraphQl(String),
-    RestPage(usize),
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PullRequestPage {
-    pub pull_requests: Vec<PullRequest>,
-    pub total_count: Option<usize>,
-    pub next_cursor: Option<PullRequestPageCursor>,
-}
-
-/// The All open list: the viewer's review requests and pull requests, then everything else.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct OpenPullRequestSections {
-    pub review_requested: PullRequestPage,
-    pub authored: PullRequestPage,
-    pub others: PullRequestPage,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WorkflowRunPage {
-    pub workflow_runs: Vec<WorkflowRun>,
-    pub total_count: usize,
-    pub next_page: Option<usize>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RepositoryList {
-    pub repositories: Vec<RepoId>,
-    pub possibly_limited: bool,
 }
 
 impl<T> GitHubClient<T> {

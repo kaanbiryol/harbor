@@ -14,6 +14,7 @@ mod sync_state;
 mod types;
 
 pub use pull_request_cache::{detail_target_key, inbox_target_key};
+pub use repositories::StoredRepositories;
 pub use types::{
     PullRequestDetailSection, RecentRepository, StorageConfig, StoredHttpCacheValidator,
     SyncTargetState,

@@ -205,122 +205,127 @@ pub fn merge_readiness(pr: &PullRequest) -> MergeReadiness {
     }
 }
 
-pub fn merge_blocker(pr: &PullRequest) -> Option<String> {
-    if pr.state != PullRequestState::Open {
-        return Some(format!("PR #{} is not open", pr.number));
-    }
-
-    if pr.is_draft {
-        return Some(format!("PR #{} is still a draft", pr.number));
-    }
-
-    if pr.head_sha.is_empty() {
-        return Some(format!("PR #{} is missing a head SHA", pr.number));
-    }
-
-    match pr.merge_state {
-        Some(MergeState::Clean) => {}
-        Some(MergeState::Dirty) => {
-            return Some(format!("PR #{} has merge conflicts", pr.number));
-        }
-        Some(MergeState::Blocked) => {
-            return Some(format!("PR #{} is blocked by repository rules", pr.number));
-        }
-        Some(MergeState::Behind) => {
-            return Some(format!("PR #{} is behind the base branch", pr.number));
-        }
-        Some(MergeState::Unknown) | None => {
-            return Some(format!(
-                "PR #{} is not confirmed mergeable by GitHub",
-                pr.number
-            ));
-        }
-    }
-
-    if pr.checks_summary.failed > 0 {
-        return Some(format!("PR #{} still has failing checks", pr.number));
-    }
-
-    if pr.checks_summary.pending > 0 {
-        return Some(format!("PR #{} still has pending checks", pr.number));
-    }
-
-    if pr.unresolved_threads > 0 {
-        return Some(format!(
-            "PR #{} still has {} unresolved review threads",
-            pr.number, pr.unresolved_threads
-        ));
-    }
-
-    None
+/// Why a merge action is unavailable for a pull request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MergeBlocker {
+    NotOpen,
+    Draft,
+    MissingHeadSha,
+    MissingMergeMetadata,
+    Conflicts,
+    BlockedByRules,
+    BehindBase,
+    MergeabilityUnknown,
+    FailingChecks,
+    PendingChecks,
+    UnresolvedThreads(usize),
+    QueueSettingsLoading,
+    NoMergeQueue,
+    RequiresMergeQueue,
+    AlreadyQueued,
+    AutoMergeEnabled,
+    CannotQueue,
+    CannotBypass,
 }
 
-pub fn merge_when_ready_blocker(pr: &PullRequest) -> Option<String> {
+impl MergeBlocker {
+    pub fn message(self, number: u64) -> String {
+        match self {
+            Self::NotOpen => format!("PR #{number} is not open"),
+            Self::Draft => format!("PR #{number} is still a draft"),
+            Self::MissingHeadSha => format!("PR #{number} is missing a head SHA"),
+            Self::MissingMergeMetadata => format!("PR #{number} is missing GitHub merge metadata"),
+            Self::Conflicts => format!("PR #{number} has merge conflicts"),
+            Self::BlockedByRules => format!("PR #{number} is blocked by repository rules"),
+            Self::BehindBase => format!("PR #{number} is behind the base branch"),
+            Self::MergeabilityUnknown => {
+                format!("PR #{number} is not confirmed mergeable by GitHub")
+            }
+            Self::FailingChecks => format!("PR #{number} still has failing checks"),
+            Self::PendingChecks => format!("PR #{number} still has pending checks"),
+            Self::UnresolvedThreads(count) => {
+                format!("PR #{number} still has {count} unresolved review threads")
+            }
+            Self::QueueSettingsLoading => "Loading merge queue settings from GitHub".to_string(),
+            Self::NoMergeQueue => format!("PR #{number} does not target a merge queue"),
+            Self::RequiresMergeQueue => {
+                format!("PR #{number} must be merged through its merge queue")
+            }
+            Self::AlreadyQueued => format!("PR #{number} is already queued to merge"),
+            Self::AutoMergeEnabled => format!("PR #{number} is already set to merge when ready"),
+            Self::CannotQueue => format!("You do not have permission to queue PR #{number}"),
+            Self::CannotBypass => {
+                format!("You do not have permission to bypass requirements for PR #{number}")
+            }
+        }
+    }
+}
+
+fn mergeable_state_blocker(pr: &PullRequest) -> Option<MergeBlocker> {
     if pr.state != PullRequestState::Open {
-        return Some(format!("PR #{} is not open", pr.number));
+        Some(MergeBlocker::NotOpen)
+    } else if pr.is_draft {
+        Some(MergeBlocker::Draft)
+    } else if pr.head_sha.is_empty() {
+        Some(MergeBlocker::MissingHeadSha)
+    } else {
+        None
+    }
+}
+
+pub fn merge_blocker(pr: &PullRequest) -> Option<MergeBlocker> {
+    if let Some(blocker) = mergeable_state_blocker(pr) {
+        return Some(blocker);
+    }
+    let blocker = match pr.merge_state {
+        Some(MergeState::Clean) if pr.checks_summary.failed > 0 => MergeBlocker::FailingChecks,
+        Some(MergeState::Clean) if pr.checks_summary.pending > 0 => MergeBlocker::PendingChecks,
+        Some(MergeState::Clean) if pr.unresolved_threads > 0 => {
+            MergeBlocker::UnresolvedThreads(pr.unresolved_threads)
+        }
+        Some(MergeState::Clean) => return None,
+        Some(MergeState::Dirty) => MergeBlocker::Conflicts,
+        Some(MergeState::Blocked) => MergeBlocker::BlockedByRules,
+        Some(MergeState::Behind) => MergeBlocker::BehindBase,
+        Some(MergeState::Unknown) | None => MergeBlocker::MergeabilityUnknown,
+    };
+    Some(blocker)
+}
+
+pub fn merge_when_ready_blocker(pr: &PullRequest) -> Option<MergeBlocker> {
+    if pr.state != PullRequestState::Open {
+        return Some(MergeBlocker::NotOpen);
     }
     if pr.is_draft {
-        return Some(format!("PR #{} is still a draft", pr.number));
+        return Some(MergeBlocker::Draft);
     }
     if pr.node_id.is_empty() || pr.head_sha.is_empty() {
-        return Some(format!(
-            "PR #{} is missing GitHub merge metadata",
-            pr.number
-        ));
+        return Some(MergeBlocker::MissingMergeMetadata);
     }
-
     match pr.merge_capabilities.queue_state {
-        MergeQueueState::Unknown => {
-            return Some("Loading merge queue settings from GitHub".to_string());
+        MergeQueueState::Unknown => Some(MergeBlocker::QueueSettingsLoading),
+        MergeQueueState::Disabled => Some(MergeBlocker::NoMergeQueue),
+        MergeQueueState::Queued => Some(MergeBlocker::AlreadyQueued),
+        MergeQueueState::Enabled if pr.merge_capabilities.auto_merge_enabled => {
+            Some(MergeBlocker::AutoMergeEnabled)
         }
-        MergeQueueState::Disabled => {
-            return Some(format!("PR #{} does not target a merge queue", pr.number));
+        MergeQueueState::Enabled if !pr.merge_capabilities.viewer_can_queue => {
+            Some(MergeBlocker::CannotQueue)
         }
-        MergeQueueState::Queued => {
-            return Some(format!("PR #{} is already queued to merge", pr.number));
-        }
-        MergeQueueState::Enabled => {}
+        MergeQueueState::Enabled => None,
     }
-
-    if pr.merge_capabilities.auto_merge_enabled {
-        return Some(format!(
-            "PR #{} is already set to merge when ready",
-            pr.number
-        ));
-    }
-    if !pr.merge_capabilities.viewer_can_queue {
-        return Some(format!(
-            "You do not have permission to queue PR #{}",
-            pr.number
-        ));
-    }
-
-    None
 }
 
-pub fn merge_without_requirements_blocker(pr: &PullRequest) -> Option<String> {
+pub fn merge_without_requirements_blocker(pr: &PullRequest) -> Option<MergeBlocker> {
     if !pr.merge_capabilities.viewer_can_merge_as_admin {
-        return Some(format!(
-            "You do not have permission to bypass requirements for PR #{}",
-            pr.number
-        ));
+        return Some(MergeBlocker::CannotBypass);
     }
-    if pr.state != PullRequestState::Open {
-        return Some(format!("PR #{} is not open", pr.number));
+    if let Some(blocker) = mergeable_state_blocker(pr) {
+        return Some(blocker);
     }
-    if pr.is_draft {
-        return Some(format!("PR #{} is still a draft", pr.number));
-    }
-    if pr.head_sha.is_empty() {
-        return Some(format!("PR #{} is missing a head SHA", pr.number));
-    }
-
     match pr.merge_state {
-        Some(MergeState::Dirty) => Some(format!("PR #{} has merge conflicts", pr.number)),
-        Some(MergeState::Unknown) | None => Some(format!(
-            "PR #{} is not confirmed mergeable by GitHub",
-            pr.number
-        )),
+        Some(MergeState::Dirty) => Some(MergeBlocker::Conflicts),
+        Some(MergeState::Unknown) | None => Some(MergeBlocker::MergeabilityUnknown),
         Some(MergeState::Clean | MergeState::Blocked | MergeState::Behind) => None,
     }
 }
@@ -341,23 +346,24 @@ pub fn merge_action_plan(
         merge_without_requirements_blocker(pr)
     } else {
         match queue_state {
-            MergeQueueState::Unknown => {
-                Some("Loading merge queue settings from GitHub".to_string())
-            }
+            MergeQueueState::Unknown => Some(MergeBlocker::QueueSettingsLoading),
             MergeQueueState::Enabled | MergeQueueState::Queued => merge_when_ready_blocker(pr),
             MergeQueueState::Disabled => merge_blocker(pr),
         }
     };
     let disabled = action_running || blocker.is_some();
-    let tooltip = blocker.unwrap_or_else(|| {
-        if bypass_enabled {
-            "Merge immediately without waiting for requirements".to_string()
-        } else if queue_state == MergeQueueState::Enabled {
-            "Add pull request to the merge queue when requirements are met".to_string()
-        } else {
-            "Merge pull request".to_string()
-        }
-    });
+    let tooltip = blocker.map_or_else(
+        || {
+            if bypass_enabled {
+                "Merge immediately without waiting for requirements".to_string()
+            } else if queue_state == MergeQueueState::Enabled {
+                "Add pull request to the merge queue when requirements are met".to_string()
+            } else {
+                "Merge pull request".to_string()
+            }
+        },
+        |blocker| blocker.message(pr.number),
+    );
     let control = match pull_request_merge_queue_status(pr).filter(|_| !bypass_enabled) {
         Some(status) => MergeControl::QueueStatus(status),
         None if !bypass_enabled && queue_state == MergeQueueState::Enabled => {

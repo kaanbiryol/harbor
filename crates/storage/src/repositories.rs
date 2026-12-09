@@ -5,7 +5,33 @@ use sqlx::Row;
 
 use super::{Result, SqliteStore, rows::recent_repositories_from_rows, types::RecentRepository};
 
+pub struct StoredRepositories {
+    pub pinned_repositories: Vec<RecentRepository>,
+    pub repositories_with_local_paths: Vec<RecentRepository>,
+    pub last_selected_repository: Option<RepoId>,
+}
+
 impl SqliteStore {
+    /// Records `configured_repository` when present; otherwise the last selected repository is
+    /// restored.
+    pub async fn load_stored_repositories(
+        &self,
+        configured_repository: Option<RepoId>,
+    ) -> Result<StoredRepositories> {
+        if let Some(repository) = configured_repository.as_ref() {
+            self.record_repository(repository).await?;
+        }
+        let last_selected_repository = match configured_repository {
+            Some(repository) => Some(repository),
+            None => self.last_selected_repository().await?,
+        };
+        Ok(StoredRepositories {
+            pinned_repositories: self.pinned_repositories().await?,
+            repositories_with_local_paths: self.repositories_with_local_paths().await?,
+            last_selected_repository,
+        })
+    }
+
     pub async fn pinned_repositories(&self) -> Result<Vec<RecentRepository>> {
         let rows = sqlx::query(
             "SELECT owner, name, pinned, local_path

@@ -8,16 +8,16 @@ use serde_json::Value;
 use url::form_urlencoded;
 
 use crate::{
-    ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus, GitHubTransport,
-    HttpCacheValidator, Result,
+    ConditionalFetch, GitHubError, GitHubRateLimitStatus, GitHubTransport, HttpCacheValidator,
+    Result,
 };
 
 use super::{
-    coordinator::{GitHubRequestKind, RequestCoordinator},
+    coordinator::{GitHubRequest, GitHubRequestKind, RequestCoordinator},
     errors::map_octocrab_error,
-    graphql_operation_name, graphql_read_key, is_graphql_mutation,
+    graphql_read_key,
     response::workflow_log_text_from_zip,
-    rest_get_read_key, rest_operation_name,
+    rest_get_read_key,
 };
 
 #[derive(Clone)]
@@ -56,30 +56,23 @@ impl OctocrabTransport {
     }
 
     async fn rest_write(&self, method: Method, path: &str, body: Value) -> Result<Value> {
-        let operation_name = rest_operation_name(method.as_str(), path);
+        let request = GitHubRequest::rest(GitHubRequestKind::Mutation, method.as_str(), path);
         let path = path.to_string();
         let client = self.client.clone();
         let runtime = self.runtime.clone();
         self.coordinator
-            .run_octocrab_json(
-                runtime,
-                GitHubRequestKind::Mutation,
-                GitHubApiFamily::Rest,
-                operation_name,
-                None,
-                move || {
-                    Box::pin(async move {
-                        let response = match method {
-                            Method::PUT => client._put(path, Some(&body)).await,
-                            Method::PATCH => client._patch(path, Some(&body)).await,
-                            Method::DELETE => client._delete(path, Some(&body)).await,
-                            _ => client._post(path, Some(&body)).await,
-                        }
-                        .map_err(map_octocrab_error)?;
-                        octocrab_response(response).await
-                    })
-                },
-            )
+            .run_octocrab_json(runtime, request, None, move || {
+                Box::pin(async move {
+                    let response = match method {
+                        Method::PUT => client._put(path, Some(&body)).await,
+                        Method::PATCH => client._patch(path, Some(&body)).await,
+                        Method::DELETE => client._delete(path, Some(&body)).await,
+                        _ => client._post(path, Some(&body)).await,
+                    }
+                    .map_err(map_octocrab_error)?;
+                    octocrab_response(response).await
+                })
+            })
             .await
     }
 }
@@ -103,9 +96,7 @@ impl GitHubTransport for OctocrabTransport {
         self.coordinator
             .run_octocrab_json(
                 runtime,
-                GitHubRequestKind::Read,
-                GitHubApiFamily::Rest,
-                rest_operation_name("GET", path),
+                GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 Some(read_key),
                 move || {
                     Box::pin(async move {
@@ -130,9 +121,7 @@ impl GitHubTransport for OctocrabTransport {
         self.coordinator
             .run_octocrab_conditional_json(
                 runtime,
-                GitHubRequestKind::Read,
-                GitHubApiFamily::Rest,
-                rest_operation_name("GET", path),
+                GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 move || {
                     Box::pin(async move {
                         let response = client
@@ -179,9 +168,7 @@ impl GitHubTransport for OctocrabTransport {
         self.coordinator
             .run_octocrab_text(
                 runtime,
-                GitHubRequestKind::Read,
-                GitHubApiFamily::Rest,
-                rest_operation_name("GET", &path),
+                GitHubRequest::rest(GitHubRequestKind::Read, "GET", &path),
                 move || {
                     Box::pin(async move {
                         let response = client._get(path).await.map_err(map_octocrab_error)?;
@@ -198,13 +185,9 @@ impl GitHubTransport for OctocrabTransport {
     }
 
     async fn graphql(&self, query: &str, variables: Value) -> Result<Value> {
-        let kind = if is_graphql_mutation(query) {
-            GitHubRequestKind::Mutation
-        } else {
-            GitHubRequestKind::Read
-        };
+        let request = GitHubRequest::graphql(query);
         let read_key =
-            (kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
+            (request.kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
         let body = serde_json::json!({
             "query": query,
             "variables": variables,
@@ -212,22 +195,15 @@ impl GitHubTransport for OctocrabTransport {
         let client = self.client.clone();
         let runtime = self.runtime.clone();
         self.coordinator
-            .run_octocrab_json(
-                runtime,
-                kind,
-                GitHubApiFamily::GraphQl,
-                graphql_operation_name(query),
-                read_key,
-                move || {
-                    Box::pin(async move {
-                        let response = client
-                            ._post("/graphql", Some(&body))
-                            .await
-                            .map_err(map_octocrab_error)?;
-                        octocrab_response(response).await
-                    })
-                },
-            )
+            .run_octocrab_json(runtime, request, read_key, move || {
+                Box::pin(async move {
+                    let response = client
+                        ._post("/graphql", Some(&body))
+                        .await
+                        .map_err(map_octocrab_error)?;
+                    octocrab_response(response).await
+                })
+            })
             .await
     }
 

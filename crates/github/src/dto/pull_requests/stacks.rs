@@ -2,7 +2,7 @@ use harbor_domain::{PullRequestStack, PullRequestStackMembership};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{ApiRef, GitHubError, GraphQlPullRequestSearchNode, Result};
+use super::{ApiRef, GitHubError, Result, from_json, search::GraphQlPullRequestSearchNode};
 
 #[derive(Debug, Deserialize)]
 pub(super) struct ApiStackMembership {
@@ -61,8 +61,7 @@ pub(crate) fn stack_from_graphql_value(
                 .ok_or_else(|| {
                     GitHubError::Mapping(format!("Missing stack PR #{}", member.number))
                 })?;
-            let node: GraphQlPullRequestSearchNode = serde_json::from_value(node.clone())
-                .map_err(|error| GitHubError::Mapping(error.to_string()))?;
+            let node: GraphQlPullRequestSearchNode = from_json(node.clone())?;
             let mut pull_request = node.into_domain()?;
             if pull_request.number != member.number {
                 return Err(GitHubError::Mapping(

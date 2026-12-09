@@ -1,5 +1,5 @@
 use gpui::{AppContext, Context, Window};
-use harbor_github::{GhCliTransport, GitHubError};
+use harbor_github::GitHubError;
 
 use crate::{
     actions::{SwitchGitHubAuthToGhCli, UseGitHubCli},
@@ -36,7 +36,7 @@ impl AppView {
         self.settings.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
         self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.status = "Checking GitHub CLI authentication".to_string();
-        let task = cx.background_spawn(async move { preflight_github_cli().await });
+        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -88,7 +88,7 @@ impl AppView {
         self.auth.popover_open = false;
         self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.status = "Checking GitHub CLI authentication".to_string();
-        let task = cx.background_spawn(async move { preflight_github_cli().await });
+        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -178,7 +178,7 @@ impl AppView {
 
     pub(crate) fn probe_github_cli_availability(&mut self, cx: &mut Context<Self>) {
         self.auth.cli_availability = GitHubCliAvailability::Checking;
-        let task = cx.background_spawn(async move { preflight_github_cli().await });
+        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
 
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -221,10 +221,6 @@ impl AppView {
         self.auth.cli_availability = GitHubCliAvailability::Unavailable { reason, retryable };
         reason
     }
-}
-
-async fn preflight_github_cli() -> harbor_github::Result<()> {
-    GhCliTransport::default().preflight().await
 }
 
 #[cfg(test)]

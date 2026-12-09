@@ -1,3 +1,4 @@
+use crate::workspace::Overlay;
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
 use crate::{
@@ -16,6 +17,7 @@ impl AppView {
 
     pub(super) fn clear_detail_loaded_state(&mut self) {
         self.selected.detail.reset_for_selection();
+        self.close_overlay(Overlay::Stack);
         self.review_state.reset_reviews_load();
     }
 
@@ -24,28 +26,27 @@ impl AppView {
         self.review_state.clear_reviews_error();
     }
 
-    pub(super) fn clear_action_errors(&mut self) {
-        self.action_runtime.clear_errors();
-    }
-
-    pub(super) fn clear_review_submission_errors(&mut self) {
-        self.review_state.clear_submission_errors();
-    }
-
     pub(super) fn clear_review_data_state(&mut self) {
         self.review_state.clear_review_data();
         self.overview_state.clear_content();
     }
 
-    pub(crate) fn clear_selected_pull_request_detail_state(&mut self) {
+    /// Clears everything scoped to the selected pull request. Fresh loads and cache
+    /// restores both go through here so neither inherits the previous selection's state.
+    pub(super) fn reset_selection_scoped_state(&mut self) {
+        self.tasks.cancel_selected_pull_request_tasks();
         self.sync_runtime.clear_selected_pull_request();
         self.selected.reset();
-        self.clear_review_data_state();
-        self.review_state.reset_reviews_load();
-        self.review_state.clear_reviews_error();
-        self.clear_review_submission_errors();
+        self.close_overlay(Overlay::Stack);
+        self.review_state.reset_for_selection();
+        self.action_runtime.clear_errors();
         self.review_action_comment.target = None;
         self.workflow_log_panel.close();
+    }
+
+    pub(crate) fn clear_selected_pull_request_detail_state(&mut self) {
+        self.reset_selection_scoped_state();
+        self.clear_review_data_state();
         self.reset_diff_selection();
         self.reset_detail_scrolls();
     }

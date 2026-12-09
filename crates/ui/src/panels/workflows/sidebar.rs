@@ -3,17 +3,18 @@ use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
 use harbor_domain::{Workflow, WorkflowState};
 
 use crate::visual::color;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, LoadStatus};
 
 use super::super::{render_error_panel_card, render_loading_skeleton_rows};
 
 pub(super) fn render_workflow_sidebar(
     workflows: &[Workflow],
-    is_loading: bool,
-    error: Option<&str>,
+    load: &LoadStatus,
     list_state: ListState,
     cx: &mut Context<AppView>,
 ) -> impl IntoElement {
+    let is_loading = load.is_loading();
+    let error = load.error();
     div()
         .flex_none()
         .w(px(280.0))

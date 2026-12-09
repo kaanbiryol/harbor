@@ -80,6 +80,21 @@ impl AppPreferences {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GitHubAuthSource {
+    OAuth,
+    GhCli,
+}
+
+impl GitHubAuthSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OAuth => "GitHub OAuth",
+            Self::GhCli => "GitHub CLI",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InboxSection {
