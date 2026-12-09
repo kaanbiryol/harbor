@@ -28,7 +28,9 @@ pub(crate) use inbox::PullRequestInboxListRow;
 
 use crate::{
     async_updates::{self, SessionEntity},
-    pull_request_detail::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView},
+    pull_request_detail::{
+        DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView,
+    },
 };
 pub(crate) use cache::{PullRequestInboxCache, PullRequestInboxCacheKey};
 pub(crate) use harbor_domain::pull_request_filters::{
@@ -91,30 +93,29 @@ impl AppView {
         self.set_status(message, cx);
     }
 
-    /// Runs `update` on the detail view after giving it the current session, account and
-    /// repository, so work it starts never sees an older sign-in or repository. The detail
-    /// view rerenders afterwards, since its panels are cached on its own notifications.
+    /// Hands the detail view the current session, account and repository. Call it after
+    /// changing any of them, so work the view starts never sees an older value.
+    pub(crate) fn sync_detail_context(&mut self, cx: &mut Context<Self>) {
+        let context = DetailContext {
+            auth_generation: self.auth_generation,
+            login: self.account.login.clone(),
+            preferences: self.preferences.value.clone(),
+            configured_repo: self.repository_state.configured_repo_cloned(),
+            local_path: self.current_repository_local_path().cloned(),
+            cache_store: self.repository_state.store(),
+        };
+        self.detail
+            .update(cx, |detail, cx| detail.set_context(context, cx));
+    }
+
+    /// Runs `update` on the detail view and rerenders it, since its panels are cached on
+    /// its own notifications.
     pub(crate) fn update_detail<R>(
         &mut self,
         cx: &mut Context<Self>,
         update: impl FnOnce(&mut PullRequestDetailView, &mut Context<PullRequestDetailView>) -> R,
     ) -> R {
-        let configured_repo = self.repository_state.configured_repo_cloned();
-        let local_path = self.current_repository_local_path().cloned();
-        let cache_store = self.repository_state.store();
-        let login = self.account.login.clone();
-        let auth_generation = self.auth_generation;
-        let preferences = self.preferences.value.clone();
         self.detail.update(cx, |detail, cx| {
-            detail.set_context(
-                auth_generation,
-                login,
-                preferences,
-                configured_repo,
-                local_path,
-                cache_store,
-                cx,
-            );
             let result = update(detail, cx);
             cx.notify();
             result
@@ -203,6 +204,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.selected_pull_request = pull_request.clone();
+        self.sync_detail_context(cx);
         self.update_detail(cx, |detail, _| {
             detail.selection_state.set_pull_request(pull_request);
         });
@@ -347,8 +349,19 @@ impl AppView {
             .and_then(|repository| self.repository_state.local_path(repository))
     }
 
-    pub(crate) fn set_repository_local_path(&mut self, repository: RepoId, path: PathBuf) {
+    pub(crate) fn set_configured_repository(&mut self, repository: RepoId, cx: &mut Context<Self>) {
+        self.repository_state.select_repository(repository);
+        self.sync_detail_context(cx);
+    }
+
+    pub(crate) fn set_repository_local_path(
+        &mut self,
+        repository: RepoId,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         self.repository_state.set_local_path(repository, path);
+        self.sync_detail_context(cx);
     }
 
     pub(crate) fn spawn_in_session<T: Send + 'static>(

@@ -135,7 +135,7 @@ impl PullRequestDetailView {
         let Some(optimistic_comment) = self.review_state.append_optimistic_review_reply(
             &thread_id,
             body.clone(),
-            self.account.login.as_deref(),
+            self.context.login.as_deref(),
         ) else {
             self.review_state
                 .set_review_thread_reply_error(thread_id, "Review thread is no longer loaded");

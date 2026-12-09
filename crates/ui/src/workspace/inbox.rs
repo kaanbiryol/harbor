@@ -242,7 +242,7 @@ impl AppView {
             return;
         }
 
-        self.repository_state.select_repository(repo.clone());
+        self.set_configured_repository(repo.clone(), cx);
         self.pull_request_inbox.set_mode(mode);
         if !same_inbox {
             self.pull_request_inbox.clear_rows();
@@ -512,7 +512,7 @@ impl AppView {
         self.account.inbox_cache.clear_row_enrichment_attempts();
         self.pull_request_inbox.pull_requests = pull_requests;
         let pending = self.take_pending_pull_request(&repo);
-        self.repository_state.select_repository(repo);
+        self.set_configured_repository(repo, cx);
         self.pull_request_inbox.set_page_info(page_info.clone());
         self.update_pull_request_inbox_count(key, &page_info);
 

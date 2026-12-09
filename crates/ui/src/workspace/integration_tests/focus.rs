@@ -31,8 +31,7 @@ async fn focus_catch_up_uses_light_inbox_refresh_only(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.set_inbox_rows(vec![pull_request], cx);
@@ -64,8 +63,7 @@ async fn focus_catch_up_before_threshold_does_not_refresh(cx: &mut TestAppContex
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.sync_runtime.set_sync_state(
@@ -89,8 +87,7 @@ async fn focus_catch_up_does_not_run_needs_review_before_shared_cadence(cx: &mut
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::NeedsReview);
         view.sync_runtime.set_sync_state(

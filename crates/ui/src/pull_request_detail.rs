@@ -35,4 +35,6 @@ pub(crate) use state::{
     OverviewMarkdownState, PullRequestDetailLoadedState, RepositoryActionsTaskKind,
     SelectedPullRequestTaskKind, overview_model,
 };
-pub(crate) use view::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView};
+pub(crate) use view::{
+    DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView,
+};

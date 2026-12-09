@@ -216,6 +216,7 @@ impl AppView {
         self.selected_pull_request =
             selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
         let selected = self.selected_pull_request.clone();
+        self.sync_detail_context(cx);
         self.update_detail(cx, |view, cx| {
             view.restore_inbox_detail(selected, detail, cx)
         });

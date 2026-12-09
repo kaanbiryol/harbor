@@ -160,7 +160,7 @@ impl PullRequestDetailView {
         let input_empty = input.read(cx).value().trim().is_empty();
         let action_running = self.action_runtime.pull_request_action_kind()
             == Some(crate::actions::PullRequestActionKind::Comment);
-        let commenter = self.account.login.as_deref().unwrap_or(pr.author.as_str());
+        let commenter = self.context.login.as_deref().unwrap_or(pr.author.as_str());
 
         // The avatar lines up with the one-line box and stays there as the box grows.
         render_timeline_row_with_node_offset(

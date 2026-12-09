@@ -23,7 +23,7 @@ pub(crate) struct DiffDisplayState {
 
 impl PullRequestDetailView {
     pub(crate) fn prepare_diff_display(&mut self, cx: &mut Context<Self>) {
-        if self.preferences.value.wrap_diff_lines {
+        if self.context.preferences.wrap_diff_lines {
             self.diff_display.width_task = None;
             self.diff_display.source = None;
             self.diff_display.columns = 0;
@@ -178,7 +178,7 @@ impl PullRequestDetailView {
         previous: &AppPreferences,
         cx: &mut Context<Self>,
     ) {
-        let preferences = &self.preferences.value;
+        let preferences = &self.context.preferences;
         let wrap_changed = previous.wrap_diff_lines != preferences.wrap_diff_lines;
         let font_changed = previous.code_font_size != preferences.code_font_size;
         if wrap_changed {
@@ -188,7 +188,10 @@ impl PullRequestDetailView {
             let scroll = self.diff_list_state.logical_scroll_top();
             self.diff_list_state
                 .splice(0..self.diff_list_items.len(), self.diff_list_items.len());
-            hint_diff_row_heights(&self.diff_list_state, self.preferences.value.code_font_size);
+            hint_diff_row_heights(
+                &self.diff_list_state,
+                self.context.preferences.code_font_size,
+            );
             self.diff_list_state.scroll_to(scroll);
         }
     }
@@ -277,6 +280,7 @@ mod tests {
             });
             assert!(view.preferences.value.wrap_diff_lines);
             view.preferences.value.wrap_diff_lines = false;
+            view.sync_detail_context(cx);
             view.update_detail(cx, |detail, cx| {
                 detail.sync_diff_list_items(cx);
             });

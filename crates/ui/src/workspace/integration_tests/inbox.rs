@@ -26,8 +26,7 @@ async fn inbox_refresh_works_from_the_shortcut_status_bar_and_palette(cx: &mut T
         crate::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_with_github_api(api.clone(), window, cx);
-            view.repository_state
-                .select_repository(pull_request.repo.clone());
+            view.set_configured_repository(pull_request.repo.clone(), cx);
             view.set_inbox_rows(vec![pull_request.clone()], cx);
             view
         })
@@ -86,8 +85,7 @@ async fn refresh_shortcut_refreshes_the_open_pull_request(cx: &mut TestAppContex
         crate::bind_keys(cx);
         cx.new(|cx| {
             let mut view = AppView::new_with_github_api(api.clone(), window, cx);
-            view.repository_state
-                .select_repository(pull_request.repo.clone());
+            view.set_configured_repository(pull_request.repo.clone(), cx);
             view.set_inbox_rows(vec![pull_request], cx);
             view.pull_request_inbox.set_visible(false);
             view
@@ -132,8 +130,7 @@ async fn inbox_shows_stack_position_without_loading_stack_details(cx: &mut TestA
         cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx))
     });
     view.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(standalone.repo.clone());
+        view.set_configured_repository(standalone.repo.clone(), cx);
         view.reload_pull_request_inbox(cx);
     });
     cx.run_until_parked();
@@ -176,7 +173,7 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     enqueue_successful_detail_load(&api, &first);
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
-        view.repository_state.select_repository(first.repo.clone());
+        view.set_configured_repository(first.repo.clone(), cx);
         view.toggle_pull_request_filter(PullRequestFilterFacet::Author, first.author.clone(), cx);
     });
     cx.run_until_parked();
@@ -525,8 +522,7 @@ async fn closed_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &m
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_requests[0].repo.clone());
+        view.set_configured_repository(pull_requests[0].repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.set_inbox_rows(pull_requests.clone(), cx);
@@ -700,7 +696,7 @@ async fn jumping_to_a_graphql_page_resumes_from_the_last_successful_cursor(
 
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
-        view.repository_state.select_repository(first.repo.clone());
+        view.set_configured_repository(first.repo.clone(), cx);
         view.set_inbox_rows(vec![first], cx);
         view.pull_request_inbox
             .set_page_info(PullRequestInboxPageInfo {
@@ -755,7 +751,7 @@ async fn jumping_to_a_closed_page_requests_its_rest_page_directly(cx: &mut TestA
 
     let (view, cx) = init_workspace_service_test(cx, api.clone());
     view.update(cx, |view, cx| {
-        view.repository_state.select_repository(first.repo.clone());
+        view.set_configured_repository(first.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.set_inbox_rows(vec![first.clone()], cx);
@@ -812,8 +808,7 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(open_pull_request.repo.clone());
+        view.set_configured_repository(open_pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(
             vec![open_pull_request.clone(), second_open_pull_request.clone()],
@@ -866,8 +861,7 @@ async fn switching_inbox_mode_with_snapshot_does_not_refetch(cx: &mut TestAppCon
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(open_pull_request.repo.clone());
+        view.set_configured_repository(open_pull_request.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.set_inbox_rows(vec![closed_pull_request.clone()], cx);
@@ -988,8 +982,7 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.refresh_pull_requests(pull_request.repo.clone(), cx);
@@ -1030,8 +1023,7 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
@@ -1091,8 +1083,7 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
@@ -1124,8 +1115,7 @@ async fn visible_pull_request_row_prefetch_only_attempts_each_head_once(cx: &mut
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.prefetch_visible_pull_request_row_enrichments(0..1, cx);
@@ -1156,7 +1146,7 @@ async fn inbox_refresh_that_reorders_rows_keeps_the_selected_pull_request(cx: &m
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 
     view.update(cx, |view, cx| {
-        view.repository_state.select_repository(first.repo.clone());
+        view.set_configured_repository(first.repo.clone(), cx);
         view.set_inbox_rows(vec![first.clone(), second.clone()], cx);
         view.select_pull_request_row(1, cx);
     });

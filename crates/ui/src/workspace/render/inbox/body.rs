@@ -533,8 +533,7 @@ mod tests {
                 AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
             });
             view.update(cx, |view, cx| {
-                view.repository_state
-                    .select_repository(RepoId::new("acme", "app"));
+                view.set_configured_repository(RepoId::new("acme", "app"), cx);
                 view.pull_request_inbox.start_loading();
                 cx.notify();
             });
@@ -587,8 +586,7 @@ mod tests {
 
         view_entity.update(cx, |view, cx| {
             view.repository_state.finish_loading();
-            view.repository_state
-                .select_repository(RepoId::new("acme", "app"));
+            view.set_configured_repository(RepoId::new("acme", "app"), cx);
             view.pull_request_inbox.start_loading();
             cx.notify();
         });

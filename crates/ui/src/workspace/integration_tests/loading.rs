@@ -235,7 +235,7 @@ async fn actions_tab_loads_repository_workflows_and_runs(cx: &mut TestAppContext
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state.select_repository(repository.clone());
+        view.set_configured_repository(repository.clone(), cx);
         view.select_panel_tab(PanelTab::Actions, cx);
     });
     cx.run_until_parked();
@@ -313,7 +313,7 @@ async fn loads_more_repository_workflow_runs(cx: &mut TestAppContext) {
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state.select_repository(repository);
+        view.set_configured_repository(repository, cx);
         view.select_panel_tab(PanelTab::Actions, cx);
     });
     cx.run_until_parked();

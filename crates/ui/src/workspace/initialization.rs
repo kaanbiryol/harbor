@@ -177,6 +177,7 @@ impl AppView {
             _subscriptions: subscriptions,
         };
 
+        view.sync_detail_context(cx);
         if start_startup_tasks {
             view.ensure_sync_loop(cx);
         }
@@ -192,11 +193,13 @@ impl AppView {
         match storage {
             Ok(store) => {
                 self.repository_state.set_store(store);
+                self.sync_detail_context(cx);
                 self.status = "Loading saved workspace state…".to_string();
                 self.load_preferences(cx);
             }
             Err(error) => {
                 self.repository_state.clear_store_with_error(error);
+                self.sync_detail_context(cx);
                 self.status = "Failed to initialize repository storage".to_string();
                 self.load_github_credentials(cx);
             }

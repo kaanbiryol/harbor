@@ -39,10 +39,8 @@ const OVERVIEW_LIST_OVERDRAW: f32 = 64.0;
 /// only hears about it through [`PullRequestDetailEvent`].
 pub(crate) struct PullRequestDetailView {
     pub(crate) github_api: Arc<dyn GitHubApi>,
-    pub(crate) auth_generation: u64,
+    pub(crate) context: DetailContext,
     pub(crate) account: DetailAccount,
-    pub(crate) preferences: DetailPreferences,
-    pub(crate) repository_state: DetailRepository,
     pub(crate) workflow_log_panel: WorkflowLogPanelState,
     pub(crate) diff_display: DiffDisplayState,
     pub(crate) tasks: DetailTasks,
@@ -73,25 +71,23 @@ pub(crate) enum DetailOverlay {
     FileFilters,
 }
 
-/// What the workspace pushes into the view about the signed-in account.
+/// The session, account and repository the view works in. The workspace owns these and
+/// replaces the whole value whenever one of them changes.
 #[derive(Default)]
-pub(crate) struct DetailAccount {
+pub(crate) struct DetailContext {
+    pub(crate) auth_generation: u64,
     pub(crate) login: Option<String>,
-    pub(crate) detail_cache: PullRequestDetailCache,
-    pub(crate) changed_file_cache: ChangedFileTreeCache,
-}
-
-#[derive(Default)]
-pub(crate) struct DetailPreferences {
-    pub(crate) value: AppPreferences,
-}
-
-/// The repository facts the view needs, pushed by the workspace when they change.
-#[derive(Default)]
-pub(crate) struct DetailRepository {
+    pub(crate) preferences: AppPreferences,
     pub(crate) configured_repo: Option<RepoId>,
     pub(crate) local_path: Option<PathBuf>,
     pub(crate) cache_store: Option<SqliteStore>,
+}
+
+/// Caches that belong to the signed-in account and are dropped on sign-out.
+#[derive(Default)]
+pub(crate) struct DetailAccount {
+    pub(crate) detail_cache: PullRequestDetailCache,
+    pub(crate) changed_file_cache: ChangedFileTreeCache,
 }
 
 type PullRequestMatcher = Rc<dyn Fn(&PullRequest) -> bool>;
@@ -123,12 +119,6 @@ pub(crate) enum PullRequestDetailEvent {
 }
 
 impl EventEmitter<PullRequestDetailEvent> for PullRequestDetailView {}
-
-impl DetailRepository {
-    pub(crate) fn configured_repo(&self) -> Option<&RepoId> {
-        self.configured_repo.as_ref()
-    }
-}
 
 impl PullRequestDetailView {
     pub(crate) fn new(
@@ -225,10 +215,8 @@ impl PullRequestDetailView {
 
         Self {
             github_api,
-            auth_generation: 0,
+            context: DetailContext::default(),
             account: DetailAccount::default(),
-            preferences: DetailPreferences::default(),
-            repository_state: DetailRepository::default(),
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             diff_display: DiffDisplayState::default(),
             tasks: DetailTasks::default(),
@@ -286,34 +274,9 @@ impl PullRequestDetailView {
         cx.notify();
     }
 
-    /// Takes the session, account and repository the workspace is using. Only a change
-    /// rerenders the view.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn set_context(
-        &mut self,
-        auth_generation: u64,
-        login: Option<String>,
-        preferences: AppPreferences,
-        configured_repo: Option<RepoId>,
-        local_path: Option<PathBuf>,
-        cache_store: Option<SqliteStore>,
-        cx: &mut Context<Self>,
-    ) {
-        let changed = self.auth_generation != auth_generation
-            || self.account.login != login
-            || self.preferences.value != preferences
-            || self.repository_state.configured_repo != configured_repo
-            || self.repository_state.local_path != local_path
-            || self.repository_state.cache_store.is_some() != cache_store.is_some();
-        self.auth_generation = auth_generation;
-        self.account.login = login;
-        self.preferences.value = preferences;
-        self.repository_state.configured_repo = configured_repo;
-        self.repository_state.local_path = local_path;
-        self.repository_state.cache_store = cache_store;
-        if changed {
-            cx.notify();
-        }
+    pub(crate) fn set_context(&mut self, context: DetailContext, cx: &mut Context<Self>) {
+        self.context = context;
+        cx.notify();
     }
 
     pub(crate) fn selected_pull_request(&self) -> Option<&PullRequest> {
@@ -501,18 +464,18 @@ impl PullRequestDetailView {
     }
 
     pub(crate) fn cache_store(&self) -> Option<SqliteStore> {
-        self.repository_state.cache_store.clone()
+        self.context.cache_store.clone()
     }
 
     pub(crate) fn current_repository(&self) -> Option<&RepoId> {
-        self.repository_state.configured_repo.as_ref().or_else(|| {
+        self.context.configured_repo.as_ref().or_else(|| {
             self.selected_pull_request()
                 .map(|pull_request| &pull_request.repo)
         })
     }
 
     pub(crate) fn current_repository_local_path(&self) -> Option<&PathBuf> {
-        self.repository_state.local_path.as_ref()
+        self.context.local_path.as_ref()
     }
 
     pub(crate) fn is_overlay_open(&self, overlay: DetailOverlay) -> bool {
@@ -590,6 +553,6 @@ impl PullRequestDetailView {
 
 impl SessionEntity for PullRequestDetailView {
     fn session_generation(&self) -> u64 {
-        self.auth_generation
+        self.context.auth_generation
     }
 }

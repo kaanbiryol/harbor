@@ -97,7 +97,11 @@ impl AppView {
                 move |view, cx| {
                     match result {
                         Ok(repo_path) => {
-                            view.set_repository_local_path(repository.clone(), repo_path.clone());
+                            view.set_repository_local_path(
+                                repository.clone(),
+                                repo_path.clone(),
+                                cx,
+                            );
                             view.repository_state.clear_error();
                             view.status = format!(
                                 "Saved local checkout for {} at {}",

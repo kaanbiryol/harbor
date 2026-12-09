@@ -232,7 +232,7 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         if self.review_state.is_submitting_pending_review()
             || self.action_runtime.pull_request_action_running()
         {

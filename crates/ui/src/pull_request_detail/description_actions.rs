@@ -143,7 +143,7 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         if self
             .action_runtime
             .pull_request_description_action_running()

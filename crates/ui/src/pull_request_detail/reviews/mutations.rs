@@ -66,7 +66,7 @@ impl PullRequestDetailView {
         let handle = self.review_state.insert_optimistic_review_thread(
             range,
             body,
-            self.account.login.as_deref(),
+            self.context.login.as_deref(),
         );
         self.sync_unresolved_thread_count(cx);
         handle

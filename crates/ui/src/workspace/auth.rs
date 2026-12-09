@@ -309,6 +309,7 @@ impl AppView {
                             source,
                         };
                         view.account.login = Some(login);
+                        view.sync_detail_context(cx);
                         view.load_repository_preferences(cx);
                     }
                 }
@@ -343,6 +344,7 @@ impl AppView {
         self.pull_request_inbox.clear_rows();
         self.reset_pull_request_filters();
         self.selected_pull_request = None;
+        self.sync_detail_context(cx);
         self.update_detail(cx, |detail, cx| detail.clear_account_content(cx));
         self.inbox_ui.switcher_selection = 0;
         self.inbox_ui

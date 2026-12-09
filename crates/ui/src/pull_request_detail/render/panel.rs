@@ -151,7 +151,7 @@ impl PullRequestDetailView {
                             let visible_file_indices = self.visible_file_indices(cx);
                             render_diff_panel(
                                 DiffPanelRenderInput {
-                                    preferences: &self.preferences.value,
+                                    preferences: &self.context.preferences,
                                     display: &self.diff_display,
                                     pull_request: pr,
                                     files: self.selected.detail.files(),
@@ -195,7 +195,7 @@ impl PullRequestDetailView {
                         .into_any_element(),
                         PanelTab::Actions => render_actions_panel(
                             ActionsPanelRenderInput {
-                                repository: self.repository_state.configured_repo(),
+                                repository: self.context.configured_repo.as_ref(),
                                 pr,
                                 repository_workflows: self.repository_actions_state.workflows(),
                                 selected_repository_workflow_id: self

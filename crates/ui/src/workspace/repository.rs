@@ -15,6 +15,7 @@ impl AppView {
             if self.repository_state.error().is_none() {
                 self.repository_state
                     .clear_store_with_error("storage was not initialized");
+                self.sync_detail_context(cx);
             }
             self.set_status("Failed to initialize repository storage".to_string(), cx);
             return;
@@ -34,6 +35,7 @@ impl AppView {
                     let repository_count = load.pinned_repositories.len();
                     let last_selected_repository = load.last_selected_repository.clone();
                     view.repository_state.set_store(store);
+                    view.sync_detail_context(cx);
 
                     if !view.github_api.has_auth() {
                         view.show_github_sign_in_required(cx);
@@ -43,6 +45,7 @@ impl AppView {
                     view.apply_stored_repositories(
                         load.pinned_repositories,
                         load.repositories_with_local_paths,
+                        cx,
                     );
                     if let Some(repository) = view.repository_state.configured_repo_cloned() {
                         view.record_selected_repository(repository, cx);
@@ -70,6 +73,7 @@ impl AppView {
                 }
                 Err(error) => {
                     view.repository_state.clear_store_with_error(error.to_string());
+                    view.sync_detail_context(cx);
                     view.status = "Failed to initialize repository storage".to_string();
                 }
             },
@@ -138,10 +142,11 @@ impl AppView {
         &mut self,
         pinned_repositories: Vec<RecentRepository>,
         repositories_with_local_paths: Vec<RecentRepository>,
+        cx: &mut Context<Self>,
     ) {
         for repository in repositories_with_local_paths {
             if let Some(local_path) = repository.local_path {
-                self.set_repository_local_path(repository.id, local_path);
+                self.set_repository_local_path(repository.id, local_path, cx);
             }
         }
         for repository in pinned_repositories.into_iter().rev() {

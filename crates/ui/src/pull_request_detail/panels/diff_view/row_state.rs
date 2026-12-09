@@ -96,8 +96,8 @@ impl<'a> DiffRowRenderState<'a> {
             active_file: view.active_file_index(),
             view_entity,
             mono_font_family: frame.mono_font_family.clone(),
-            code_font_size: view.preferences.value.code_font_size,
-            wrap_lines: view.preferences.value.wrap_diff_lines,
+            code_font_size: view.context.preferences.code_font_size,
+            wrap_lines: view.context.preferences.wrap_diff_lines,
         }
     }
 }

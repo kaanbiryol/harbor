@@ -61,7 +61,7 @@ impl PullRequestDetailView {
         load: SelectedPullRequestLoad,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         if !self.selected.detail.files_load.should_load() {
             return;
         }

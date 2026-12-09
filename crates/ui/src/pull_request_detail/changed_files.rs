@@ -126,7 +126,10 @@ impl PullRequestDetailView {
             review_composer: self.review_state.review_composer_state.inline_composer(),
         });
         if sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, next_items) {
-            hint_diff_row_heights(&self.diff_list_state, self.preferences.value.code_font_size);
+            hint_diff_row_heights(
+                &self.diff_list_state,
+                self.context.preferences.code_font_size,
+            );
         }
     }
 
@@ -441,7 +444,7 @@ impl PullRequestDetailView {
 
     pub(crate) fn refresh_owned_file_filters(&mut self, cx: &mut Context<Self>) {
         let detail_key = self.selected_pull_request_detail_key();
-        let current_user_login = self.account.login.clone();
+        let current_user_login = self.context.login.clone();
         let repository_path = self.current_repository_local_path().cloned();
         let (Some(current_user_login), Some(repository_path), false) = (
             current_user_login,

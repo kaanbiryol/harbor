@@ -28,7 +28,7 @@ impl PullRequestDetailView {
     }
 
     pub(crate) fn select_commit(&mut self, sha: String, cx: &mut Context<Self>) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         let Some(pull_request) = self.selected_pull_request().cloned() else {
             return;
         };

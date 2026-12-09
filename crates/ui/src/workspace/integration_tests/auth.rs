@@ -36,8 +36,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
 
     view_entity.update(cx, |view, cx| {
         view.auth.status = GitHubAuthStatus::SignedOut;
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.set_inbox_rows(vec![pull_request], cx);
         view.update_detail(cx, |detail, _| {
             detail

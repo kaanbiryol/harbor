@@ -29,8 +29,7 @@ async fn clicking_pull_request_notification_selects_that_pull_request(cx: &mut T
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(first_pull_request.repo.clone());
+        view.set_configured_repository(first_pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(
             vec![first_pull_request.clone(), second_pull_request.clone()],
@@ -166,8 +165,7 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(current.repo.clone());
+        view.set_configured_repository(current.repo.clone(), cx);
         view.set_inbox_rows(vec![current.clone()], cx);
         view.check_involved_pull_requests(cx);
     });

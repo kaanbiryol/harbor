@@ -21,7 +21,7 @@ impl PullRequestDetailView {
             || self.selected.detail.workflows_load.should_load();
         if let Some(logs) = &self.workflow_log_panel.view {
             logs.update(cx, |logs, cx| {
-                logs.code_font_size = self.preferences.value.code_font_size;
+                logs.code_font_size = self.context.preferences.code_font_size;
                 logs.set_runs(runs, cx);
                 logs.set_runs_loading(runs_loading, cx);
             });
@@ -30,7 +30,7 @@ impl PullRequestDetailView {
         let repository = self.selected_pull_request()?.repo.clone();
         let github_api = self.github_api_for_request();
         let input = self.workflow_log_panel.search_input.clone();
-        let font_size = self.preferences.value.code_font_size;
+        let font_size = self.context.preferences.code_font_size;
         let jobs = self.selected.detail.shared_workflow_jobs();
         let chunk = self.selected.detail.log_chunk.clone();
         let logs = cx.new(|cx| {
@@ -42,11 +42,11 @@ impl PullRequestDetailView {
             logs.filter_workflow_logs(cx);
             logs
         });
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         self.workflow_log_panel.subscription = Some(cx.subscribe(
             &logs,
             move |view, _, update: &WorkflowLogUpdate, cx| {
-                if view.auth_generation != auth_generation
+                if view.context.auth_generation != auth_generation
                     || !view.selected_pull_request_matches(&key)
                 {
                     return;

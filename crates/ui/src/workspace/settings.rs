@@ -143,6 +143,7 @@ impl AppView {
     }
 
     fn apply_preferences(&mut self, previous: &AppPreferences, cx: &mut Context<Self>) {
+        self.sync_detail_context(cx);
         self.update_detail(cx, |detail, cx| {
             detail.apply_display_preferences(previous, cx)
         });

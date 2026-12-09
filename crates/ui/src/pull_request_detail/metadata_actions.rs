@@ -21,7 +21,7 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         let Some(pull_request) = self.selected_pull_request() else {
             return;
         };
@@ -121,7 +121,7 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.auth_generation;
+        let auth_generation = self.context.auth_generation;
         if self.action_runtime.pull_request_metadata_action_running() {
             self.set_status(
                 "A pull request metadata update is already running".to_string(),

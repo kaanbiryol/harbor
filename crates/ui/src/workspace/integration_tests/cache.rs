@@ -346,8 +346,7 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.update_detail(cx, |detail, _| {
@@ -405,8 +404,7 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(pull_request.repo.clone());
+        view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         let files = vec![patched_file("src/a.rs"), patched_file("src/b.rs")];
@@ -478,15 +476,13 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
 
     view_entity.update(cx, |view, cx| {
-        view.repository_state
-            .select_repository(cached_pull_request.repo.clone());
+        view.set_configured_repository(cached_pull_request.repo.clone(), cx);
         view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
         view.set_inbox_rows(vec![cached_pull_request.clone()], cx);
         mark_detail_sections_loaded(view, cx);
         view.cache_current_pull_request_inbox_snapshot(cx);
 
-        view.repository_state
-            .select_repository(RepoId::new("acme", "other"));
+        view.set_configured_repository(RepoId::new("acme", "other"), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
         view.pull_request_inbox.pull_requests.clear();

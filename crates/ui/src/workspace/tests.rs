@@ -168,7 +168,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
             login: Some("octocat".to_string()),
             source: GitHubAuthSource::GhCli,
         };
-        view.repository_state.select_repository(repository);
+        view.set_configured_repository(repository, cx);
         view.set_inbox_rows(
             (1..=500)
                 .map(|number| {
@@ -259,7 +259,7 @@ fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
             login: Some("octocat".to_string()),
             source: GitHubAuthSource::GhCli,
         };
-        view.repository_state.select_repository(repository);
+        view.set_configured_repository(repository, cx);
         let mut reviews: Vec<_> = (1..=59)
             .map(|number| {
                 let mut pull_request = pull_request();
@@ -365,7 +365,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.repository_state.select_repository(repository.clone());
+            view.set_configured_repository(repository.clone(), cx);
             view.update_detail(cx, |detail, _| {
                 detail
                     .repository_actions_state

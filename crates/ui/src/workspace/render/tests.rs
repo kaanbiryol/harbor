@@ -321,8 +321,7 @@ async fn fullscreen_repository_title_keeps_left_inset(cx: &mut TestAppContext) {
                 login: Some("octocat".to_string()),
                 source: GitHubAuthSource::GhCli,
             };
-            view.repository_state
-                .select_repository(RepoId::new("harbor", "harbor-fixtures"));
+            view.set_configured_repository(RepoId::new("harbor", "harbor-fixtures"), cx);
             cx.notify();
         });
         view
