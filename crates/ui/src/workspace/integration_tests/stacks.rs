@@ -1,15 +1,19 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{AppContext, TestAppContext, px, size, test::TestWindowExt};
 use harbor_domain::{
-    MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership, StackMergeOutcome,
+    MergeMethod, MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership,
+    StackMergeAction, StackMergeOutcome,
 };
 
 use super::{github_error, init_workspace_service_test, init_workspace_with_inbox};
 use crate::{
-    actions::{PullRequestAction, SelectStackDown, SelectStackUp},
+    actions::{PanelTab, PullRequestAction, SelectStackDown, SelectStackUp},
     test_fixtures::pull_request,
-    workspace::test_support::FakeGitHubApi,
+    workspace::{
+        AppView,
+        test_support::{FakeGitHubApi, open_workspace_window},
+    },
 };
 
 fn stack() -> PullRequestStack {
@@ -117,37 +121,97 @@ async fn stack_load_results_do_not_leak_to_another_selection(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-async fn enqueue_stack_reports_confirmation_and_background_failures(cx: &mut TestAppContext) {
-    for result in [
-        Ok(StackMergeOutcome::Enqueued),
-        Err(github_error("requires approval")),
+async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
+    cx: &mut TestAppContext,
+) {
+    for (action, result, label) in [
+        (
+            StackMergeAction::Enqueue,
+            Ok(StackMergeOutcome::Enqueued),
+            "Queue stack (2 PRs)",
+        ),
+        (
+            StackMergeAction::Enqueue,
+            Err(github_error("requires approval")),
+            "Queue stack (2 PRs)",
+        ),
+        (
+            StackMergeAction::Merge(MergeMethod::Squash),
+            Ok(StackMergeOutcome::Merged),
+            "Squash and merge stack (2 PRs)",
+        ),
     ] {
         let api = Arc::new(FakeGitHubApi::default());
         let should_fail = result.is_err();
-        api.push_stack_merge(result);
-        let (entity, cx) = init_workspace_service_test(cx, api.clone());
-        let stack = stack();
+        let mut stack = stack();
+        if matches!(action, StackMergeAction::Merge(_)) {
+            for member in &mut stack.pull_requests {
+                member.merge_capabilities.queue_state = MergeQueueState::Disabled;
+            }
+        }
         let expected_repository = stack.pull_requests[0].repo.clone();
         let expected_head_sha = stack.pull_requests[1].head_sha.clone();
-        entity.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![stack.pull_requests[0].clone()], cx);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack = Some(Arc::new(stack));
+        api.push_stack_merge(result);
+        api.push_pull_request_detail(Ok(stack.pull_requests[0].clone()));
+        let pending_stack = api.pending_stack();
+        let (entity, cx) = open_workspace_window(cx, |window, cx| {
+            let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+            view.update(cx, |view, cx| {
+                view.set_inbox_rows(vec![stack.pull_requests[0].clone()], cx);
+                view.pull_request_inbox.set_visible(false);
+                view.update_detail(cx, |detail, cx| {
+                    detail.active_tab = PanelTab::Diff;
+                    detail.refresh_selected_pull_request_metadata_only(cx);
+                });
             });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack_load.succeed();
-            });
-            view.update_detail(cx, |detail, cx| {
-                detail.run_stack_merge(cx);
-            });
-            assert!(
-                view.detail
-                    .read(cx)
-                    .action_runtime
-                    .pull_request_action_running()
-            );
+            view
         });
         cx.run_until_parked();
+        cx.refresh().unwrap();
+        cx.update(|window, _| {
+            assert_eq!(
+                window.find("merge-pull-request-stack").disabled(),
+                Some(true)
+            );
+        });
+
+        pending_stack.send(Ok(stack)).unwrap();
+        cx.run_until_parked();
+        cx.simulate_resize(size(px(420.), px(700.)));
+        cx.refresh().unwrap();
+        for _ in 0..2 {
+            cx.update(|window, cx| window.click("pull-request-stack-badge", cx));
+            cx.refresh().unwrap();
+            assert!(cx.debug_bounds("pull-request-stack-content").is_some());
+            cx.update(|window, cx| {
+                assert_ne!(
+                    window.find("merge-pull-request-stack").disabled(),
+                    Some(true)
+                );
+                window.click("close-pull-request-stack", cx);
+            });
+        }
+        cx.run_until_parked();
+        assert_eq!(
+            api.calls()
+                .iter()
+                .filter(|call| *call == "get_pull_request_stack")
+                .count(),
+            1
+        );
+        assert!(cx.debug_bounds("pull-request-stack-content").is_none());
+        cx.update(|window, cx| {
+            let button = window.find("merge-pull-request-stack");
+            assert_eq!(button.label(), Some(label));
+            assert!(button.bounds().right() <= px(420.));
+            window.click("merge-pull-request-stack", cx);
+        });
+        cx.run_until_parked();
+        cx.refresh().unwrap();
+        assert_eq!(
+            cx.debug_bounds("pull-request-merge-status").is_some(),
+            !should_fail
+        );
         assert!(
             api.calls()
                 .contains(&"merge_pull_request_stack".to_string())
@@ -158,12 +222,7 @@ async fn enqueue_stack_reports_confirmation_and_background_failures(cx: &mut Tes
         );
         assert_eq!(
             api.stack_merge_requests(),
-            vec![(
-                expected_repository,
-                8,
-                expected_head_sha,
-                harbor_domain::StackMergeAction::Enqueue
-            )]
+            vec![(expected_repository, 8, expected_head_sha, action)]
         );
         entity.read_with(cx, |view, cx| {
             assert!(
@@ -193,6 +252,7 @@ async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) 
         view.set_inbox_rows(vec![stack.pull_requests[1].clone()], cx);
         view.update_detail(cx, |detail, _| {
             detail.selected.detail.stack = Some(Arc::new(stack));
+            detail.selected.detail.stack_load.succeed();
         });
         view.update_detail(cx, |detail, cx| {
             detail.run_stack_merge(cx);

@@ -223,6 +223,13 @@ impl PullRequestDetailView {
 
         if self.selected.detail.details_load.should_load() {
             self.spawn_pull_request_metadata_loader(load.clone(), cx);
+        } else if self.selected.detail.details_load.is_finished()
+            && self.selected.detail.stack_load.should_load()
+            && self
+                .selected_pull_request()
+                .is_some_and(|pull_request| pull_request.stack.is_some())
+        {
+            self.load_selected_pull_request_stack(cx);
         }
         if self.selected.detail.files_load.should_load() {
             self.spawn_pull_request_files_loader(load.clone(), cx);

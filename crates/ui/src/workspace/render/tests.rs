@@ -346,7 +346,6 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
         MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership,
     };
     let api = Arc::new(FakeGitHubApi::default());
-    let _refresh = api.pending_stack();
     let _adjacent_detail = api.pending_detail();
     let _keyboard_detail = api.pending_detail();
     let _blocker_detail = api.pending_detail();
@@ -394,6 +393,14 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
         view
     });
     cx.refresh().expect("stack badge should render");
+    let actions = cx.debug_bounds("pull-request-header-actions").unwrap();
+    let merge = cx.debug_bounds("merge-pull-request-stack").unwrap();
+    assert!(merge.origin.x >= actions.origin.x && merge.right() <= actions.right());
+    assert_eq!(
+        cx.update(|window, _| window.find("merge-pull-request-stack").disabled()),
+        Some(true)
+    );
+
     cx.update(|window, cx| window.click("pull-request-stack-badge", cx));
     cx.refresh().expect("stack popover should render");
     let content = cx
@@ -407,8 +414,8 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
     assert!(cx.debug_bounds("stack-pr-row-50").is_some());
     assert!(cx.debug_bounds("stack-pr-row-1").is_none());
     assert_eq!(
-        cx.update(|window, _| window.find("merge-pull-request-stack").disabled()),
-        Some(true)
+        cx.update(|window, _| window.find_all("merge-pull-request-stack").len()),
+        1
     );
 
     cx.update(|window, cx| window.click("stack-navigate-up", cx));

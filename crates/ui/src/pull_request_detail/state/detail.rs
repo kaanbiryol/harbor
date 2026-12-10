@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use gpui::UniformListScrollHandle;
 use harbor_domain::{
-    CheckRun, DiffFile, FileViewedState, PullRequestCommit, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, FileViewedState, PullRequestCommit, StackMergeOutcome, WorkflowJob,
+    WorkflowRun,
 };
 
 use crate::{diff::ParsedDiff, load_status::LoadStatus};
@@ -10,6 +11,7 @@ use crate::{diff::ParsedDiff, load_status::LoadStatus};
 pub(crate) struct PullRequestDetailUiState {
     pub(crate) stack: Option<Arc<harbor_domain::PullRequestStack>>,
     pub(crate) stack_load: LoadStatus,
+    pub(crate) stack_merge_outcome: Option<StackMergeOutcome>,
     pub(crate) stack_scroll: UniformListScrollHandle,
     files: Arc<Vec<DiffFile>>,
     diffs: Arc<Vec<Option<ParsedDiff>>>,
@@ -49,6 +51,7 @@ impl PullRequestDetailUiState {
         Self {
             stack: None,
             stack_load: LoadStatus::Idle,
+            stack_merge_outcome: None,
             stack_scroll: UniformListScrollHandle::new(),
             files: Arc::new(Vec::new()),
             diffs: Arc::new(Vec::new()),
@@ -69,6 +72,7 @@ impl PullRequestDetailUiState {
     pub(crate) fn reset_for_selection(&mut self) {
         self.stack = None;
         self.stack_load.reset();
+        self.stack_merge_outcome = None;
         self.details_available = false;
         self.details_load.reset();
         self.files_load.reset();

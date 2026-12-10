@@ -49,6 +49,9 @@ impl PullRequestDetailView {
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata, cx);
                         view.selected.detail.details_load.fail(error.to_string());
+                        if view.selected.detail.stack_load.should_load() {
+                            view.load_selected_pull_request_stack(cx);
+                        }
                         view.set_status(format!("Failed to load PR #{number} details"), cx);
                     }
                 }

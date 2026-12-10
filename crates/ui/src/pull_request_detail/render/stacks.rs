@@ -14,18 +14,93 @@ use gpui::{
 };
 use harbor_domain::{
     MergeQueueState, PullRequest, PullRequestStack, PullRequestStackMembership, PullRequestState,
-    StackMemberStatus, StackMergeBlocker, pull_request_signals::merge_blocker, stack_member_status,
+    StackMemberStatus, StackMergeBlocker, StackMergeOutcome,
+    pull_request_signals::{PullRequestMergeQueueStatus, merge_blocker},
+    stack_member_status,
 };
 
-use super::header::header_chip;
+use super::header::{header_chip, render_merge_status};
 use crate::{
-    async_updates::SessionUpdateExt, icons::Octicon, pull_request_detail::PullRequestDetailView,
-    visual::color,
+    actions::PullRequestActionKind, async_updates::SessionUpdateExt, icons::Octicon,
+    pull_request_detail::PullRequestDetailView, visual::color,
 };
 
 const STACK_ROW_HEIGHT: f32 = 38.;
 
 impl PullRequestDetailView {
+    pub(super) fn render_stack_merge_control(
+        &self,
+        overview_loading: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match self.stack_merge_outcome() {
+            Some(StackMergeOutcome::Enqueued) => {
+                return render_merge_status(
+                    PullRequestMergeQueueStatus::Queued.label(),
+                    Octicon::Clock,
+                    "GitHub will merge this stack through the merge queue".into(),
+                )
+                .into_any_element();
+            }
+            Some(StackMergeOutcome::Merged) => {
+                return render_merge_status(
+                    "Merged",
+                    Octicon::Check,
+                    "This stack was merged".into(),
+                )
+                .into_any_element();
+            }
+            None => {}
+        }
+
+        let detail = &self.selected.detail;
+        let action_running = self.action_runtime.pull_request_action_running();
+        let merge_running =
+            self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Merge);
+        let stack = detail.stack.as_deref();
+        let blocker = stack.and_then(PullRequestStack::merge_blocker);
+        let count = stack.map_or(0, PullRequestStack::open_count);
+        let (action, action_tooltip) = if stack.is_some_and(PullRequestStack::uses_merge_queue) {
+            ("Queue stack", "Add the stack to the merge queue")
+        } else {
+            (
+                "Squash and merge stack",
+                "Squash and merge the stack from the bottom up",
+            )
+        };
+        let label = if count > 0 {
+            let unit = if count == 1 { "PR" } else { "PRs" };
+            format!("{action} ({count} {unit})")
+        } else {
+            "Merge stack".into()
+        };
+        let blocked = blocker.is_some() || detail.stack_load.error().is_some();
+        let tooltip = if let Some(error) = detail.stack_load.error() {
+            format!("Couldn't load the stack. Open the stack to retry. {error}")
+        } else if !detail.stack_load.is_loaded() {
+            "Checking stack merge status…".into()
+        } else if overview_loading {
+            "Loading overview…".into()
+        } else {
+            blocker.unwrap_or_else(|| action_tooltip.into())
+        };
+        Button::new("merge-pull-request-stack")
+            .debug_selector(|| "merge-pull-request-stack".to_string())
+            .label(label)
+            .small()
+            .primary()
+            .when(blocked && !action_running, |button| {
+                button.icon(Octicon::Alert)
+            })
+            .disabled(
+                overview_loading || action_running || !detail.stack_load.is_loaded() || blocked,
+            )
+            .loading(merge_running)
+            .tooltip(tooltip)
+            .on_click(cx.listener(|view, _, _, cx| view.run_stack_merge(cx)))
+            .into_any_element()
+    }
+
     pub(super) fn render_stack_badge(
         &self,
         pull_request: &PullRequest,
@@ -46,7 +121,7 @@ impl PullRequestDetailView {
                         view.set_overlay_open(DetailOverlay::Stack, *open, cx);
                         if *open {
                             view.reveal_selected_stack_pull_request(ScrollStrategy::Center);
-                            if !view.selected.detail.stack_load.is_loading() {
+                            if view.selected.detail.stack.is_none() {
                                 view.load_selected_pull_request_stack(cx);
                             }
                         }
@@ -190,7 +265,7 @@ impl PullRequestDetailView {
                 .track_scroll(&self.selected.detail.stack_scroll)
                 .w_full(),
             )
-            .child(self.render_stack_footer(stack, stack.merge_blocker_details(), cx))
+            .child(self.render_stack_footer(stack, cx))
             .into_any_element()
     }
 
@@ -296,33 +371,13 @@ impl PullRequestDetailView {
     fn render_stack_footer(
         &self,
         stack: &PullRequestStack,
-        blocker: Option<StackMergeBlocker<'_>>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let running = self.action_runtime.pull_request_action_running();
-        let label = if stack.uses_merge_queue() {
-            "Enqueue stack"
+        let blocker = if self.stack_merge_outcome().is_none() {
+            stack.merge_blocker_details()
         } else {
-            "Squash and merge stack"
+            None
         };
-        let refreshing = self.selected.detail.stack_load.is_loading();
-        let count = stack.open_count();
-        let action = if count == 1 {
-            format!("{label} (1 PR)")
-        } else {
-            format!("{label} ({count} PRs)")
-        };
-        let disabled = running || refreshing || blocker.is_some();
-        let tooltip = blocker
-            .as_ref()
-            .map(|blocker| blocker.message.clone())
-            .unwrap_or_else(|| {
-                if refreshing {
-                    "Refreshing stack status…".into()
-                } else {
-                    format!("{label} from the bottom up")
-                }
-            });
         div()
             .border_t_1()
             .border_color(color::border())
@@ -335,48 +390,26 @@ impl PullRequestDetailView {
                     .py_2()
                     .flex()
                     .items_center()
-                    .justify_between()
                     .gap_2()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .min_w_0()
-                            .gap_2()
-                            .child(
-                                Icon::new(Octicon::GitBranch)
-                                    .xsmall()
-                                    .flex_none()
-                                    .text_color(color::text_muted()),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(color::text_muted())
-                                    .child("Base"),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(color::text_secondary())
-                                    .child(stack.base_ref.clone()),
-                            ),
-                    )
-                    .child(
-                        Button::new("merge-pull-request-stack")
-                            .label(action)
+                        Icon::new(Octicon::GitBranch)
                             .xsmall()
                             .flex_none()
-                            .when(disabled, |button| button.ghost())
-                            .when(!disabled, |button| button.primary())
-                            .disabled(disabled)
-                            .loading(running)
-                            .tooltip(tooltip)
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.run_stack_merge(cx);
-                            })),
+                            .text_color(color::text_muted()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child("Base"),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(color::text_secondary())
+                            .child(stack.base_ref.clone()),
                     ),
             )
     }

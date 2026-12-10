@@ -60,7 +60,7 @@ impl PullRequestDetailView {
                 bypass_requirements,
             } => {
                 if pr.stack.is_some() {
-                    return Err("Open the stack controls to merge stacked pull requests".into());
+                    return Err("Use the stack merge action in the pull request header".into());
                 }
                 let blocker = if bypass_requirements {
                     merge_without_requirements_blocker(pr)
@@ -88,7 +88,7 @@ impl PullRequestDetailView {
             }
             PullRequestAction::MergeWhenReady => {
                 if pr.stack.is_some() {
-                    return Err("Open the stack controls to enqueue this stack".into());
+                    return Err("Use the stack merge action in the pull request header".into());
                 }
                 if let Some(blocker) = merge_when_ready_blocker(pr) {
                     return Err(blocker.message(pr.number));

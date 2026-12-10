@@ -8,7 +8,8 @@ use crate::gpui_component::{
 use std::time::Duration;
 
 use gpui::{
-    Anchor, ClipboardItem, Context, Div, IntoElement, SharedString, Stateful, Task, div, prelude::*,
+    Anchor, AnyElement, ClipboardItem, Context, Div, IntoElement, SharedString, Stateful, Task,
+    div, prelude::*, px,
 };
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
@@ -52,6 +53,7 @@ impl PullRequestDetailView {
                     .items_start()
                     .justify_between()
                     .gap_3()
+                    .when(pr.stack.is_some(), |row| row.flex_wrap())
                     .child(self.render_header_title(pr, cx))
                     .child(self.render_header_actions(pr, overview_loading, cx)),
             )
@@ -83,6 +85,7 @@ impl PullRequestDetailView {
         div()
             .flex_1()
             .min_w_0()
+            .when(pr.stack.is_some(), |title| title.min_w(px(140.)))
             .flex()
             .items_center()
             .gap_2()
@@ -221,9 +224,16 @@ impl PullRequestDetailView {
                 pull_request_action_running,
             )
         });
+        let merge_control = if let Some(plan) = &merge_plan {
+            self.render_merge_control(pr, plan, overview_loading, cx)
+        } else {
+            self.render_stack_merge_control(overview_loading, cx)
+        };
         div()
             .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
+            .max_w_full()
+            .ml_auto()
             .flex()
             .flex_wrap()
             .items_center()
@@ -248,9 +258,7 @@ impl PullRequestDetailView {
                         );
                     })),
             )
-            .when_some(merge_plan.as_ref(), |actions, plan| {
-                actions.child(self.render_merge_control(pr, plan, overview_loading, cx))
-            })
+            .child(merge_control)
             .child(
                 Button::new("pull-request-more-actions")
                     .accessibility_label("More actions")
@@ -313,7 +321,7 @@ impl PullRequestDetailView {
         plan: &MergeActionPlan,
         overview_loading: bool,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         if let MergeControl::QueueStatus(status) = plan.control {
             return render_merge_status(
                 status.label(),
@@ -392,7 +400,7 @@ impl PullRequestDetailView {
     }
 }
 
-fn render_merge_status(
+pub(super) fn render_merge_status(
     label: &'static str,
     icon: Octicon,
     tooltip: SharedString,
