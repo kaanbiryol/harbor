@@ -15,7 +15,8 @@ use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestState,
     pull_request_signals::{
-        MergeActionPlan, MergeControl, merge_action_plan, review_action_blocker,
+        MergeActionPlan, MergeControl, PullRequestMergeQueueStatus, merge_action_plan,
+        review_action_blocker,
     },
 };
 
@@ -253,17 +254,7 @@ impl PullRequestDetailView {
         } else {
             self.render_stack_merge_control(overview_loading, cx)
         };
-        let queue_removal = self.merge_queue_removal_target().and_then(|_| {
-            let detail_key = self.selected_pull_request_detail_key()?;
-            let label = if pr.stack.is_some() {
-                "Remove stack from queue"
-            } else {
-                "Remove from queue"
-            };
-            Some((detail_key, label, cx.entity().downgrade()))
-        });
-        let queue_removal_disabled =
-            pull_request_action_running || self.selected.detail.stack_load.is_loading();
+        let queue_removal = self.merge_queue_removal_item_builder(cx);
         let convert_to_draft = (pr.state == PullRequestState::Open && !pr.is_draft)
             .then(|| self.selected_pull_request_detail_key())
             .flatten();
@@ -349,22 +340,8 @@ impl PullRequestDetailView {
                             }
                         }
 
-                        if let Some((detail_key, label, view)) = queue_removal.clone() {
-                            menu = menu.separator().item(
-                                PopupMenuItem::new(label)
-                                    .disabled(queue_removal_disabled)
-                                    .on_click(move |_, _, cx| {
-                                        view.update_or_log(
-                                            cx,
-                                            "failed to remove from merge queue",
-                                            |view, cx| {
-                                                if view.selected_pull_request_matches(&detail_key) {
-                                                    view.remove_from_merge_queue(cx);
-                                                }
-                                            },
-                                        );
-                                    }),
-                            );
+                        if let Some(build_item) = &queue_removal {
+                            menu = menu.separator().item(build_item());
                         }
 
                         if let Some(detail_key) = convert_to_draft.clone() {
@@ -406,6 +383,9 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let MergeControl::QueueStatus(status) = plan.control {
+            if status == PullRequestMergeQueueStatus::Queued {
+                return self.render_queued_merge_control(status.description(), cx);
+            }
             return render_merge_status(
                 status.label(),
                 Octicon::Clock,
@@ -477,6 +457,59 @@ impl PullRequestDetailView {
                 view.run_pull_request_action(action.clone(), window, cx);
             }))
             .into_any_element()
+    }
+
+    pub(super) fn render_queued_merge_control(
+        &self,
+        tooltip: &'static str,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let label = PullRequestMergeQueueStatus::Queued.label();
+        let Some(build_item) = self.merge_queue_removal_item_builder(cx) else {
+            return render_merge_status(label, Octicon::Clock, tooltip.into()).into_any_element();
+        };
+
+        Button::new("pull-request-merge-queue")
+            .debug_selector(|| "pull-request-merge-status".to_string())
+            .label(label)
+            .icon(Octicon::Clock)
+            .dropdown_caret(true)
+            .small()
+            .outline()
+            .tooltip(tooltip)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| menu.item(build_item()))
+            .into_any_element()
+    }
+
+    fn merge_queue_removal_item_builder(
+        &self,
+        cx: &Context<Self>,
+    ) -> Option<impl Fn() -> PopupMenuItem + use<>> {
+        self.merge_queue_removal_target()?;
+        let selected = self.selected_pull_request()?;
+        let detail_key = self.selected_pull_request_detail_key()?;
+        let label = if selected.stack.is_some() {
+            "Remove stack from queue"
+        } else {
+            "Remove from queue"
+        };
+        let disabled = self.action_runtime.pull_request_action_running()
+            || self.selected.detail.stack_load.is_loading();
+        let view = cx.entity().downgrade();
+
+        Some(move || {
+            let detail_key = detail_key.clone();
+            let view = view.clone();
+            PopupMenuItem::new(label)
+                .disabled(disabled)
+                .on_click(move |_, _, cx| {
+                    view.update_or_log(cx, "failed to remove from merge queue", |view, cx| {
+                        if view.selected_pull_request_matches(&detail_key) {
+                            view.remove_from_merge_queue(cx);
+                        }
+                    });
+                })
+        })
     }
 }
 

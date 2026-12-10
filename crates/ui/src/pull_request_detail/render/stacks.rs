@@ -14,8 +14,7 @@ use gpui::{
 };
 use harbor_domain::{
     MergeQueueState, PullRequest, PullRequestStack, PullRequestStackMembership, PullRequestState,
-    StackMemberStatus, StackMergeBlocker, StackMergeOutcome,
-    pull_request_signals::{PullRequestMergeQueueStatus, merge_blocker},
+    StackMemberStatus, StackMergeBlocker, StackMergeOutcome, pull_request_signals::merge_blocker,
     stack_member_status,
 };
 
@@ -35,12 +34,10 @@ impl PullRequestDetailView {
     ) -> AnyElement {
         match self.stack_merge_outcome() {
             Some(StackMergeOutcome::Enqueued) => {
-                return render_merge_status(
-                    PullRequestMergeQueueStatus::Queued.label(),
-                    Octicon::Clock,
-                    "GitHub will merge this stack through the merge queue".into(),
-                )
-                .into_any_element();
+                return self.render_queued_merge_control(
+                    "GitHub will merge this stack through the merge queue",
+                    cx,
+                );
             }
             Some(StackMergeOutcome::Merged) => {
                 return render_merge_status(

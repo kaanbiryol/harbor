@@ -354,10 +354,15 @@ async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext)
 
         for should_fail in [true, false] {
             cx.update(|window, cx| {
-                window.click("pull-request-more-actions", cx);
-                for _ in 0..3 {
-                    window.press("down", cx);
-                }
+                assert_eq!(
+                    window.find("pull-request-merge-queue").label(),
+                    Some("Queued to merge")
+                );
+                window.click("pull-request-merge-queue", cx);
+            });
+            assert_eq!(api.mutations().len(), usize::from(!should_fail));
+            cx.update(|window, cx| {
+                window.press("down", cx);
                 window.press("enter", cx);
             });
             cx.run_until_parked();
