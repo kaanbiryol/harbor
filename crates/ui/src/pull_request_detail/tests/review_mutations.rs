@@ -339,6 +339,32 @@ async fn comment_edit_saves_the_new_body_and_closes_the_editor(cx: &mut TestAppC
 }
 
 #[gpui::test]
+async fn saved_comment_edit_leaves_a_reply_opened_meanwhile(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let save = api.pending_update_review_comment();
+    enqueue_review_data(&api, vec![thread.clone()]);
+
+    submit_comment_edit(&view, &thread.comments[0], "Reworded.", cx);
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread.id.clone(), window, cx);
+    });
+    save.send(Ok(())).expect("the save is still waiting");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail
+                .review_state
+                .review_composer_state
+                .active_thread_reply(),
+            Some(thread.id.as_str())
+        );
+    });
+}
+
+#[gpui::test]
 async fn failed_comment_edit_keeps_the_editor_open_with_the_error(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);

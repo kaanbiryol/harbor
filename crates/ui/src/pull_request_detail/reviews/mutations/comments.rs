@@ -157,8 +157,15 @@ impl PullRequestDetailView {
                             {
                                 comment.body = body;
                             }
-                            view.review_state.review_composer_state.clear();
-                            view.review_state.clear_review_comment_edit_error();
+                            // The reader may have opened another composer while this saved.
+                            if view
+                                .review_state
+                                .review_composer_state
+                                .take_active_comment_edit_if(|active_id| active_id == comment_id)
+                                .is_some()
+                            {
+                                view.review_state.clear_review_comment_edit_error();
+                            }
                         }
                     }
                     Err(error) => {

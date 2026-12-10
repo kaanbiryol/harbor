@@ -449,6 +449,12 @@ impl FakeGitHubApi {
         push_result(&self.update_comment_results, result);
     }
 
+    pub(crate) fn pending_update_review_comment(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<()>> {
+        push_pending_result(&self.update_comment_results)
+    }
+
     pub(crate) fn push_delete_review_comment(&self, result: Result<()>) {
         push_result(&self.delete_comment_results, result);
     }
