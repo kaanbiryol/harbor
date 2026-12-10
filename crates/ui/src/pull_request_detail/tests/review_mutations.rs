@@ -1015,6 +1015,33 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn merge_confirmed_after_the_selection_moved_merges_nothing(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
+    let mut other = mergeable_pull_request();
+    other.number = 8;
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(mergeable_pull_request()));
+        let target = detail
+            .selected_pull_request_detail_key()
+            .expect("a pull request is open");
+        detail.set_pull_request(Some(other));
+        detail.merge_confirmed_pull_request(&target, window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|error| error.contains("Did not merge"))
+    );
+}
+
+#[gpui::test]
 async fn merge_is_blocked_while_threads_are_unresolved(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_view(cx, api.clone());

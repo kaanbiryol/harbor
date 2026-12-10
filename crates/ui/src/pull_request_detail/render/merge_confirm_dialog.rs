@@ -8,7 +8,7 @@ use crate::{
     actions::{ConfirmMergePullRequest, MergePullRequest},
     icons::Octicon,
     palette::{palette_dialog, render_palette_hints, render_palette_title},
-    pull_request_detail::PullRequestDetailView,
+    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
     visual::color,
 };
 
@@ -27,15 +27,17 @@ impl PullRequestDetailView {
         }
         let title = format!("Squash and merge #{}?", pr.number);
         let pull_request_title = pr.title.clone();
+        let target = PullRequestDetailCacheKey::for_pull_request(pr);
         let view = cx.entity().clone();
 
         window.open_dialog(cx, move |dialog, _, _| {
             palette_dialog(dialog, 520.)
                 .on_ok({
                     let view = view.clone();
+                    let target = target.clone();
                     move |_, window, cx| {
                         view.update(cx, |view, cx| {
-                            view.merge_pr(&MergePullRequest, window, cx);
+                            view.merge_confirmed_pull_request(&target, window, cx);
                         });
                         true
                     }
@@ -75,10 +77,13 @@ impl PullRequestDetailView {
                                         .primary()
                                         .on_click({
                                             let view = view.clone();
+                                            let target = target.clone();
                                             move |_, window, cx| {
                                                 window.close_dialog(cx);
                                                 view.update(cx, |view, cx| {
-                                                    view.merge_pr(&MergePullRequest, window, cx);
+                                                    view.merge_confirmed_pull_request(
+                                                        &target, window, cx,
+                                                    );
                                                 });
                                             }
                                         }),
@@ -86,5 +91,23 @@ impl PullRequestDetailView {
                         ),
                 )
         });
+    }
+
+    /// The dialog names the pull request it opened for; another one may be open by the time
+    /// it is confirmed.
+    pub(in crate::pull_request_detail) fn merge_confirmed_pull_request(
+        &mut self,
+        target: &PullRequestDetailCacheKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selected_pull_request_matches(target) {
+            self.report_error(
+                "Did not merge: a different pull request is open now".to_string(),
+                cx,
+            );
+            return;
+        }
+        self.merge_pr(&MergePullRequest, window, cx);
     }
 }

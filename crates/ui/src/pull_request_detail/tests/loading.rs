@@ -128,6 +128,59 @@ async fn cached_logs_of_an_earlier_attempt_load_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn rerun_of_the_selected_run_keeps_it_selected(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = workflow_run();
+    let mut second = workflow_run();
+    second.id = 43;
+    api.push_workflow_runs(Ok(vec![first.clone(), second.clone()]));
+    for _ in 0..8 {
+        api.push_workflow_jobs(Ok(Vec::new()));
+    }
+    for _ in 0..3 {
+        api.push_workflow_logs(Ok("log line".to_string()));
+    }
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+    view_entity.update(cx, |detail, cx| {
+        let logs = detail
+            .ensure_workflow_log_view(cx)
+            .expect("the logs view is open");
+        logs.update(cx, |logs, cx| {
+            logs.select_workflow_log_section(43, None, cx)
+        });
+    });
+    cx.run_until_parked();
+
+    let mut rerun = second;
+    rerun.run_attempt = Some(2);
+    api.push_workflow_runs(Ok(vec![first, rerun]));
+    view_entity.update(cx, |detail, cx| {
+        detail.run_scheduled_panel_sync(SyncTarget::SelectedPullRequestWorkflows, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| {
+        let logs = detail
+            .ensure_workflow_log_view(cx)
+            .expect("the logs view is open");
+        logs.read_with(cx, |logs, _| {
+            assert_eq!(logs.state.selected_run, Some(43));
+            assert_eq!(
+                logs.state
+                    .chunk()
+                    .map(|chunk| (chunk.run_id, chunk.run_attempt)),
+                Some((43, Some(2)))
+            );
+        });
+    });
+}
+
+#[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
