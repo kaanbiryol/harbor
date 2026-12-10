@@ -1083,6 +1083,43 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
 }
 
 #[gpui::test]
+async fn failed_inbox_refresh_keeps_the_open_pull_request_s_details(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    api.push_light_pull_requests(Err(github_error("refresh failed")));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request.repo.clone(), cx);
+        view.pull_request_inbox
+            .set_mode(PullRequestInboxMode::Closed);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
+        view.select_pull_request_row(0, cx);
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.apply_details_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail.selected.detail.files_load.succeed();
+        });
+        view.refresh_pull_requests(pull_request.repo, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, cx| {
+        assert!(view.pull_request_inbox.load.error().is_some());
+        assert!(view.detail.read(cx).selected.detail.details_ready());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected
+                .detail
+                .files_load
+                .is_finished()
+        );
+    });
+}
+
+#[gpui::test]
 async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let mut pull_request = pull_request();

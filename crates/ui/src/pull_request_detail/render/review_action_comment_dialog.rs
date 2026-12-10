@@ -28,8 +28,14 @@ impl PullRequestDetailView {
             let Some(target) = state.review_action_comment.target else {
                 return dialog;
             };
-            let title = match state.selected_pull_request() {
-                Some(pr) => format!("{} · #{}", target.title(), pr.number),
+            let title = match &state.review_action_comment.pull_request {
+                Some(pull_request) => {
+                    format!(
+                        "{} · #{}",
+                        target.title(),
+                        pull_request.pull_request().number
+                    )
+                }
                 None => target.title().to_string(),
             };
             let icon = match target {

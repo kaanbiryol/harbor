@@ -16,7 +16,9 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
+    pull_request_detail::{
+        PullRequestDetailCacheKey, PullRequestDetailView, ReviewActionCommentTarget,
+    },
 };
 
 impl PullRequestDetailView {
@@ -297,6 +299,9 @@ impl PullRequestDetailView {
     ) {
         self.close_transient_ui(cx);
         self.review_action_comment.target = Some(target);
+        self.review_action_comment.pull_request = self
+            .selected_pull_request()
+            .map(PullRequestDetailCacheKey::for_pull_request);
         self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.set_placeholder(target.placeholder(), window, cx);
@@ -321,10 +326,41 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = self.review_action_comment.target else {
+        let (Some(target), Some(opened_for)) = (
+            self.review_action_comment.target,
+            self.review_action_comment.pull_request.clone(),
+        ) else {
             self.set_status("No review action comment to submit".to_string(), cx);
             return;
         };
+        let number = opened_for.pull_request().number;
+        if !self
+            .selected_pull_request()
+            .is_some_and(|pull_request| pull_request.reference() == *opened_for.pull_request())
+        {
+            self.review_action_comment.target = None;
+            window.close_dialog(cx);
+            self.report_error(
+                format!("Did not submit: PR #{number} is no longer open"),
+                cx,
+            );
+            return;
+        }
+        // The approval names the head, so approve commits pushed meanwhile only when asked again.
+        if target == ReviewActionCommentTarget::Approve
+            && !self.selected_pull_request_matches(&opened_for)
+        {
+            self.review_action_comment.pull_request = self
+                .selected_pull_request()
+                .map(PullRequestDetailCacheKey::for_pull_request);
+            self.report_error(
+                format!(
+                    "Did not approve: PR #{number} has new commits since you opened this dialog. Approve again to approve them."
+                ),
+                cx,
+            );
+            return;
+        }
         // The action would be refused, so keep the dialog and its text for a retry.
         if self.action_runtime.pull_request_action_running() {
             self.set_status("A pull request action is already running".to_string(), cx);

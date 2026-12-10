@@ -172,10 +172,6 @@ impl AppView {
             }
             Err(error) => {
                 let mut status = pull_request_inbox_failed_status(&repo, mode);
-                if mode != PullRequestInboxMode::Open || !self.has_selected_pull_request() {
-                    self.update_detail(cx, |detail, _| detail.clear_detail_loaded_state());
-                }
-
                 self.pull_request_inbox.load.fail(error.to_string());
                 if !self.pull_request_inbox.pull_requests.is_empty() {
                     status = format!("{status}; showing existing data");

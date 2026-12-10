@@ -341,6 +341,42 @@ async fn comment_edit_saves_the_new_body_and_closes_the_editor(cx: &mut TestAppC
 }
 
 #[gpui::test]
+async fn thread_reply_draft_survives_a_new_head(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let mut pushed = pull_request();
+    pushed.head_sha = "new-head".to_string();
+    api.push_pull_request_detail(Ok(pushed));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread.id.clone(), window, cx);
+        detail
+            .review_state
+            .review_composer_state
+            .thread_reply_input
+            .update(cx, |input, cx| input.set_value("draft", window, cx));
+        detail.refresh_selected_pull_request_metadata_only(cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, cx| {
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.head_sha.as_str()),
+            Some("new-head")
+        );
+        let composer = &detail.review_state.review_composer_state;
+        assert_eq!(composer.active_thread_reply(), Some(thread.id.as_str()));
+        assert_eq!(
+            composer.thread_reply_input.read(cx).value().as_ref(),
+            "draft"
+        );
+    });
+}
+
+#[gpui::test]
 async fn saved_comment_edit_leaves_a_reply_opened_meanwhile(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);

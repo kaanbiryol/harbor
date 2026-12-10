@@ -5,6 +5,7 @@ use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabil
 
 use crate::{
     actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
+    pull_request_detail::ReviewActionCommentTarget,
     test_fixtures::{pull_request, pull_request_numbered, workflow_run},
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
@@ -491,6 +492,56 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
     assert_eq!(
         api.mutations(),
         vec!["create_pull_request_comment(7, \"Looks ready to me.\")"]
+    );
+}
+
+#[gpui::test]
+async fn approve_dialog_over_a_new_head_asks_to_approve_again(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut pushed = pull_request();
+    pushed.head_sha = "new-head".to_string();
+    api.push_pull_request_detail(Ok(pushed));
+    api.push_approve_pull_request(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+        detail
+            .review_action_comment
+            .input
+            .update(cx, |input, cx| input.set_value("Looks good", window, cx));
+        detail.refresh_selected_pull_request_metadata_only(cx);
+    });
+    cx.run_until_parked();
+    view.update_in(cx, |detail, window, cx| {
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|error| error.contains("new commits"))
+    );
+    view.read_with(cx, |detail, cx| {
+        assert!(detail.has_transient_ui());
+        assert_eq!(
+            detail.review_action_comment.input.read(cx).value().as_ref(),
+            "Looks good"
+        );
+    });
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        api.mutations(),
+        vec!["approve_pull_request(7, \"new-head\", Some(\"Looks good\"))"]
     );
 }
 

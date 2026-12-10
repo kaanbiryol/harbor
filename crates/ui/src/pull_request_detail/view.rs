@@ -292,6 +292,7 @@ impl PullRequestDetailView {
             pull_request: None,
             active_tab: PanelTab::Overview,
             review_action_comment: ReviewActionCommentDialogState {
+                pull_request: None,
                 target: None,
                 input: review_action_comment_input,
             },

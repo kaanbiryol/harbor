@@ -7,7 +7,7 @@ use harbor_sync::SyncTarget;
 use crate::{
     actions::PanelTab,
     diff::parse_files,
-    pull_request_detail::{PendingReviewSession, ReviewActionCommentTarget, panels::DiffListItem},
+    pull_request_detail::{PendingReviewSession, panels::DiffListItem},
     test_fixtures::{diff_file, patched_diff_file, pull_request},
     workspace::{AppView, PullRequestInboxMode, test_support::FakeGitHubApi},
 };
@@ -101,15 +101,12 @@ async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppC
         view.sync_runtime
             .mark_success(SyncTarget::SelectedPullRequestChecks);
         view.sync_runtime.mark_success(SyncTarget::ActiveInbox);
-        view.update_detail(cx, |detail, _| {
-            detail.review_action_comment.target = Some(ReviewActionCommentTarget::Approve);
-        });
 
         assert!(view.update_detail(cx, |detail, cx| {
             detail.restore_selected_pull_request_detail_snapshot(cx)
         }));
     });
-    view.read_with(cx, |view, cx| {
+    view.read_with(cx, |view, _| {
         assert!(
             view.sync_runtime
                 .sync_state(SyncTarget::SelectedPullRequestChecks)
@@ -120,7 +117,6 @@ async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppC
                 .sync_state(SyncTarget::ActiveInbox)
                 .is_some()
         );
-        assert_eq!(view.detail.read(cx).review_action_comment.target, None);
     });
 }
 

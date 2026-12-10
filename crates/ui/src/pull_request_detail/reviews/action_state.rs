@@ -3,7 +3,7 @@ use harbor_domain::ReactionContent;
 
 use crate::gpui_component::input::TextareaState;
 
-use crate::pull_request_detail::ReviewRuntimeState;
+use crate::pull_request_detail::{PullRequestDetailCacheKey, ReviewRuntimeState};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ReviewCommentSubmission {
@@ -225,17 +225,27 @@ impl ReviewRuntimeState {
         self.review_comment_edit_error = None;
     }
 
-    /// Clears error and composer state for a new selection. Keeps the review data
-    /// generation and the composer entity so late results stay detectable as stale.
+    /// Closes a line selection or inline comment and its error. See
+    /// `ReviewComposerState::clear_line_anchored`.
+    pub(crate) fn clear_line_anchored_composer(&mut self) {
+        self.review_composer_state.clear_line_anchored();
+        self.review_comment_error = None;
+    }
+
+    /// Clears errors and the line-anchored composer for a new selection or head. A thread
+    /// reply or comment edit keeps its draft: it shows only next to its own thread or comment,
+    /// so it returns with its pull request. Keeps the review data generation and the composer
+    /// entity so late results stay detectable as stale.
     pub(crate) fn reset_for_selection(&mut self) {
         self.pending_review_error = None;
-        self.clear_composer();
+        self.clear_line_anchored_composer();
     }
 
     /// Forgets the requests in flight for an account that signed out. Their results are
     /// dropped with the session, so nothing else would clear these markers.
     pub(crate) fn reset_for_account(&mut self) {
-        self.reset_for_selection();
+        self.pending_review_error = None;
+        self.clear_composer();
         self.is_submitting_review_comment = false;
         self.is_submitting_review_comment_edit = false;
         self.is_submitting_pending_review = false;
@@ -292,5 +302,8 @@ impl ReviewActionCommentTarget {
 
 pub(crate) struct ReviewActionCommentDialogState {
     pub(crate) target: Option<ReviewActionCommentTarget>,
+    /// The pull request and head the dialog was opened for. Selection resets keep the dialog,
+    /// so its submit checks this against what is open.
+    pub(crate) pull_request: Option<PullRequestDetailCacheKey>,
     pub(crate) input: Entity<TextareaState>,
 }
