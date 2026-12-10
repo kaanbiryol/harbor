@@ -54,8 +54,10 @@ impl PullRequestDetailView {
             return;
         }
         // Reopen the composer so the user can retry without retyping the comment.
+        // Its lines belong to the pull request's diff, not to a commit's.
         let composer_state = &self.review_state.review_composer_state;
-        if composer_state.can_reopen(&composer_state.comment_input, &rollback.body, cx)
+        if !self.showing_commit_diff()
+            && composer_state.can_reopen(&composer_state.comment_input, &rollback.body, cx)
             && let Some(line_selection) = rollback.line_selection
         {
             self.review_state

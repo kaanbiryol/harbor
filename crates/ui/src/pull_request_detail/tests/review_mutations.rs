@@ -702,6 +702,31 @@ async fn failed_review_comment_leaves_a_reply_opened_meanwhile(cx: &mut TestAppC
 }
 
 #[gpui::test]
+async fn failed_review_comment_stays_closed_over_a_commit_diff(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_create_pull_request_review_comment(Err(github_error("comment rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+        detail.select_commit("commit-sha".to_string(), cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(detail.showing_commit_diff());
+        assert!(
+            detail
+                .review_state
+                .review_composer_state
+                .inline_composer()
+                .is_none()
+        );
+    });
+}
+
+#[gpui::test]
 async fn failed_review_comment_is_removed_and_reopens_the_composer(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());

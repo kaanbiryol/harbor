@@ -159,6 +159,7 @@ impl PullRequestDetailView {
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
+        let sent_from = detail_key.clone();
         self.spawn_in_window_for_pull_request(
             detail_key,
             "failed to update pull request action state",
@@ -207,7 +208,7 @@ impl PullRequestDetailView {
                 };
                 (request, result)
             },
-            |view, (request, result), is_still_selected, window, cx| match result {
+            move |view, (request, result), is_still_selected, window, cx| match result {
                 Ok(()) => {
                     let status = request.success_status();
                     view.action_runtime.finish_pull_request_action();
@@ -243,7 +244,7 @@ impl PullRequestDetailView {
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
                     view.action_runtime.finish_pull_request_action();
-                    view.restore_unposted_text(&request, window, cx);
+                    view.restore_unposted_text(&request, sent_from, window, cx);
                     view.report_error(message, cx);
                 }
             },
@@ -255,9 +256,11 @@ impl PullRequestDetailView {
 
     /// Puts text that failed to post back where it was typed, while its pull request is open
     /// and nothing has taken that place since.
+    /// `sent_from` is the pull request and head the request was sent from.
     fn restore_unposted_text(
         &mut self,
         request: &PullRequestActionRequest,
+        sent_from: PullRequestDetailCacheKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -277,34 +280,23 @@ impl PullRequestDetailView {
                 }
             }
             PullRequestActionRequest::Approve {
-                pull_request,
-                head_sha,
-                body: Some(body),
+                body: Some(body), ..
             } => self.reopen_review_action_comment_dialog(
                 ReviewActionCommentTarget::Approve,
-                PullRequestDetailCacheKey::new(pull_request.clone(), head_sha.clone()),
+                sent_from,
                 body.clone(),
                 window,
                 cx,
             ),
-            // A change request names no head, so the open one serves.
             PullRequestActionRequest::RequestChanges {
-                pull_request,
-                body: Some(body),
-            } => {
-                if let Some(opened_for) = self
-                    .selected_pull_request_detail_key()
-                    .filter(|key| key.pull_request() == pull_request)
-                {
-                    self.reopen_review_action_comment_dialog(
-                        ReviewActionCommentTarget::RequestChanges,
-                        opened_for,
-                        body.clone(),
-                        window,
-                        cx,
-                    );
-                }
-            }
+                body: Some(body), ..
+            } => self.reopen_review_action_comment_dialog(
+                ReviewActionCommentTarget::RequestChanges,
+                sent_from,
+                body.clone(),
+                window,
+                cx,
+            ),
             _ => {}
         }
     }
