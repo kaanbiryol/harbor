@@ -1120,6 +1120,30 @@ async fn failed_inbox_refresh_keeps_the_open_pull_request_s_details(cx: &mut Tes
 }
 
 #[gpui::test]
+async fn failed_refresh_of_an_empty_inbox_keeps_a_pull_request_opened_elsewhere(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let pull_request = pull_request();
+    api.push_open_pull_requests(Err(github_error("refresh failed")));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request.repo.clone(), cx);
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.set_inbox_rows(Vec::new(), cx);
+        view.open_pull_request_value(pull_request.clone(), cx);
+        view.refresh_pull_requests(pull_request.repo.clone(), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert!(view.pull_request_inbox.load.error().is_some());
+        assert!(view.is_pull_request_open());
+    });
+}
+
+#[gpui::test]
 async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let mut pull_request = pull_request();

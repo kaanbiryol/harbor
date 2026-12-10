@@ -176,7 +176,11 @@ impl AppView {
                 if !self.pull_request_inbox.pull_requests.is_empty() {
                     status = format!("{status}; showing existing data");
                 } else {
-                    self.change_selection(SelectionChange::Clear, cx);
+                    // A pull request opened from search, a link or a notification stays open,
+                    // as on a successful refresh.
+                    if !self.is_pull_request_open() {
+                        self.change_selection(SelectionChange::Clear, cx);
+                    }
                     self.inbox_ui
                         .list_scroll
                         .scroll_to_item(0, ScrollStrategy::Top);
