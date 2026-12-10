@@ -135,8 +135,10 @@ impl PullRequestDetailView {
             applied_any = true;
         }
 
+        // The stored runs may be older than the pull request's summary, so they do not
+        // replace it.
         if let Some(check_runs) = cached.check_runs.filter(|_| unfilled.check_runs) {
-            self.apply_check_runs(check_runs, cx);
+            self.selected.detail.replace_check_runs(check_runs);
             applied_any = true;
         }
 
@@ -212,6 +214,35 @@ mod tests {
 
         assert_eq!(reports.status(), "Showing cached PR #7 details");
         assert!(api.calls().is_empty());
+    }
+
+    #[gpui::test]
+    async fn stored_checks_leave_the_pull_request_summary_alone(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api);
+        let mut current = pull_request();
+        current.checks_summary.passed = 1;
+        current.checks_summary.total = 1;
+        let summary = current.checks_summary;
+
+        view.update(cx, |detail, cx| {
+            detail.set_pull_request(Some(current));
+            detail.apply_stored_pull_request_detail(
+                CachedSelectedPullRequestDetail {
+                    check_runs: Some(vec![check_run(CheckStatus::InProgress, None)]),
+                    ..Default::default()
+                },
+                7,
+                cx,
+            );
+
+            assert_eq!(
+                detail
+                    .selected_pull_request()
+                    .map(|pull_request| pull_request.checks_summary),
+                Some(summary)
+            );
+        });
     }
 
     #[gpui::test]

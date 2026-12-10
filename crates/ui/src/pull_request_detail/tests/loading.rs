@@ -34,7 +34,7 @@ async fn failed_checks_refresh_keeps_the_checks_already_shown(cx: &mut TestAppCo
 
     view_entity.read_with(cx, |detail, _| {
         assert_eq!(detail.selected.detail.check_runs(), [check]);
-        assert!(detail.selected.detail.checks_load.error().is_none());
+        assert!(detail.selected.detail.checks_load.error().is_some());
     });
 }
 

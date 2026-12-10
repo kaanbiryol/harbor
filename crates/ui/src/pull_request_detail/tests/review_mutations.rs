@@ -735,7 +735,6 @@ fn submit_pending_review(
 async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
-    let reports = DetailReports::record(&view, cx);
     api.push_submit_pull_request_review(Ok(()));
 
     submit_pending_review(&view, pending_review(1), "Summary", cx);
@@ -761,7 +760,7 @@ async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
                 .is_empty()
         );
     });
-    assert_eq!(reports.status(), "Submitted pending review on PR #7");
+    assert!(called(&api, "list_pull_request_reviews"));
     assert_eq!(
         api.mutations(),
         vec!["submit_pull_request_review(\"review-node\", Comment, Some(\"Summary\"))"]
@@ -1016,8 +1015,8 @@ async fn request_changes_sends_the_default_body_request(cx: &mut TestAppContext)
     view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
     });
-    assert_eq!(reports.status(), "Requested changes on PR #7");
-    assert_eq!(api.calls(), vec!["request_pull_request_changes"]);
+    assert_eq!(api.calls()[0], "request_pull_request_changes");
+    assert!(called(&api, "list_pull_request_reviews"));
     assert_eq!(
         api.mutations(),
         vec!["request_pull_request_changes(7, \"Changes requested from Harbor.\")"]

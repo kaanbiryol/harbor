@@ -351,6 +351,10 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
 async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     success_api.push_approve_pull_request(Ok(()));
+    success_api.push_current_user(Ok("octocat".to_string()));
+    success_api.push_reviews(Ok(Vec::new()));
+    success_api.push_pull_request_comments(Ok(Vec::<PullRequestComment>::new()));
+    success_api.push_review_threads(Ok(Vec::new()));
     let (success_view, cx) = open_detail_view(cx, success_api.clone());
     let reports = DetailReports::record(&success_view, cx);
 
@@ -365,9 +369,18 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(reports.status(), "Approved PR #7");
     });
-    assert_eq!(success_api.calls(), vec!["approve_pull_request"]);
+    // The approval shows in the reviewer list only once reviews reload.
+    assert_eq!(
+        success_api.calls(),
+        vec![
+            "approve_pull_request",
+            "current_user",
+            "list_pull_request_reviews",
+            "list_pull_request_comments",
+            "list_review_threads",
+        ]
+    );
     assert_eq!(
         success_api.mutations(),
         vec!["approve_pull_request(7, None)"]

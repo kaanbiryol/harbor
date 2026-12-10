@@ -2,7 +2,7 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::{Result, SqliteStore, StorageError};
 
-const CURRENT_SCHEMA_VERSION: i64 = 3;
+const CURRENT_SCHEMA_VERSION: i64 = 4;
 
 impl SqliteStore {
     pub(super) async fn initialize_schema(&self) -> Result<()> {
@@ -41,6 +41,20 @@ impl SqliteStore {
         if schema_version < 3 {
             Self::migrate_to_v3(transaction).await?;
             sqlx::query("PRAGMA user_version = 3")
+                .execute(&mut **transaction)
+                .await?;
+        }
+
+        if schema_version < 4 {
+            // The startup prune filters on `fetched_at`, which would otherwise read every
+            // cached row, overflow pages included.
+            sqlx::query(
+                "CREATE INDEX IF NOT EXISTS pull_request_detail_cache_fetched_at
+                 ON pull_request_detail_cache (fetched_at)",
+            )
+            .execute(&mut **transaction)
+            .await?;
+            sqlx::query("PRAGMA user_version = 4")
                 .execute(&mut **transaction)
                 .await?;
         }

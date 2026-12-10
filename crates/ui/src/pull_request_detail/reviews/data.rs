@@ -203,10 +203,6 @@ impl ReviewData {
         self.apply_loaded_review_threads(review_threads)
     }
 
-    pub(crate) fn clear_pull_request_reviews(&mut self) {
-        self.pull_request_reviews = Arc::new(Vec::new());
-    }
-
     // The view runs `ReviewRuntimeState::settle_overrides` on loaded threads before they
     // get here, because the overrides outlive the selection and this data does not.
     fn apply_loaded_review_threads(&mut self, review_threads: Vec<ReviewThread>) -> usize {

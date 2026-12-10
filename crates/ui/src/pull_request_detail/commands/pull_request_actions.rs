@@ -210,8 +210,14 @@ impl PullRequestDetailView {
                     {
                         view.selected.merge_bypass_enabled = false;
                     }
+                    // A comment or review changes the timeline and the reviewer list.
                     if is_still_selected
-                        && matches!(&request, PullRequestActionRequest::Comment { .. })
+                        && matches!(
+                            &request,
+                            PullRequestActionRequest::Comment { .. }
+                                | PullRequestActionRequest::Approve { .. }
+                                | PullRequestActionRequest::RequestChanges { .. }
+                        )
                     {
                         view.load_selected_review_data(cx);
                     } else {

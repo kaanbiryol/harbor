@@ -18,7 +18,7 @@ fn initializes_schema_at_current_version() {
         .await
         .expect("connect sqlite store");
 
-        assert_eq!(schema_version(&store).await, 3);
+        assert_eq!(schema_version(&store).await, 4);
 
         cleanup_database(database_path);
     });
@@ -53,7 +53,7 @@ fn upgrades_unversioned_database_without_losing_data() {
             .await
             .expect("load repositories after migration");
 
-        assert_eq!(schema_version(&migrated_store).await, 3);
+        assert_eq!(schema_version(&migrated_store).await, 4);
         assert_eq!(repositories.len(), 1);
         assert_eq!(repositories[0].id, repository);
 
@@ -71,7 +71,7 @@ fn rejects_database_from_newer_harbor_version() {
         let store = SqliteStore::connect(config.clone())
             .await
             .expect("connect sqlite store");
-        sqlx::query("PRAGMA user_version = 4")
+        sqlx::query("PRAGMA user_version = 5")
             .execute(&store.pool)
             .await
             .expect("set newer schema version");
@@ -85,8 +85,8 @@ fn rejects_database_from_newer_harbor_version() {
         assert!(matches!(
             error,
             StorageError::UnsupportedSchemaVersion {
-                found: 4,
-                supported: 3
+                found: 5,
+                supported: 4
             }
         ));
 
@@ -611,7 +611,7 @@ fn version_three_migration_drops_sync_state_and_unowned_cache_rows() {
 
         let migrated = SqliteStore::connect(config).await.unwrap();
 
-        assert_eq!(schema_version(&migrated).await, 3);
+        assert_eq!(schema_version(&migrated).await, 4);
         let leftovers = sqlx::query_scalar::<_, i64>(
             "SELECT (SELECT COUNT(*) FROM pull_request_detail_cache WHERE account = '')
                 + (SELECT COUNT(*) FROM http_cache_validators WHERE account = '')
@@ -679,6 +679,30 @@ fn saving_a_new_head_drops_the_detail_of_earlier_heads() {
         );
         store.pool.close().await;
         cleanup_database(database_path);
+    });
+}
+
+#[test]
+fn startup_prune_reads_the_fetched_at_index() {
+    smol::block_on(async {
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: test_database_path("prune-plan"),
+        })
+        .await
+        .expect("connect sqlite store");
+
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+            "EXPLAIN QUERY PLAN DELETE FROM pull_request_detail_cache WHERE fetched_at < 0",
+        )
+        .fetch_all(&store.pool)
+        .await
+        .expect("read query plan");
+
+        assert!(
+            plan.iter()
+                .any(|(_, _, _, step)| step.contains("pull_request_detail_cache_fetched_at")),
+            "{plan:?}"
+        );
     });
 }
 

@@ -145,7 +145,7 @@ async fn failed_review_refresh_keeps_the_threads_already_shown(cx: &mut TestAppC
 
     view_entity.read_with(cx, |detail, _| {
         assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
-        assert!(detail.selected.reviews.reviews_error().is_none());
+        assert!(detail.selected.reviews.reviews_error().is_some());
     });
 }
 

@@ -67,12 +67,8 @@ impl PullRequestDetailView {
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks, cx);
-                        // A failed refresh keeps the checks already shown.
-                        if view.selected.detail.check_runs().is_empty() {
-                            view.selected.detail.checks_load.fail(error.to_string());
-                        } else {
-                            view.selected.detail.checks_load.succeed();
-                        }
+                        // Checks already shown stay next to the error.
+                        view.selected.detail.checks_load.fail(error.to_string());
                         view.set_status(format!("Failed to load checks for PR #{number}"), cx);
                     }
                 }
@@ -137,12 +133,8 @@ impl PullRequestDetailView {
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows, cx);
-                        // A failed refresh keeps the runs already shown.
-                        if view.selected.detail.workflow_runs().is_empty() {
-                            view.selected.detail.workflows_load.fail(error.to_string());
-                        } else {
-                            view.selected.detail.workflows_load.succeed();
-                        }
+                        // Runs already shown stay next to the error.
+                        view.selected.detail.workflows_load.fail(error.to_string());
                         if view.active_tab == PanelTab::Logs
                             && view.workflow_log_panel.pending_check.take().is_some()
                             && let Some(logs) = view.ensure_workflow_log_view(cx)

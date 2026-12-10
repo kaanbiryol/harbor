@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use harbor_domain::{MergeState, PullRequest, PullRequestState, RepoId, ReviewDecision};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -101,9 +101,15 @@ impl PullRequestChangeEvent {
     }
 }
 
+/// How long before the previous check a pull request may have been created and still count as
+/// new. The check time is taken after GitHub answered, and search results lag behind creation,
+/// so a pull request created just before it can first show up in the next load.
+const NEW_PULL_REQUEST_GRACE: TimeDelta = TimeDelta::minutes(5);
+
 /// What changed between two loads of a list of pull requests. Lists are windows (a page, a
 /// filter, the most recently updated), so a pull request entering one is new only when it was
-/// created after `previous_checked_at`. Without a previous check, nothing counts as new.
+/// created after `previous_checked_at`, give or take [`NEW_PULL_REQUEST_GRACE`]. Without a
+/// previous check, nothing counts as new.
 pub fn detect_pull_request_changes(
     previous: &[PullRequest],
     current: &[PullRequest],
@@ -122,7 +128,9 @@ pub fn detect_pull_request_changes(
             let created_since_check = current_pull_request
                 .created_at
                 .zip(previous_checked_at)
-                .is_some_and(|(created_at, checked_at)| created_at > checked_at);
+                .is_some_and(|(created_at, checked_at)| {
+                    created_at > checked_at - NEW_PULL_REQUEST_GRACE
+                });
             if created_since_check {
                 events.push(event(
                     current_pull_request,
@@ -392,7 +400,7 @@ mod tests {
     #[test]
     fn only_pull_requests_created_since_the_last_check_are_new() {
         let mut older = pull_request(7);
-        older.created_at = Some(time(1));
+        older.created_at = Some(time(5) - TimeDelta::hours(1));
         let mut created_since = pull_request(8);
         created_since.created_at = Some(time(6));
         let current = [older, created_since];
@@ -402,6 +410,13 @@ mod tests {
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].number, 8);
         assert_eq!(changes[0].kind, PullRequestChangeKind::NewPullRequest);
+        // Created just before the previous check, but not in that load yet.
+        let mut created_during_check = pull_request(9);
+        created_during_check.created_at = Some(time(5) - TimeDelta::seconds(1));
+        assert_eq!(
+            detect_pull_request_changes(&[], &[created_during_check], Some(time(5))).len(),
+            1
+        );
         // A list loaded for the first time sets the baseline.
         assert!(detect_pull_request_changes(&[], &current, None).is_empty());
     }

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use futures::future::join;
+use futures::{FutureExt, future::try_join};
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
     PullRequestRef, RepoId, preferences::InboxSections,
@@ -300,17 +300,18 @@ where
             "/repos/{}/{}/pulls/{number}/files",
             repository.owner, repository.name
         );
-        let (files, viewed_states) = join(
+        // A failed file list ends the load at once; viewed states never fail it.
+        let (mut files, viewed_states) = try_join(
             self.rest_get_pages(
                 &path,
                 &[],
                 PULL_REQUEST_FILE_PAGE_LIMIT,
                 dto::diff_files_from_value,
             ),
-            self.list_pull_request_file_viewed_states(pull_request),
+            self.list_pull_request_file_viewed_states(pull_request)
+                .map(Ok),
         )
-        .await;
-        let mut files = files?;
+        .await?;
         // Viewed states come from GraphQL, which has its own rate limit and failures, and
         // the diff is still worth showing without them.
         match viewed_states {

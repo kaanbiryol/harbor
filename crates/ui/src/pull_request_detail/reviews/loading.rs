@@ -238,30 +238,8 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.report_cache_error(refresh.cache_error, cx);
-        let failed_part = [
-            refresh.reviews.as_ref().err(),
-            refresh.threads.as_ref().err(),
-            refresh.comments.as_ref().err(),
-        ]
-        .into_iter()
-        .flatten()
-        .next();
-        // A failed refresh keeps the review data already shown rather than mixing in empty
-        // parts.
-        if let Some(error) = failed_part
-            && !self.selected.unfilled_sections().reviews
-        {
-            self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-            self.selected.reviews.apply_reviews_success();
-            self.set_status(
-                format!(
-                    "{}: {error}",
-                    mode.failed_status(target.pull_request.number)
-                ),
-                cx,
-            );
-            return;
-        }
+        // A part that failed keeps what is already shown for it; the load still reports
+        // the failure.
         let incomplete_comments = refresh
             .threads
             .as_ref()
@@ -293,7 +271,7 @@ impl PullRequestDetailView {
                     &mut review_error,
                     format!("Failed to load pull request comments: {error}"),
                 );
-                Vec::new()
+                self.selected.reviews.pull_request_comments().to_vec()
             }
         };
 
@@ -327,7 +305,6 @@ impl PullRequestDetailView {
             (Err(reviews_error), Ok(threads)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
                 let thread_count = threads.len();
-                self.selected.reviews.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
                 self.replace_loaded_review_threads(threads, cx);
                 self.sync_diff_list_items(cx);
@@ -340,10 +317,11 @@ impl PullRequestDetailView {
             }
             (Ok(reviews), Err(threads_error)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
+                let threads = self.selected.reviews.review_threads().to_vec();
                 self.apply_loaded_review_data(
                     reviews,
                     pull_request_comments,
-                    Vec::new(),
+                    threads,
                     current_user_login,
                     pending_review_comment_count,
                     cx,
@@ -359,7 +337,6 @@ impl PullRequestDetailView {
             }
             (Err(reviews_error), Err(threads_error)) => {
                 self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                self.selected.reviews.clear_pull_request_reviews();
                 self.replace_pull_request_comments(pull_request_comments);
                 let message = format!(
                     "Failed to load review history: {reviews_error}; Failed to load review threads: {threads_error}"

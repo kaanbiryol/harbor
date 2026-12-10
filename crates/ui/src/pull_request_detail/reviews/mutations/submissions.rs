@@ -353,7 +353,11 @@ impl PullRequestDetailView {
                             format!("Submitted pending review on PR #{}", pr.number),
                             cx,
                         );
-                        view.reload_pull_request_inbox(cx);
+                        if is_still_selected {
+                            view.load_selected_review_data(cx);
+                        } else {
+                            view.reload_pull_request_inbox(cx);
+                        }
                     }
                     Err(error) => {
                         let message = format!(
