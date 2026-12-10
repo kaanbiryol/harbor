@@ -103,7 +103,8 @@ impl PullRequestDetailView {
     ) {
         if !self.selected_pull_request_matches(target) {
             self.report_error(
-                "Did not merge: a different pull request is open now".to_string(),
+                "Did not merge: the open pull request changed after this confirmation opened"
+                    .to_string(),
                 cx,
             );
             return;
