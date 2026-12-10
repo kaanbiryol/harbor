@@ -106,6 +106,28 @@ async fn logs_of_a_rerun_run_load_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn cached_logs_of_an_earlier_attempt_load_again(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut rerun = workflow_run();
+    rerun.run_attempt = Some(2);
+    api.push_workflow_jobs(Ok(Vec::new()));
+    api.push_workflow_logs(Ok("second attempt".to_string()));
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.selected.detail.replace_workflow_runs(vec![rerun]);
+        detail.selected.detail.workflows_load.succeed();
+        let mut first_attempt = harbor_logs::parse_workflow_log(42, "first attempt");
+        first_attempt.run_attempt = Some(1);
+        detail.selected.detail.log_chunk = Some(Arc::new(first_attempt));
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.calls().contains(&"workflow_run_log".to_string()));
+}
+
+#[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();

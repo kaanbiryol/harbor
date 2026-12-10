@@ -37,8 +37,7 @@ impl PullRequestDetailView {
             let mut logs = WorkflowLogView::new(github_api, repository, input, font_size, cx);
             logs.set_runs(runs, cx);
             logs.runs_loading = runs_loading;
-            logs.jobs = jobs;
-            logs.state.restore_chunk(chunk);
+            logs.restore_logs(chunk, jobs);
             logs.filter_workflow_logs(cx);
             logs
         });

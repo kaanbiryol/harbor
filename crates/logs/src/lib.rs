@@ -33,6 +33,9 @@ pub struct LogChunk {
     #[serde(default)]
     format_version: u8,
     pub run_id: u64,
+    /// A rerun's logs replace the ones of the attempt before it.
+    #[serde(default)]
+    pub run_attempt: Option<u64>,
     pub job_id: Option<u64>,
     pub lines: Vec<LogLine>,
     pub warning_line_indices: Vec<usize>,
@@ -113,6 +116,7 @@ impl WorkflowLogParser {
             chunk: LogChunk {
                 format_version: 1,
                 run_id,
+                run_attempt: None,
                 job_id: None,
                 lines: Vec::new(),
                 warning_line_indices: Vec::new(),

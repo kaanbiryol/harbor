@@ -551,9 +551,10 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 "short\n{}",
                 format!("{}\n", "wide output ".repeat(100)).repeat(500)
             );
+            let mut chunk = harbor_logs::parse_workflow_log(42, &output);
+            chunk.run_attempt = Some(1);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.log_chunk =
-                    Some(Arc::new(harbor_logs::parse_workflow_log(42, &output)));
+                detail.selected.detail.log_chunk = Some(Arc::new(chunk));
             });
             view.update_detail(cx, |detail, _| {
                 detail.active_tab = PanelTab::Logs;

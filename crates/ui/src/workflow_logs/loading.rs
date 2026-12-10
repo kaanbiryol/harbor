@@ -99,7 +99,7 @@ impl WorkflowLogView {
     pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         let logs_are_final = self.selected_workflow_run_for_logs().is_some_and(|run| {
             run.status == WorkflowStatus::Completed
-                && self.state.final_logs_run == Some((run.id, run.run_attempt))
+                && self.state.logs_final
                 && self
                     .state
                     .chunk()
@@ -148,8 +148,8 @@ impl WorkflowLogView {
         cx.notify();
         let run_id = run.id;
         let run_label = run.label().to_string();
-        let final_logs_run =
-            (run.status == WorkflowStatus::Completed).then_some((run.id, run.run_attempt));
+        let run_attempt = run.run_attempt;
+        let run_finished = run.status == WorkflowStatus::Completed;
         let github_api = self.github_api.clone();
 
         self.state.set_task(cx.spawn(async move |this, cx| {
@@ -208,9 +208,10 @@ impl WorkflowLogView {
                 }
 
                 match log_result {
-                    Ok(chunk) => {
+                    Ok(mut chunk) => {
+                        chunk.run_attempt = run_attempt;
                         view.state.apply_log_success(chunk);
-                        view.state.final_logs_run = final_logs_run;
+                        view.state.logs_final = run_finished;
                         if !refresh && view.state.selected_section.is_none() {
                             view.state.selected_section = first_failed_section(&view.jobs);
                         }

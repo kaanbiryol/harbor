@@ -75,21 +75,37 @@ impl WorkflowLogView {
                 && finished_attempt(previous_runs, *run_id)
                     .is_some_and(|attempt| finished_attempt(&runs, *run_id) == Some(attempt))
         });
-        let attempt = |runs: &[WorkflowRun], id: u64| {
-            runs.iter()
-                .find(|run| run.id == id)
-                .map(|run| run.run_attempt)
-        };
-        // The shown logs belong to a run that is gone or was run again.
-        if self.state.selected_run.is_some_and(|id| {
-            let current = attempt(&runs, id);
-            current.is_none() || attempt(&self.runs, id).is_some_and(|shown| Some(shown) != current)
-        }) {
+        // Logs of a run that is gone or was run again no longer apply; a run that is still
+        // there stays selected.
+        let selected_run_gone = self
+            .state
+            .selected_run
+            .is_some_and(|id| !runs.iter().any(|run| run.id == id));
+        let logs_outdated = self
+            .state
+            .chunk()
+            .is_some_and(|chunk| !runs.iter().any(|run| logs_belong_to(chunk, run)));
+        if selected_run_gone || logs_outdated {
+            let selected_run = self.state.selected_run.filter(|_| !selected_run_gone);
             self.state.clear_content();
+            self.state.selected_run = selected_run;
             self.jobs = Arc::new(Vec::new());
         }
         self.runs = runs;
         cx.notify();
+    }
+
+    /// Shows the logs cached with the pull request, unless their run was run again since.
+    pub(crate) fn restore_logs(
+        &mut self,
+        chunk: Option<Arc<LogChunk>>,
+        jobs: Arc<Vec<WorkflowJob>>,
+    ) {
+        let chunk = chunk.filter(|chunk| self.runs.iter().any(|run| logs_belong_to(chunk, run)));
+        if chunk.is_some() {
+            self.jobs = jobs;
+        }
+        self.state.restore_chunk(chunk);
     }
 
     pub(crate) fn set_runs_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
@@ -131,6 +147,10 @@ impl WorkflowLogView {
             error,
         });
     }
+}
+
+fn logs_belong_to(chunk: &LogChunk, run: &WorkflowRun) -> bool {
+    chunk.run_id == run.id && chunk.run_attempt == run.run_attempt
 }
 
 fn finished_attempt(runs: &[WorkflowRun], run_id: u64) -> Option<Option<u64>> {
