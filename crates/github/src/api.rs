@@ -216,9 +216,12 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
         pull_request: &PullRequestRef,
         body: &str,
     ) -> Result<()>;
+    /// Approves the pull request at `head_sha`, the commit the reviewer saw, so a newer
+    /// push is not approved unseen.
     async fn approve_pull_request(
         &self,
         pull_request: &PullRequestRef,
+        head_sha: &str,
         body: Option<&str>,
     ) -> Result<()>;
     async fn request_pull_request_changes(

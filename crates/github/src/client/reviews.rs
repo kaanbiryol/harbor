@@ -499,6 +499,7 @@ where
     pub async fn approve_pull_request(
         &self,
         pull_request: &PullRequestRef,
+        head_sha: &str,
         body: Option<&str>,
     ) -> Result<()> {
         let (repository, number) = (&pull_request.repo, pull_request.number);
@@ -506,11 +507,11 @@ where
             "/repos/{}/{}/pulls/{number}/reviews",
             repository.owner, repository.name
         );
-        let body = match body.filter(|body| !body.trim().is_empty()) {
-            Some(body) => json!({ "event": "APPROVE", "body": body }),
-            None => json!({ "event": "APPROVE" }),
-        };
-        self.transport.rest_post(&path, body).await?;
+        let mut request = json!({ "event": "APPROVE", "commit_id": head_sha });
+        if let Some(body) = body.filter(|body| !body.trim().is_empty()) {
+            request["body"] = json!(body);
+        }
+        self.transport.rest_post(&path, request).await?;
 
         Ok(())
     }

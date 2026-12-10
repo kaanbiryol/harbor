@@ -16,7 +16,7 @@ pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use overview::model as overview_model;
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
-pub(crate) use selected_pull_request::SelectedPullRequestState;
+pub(crate) use selected_pull_request::{DescriptionEdit, SelectedPullRequestState};
 pub(crate) use tasks::{DetailTasks, RepositoryActionsTaskKind, SelectedPullRequestTaskKind};
 
 pub(crate) struct PullRequestEditorState {

@@ -4,7 +4,9 @@ use gpui::{Context, Window};
 
 use crate::{
     markdown::tasks::set_task_checked,
-    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch},
+    pull_request_detail::{
+        DescriptionEdit, PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
+    },
 };
 
 impl PullRequestDetailView {
@@ -27,11 +29,13 @@ impl PullRequestDetailView {
             self.set_status("The pull request description is already being saved", cx);
             return;
         }
-        let base_body = pull_request.body.clone();
-        let body = base_body.clone().unwrap_or_default();
+        let edit = DescriptionEdit {
+            pull_request: pull_request.reference(),
+            base: pull_request.body.clone(),
+        };
+        let body = edit.base.clone().unwrap_or_default();
 
-        self.selected.description_editing = true;
-        self.selected.description_edit_base = base_body;
+        self.selected.description_edit = Some(edit);
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| {
@@ -53,7 +57,7 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.selected.description_editing = false;
+        self.selected.description_edit = None;
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -72,7 +76,14 @@ impl PullRequestDetailView {
             .value()
             .trim_end()
             .to_string();
-        let base = self.selected.description_edit_base.clone();
+        let Some(base) = self
+            .selected
+            .description_edit
+            .as_ref()
+            .map(|edit| edit.base.clone())
+        else {
+            return;
+        };
         self.submit_pull_request_description(body, DescriptionChange::Editor { base }, window, cx);
     }
 
@@ -208,8 +219,11 @@ impl PullRequestDetailView {
                     Ok(DescriptionSave::ChangedOnGitHub(current_body)) => {
                         let editing = matches!(change, DescriptionChange::Editor { .. });
                         view.set_pull_request_body(&detail_key, current_body.clone(), cx);
-                        if editing && is_still_selected {
-                            view.selected.description_edit_base = current_body;
+                        if editing
+                            && is_still_selected
+                            && let Some(edit) = view.selected.description_edit.as_mut()
+                        {
+                            edit.base = current_body;
                         }
                         view.report_error(
                             if editing {
@@ -234,7 +248,7 @@ impl PullRequestDetailView {
                             );
                             // The editor now belongs to whichever pull request is open.
                             if is_still_selected {
-                                view.selected.description_editing = false;
+                                view.selected.description_edit = None;
                                 view.pull_request_editor.description_input.update(
                                     cx,
                                     |input, cx| {

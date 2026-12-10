@@ -34,8 +34,8 @@ pub(crate) use reviews::{
     review_range_from_targets, review_reaction,
 };
 pub(crate) use state::{
-    OverviewMarkdownState, PullRequestDetailLoadedState, RepositoryActionsTaskKind,
-    SelectedPullRequestTaskKind, overview_model,
+    DescriptionEdit, OverviewMarkdownState, PullRequestDetailLoadedState,
+    RepositoryActionsTaskKind, SelectedPullRequestTaskKind, overview_model,
 };
 pub(crate) use view::{
     DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,

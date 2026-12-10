@@ -436,6 +436,7 @@ forward_to_client! {
         async fn approve_pull_request(
             &self,
             pull_request: &PullRequestRef,
+            head_sha: &str,
             body: Option<&str>,
         ) -> Result<()>;
         async fn request_pull_request_changes(

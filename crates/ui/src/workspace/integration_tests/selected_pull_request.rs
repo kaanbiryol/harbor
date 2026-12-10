@@ -546,7 +546,13 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
             detail.selected.active_commit_sha = Some("def456".to_string());
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.description_editing = true;
+            detail.selected.description_edit = Some(crate::pull_request_detail::DescriptionEdit {
+                pull_request: detail
+                    .selected_pull_request()
+                    .map(|pull_request| pull_request.reference())
+                    .expect("a pull request is open"),
+                base: None,
+            });
         });
         view.update_detail(cx, |detail, _| {
             detail.selected.merge_bypass_enabled = true;
@@ -563,7 +569,7 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
             CheckRunFilter::All
         );
         assert!(view.detail.read(cx).selected.active_commit_sha.is_none());
-        assert!(!view.detail.read(cx).selected.description_editing);
+        assert!(!view.detail.read(cx).selected.description_editing());
         assert!(!view.detail.read(cx).selected.merge_bypass_enabled);
     });
 }
@@ -936,7 +942,13 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
             detail.selected.active_commit_sha = Some("commit-sha".to_string());
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.description_editing = true;
+            detail.selected.description_edit = Some(crate::pull_request_detail::DescriptionEdit {
+                pull_request: detail
+                    .selected_pull_request()
+                    .map(|pull_request| pull_request.reference())
+                    .expect("a pull request is open"),
+                base: None,
+            });
         });
         view.update_detail(cx, |detail, _| {
             detail.selected.merge_bypass_enabled = true;
@@ -948,7 +960,7 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
     });
     view_entity.update(cx, |view, cx| {
         assert_eq!(view.detail.read(cx).selected.active_commit_sha, None);
-        assert!(!view.detail.read(cx).selected.description_editing);
+        assert!(!view.detail.read(cx).selected.description_editing());
         assert!(!view.detail.read(cx).selected.merge_bypass_enabled);
     });
 }
@@ -984,14 +996,20 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
                 .selected
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
-            detail.selected.description_editing = true;
+            detail.selected.description_edit = Some(crate::pull_request_detail::DescriptionEdit {
+                pull_request: detail
+                    .selected_pull_request()
+                    .map(|pull_request| pull_request.reference())
+                    .expect("a pull request is open"),
+                base: None,
+            });
 
             detail.show_full_pull_request_diff(cx);
 
             assert!(detail.selected.active_commit_sha.is_none());
             assert_eq!(detail.selected.detail.files()[0].path, "src/lib.rs");
             assert_eq!(detail.selected.detail.workflow_runs().len(), 1);
-            assert!(detail.selected.description_editing);
+            assert!(detail.selected.description_editing());
         });
     });
     cx.run_until_parked();

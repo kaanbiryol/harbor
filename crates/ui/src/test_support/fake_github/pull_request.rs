@@ -162,9 +162,13 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
     async fn approve_pull_request(
         &self,
         pull_request: &PullRequestRef,
+        head_sha: &str,
         body: Option<&str>,
     ) -> Result<()> {
-        self.record_mutation("approve_pull_request", (pull_request.number, body));
+        self.record_mutation(
+            "approve_pull_request",
+            (pull_request.number, head_sha, body),
+        );
         self.respond(&self.approve_results, "approve_pull_request")
             .await
     }

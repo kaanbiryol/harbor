@@ -758,8 +758,12 @@ fn posts_pull_request_approval() {
     let transport = RecordingTransport::default();
     let client = GitHubClient::new(transport.clone());
 
-    smol::block_on(client.approve_pull_request(&RepoId::new("acme", "app").pull_request(7), None))
-        .unwrap();
+    smol::block_on(client.approve_pull_request(
+        &RepoId::new("acme", "app").pull_request(7),
+        "abc123",
+        None,
+    ))
+    .unwrap();
 
     let posts = transport
         .posts
@@ -767,7 +771,10 @@ fn posts_pull_request_approval() {
         .expect("posts mutex should not be poisoned");
     assert_eq!(posts.len(), 1);
     assert_eq!(posts[0].0, "/repos/acme/app/pulls/7/reviews");
-    assert_eq!(posts[0].1, json!({ "event": "APPROVE" }));
+    assert_eq!(
+        posts[0].1,
+        json!({ "event": "APPROVE", "commit_id": "abc123" })
+    );
 }
 
 #[test]
@@ -777,6 +784,7 @@ fn posts_pull_request_approval_with_body() {
 
     smol::block_on(client.approve_pull_request(
         &RepoId::new("acme", "app").pull_request(7),
+        "abc123",
         Some("Looks good."),
     ))
     .unwrap();
@@ -791,6 +799,7 @@ fn posts_pull_request_approval_with_body() {
         posts[0].1,
         json!({
             "event": "APPROVE",
+            "commit_id": "abc123",
             "body": "Looks good.",
         })
     );

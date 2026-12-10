@@ -8,7 +8,7 @@ use crate::pull_request_detail::panels::render_review_markdown_state;
 
 impl PullRequestDetailView {
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let editing = self.selected.description_editing;
+        let editing = self.selected.description_editing();
 
         div()
             .debug_selector(|| "pull-request-overview-description".to_string())

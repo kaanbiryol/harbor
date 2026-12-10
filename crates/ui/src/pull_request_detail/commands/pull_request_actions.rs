@@ -43,7 +43,11 @@ impl PullRequestDetailView {
                     return Err(blocker);
                 }
 
-                Ok(PullRequestActionRequest::Approve { pull_request, body })
+                Ok(PullRequestActionRequest::Approve {
+                    pull_request,
+                    head_sha: pr.head_sha.clone(),
+                    body,
+                })
             }
             PullRequestAction::RequestChanges { body } => {
                 if let Some(blocker) = review_action_blocker(pr) {
@@ -166,9 +170,13 @@ impl PullRequestDetailView {
                             .create_pull_request_comment(pull_request, body)
                             .await
                     }
-                    PullRequestActionRequest::Approve { pull_request, body } => {
+                    PullRequestActionRequest::Approve {
+                        pull_request,
+                        head_sha,
+                        body,
+                    } => {
                         github_api
-                            .approve_pull_request(pull_request, body.as_deref())
+                            .approve_pull_request(pull_request, head_sha, body.as_deref())
                             .await
                     }
                     PullRequestActionRequest::RequestChanges { pull_request, body } => {
@@ -455,6 +463,7 @@ pub(crate) enum PullRequestActionRequest {
     },
     Approve {
         pull_request: PullRequestRef,
+        head_sha: String,
         body: Option<String>,
     },
     RequestChanges {
