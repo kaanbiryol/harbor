@@ -6,7 +6,7 @@ use crate::{
     actions::DEFAULT_REQUEST_CHANGES_BODY,
     pull_request_detail::{
         PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
-        ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
+        ReviewActionCommentTarget, ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
     },
 };
 
@@ -288,6 +288,7 @@ impl PullRequestDetailView {
             return;
         };
 
+        let body_from_dialog = body.is_some();
         let body = body.unwrap_or_else(|| {
             self.review_state
                 .review_composer_state
@@ -304,6 +305,8 @@ impl PullRequestDetailView {
             return;
         }
 
+        // Text passed in came from the review dialog, which reopens with it on failure.
+        let dialog_text = body_from_dialog.then(|| body.clone());
         let body = match event {
             SubmitPullRequestReviewEvent::RequestChanges if body.trim().is_empty() => {
                 Some(DEFAULT_REQUEST_CHANGES_BODY.to_string())
@@ -366,6 +369,24 @@ impl PullRequestDetailView {
                         );
                         if is_still_selected {
                             view.review_state.set_pending_review_error(message.clone());
+                        }
+                        let target = match event {
+                            SubmitPullRequestReviewEvent::Approve => {
+                                Some(ReviewActionCommentTarget::Approve)
+                            }
+                            SubmitPullRequestReviewEvent::RequestChanges => {
+                                Some(ReviewActionCommentTarget::RequestChanges)
+                            }
+                            SubmitPullRequestReviewEvent::Comment => None,
+                        };
+                        if let (Some(target), Some(text)) = (target, dialog_text) {
+                            view.reopen_review_action_comment_dialog(
+                                target,
+                                &pr.reference(),
+                                text,
+                                window,
+                                cx,
+                            );
                         }
                         view.report_error(message, cx);
                     }

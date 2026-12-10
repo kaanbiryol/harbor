@@ -174,6 +174,10 @@ impl ReviewComposerState {
         self.mode = ReviewComposerMode::Idle;
     }
 
+    pub(crate) fn is_idle(&self) -> bool {
+        self.mode == ReviewComposerMode::Idle
+    }
+
     /// Closes a line selection or inline comment, whose lines belong to the head they were
     /// picked on. A thread reply or comment edit names its thread or comment, so it stays.
     pub(crate) fn clear_line_anchored(&mut self) {

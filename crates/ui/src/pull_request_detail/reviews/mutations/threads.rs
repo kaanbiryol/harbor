@@ -177,6 +177,7 @@ impl PullRequestDetailView {
         cx.notify();
         let github_api = self.github_api_for_request();
         let overview_thread_id = thread_id.clone();
+        let reply_body = body.clone();
 
         self.spawn_review_mutation(
             detail_key.clone(),
@@ -219,12 +220,10 @@ impl PullRequestDetailView {
 
                         let message = format!("Failed to post reply on PR #{number}: {error}");
                         // The reply names its thread, so it reopens with its draft whatever is
-                        // shown now.
-                        if view
-                            .review_state
-                            .review_composer_state
-                            .active_thread_reply()
-                            .is_none()
+                        // shown now, but never over another composer or another reply's text.
+                        let composer = &view.review_state.review_composer_state;
+                        if composer.is_idle()
+                            && composer.thread_reply_input.read(cx).value().trim() == reply_body
                         {
                             view.review_state
                                 .review_composer_state

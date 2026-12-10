@@ -160,7 +160,7 @@ impl PullRequestDetailView {
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
-        self.spawn_for_pull_request(
+        self.spawn_in_window_for_pull_request(
             detail_key,
             "failed to update pull request action state",
             async move {
@@ -205,7 +205,7 @@ impl PullRequestDetailView {
                 };
                 (request, result)
             },
-            |view, (request, result), is_still_selected, cx| match result {
+            |view, (request, result), is_still_selected, window, cx| match result {
                 Ok(()) => {
                     let status = request.success_status();
                     view.action_runtime.finish_pull_request_action();
@@ -241,12 +241,88 @@ impl PullRequestDetailView {
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
                     view.action_runtime.finish_pull_request_action();
+                    view.restore_unposted_text(&request, window, cx);
                     view.report_error(message, cx);
                 }
             },
+            window,
             cx,
         )
         .detach();
+    }
+
+    /// Puts text that failed to post back where it was typed, while its pull request is open
+    /// and nothing has taken that place since.
+    fn restore_unposted_text(
+        &mut self,
+        request: &PullRequestActionRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            PullRequestActionRequest::Comment { pull_request, body } => {
+                if self.is_open_pull_request(pull_request)
+                    && self
+                        .overview_comment_input
+                        .read(cx)
+                        .value()
+                        .trim()
+                        .is_empty()
+                {
+                    self.overview_comment_input.update(cx, |input, cx| {
+                        input.set_value(body.clone(), window, cx);
+                    });
+                }
+            }
+            PullRequestActionRequest::Approve {
+                pull_request,
+                body: Some(body),
+                ..
+            } => self.reopen_review_action_comment_dialog(
+                ReviewActionCommentTarget::Approve,
+                pull_request,
+                body.clone(),
+                window,
+                cx,
+            ),
+            // The shortcut sends the default body; only typed text came from the dialog.
+            PullRequestActionRequest::RequestChanges { pull_request, body }
+                if body != DEFAULT_REQUEST_CHANGES_BODY =>
+            {
+                self.reopen_review_action_comment_dialog(
+                    ReviewActionCommentTarget::RequestChanges,
+                    pull_request,
+                    body.clone(),
+                    window,
+                    cx,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Reopens the review dialog with text that failed to post, while its pull request is open
+    /// and no other dialog or popover took its place.
+    pub(in crate::pull_request_detail) fn reopen_review_action_comment_dialog(
+        &mut self,
+        target: ReviewActionCommentTarget,
+        pull_request: &PullRequestRef,
+        body: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.has_transient_ui() || !self.is_open_pull_request(pull_request) {
+            return;
+        }
+        self.open_review_action_comment_dialog(target, window, cx);
+        self.review_action_comment
+            .input
+            .update(cx, |input, cx| input.set_value(body, window, cx));
+    }
+
+    fn is_open_pull_request(&self, pull_request: &PullRequestRef) -> bool {
+        self.selected_pull_request()
+            .is_some_and(|open| open.reference() == *pull_request)
     }
 
     pub(crate) fn approve_pr(

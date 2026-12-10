@@ -11,8 +11,8 @@ use crate::{
     actions::{PullRequestAction, WorkflowAction},
     gpui_component::input::TextareaState,
     pull_request_detail::{
-        PendingReviewSession, PullRequestDetailView, ReviewCommentSubmission, ReviewComposer,
-        ReviewLineSelection, ReviewLineTarget,
+        PendingReviewSession, PullRequestDetailView, ReviewActionCommentTarget,
+        ReviewCommentSubmission, ReviewComposer, ReviewLineSelection, ReviewLineTarget,
     },
     test_fixtures::{pull_request, review_comment, review_thread, workflow_run},
     test_support::{
@@ -409,6 +409,33 @@ async fn comment_edit_saved_after_a_new_head_closes_the_editor(cx: &mut TestAppC
                 .active_comment_edit(),
             None
         );
+    });
+}
+
+#[gpui::test]
+async fn failed_reply_leaves_a_composer_opened_meanwhile(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_add_review_thread_reply(Err(github_error("reply rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread.id.clone(), window, cx);
+        let input = detail
+            .review_state
+            .review_composer_state
+            .thread_reply_input
+            .clone();
+        set_text(&input, "Reply", window, cx);
+        detail.submit_review_thread_reply(thread.id.clone(), cx);
+        compose_review_comment(detail, "Inline", window, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        let composer = &detail.review_state.review_composer_state;
+        assert!(composer.inline_composer().is_some());
+        assert_eq!(composer.active_thread_reply(), None);
     });
 }
 
@@ -865,6 +892,38 @@ async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
         api.mutations(),
         vec!["submit_pull_request_review(\"review-node\", Comment, Some(\"Summary\"))"]
     );
+}
+
+#[gpui::test]
+async fn failed_pending_approval_reopens_its_dialog_with_its_text(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Err(github_error("review rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        detail.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+        detail
+            .review_action_comment
+            .input
+            .update(cx, |input, cx| input.set_value("Looks good", window, cx));
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, cx| {
+        assert_eq!(
+            detail.review_action_comment.target,
+            Some(ReviewActionCommentTarget::Approve)
+        );
+        assert_eq!(
+            detail.review_action_comment.input.read(cx).value().as_ref(),
+            "Looks good"
+        );
+    });
 }
 
 #[gpui::test]
