@@ -9,8 +9,6 @@ pub(crate) struct WorkflowLogState {
     pub(crate) navigation_task: Option<Task<()>>,
     chunk: Option<Arc<LogChunk>>,
     pub(crate) jobs: Arc<Vec<WorkflowJob>>,
-    /// The shown logs loaded after their run finished, so they no longer change.
-    pub(crate) logs_final: bool,
     pub(crate) selected_run: Option<u64>,
     pub(crate) selected_section: Option<(String, Option<String>)>,
     pub(crate) visible_lines: Arc<Vec<usize>>,
@@ -35,7 +33,6 @@ impl WorkflowLogState {
             navigation_task: None,
             chunk: None,
             jobs: Arc::new(Vec::new()),
-            logs_final: false,
             selected_run: None,
             selected_section: None,
             visible_lines: Arc::new(Vec::new()),
@@ -105,7 +102,6 @@ impl WorkflowLogState {
         self.widest_line = None;
         self.chunk = None;
         self.jobs = Arc::new(Vec::new());
-        self.logs_final = false;
         self.visible_lines = Arc::new(Vec::new());
         self.selected_section = None;
         self.filter_task = None;

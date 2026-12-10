@@ -142,6 +142,38 @@ async fn rerun_after_a_failed_log_load_loads_the_new_attempt(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn reopened_logs_of_a_finished_run_are_not_downloaded_again(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_workflow_runs(Ok(vec![workflow_run()]));
+    for _ in 0..4 {
+        api.push_workflow_jobs(Ok(Vec::new()));
+    }
+    api.push_workflow_logs(Ok("output".to_string()));
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    api.push_workflow_runs(Ok(vec![workflow_run()]));
+    api.push_workflow_logs(Ok("output".to_string()));
+    view_entity.update(cx, |detail, cx| {
+        detail.workflow_log_panel.close();
+        detail.run_scheduled_panel_sync(SyncTarget::SelectedPullRequestWorkflows, cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.calls()
+            .iter()
+            .filter(|call| *call == "workflow_run_log")
+            .count(),
+        1
+    );
+}
+
+#[gpui::test]
 async fn cached_logs_of_an_earlier_attempt_load_again(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let mut rerun = workflow_run();

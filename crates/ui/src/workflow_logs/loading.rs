@@ -98,11 +98,10 @@ impl WorkflowLogView {
     pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         let logs_are_final = self.selected_workflow_run_for_logs().is_some_and(|run| {
             run.status == WorkflowStatus::Completed
-                && self.state.logs_final
                 && self
                     .state
                     .chunk()
-                    .is_some_and(|chunk| chunk.run_id == run.id)
+                    .is_some_and(|chunk| chunk.run_id == run.id && chunk.run_finished)
                 && !self.state.has_error()
         });
         if !logs_are_final {
@@ -208,8 +207,8 @@ impl WorkflowLogView {
                 match log_result {
                     Ok(mut chunk) => {
                         chunk.run_attempt = run_attempt;
+                        chunk.run_finished = run_finished;
                         view.state.apply_log_success(chunk);
-                        view.state.logs_final = run_finished;
                         if !refresh && view.state.selected_section.is_none() {
                             view.state.selected_section = first_failed_section(&view.state.jobs);
                         }
