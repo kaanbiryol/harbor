@@ -102,7 +102,6 @@ impl AppView {
                                 repo_path.clone(),
                                 cx,
                             );
-                            view.repository_state.clear_error();
                             view.set_status(
                                 format!(
                                     "Saved local checkout for {} at {}",
@@ -116,7 +115,6 @@ impl AppView {
                             });
                         }
                         Err(error) => {
-                            view.repository_state.set_error(error.clone());
                             view.report_error(
                                 format!("Failed to save local checkout: {error}"),
                                 cx,

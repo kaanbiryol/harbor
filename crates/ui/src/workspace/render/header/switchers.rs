@@ -37,27 +37,32 @@ impl AppView {
             .repository_search_input
             .read(cx)
             .value();
-        let choices = self.repository_switcher_choices(cx);
-        let menu = RepositorySwitcherMenu {
-            view: view.clone(),
-            search_input: self.repository_state.repository_search_input.clone(),
-            pinned_repositories: self
-                .repository_state
-                .pinned_repositories()
-                .cloned()
-                .collect(),
-            current_repository: self.current_repository().cloned(),
-            error: self.repository_state.error().map(str::to_string),
-            notice: self.repository_state.notice().map(str::to_string),
-            is_loading: self.repository_state.is_loading(),
-            selection: self
-                .repository_state
-                .repository_switcher_selection
-                .min(choices.len().saturating_sub(1)),
-            has_query: !normalized_search_query(&repository_search_value).is_empty(),
-            choices,
-        };
         let repository_switcher_disabled = self.github_auth_gate_visible();
+        let open =
+            !repository_switcher_disabled && self.is_overlay_open(Overlay::RepositorySwitcher);
+        // Ranking every repository is only worth it while the menu shows them.
+        let menu = open.then(|| {
+            let choices = self.repository_switcher_choices(cx);
+            RepositorySwitcherMenu {
+                view: view.clone(),
+                search_input: self.repository_state.repository_search_input.clone(),
+                pinned_repositories: self
+                    .repository_state
+                    .pinned_repositories()
+                    .cloned()
+                    .collect(),
+                current_repository: self.current_repository().cloned(),
+                error: self.repository_state.error().map(str::to_string),
+                notice: self.repository_state.notice().map(str::to_string),
+                is_loading: self.repository_state.is_loading(),
+                selection: self
+                    .repository_state
+                    .repository_switcher_selection
+                    .min(choices.len().saturating_sub(1)),
+                has_query: !normalized_search_query(&repository_search_value).is_empty(),
+                choices,
+            }
+        });
 
         let repository_switcher_trigger = Button::new("repository-switcher")
             .accessibility_label("Switch repository")
@@ -79,9 +84,7 @@ impl AppView {
         Popover::new("repository-switcher-popover")
             .appearance(false)
             .anchor(Anchor::TopLeft)
-            .open(
-                !repository_switcher_disabled && self.is_overlay_open(Overlay::RepositorySwitcher),
-            )
+            .open(open)
             .on_open_change({
                 let view = view.clone();
                 move |open, window, cx| {
@@ -109,7 +112,12 @@ impl AppView {
                 }
             })
             .trigger(repository_switcher_trigger)
-            .content(move |_, _window, popover_cx| menu.render(popover_cx))
+            .content(move |_, _window, popover_cx| {
+                menu.as_ref().map_or_else(
+                    || div().into_any_element(),
+                    |menu| menu.render(popover_cx).into_any_element(),
+                )
+            })
     }
 }
 

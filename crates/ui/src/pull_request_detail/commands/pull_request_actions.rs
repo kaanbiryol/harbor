@@ -140,8 +140,6 @@ impl PullRequestDetailView {
         let request = match self.pull_request_action_request(action) {
             Ok(request) => request,
             Err(message) => {
-                self.action_runtime
-                    .set_pull_request_action_error(message.clone());
                 self.report_error(message, cx);
                 return;
             }
@@ -221,8 +219,7 @@ impl PullRequestDetailView {
                 }
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
-                    view.action_runtime
-                        .finish_pull_request_action_failure(message.clone());
+                    view.action_runtime.finish_pull_request_action();
                     view.report_error(message, cx);
                 }
             },

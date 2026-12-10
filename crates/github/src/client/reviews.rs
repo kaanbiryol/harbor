@@ -24,7 +24,7 @@ const REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE: usize = 8;
 // Every thread with a reply needs one extra request, since the first page carries only its
 // opening comment, so the budget has to cover a busy pull request.
 pub(super) const REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT: usize = 64;
-const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
+pub(super) const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
 // GitHub answers in about 3s for 100 threads but 1s for 5, so larger pages finish a big pull
 // request in far fewer sequential round trips.
 const REVIEW_THREAD_PAGE_SIZE: usize = 100;

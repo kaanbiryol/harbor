@@ -101,11 +101,8 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
             ));
         pop_result(&self.stack_merge_results, "merge_pull_request_stack").await
     }
-    async fn update_pull_request_body(
-        &self,
-        _pull_request_node_id: &str,
-        _body: &str,
-    ) -> Result<()> {
+    async fn update_pull_request_body(&self, pull_request_node_id: &str, body: &str) -> Result<()> {
+        self.record_mutation("update_pull_request_body", (pull_request_node_id, body));
         self.respond(
             &self.update_pull_request_body_results,
             "update_pull_request_body",
@@ -115,9 +112,13 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn request_pull_request_reviewer(
         &self,
-        _pull_request: &PullRequestRef,
-        _reviewer: &str,
+        pull_request: &PullRequestRef,
+        reviewer: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "request_pull_request_reviewer",
+            (pull_request.number, reviewer),
+        );
         self.respond(
             &self.request_reviewer_results,
             "request_pull_request_reviewer",
@@ -127,27 +128,30 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn add_pull_request_assignee(
         &self,
-        _pull_request: &PullRequestRef,
-        _assignee: &str,
+        pull_request: &PullRequestRef,
+        assignee: &str,
     ) -> Result<()> {
+        self.record_mutation("add_pull_request_assignee", (pull_request.number, assignee));
         self.respond(&self.add_assignee_results, "add_pull_request_assignee")
             .await
     }
 
     async fn add_pull_request_label(
         &self,
-        _pull_request: &PullRequestRef,
-        _label: &str,
+        pull_request: &PullRequestRef,
+        label: &str,
     ) -> Result<()> {
+        self.record_mutation("add_pull_request_label", (pull_request.number, label));
         self.respond(&self.add_label_results, "add_pull_request_label")
             .await
     }
 
     async fn create_pull_request_comment(
         &self,
-        _pull_request: &PullRequestRef,
-        _body: &str,
+        pull_request: &PullRequestRef,
+        body: &str,
     ) -> Result<()> {
+        self.record_mutation("create_pull_request_comment", (pull_request.number, body));
         self.respond(
             &self.create_pull_request_comment_results,
             "create_pull_request_comment",
@@ -157,18 +161,20 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn approve_pull_request(
         &self,
-        _pull_request: &PullRequestRef,
-        _body: Option<&str>,
+        pull_request: &PullRequestRef,
+        body: Option<&str>,
     ) -> Result<()> {
+        self.record_mutation("approve_pull_request", (pull_request.number, body));
         self.respond(&self.approve_results, "approve_pull_request")
             .await
     }
 
     async fn request_pull_request_changes(
         &self,
-        _pull_request: &PullRequestRef,
-        _body: &str,
+        pull_request: &PullRequestRef,
+        body: &str,
     ) -> Result<()> {
+        self.record_mutation("request_pull_request_changes", (pull_request.number, body));
         self.respond(
             &self.request_changes_results,
             "request_pull_request_changes",
@@ -178,19 +184,27 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
 
     async fn merge_pull_request(
         &self,
-        _pull_request: &PullRequestRef,
-        _head_sha: &str,
-        _method: MergeMethod,
+        pull_request: &PullRequestRef,
+        head_sha: &str,
+        method: MergeMethod,
     ) -> Result<()> {
+        self.record_mutation(
+            "merge_pull_request",
+            (pull_request.number, head_sha, method),
+        );
         self.respond(&self.merge_results, "merge_pull_request")
             .await
     }
 
     async fn merge_pull_request_when_ready(
         &self,
-        _pull_request_node_id: &str,
-        _head_sha: &str,
+        pull_request_node_id: &str,
+        head_sha: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "merge_pull_request_when_ready",
+            (pull_request_node_id, head_sha),
+        );
         self.respond(
             &self.merge_when_ready_results,
             "merge_pull_request_when_ready",

@@ -5,9 +5,47 @@ use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabil
 
 use crate::{
     actions::{PullRequestAction, PullRequestMetadataField, WorkflowAction},
-    test_fixtures::{pull_request, workflow_run},
+    test_fixtures::{pull_request, pull_request_numbered, workflow_run},
     test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
 };
+
+#[gpui::test]
+async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_update_pull_request_body(Ok(()));
+    let (view, cx) = open_detail_view(cx, api);
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.start_pull_request_description_edit(window, cx);
+        detail
+            .pull_request_editor
+            .description_input
+            .update(cx, |input, cx| input.set_value("Saved for #7", window, cx));
+        detail.save_pull_request_description(window, cx);
+
+        detail.set_pull_request(Some(pull_request_numbered(8)));
+        detail.start_pull_request_description_edit(window, cx);
+        detail
+            .pull_request_editor
+            .description_input
+            .update(cx, |input, cx| input.set_value("Draft for #8", window, cx));
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, cx| {
+        assert!(detail.selected.description_editing);
+        assert_eq!(
+            detail
+                .pull_request_editor
+                .description_input
+                .read(cx)
+                .value()
+                .as_ref(),
+            "Draft for #8"
+        );
+    });
+}
 
 #[gpui::test]
 async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppContext) {
@@ -40,18 +78,17 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
             Some("Updated description")
         );
         assert!(!detail.selected.description_editing);
-        assert_eq!(
-            detail
-                .action_runtime
-                .pull_request_description_action_error(),
-            None
-        );
     });
     assert_eq!(success_api.calls(), vec!["update_pull_request_body"]);
+    assert_eq!(
+        success_api.mutations(),
+        vec!["update_pull_request_body(\"pr-node\", \"Updated description\")"]
+    );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_update_pull_request_body(Err(github_error("permission denied")));
     let (failure_view, cx) = open_detail_view(cx, failure_api);
+    let reports = DetailReports::record(&failure_view, cx);
 
     failure_view.update_in(cx, |detail, window, cx| {
         detail.set_pull_request(Some(pull_request()));
@@ -80,10 +117,10 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
             "Keep this draft"
         );
         assert!(
-            detail
-                .action_runtime
-                .pull_request_description_action_error()
-                .is_some_and(|error| error.contains("permission denied"))
+            reports
+                .errors()
+                .iter()
+                .any(|error| error.contains("permission denied"))
         );
     });
 }
@@ -167,6 +204,14 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
             "add_pull_request_label",
         ]
     );
+    assert_eq!(
+        api.mutations(),
+        vec![
+            "request_pull_request_reviewer(7, \"reviewer\")",
+            "add_pull_request_assignee(7, \"assignee\")",
+            "add_pull_request_label(7, \"needs review\")",
+        ]
+    );
 }
 
 #[gpui::test]
@@ -195,10 +240,13 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.workflow_action_running());
-        assert_eq!(detail.action_runtime.workflow_action_error(), None);
         assert_eq!(reports.status(), "Dispatched CI on feature");
     });
     assert_eq!(success_api.calls(), vec!["dispatch_workflow"]);
+    assert_eq!(
+        success_api.mutations(),
+        vec!["dispatch_workflow(\"acme/app\", 9, \"feature\")"]
+    );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_dispatch_workflow(Err(github_error("dispatch failed")));
@@ -220,10 +268,10 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
     failure_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.workflow_action_running());
         assert!(
-            detail
-                .action_runtime
-                .workflow_action_error()
-                .is_some_and(|error| error.contains("Failed to dispatch workflow"))
+            reports
+                .errors()
+                .iter()
+                .any(|error| error.contains("Failed to dispatch workflow"))
         );
         assert!(reports.status().contains("dispatch failed"));
     });
@@ -258,7 +306,6 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
 
     view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
     });
     assert_eq!(
         api.calls(),
@@ -269,6 +316,10 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
             "list_pull_request_comments",
             "list_review_threads",
         ]
+    );
+    assert_eq!(
+        api.mutations(),
+        vec!["create_pull_request_comment(7, \"Looks ready to me.\")"]
     );
 }
 
@@ -290,10 +341,13 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
         assert_eq!(reports.status(), "Approved PR #7");
     });
     assert_eq!(success_api.calls(), vec!["approve_pull_request"]);
+    assert_eq!(
+        success_api.mutations(),
+        vec!["approve_pull_request(7, None)"]
+    );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_approve_pull_request(Err(github_error("approval failed")));
@@ -310,10 +364,10 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     failure_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
         assert!(
-            detail
-                .action_runtime
-                .pull_request_action_error()
-                .is_some_and(|error| error.contains("Failed to approve pull request"))
+            reports
+                .errors()
+                .iter()
+                .any(|error| error.contains("Failed to approve pull request"))
         );
         assert!(reports.status().contains("approval failed"));
         assert!(
@@ -347,8 +401,11 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
 
     view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
         assert_eq!(reports.status(), "PR #7 will merge when ready");
     });
     assert_eq!(api.calls(), vec!["merge_pull_request_when_ready"]);
+    assert_eq!(
+        api.mutations(),
+        vec!["merge_pull_request_when_ready(\"pr-node\", \"abc123\")"]
+    );
 }

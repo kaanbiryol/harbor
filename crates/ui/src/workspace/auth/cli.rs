@@ -5,7 +5,7 @@ use crate::{
     actions::{SwitchGitHubAuthToGhCli, UseGitHubCli},
     async_updates::SessionUpdateExt,
     workspace::{
-        AppView, AuthSwitchStatus,
+        AppView, AuthSwitchStatus, SignInSurface,
         auth::{GITHUB_CREDENTIAL_URL, credential_removal_failure, save_github_auth_source},
     },
 };
@@ -19,7 +19,7 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.sign_in_with_github_cli(true, cx);
+        self.sign_in_with_github_cli(SignInSurface::Gate, cx);
     }
 
     pub(in crate::workspace) fn switch_github_auth_to_gh_cli(
@@ -32,63 +32,27 @@ impl AppView {
             self.set_status("GitHub CLI is already selected".to_string(), cx);
             return;
         }
-
-        self.settings.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
-        self.auth.cli_availability = GitHubCliAvailability::Checking;
-        self.set_status("Checking GitHub CLI authentication".to_string(), cx);
-        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
-
-        self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
-            let result = task.await;
-
-            this.update_or_log(
-                cx,
-                "failed to update github cli switch state",
-                move |view, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.auth.cli_availability = GitHubCliAvailability::Available;
-                            match view.configure_github_cli_auth() {
-                                Ok(()) => {
-                                    view.finish_authenticated_github_sign_in(
-                                        GitHubAuthSource::GhCli,
-                                        cx,
-                                    );
-                                    view.persist_github_cli_auth_source(cx);
-                                }
-                                Err(error) => {
-                                    let message =
-                                        format!("Failed to configure GitHub CLI auth: {error}");
-                                    view.settings.auth_switch_status =
-                                        Some(AuthSwitchStatus::Failed(message.clone()));
-                                    view.set_status(message, cx);
-                                }
-                            }
-                        }
-                        Err(error) => {
-                            let reason = view.record_github_cli_failure(error);
-                            view.settings.auth_switch_status =
-                                Some(AuthSwitchStatus::Failed(reason.to_string()));
-                            view.set_status(reason.to_string(), cx);
-                        }
-                    }
-
-                    cx.notify();
-                },
-            );
-        }));
+        self.sign_in_with_github_cli(SignInSurface::Settings, cx);
     }
 
     pub(in crate::workspace) fn sign_in_with_github_cli(
         &mut self,
-        persist_source: bool,
+        surface: SignInSurface,
         cx: &mut Context<Self>,
     ) {
-        self.auth.status = GitHubAuthStatus::Loading;
-        self.auth.popover_open = false;
+        match surface {
+            SignInSurface::Gate => {
+                self.auth.status = GitHubAuthStatus::Loading;
+                self.auth.popover_open = false;
+            }
+            SignInSurface::Settings => {
+                self.settings.auth_switch_status = Some(AuthSwitchStatus::CheckingGitHubCli);
+            }
+        }
         self.auth.cli_availability = GitHubCliAvailability::Checking;
         self.set_status("Checking GitHub CLI authentication".to_string(), cx);
-        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
+        let github_api = self.github_api.clone();
+        let task = cx.background_spawn(async move { github_api.gh_cli_preflight().await });
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -106,22 +70,29 @@ impl AppView {
                                         GitHubAuthSource::GhCli,
                                         cx,
                                     );
-                                    if persist_source {
-                                        view.persist_github_cli_auth_source(cx);
-                                    }
+                                    view.persist_github_cli_auth_source(cx);
                                 }
-                                Err(error) => {
-                                    view.auth.status = GitHubAuthStatus::Failed(error.clone());
-                                    view.auth.popover_open = true;
-                                    view.status =
-                                        format!("Failed to configure GitHub CLI auth: {error}");
-                                }
+                                Err(error) => view.fail_github_sign_in(
+                                    surface,
+                                    "Failed to configure GitHub CLI auth",
+                                    error,
+                                    cx,
+                                ),
                             }
                         }
                         Err(error) => {
                             let reason = view.record_github_cli_failure(error);
-                            view.auth.status = GitHubAuthStatus::SignedOut;
-                            view.show_github_sign_in_required(cx);
+                            match surface {
+                                // The gate's GitHub CLI button shows the reason.
+                                SignInSurface::Gate => {
+                                    view.auth.status = GitHubAuthStatus::SignedOut;
+                                    view.show_github_sign_in_required(cx);
+                                }
+                                SignInSurface::Settings => {
+                                    view.settings.auth_switch_status =
+                                        Some(AuthSwitchStatus::Failed(reason.to_string()));
+                                }
+                            }
                             view.set_status(reason.to_string(), cx);
                         }
                     }
@@ -132,6 +103,8 @@ impl AppView {
         }));
     }
 
+    /// Remembers the GitHub CLI for the next launch. The session is already live, so a
+    /// failure here is reported and leaves the sign-in alone.
     fn persist_github_cli_auth_source(&mut self, cx: &mut Context<Self>) {
         let delete_token_task = cx.delete_credentials(GITHUB_CREDENTIAL_URL);
         let store = self.storage();
@@ -148,24 +121,21 @@ impl AppView {
                 "failed to update github cli credential state",
                 move |view, cx| {
                     if let Some(message) = credential_removal_failure(delete_token_result) {
-                        view.auth.status = GitHubAuthStatus::Failed(message.clone());
-                        view.set_status(format!(
-                            "Signed in with GitHub CLI, but failed to remove saved token: {message}"
-                        ), cx);
-                        return;
+                        view.report_error(
+                            format!(
+                                "Signed in with GitHub CLI, but failed to remove saved token: {message}"
+                            ),
+                            cx,
+                        );
                     }
-
                     if let Err(error) = write_source_result {
-                        view.auth.status = GitHubAuthStatus::Failed(error.clone());
-                        view.set_status(
+                        view.report_error(
                             format!(
                                 "Signed in with GitHub CLI, but failed to save auth source: {error}"
                             ),
                             cx,
                         );
                     }
-
-                    cx.notify();
                 },
             );
         }));
@@ -179,7 +149,8 @@ impl AppView {
 
     pub(in crate::workspace) fn probe_github_cli_availability(&mut self, cx: &mut Context<Self>) {
         self.auth.cli_availability = GitHubCliAvailability::Checking;
-        let task = cx.background_spawn(async move { harbor_github::gh_cli_preflight().await });
+        let github_api = self.github_api.clone();
+        let task = cx.background_spawn(async move { github_api.gh_cli_preflight().await });
 
         cx.spawn(async move |this, cx| {
             let result = task.await;

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{Context, Entity, EventEmitter, IntoElement, Render, Window};
-use harbor_domain::{RepoId, WorkflowJob, WorkflowRun};
+use harbor_domain::{RepoId, WorkflowJob, WorkflowRun, failed_or_first_workflow_run};
 use harbor_github::GitHubWorkflowApi;
 use harbor_logs::LogChunk;
 
@@ -89,8 +89,7 @@ impl WorkflowLogView {
         self.runs
             .iter()
             .find(|run| Some(run.id) == self.state.selected_run)
-            .or_else(|| self.runs.iter().find(|run| run.failed()))
-            .or_else(|| self.runs.first())
+            .or_else(|| failed_or_first_workflow_run(&self.runs))
     }
 
     pub(crate) fn load_if_needed(&mut self, cx: &mut Context<Self>) {

@@ -1,13 +1,13 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::{
-    ConditionalFetch, GhCliTransport, GitHubAuthApi, GitHubClient, GitHubError,
+    ConditionalFetch, GhCliTransport, GitHubAuthApi, GitHubClient, GitHubDeviceSignIn, GitHubError,
     GitHubNotificationApi, GitHubPullRequestApi, GitHubPullRequestMutationApi,
     GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
     GitHubTransportSource, GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator,
     OctocrabTransport, OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource,
     PullRequestInboxSource, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
-    RepositoryList, Result,
+    RepositoryList, Result, transport::start_oauth_device_flow,
 };
 use async_trait::async_trait;
 use harbor_domain::{
@@ -195,6 +195,19 @@ impl GitHubAuthApi for GitHubSession {
             .client
             .as_ref()
             .and_then(GitHubClient::latest_rate_limit)
+    }
+
+    async fn gh_cli_preflight(&self) -> Result<()> {
+        GhCliTransport::default().preflight().await
+    }
+
+    async fn start_device_sign_in(&self, client_id: String) -> Result<GitHubDeviceSignIn> {
+        let flow = start_oauth_device_flow(client_id).await?;
+        Ok(GitHubDeviceSignIn {
+            user_code: flow.user_code().to_string(),
+            verification_uri: flow.verification_uri().to_string(),
+            token: Box::pin(flow.poll_for_token()),
+        })
     }
 
     fn configure_token(&self, token: String) -> Result<()> {

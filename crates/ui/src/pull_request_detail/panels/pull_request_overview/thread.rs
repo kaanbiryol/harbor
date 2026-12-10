@@ -10,18 +10,17 @@ use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
 use crate::{
     icons::Octicon,
     labels::count_label,
-    people::{render_avatar, render_profile_name, render_time_metadata},
+    people::{render_avatar, render_profile_name},
     pull_request_detail::{
-        PullRequestDetailView, ReviewCommentUiError, ReviewThreadUiError,
+        PullRequestDetailView, ReviewThreadUiError,
         panels::{
-            ReviewCommentActionsMenuState, ReviewDiffPreview, render_review_comment_actions_menu,
-            render_review_comment_edit_composer, render_review_diff_preview,
-            render_review_reactions,
+            ReviewCommentContentState, ReviewDiffPreview, render_review_comment_content,
+            render_review_diff_preview,
             review::thread_chrome::{
                 ReviewCommentListRenderState, ReviewThreadReplyComposerChrome,
                 ReviewThreadReplyComposerIds, ReviewThreadReplyComposerState, ReviewThreadUiState,
-                render_review_thread_reply_composer, review_comment_ui_state,
-                review_thread_state_presentation, review_thread_ui_state,
+                render_review_thread_reply_composer, review_thread_state_presentation,
+                review_thread_ui_state,
             },
             review_thread_line_label,
         },
@@ -39,7 +38,6 @@ pub(super) struct OverviewThreadRenderState<'a> {
     pub(super) active_review_thread_reply: Option<&'a str>,
     pub(super) reply_input: Entity<TextareaState>,
     pub(super) reply_body_empty: bool,
-    pub(super) is_submitting_reply: bool,
     pub(super) reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) action_thread_id: Option<&'a str>,
     pub(super) diff_preview: Option<ReviewDiffPreview>,
@@ -56,7 +54,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         active_review_thread_reply,
         reply_input,
         reply_body_empty,
-        is_submitting_reply,
         reply_error,
         action_thread_id,
         diff_preview,
@@ -75,7 +72,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         thread,
         active_review_thread_reply,
         reply_body_empty,
-        is_submitting_reply,
         action_thread_id,
     );
     let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
@@ -142,11 +138,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                 )
             })
             .when(expanded && !ui_state.active_reply, |element| {
-                element.child(render_overview_thread_reply_field(
-                    &thread.id,
-                    ui_state.reply_button_disabled,
-                    &view_entity,
-                ))
+                element.child(render_overview_thread_reply_field(&thread.id, &view_entity))
             })
             .when(expanded && ui_state.active_reply, |element| {
                 element.child(
@@ -164,7 +156,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                                 input: reply_input.clone(),
                                 input_height: px(64.0),
                                 disabled: ui_state.reply_disabled,
-                                submitting: ui_state.reply_submitting,
+                                submitting: false,
                                 error: reply_error.clone(),
                                 chrome: ReviewThreadReplyComposerChrome::Panel,
                                 view_entity: view_entity.clone(),
@@ -348,7 +340,6 @@ fn render_overview_thread_resolution(
 /// The collapsed reply box that opens the reply composer.
 fn render_overview_thread_reply_field(
     thread_id: &str,
-    disabled: bool,
     view_entity: &Entity<PullRequestDetailView>,
 ) -> Div {
     let selector = format!("overview-reply-field-{thread_id}");
@@ -375,7 +366,6 @@ fn render_overview_thread_reply_field(
                 .min_w_0()
                 .flex_1()
                 .justify_start()
-                .disabled(disabled)
                 .on_click(move |_, window, cx| {
                     view_entity.update(cx, |view, cx| {
                         view.open_review_thread_reply(thread_id.clone(), window, cx);
@@ -403,14 +393,6 @@ pub(super) fn render_overview_thread_comment(
         comments,
     } = state;
     let selector = format!("overview-thread-comment-{thread_id}-{index}");
-    let edit_error = ReviewCommentUiError::message_for(comments.edit_error, &comment.id);
-    let ui_state = review_comment_ui_state(
-        comment,
-        comments.active_review_comment_edit,
-        comments.is_submitting_edit,
-        comments.action_comment_id,
-    );
-    let view_entity = comments.view_entity.clone();
 
     div()
         .debug_selector(move || selector.clone())
@@ -429,77 +411,19 @@ pub(super) fn render_overview_thread_comment(
             comment.author_avatar_url.as_deref(),
             24.0,
         ))
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_1()
-                        .text_xs()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .child(
-                                    render_profile_name(
-                                        format!("overview-thread-comment-author-{}", comment.id),
-                                        &comment.author,
-                                    )
-                                    .font_semibold(),
-                                )
-                                .child(render_time_metadata(
-                                    format!("overview-thread-comment-time-{}", comment.id),
-                                    comment.created_at,
-                                    comment.updated_at,
-                                    color::text_muted(),
-                                )),
-                        )
-                        .child(render_review_comment_actions_menu(
-                            ReviewCommentActionsMenuState {
-                                comment_id: comment.id.clone(),
-                                thread_id: thread_id.to_string(),
-                                comment_body: comment.body.clone(),
-                                comment_url: comment.url.clone(),
-                                can_update: ui_state.can_update,
-                                can_delete: ui_state.can_delete,
-                                active_edit: ui_state.active_edit,
-                                edit_submitting: ui_state.edit_submitting,
-                                action_running: ui_state.action_running,
-                                view_entity: view_entity.clone(),
-                            },
-                        )),
-                )
-                .when(!ui_state.active_edit, |element| {
-                    element.child(
-                        div()
-                            .pt_2()
-                            .text_sm()
-                            .text_color(color::text_secondary())
-                            .child(markdown),
-                    )
-                })
-                .when(ui_state.active_edit, |element| {
-                    element.child(render_review_comment_edit_composer(
-                        comment.id.clone(),
-                        comments.review_comment_edit_input.clone(),
-                        comments.edit_body_empty,
-                        ui_state.edit_submitting,
-                        edit_error,
-                        view_entity.clone(),
-                    ))
-                })
-                .child(render_review_reactions(
-                    comment,
-                    comments.reaction_action,
-                    view_entity,
-                )),
-        )
+        .child(render_review_comment_content(ReviewCommentContentState {
+            comment,
+            thread_id,
+            author: render_profile_name(
+                format!("overview-thread-comment-author-{}", comment.id),
+                &comment.author,
+            )
+            .font_semibold()
+            .into_any_element(),
+            body: markdown,
+            dimmed: false,
+            comments,
+        }))
         .into_any_element()
 }
 

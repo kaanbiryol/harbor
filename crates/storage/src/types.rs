@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
 use harbor_domain::RepoId;
 
 use crate::{Result, StorageError};
@@ -54,15 +53,6 @@ impl PullRequestDetailSection {
             Self::WorkflowRuns => "workflow_runs",
         }
     }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SyncTargetState {
-    pub target_key: String,
-    pub last_successful_fetch_at: Option<DateTime<Utc>>,
-    pub last_attempt_at: Option<DateTime<Utc>>,
-    pub last_error: Option<String>,
-    pub stale: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

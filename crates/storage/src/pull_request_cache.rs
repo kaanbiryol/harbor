@@ -1,13 +1,13 @@
 use harbor_domain::{
-    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestRef, PullRequestReview, RepoId,
+    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestRef, PullRequestReview,
     ReviewThread, WorkflowRun,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{Row, Sqlite, Transaction};
 
-use super::{PullRequestDetailSection, Result, SqliteStore};
+use super::{AccountCache, PullRequestDetailSection, Result};
 
-impl SqliteStore {
+impl AccountCache {
     pub async fn save_pull_request_metadata(&self, pull_request: &PullRequest) -> Result<()> {
         self.save_pull_request_detail_section(
             &pull_request.reference(),
@@ -71,7 +71,7 @@ impl SqliteStore {
 
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
-            &self.cache_account,
+            &self.account,
             pull_request,
             head_sha,
             PullRequestDetailSection::Reviews,
@@ -80,7 +80,7 @@ impl SqliteStore {
         .await?;
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
-            &self.cache_account,
+            &self.account,
             pull_request,
             head_sha,
             PullRequestDetailSection::PullRequestComments,
@@ -89,7 +89,7 @@ impl SqliteStore {
         .await?;
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
-            &self.cache_account,
+            &self.account,
             pull_request,
             head_sha,
             PullRequestDetailSection::ReviewThreads,
@@ -209,7 +209,7 @@ impl SqliteStore {
         let mut transaction = self.pool.begin().await?;
         Self::save_pull_request_detail_section_in_transaction(
             &mut transaction,
-            &self.cache_account,
+            &self.account,
             pull_request,
             head_sha,
             section,
@@ -221,7 +221,6 @@ impl SqliteStore {
         Ok(())
     }
 
-    /// Also records a sync success for the section so the cache row and its freshness commit together.
     async fn save_pull_request_detail_section_in_transaction<T>(
         transaction: &mut Transaction<'_, Sqlite>,
         account: &str,
@@ -250,12 +249,8 @@ impl SqliteStore {
         .bind(account)
         .execute(&mut **transaction)
         .await?;
-        Self::record_sync_success_with(
-            &mut **transaction,
-            account,
-            &detail_target_key(pull_request, section),
-        )
-        .await
+
+        Ok(())
     }
 
     async fn load_pull_request_detail_section<T>(
@@ -277,7 +272,7 @@ impl SqliteStore {
         .bind(pull_request.number as i64)
         .bind(head_sha)
         .bind(section.key())
-        .bind(&self.cache_account)
+        .bind(&self.account)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -304,27 +299,11 @@ impl SqliteStore {
                 .bind(pull_request.number as i64)
                 .bind(head_sha)
                 .bind(section.key())
-                .bind(&self.cache_account)
+                .bind(&self.account)
                 .execute(&self.pool)
                 .await?;
                 Ok(None)
             }
         }
     }
-}
-
-pub fn inbox_target_key(repository: &RepoId, mode: &str) -> String {
-    format!("inbox:{}:{}", repository.full_name(), mode)
-}
-
-pub fn detail_target_key(
-    pull_request: &PullRequestRef,
-    section: PullRequestDetailSection,
-) -> String {
-    format!(
-        "pr:{}#{}:{}",
-        pull_request.repo.full_name(),
-        pull_request.number,
-        section.key()
-    )
 }

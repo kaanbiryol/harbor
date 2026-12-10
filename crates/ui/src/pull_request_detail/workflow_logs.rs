@@ -59,7 +59,7 @@ impl PullRequestDetailView {
                     Some(error) => view.report_error(error.clone(), cx),
                     None => view.set_status(update.status.clone(), cx),
                 }
-                view.cache_current_pull_request_detail_snapshot(cx);
+                view.cache_current_pull_request_detail_snapshot();
                 cx.notify();
             },
         ));

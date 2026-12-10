@@ -130,6 +130,16 @@ impl GitHubAuthApi for FakeGitHubApi {
         None
     }
 
+    async fn gh_cli_preflight(&self) -> Result<()> {
+        self.respond(&self.gh_cli_preflight_results, "gh_cli_preflight")
+            .await
+    }
+
+    async fn start_device_sign_in(&self, _client_id: String) -> Result<GitHubDeviceSignIn> {
+        self.respond(&self.device_sign_ins, "start_device_sign_in")
+            .await
+    }
+
     fn configure_token(&self, _token: String) -> Result<()> {
         self.record_call("configure_token");
         self.signed_out.store(false, Ordering::Relaxed);

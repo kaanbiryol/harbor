@@ -9,6 +9,7 @@ use harbor_logs::parse_workflow_log;
 
 use crate::{
     actions::PanelTab,
+    diff::parse_files,
     test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
     workspace::test_support::FakeGitHubApi,
 };
@@ -480,8 +481,8 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Checks;
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.select_pull_request_row(1, cx);
@@ -532,8 +533,8 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
         view.update_detail(cx, |detail, _| {
             detail.selected.detail.files_load.succeed();
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.select_pull_request_row(1, cx);
@@ -925,8 +926,8 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
         view.update_detail(cx, |detail, _| {
             detail.selected.reviews.apply_reviews_success();
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.select_pull_request_row(0, cx);
@@ -953,6 +954,52 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
 }
 
 #[gpui::test]
+async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut commit_file = patched_diff_file();
+    commit_file.path = "src/commit_only.rs".to_string();
+    api.push_files(Ok(vec![commit_file]));
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
+
+    view_entity.update(cx, |view, cx| {
+        let files = vec![patched_diff_file()];
+        view.update_detail(cx, |detail, cx| {
+            detail
+                .selected
+                .detail
+                .replace_diff_files(files.clone(), parse_files(&files));
+            detail.selected.detail.apply_details_success();
+            detail.selected.detail.files_load.succeed();
+            detail.cache_current_pull_request_detail_snapshot();
+            detail.select_commit("commit-sha".to_string(), cx);
+        });
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |view, cx| {
+        view.update_detail(cx, |detail, cx| {
+            assert_eq!(detail.selected.detail.files()[0].path, "src/commit_only.rs");
+            // Loaded while the commit was shown, so the cached snapshot does not have it.
+            detail
+                .selected
+                .detail
+                .replace_workflow_runs(vec![workflow_run()]);
+            detail.selected.description_editing = true;
+
+            detail.show_full_pull_request_diff(cx);
+
+            assert!(detail.selected.active_commit_sha.is_none());
+            assert_eq!(detail.selected.detail.files()[0].path, "src/lib.rs");
+            assert_eq!(detail.selected.detail.workflow_runs().len(), 1);
+            assert!(detail.selected.description_editing);
+        });
+    });
+    cx.run_until_parked();
+
+    assert_eq!(api.calls(), vec!["list_commit_files"]);
+}
+
+#[gpui::test]
 async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_files(Ok(vec![patched_diff_file()]));
@@ -967,8 +1014,8 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
 
     view_entity.update(cx, |view, cx| {
         assert_eq!(view.detail.read(cx).selected.detail.files().len(), 1);
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
         let key = view
             .detail

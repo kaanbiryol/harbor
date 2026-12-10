@@ -77,7 +77,7 @@ impl AppView {
                     "github graphql source: scheduled active inbox refresh"
                 );
             }
-            self.spawn_pull_request_inbox_refresh(key, false, cx);
+            self.spawn_pull_request_inbox_refresh(key, cx);
         }
     }
 
@@ -208,10 +208,184 @@ fn active_panel_sync_target(tab: PanelTab) -> Option<SyncTarget> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use gpui::TestAppContext;
-    use harbor_domain::preferences::RefreshInterval;
+    use harbor_domain::{PullRequestEnrichment, preferences::RefreshInterval};
+    use harbor_github::ConditionalFetch;
     use harbor_sync::ActivityState;
+
+    use crate::{
+        test_fixtures::{patched_diff_file, pull_request, pull_request_numbered},
+        test_support::{assert_calls_unordered, github_error},
+        workspace::{
+            PullRequestInboxMode, SelectionChange,
+            test_support::{FakeGitHubApi, init_workspace_service_test, init_workspace_with_inbox},
+        },
+    };
+
+    const METADATA: SyncTarget = SyncTarget::SelectedPullRequestMetadata;
+
+    #[gpui::test]
+    async fn scheduled_sync_refreshes_the_selection_then_its_active_panel(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        api.push_pull_request_detail(Ok(pull_request()));
+        api.push_files(Ok(vec![patched_diff_file()]));
+        api.push_check_runs(Ok(Vec::new()));
+        let (view, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
+
+        view.update(cx, |view, cx| {
+            view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Checks);
+            view.run_scheduled_selected_pull_request_sync(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(api.calls(), vec!["get_pull_request"]);
+
+        view.update(cx, |view, cx| {
+            assert!(matches!(
+                view.sync_decision(METADATA, SyncReason::Scheduled),
+                SyncDecision::Wait(_)
+            ));
+            view.run_scheduled_selected_pull_request_sync(cx);
+        });
+        cx.run_until_parked();
+
+        assert_calls_unordered(
+            api.calls(),
+            vec![
+                "get_pull_request",
+                "list_pull_request_files",
+                "list_check_runs",
+            ],
+        );
+        view.read_with(cx, |view, _| {
+            assert!(matches!(
+                view.sync_decision(SyncTarget::SelectedPullRequestChecks, SyncReason::Scheduled),
+                SyncDecision::Wait(_)
+            ));
+        });
+    }
+
+    #[gpui::test]
+    async fn failed_scheduled_sync_backs_off_instead_of_retrying(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        api.push_pull_request_detail(Err(github_error("server error")));
+        let (view, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
+
+        view.update(cx, |view, cx| {
+            view.run_scheduled_selected_pull_request_sync(cx)
+        });
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            assert!(matches!(
+                view.sync_decision(METADATA, SyncReason::Scheduled),
+                SyncDecision::Backoff(_)
+            ));
+            view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Commits);
+            view.run_scheduled_selected_pull_request_sync(cx);
+        });
+        cx.run_until_parked();
+
+        assert_eq!(api.calls(), vec!["get_pull_request"]);
+    }
+
+    #[gpui::test]
+    async fn scheduled_sync_does_not_start_twice_while_one_is_in_flight(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let detail = api.pending_detail();
+        let (view, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
+
+        view.update(cx, |view, cx| {
+            view.run_scheduled_selected_pull_request_sync(cx)
+        });
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            assert_eq!(
+                view.sync_decision(METADATA, SyncReason::Scheduled),
+                SyncDecision::SkipInFlight
+            );
+            view.run_scheduled_selected_pull_request_sync(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(api.calls(), vec!["get_pull_request"]);
+
+        detail
+            .send(Ok(pull_request()))
+            .expect("the metadata request should still be waiting");
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            assert!(matches!(
+                view.sync_decision(METADATA, SyncReason::Scheduled),
+                SyncDecision::Wait(_)
+            ));
+        });
+    }
+
+    #[gpui::test]
+    async fn selecting_another_pull_request_forgets_an_unfinished_sync(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let _detail = api.pending_detail();
+        let (view, cx) = init_workspace_with_inbox(
+            cx,
+            api.clone(),
+            vec![pull_request(), pull_request_numbered(8)],
+        );
+
+        view.update(cx, |view, cx| {
+            view.run_scheduled_selected_pull_request_sync(cx)
+        });
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            view.change_selection(SelectionChange::Show(pull_request_numbered(8)), cx);
+
+            // Otherwise the new selection would never refresh: nothing is left to finish
+            // the attempt made for the old one.
+            assert!(view.sync_runtime.sync_state(METADATA).is_none());
+        });
+    }
+
+    #[gpui::test]
+    async fn scheduled_inbox_sync_refreshes_once_and_records_the_result(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let pull_request = pull_request();
+        api.push_light_pull_requests(Ok(ConditionalFetch::Modified {
+            value: vec![pull_request.clone()],
+            validator: None,
+        }));
+        api.push_pull_request_enrichments(Ok(vec![PullRequestEnrichment {
+            node_id: pull_request.node_id.clone(),
+            review_decision: pull_request.review_decision,
+            merge_state: pull_request.merge_state,
+            checks_summary: pull_request.checks_summary,
+            merge_capabilities: pull_request.merge_capabilities,
+        }]));
+        let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+        view.update(cx, |view, cx| {
+            view.set_configured_repository(pull_request.repo.clone(), cx);
+            view.pull_request_inbox
+                .set_mode(PullRequestInboxMode::Closed);
+            view.set_inbox_rows(vec![pull_request], cx);
+            view.run_scheduled_active_inbox_sync(cx);
+            view.run_scheduled_active_inbox_sync(cx);
+        });
+        cx.run_until_parked();
+
+        assert_eq!(
+            api.calls(),
+            vec![
+                "list_repository_pull_requests_light",
+                "enrich_pull_requests_by_node_ids"
+            ]
+        );
+        view.read_with(cx, |view, _| {
+            assert!(matches!(
+                view.active_inbox_sync_decision(SyncReason::Scheduled),
+                SyncDecision::Wait(_)
+            ));
+        });
+    }
 
     #[gpui::test]
     fn manual_refresh_disables_scheduled_and_focus_refresh_even_when_stale(

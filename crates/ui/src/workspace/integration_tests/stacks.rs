@@ -174,21 +174,11 @@ async fn enqueue_stack_reports_confirmation_and_background_failures(cx: &mut Tes
                     .pull_request_action_running()
             );
             assert_eq!(
-                view.detail
-                    .read(cx)
-                    .action_runtime
-                    .pull_request_action_error()
-                    .is_some(),
+                view.error_log
+                    .entries()
+                    .any(|entry| entry.message.contains("requires approval")),
                 should_fail
             );
-            if let Some(error) = view
-                .detail
-                .read(cx)
-                .action_runtime
-                .pull_request_action_error()
-            {
-                assert!(error.contains("requires approval"));
-            }
         });
     }
 }
@@ -207,13 +197,12 @@ async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) 
         view.update_detail(cx, |detail, cx| {
             detail.run_stack_merge(cx);
         });
+    });
+    entity.read_with(cx, |view, _| {
         assert!(
-            view.detail
-                .read(cx)
-                .action_runtime
-                .pull_request_action_error()
-                .unwrap()
-                .contains("#7 has merge conflicts")
+            view.error_log
+                .entries()
+                .any(|entry| entry.message.contains("#7 has merge conflicts"))
         );
     });
     assert!(

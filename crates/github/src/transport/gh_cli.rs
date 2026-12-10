@@ -13,7 +13,7 @@ use super::{
     coordinator::{GitHubRequest, GitHubRequestKind, RequestCoordinator},
     errors::{map_gh_auth_status_failure, map_spawn_error},
     gh_command::gh_command,
-    graphql_field_arg, graphql_read_key, graphql_variables_need_input, rest_get_read_key,
+    graphql_field_arg, graphql_read_key, rest_get_read_key,
 };
 
 #[derive(Clone)]
@@ -146,54 +146,10 @@ impl GitHubTransport for GhCliTransport {
         let request = GitHubRequest::graphql(query);
         let read_key =
             (request.kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
-
-        if graphql_variables_need_input(&variables) {
-            let args = vec![
-                "api".to_string(),
-                "graphql".to_string(),
-                "--include".to_string(),
-                "--input".to_string(),
-                "-".to_string(),
-            ];
-            return self
-                .coordinator
-                .run_json(
-                    request,
-                    read_key,
-                    args,
-                    Some(
-                        serde_json::json!({
-                            "query": query,
-                            "variables": variables,
-                        })
-                        .to_string(),
-                    ),
-                )
-                .await;
-        }
-
-        let mut args = vec![
-            "api".to_string(),
-            "graphql".to_string(),
-            "--include".to_string(),
-            "--raw-field".to_string(),
-            format!("query={query}"),
-        ];
-
-        if let Some(variables) = variables.as_object() {
-            for (key, value) in variables {
-                let (flag, field) = graphql_field_arg(key, value)?;
-                args.push(flag);
-                args.push(field);
-            }
-        } else if !variables.is_null() {
-            return Err(GitHubError::Transport(
-                "graphql variables must be a JSON object".to_string(),
-            ));
-        }
+        let (args, input) = graphql_args(query, &variables)?;
 
         self.coordinator
-            .run_json(request, read_key, args, None)
+            .run_json(request, read_key, args, input)
             .await
     }
 
@@ -204,6 +160,40 @@ impl GitHubTransport for GhCliTransport {
     fn latest_rate_limits(&self) -> Vec<GitHubRateLimitStatus> {
         self.coordinator.latest_rate_limits()
     }
+}
+
+/// The `gh api graphql` arguments and, when a variable has no field syntax, the JSON request
+/// body that carries the query and its variables instead.
+fn graphql_args(query: &str, variables: &Value) -> Result<(Vec<String>, Option<String>)> {
+    let mut args = vec![
+        "api".to_string(),
+        "graphql".to_string(),
+        "--include".to_string(),
+    ];
+    let fields = match variables {
+        Value::Null => Some(Vec::new()),
+        Value::Object(variables) => variables
+            .iter()
+            .map(|(key, value)| graphql_field_arg(key, value))
+            .collect::<Option<Vec<_>>>(),
+        _ => {
+            return Err(GitHubError::Transport(
+                "graphql variables must be a JSON object".to_string(),
+            ));
+        }
+    };
+    let Some(fields) = fields else {
+        args.extend(["--input".to_string(), "-".to_string()]);
+        let body = serde_json::json!({
+            "query": query,
+            "variables": variables,
+        });
+        return Ok((args, Some(body.to_string())));
+    };
+
+    args.extend(["--raw-field".to_string(), format!("query={query}")]);
+    args.extend(fields.into_iter().flatten());
+    Ok((args, None))
 }
 
 fn rest_get_args(
@@ -235,4 +225,113 @@ fn rest_get_args(
     }
 
     args
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn sends_scalar_graphql_variables_as_fields() {
+        let (args, input) = graphql_args(
+            "query Q { viewer { login } }",
+            &json!({ "after": null, "first": 20, "includeLabels": true, "owner": "@acme" }),
+        )
+        .unwrap();
+
+        assert_eq!(
+            args,
+            [
+                "api",
+                "graphql",
+                "--include",
+                "--raw-field",
+                "query=query Q { viewer { login } }",
+                "--field",
+                "after=null",
+                "--field",
+                "first=20",
+                "--field",
+                "includeLabels=true",
+                "--raw-field",
+                "owner=@acme",
+            ]
+        );
+        assert_eq!(input, None);
+    }
+
+    #[test]
+    fn sends_list_and_object_graphql_variables_as_a_request_body() {
+        let query = "mutation M($input: AddReactionInput!) { addReaction(input: $input) { reaction { id } } }";
+        for variables in [
+            json!({ "input": { "subjectId": "comment-1" } }),
+            json!({ "first": 20, "ids": ["PR_1", "PR_2"] }),
+        ] {
+            let (args, input) = graphql_args(query, &variables).unwrap();
+
+            assert_eq!(args, ["api", "graphql", "--include", "--input", "-"]);
+            assert_eq!(
+                serde_json::from_str::<Value>(&input.unwrap()).unwrap(),
+                json!({ "query": query, "variables": variables })
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_missing_graphql_variables_and_rejects_non_objects() {
+        let (args, input) = graphql_args("{ viewer { login } }", &Value::Null).unwrap();
+        assert_eq!(
+            args,
+            [
+                "api",
+                "graphql",
+                "--include",
+                "--raw-field",
+                "query={ viewer { login } }"
+            ]
+        );
+        assert_eq!(input, None);
+
+        assert!(matches!(
+            graphql_args("{ viewer { login } }", &json!(["PR_1"])),
+            Err(GitHubError::Transport(_))
+        ));
+    }
+
+    #[test]
+    fn builds_rest_get_arguments() {
+        assert_eq!(
+            rest_get_args("/user", &[], None),
+            ["api", "--include", "--method", "GET", "/user"]
+        );
+
+        let validator = HttpCacheValidator {
+            etag: Some("\"abc\"".to_string()),
+            last_modified: Some("Wed, 01 May 2026 10:00:00 GMT".to_string()),
+        };
+        assert_eq!(
+            rest_get_args(
+                "/repos/acme/app/pulls",
+                &[("state", "open"), ("per_page", "20")],
+                Some(&validator),
+            ),
+            [
+                "api",
+                "--include",
+                "--method",
+                "GET",
+                "/repos/acme/app/pulls",
+                "--header",
+                "If-None-Match: \"abc\"",
+                "--header",
+                "If-Modified-Since: Wed, 01 May 2026 10:00:00 GMT",
+                "--raw-field",
+                "state=open",
+                "--raw-field",
+                "per_page=20",
+            ]
+        );
+    }
 }

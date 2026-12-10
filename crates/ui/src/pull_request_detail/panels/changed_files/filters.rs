@@ -24,8 +24,13 @@ impl PullRequestDetailView {
     ) -> impl IntoElement {
         let view = cx.entity().clone();
         let total_count = self.selected.detail.files().len();
-        let type_filters = self.changed_file_type_filters();
-        let included_type_count = self.included_file_type_filter_count();
+        // Only the open menu shows these, and they are counted over every changed file.
+        let type_filters = if self.is_overlay_open(DetailOverlay::FileFilters) {
+            self.changed_file_type_filters()
+        } else {
+            Vec::new()
+        };
+        let included_type_count = type_filters.iter().filter(|filter| filter.included).count();
         let owned_file_count = self.selected.changed_files.owned_file_paths.len();
         let has_owned_filter_data = self.has_owned_file_filter_data();
         let owned_filter_active = self.selected.changed_files.show_files_owned_by_current_user;

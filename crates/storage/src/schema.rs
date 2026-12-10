@@ -2,7 +2,7 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::{Result, SqliteStore, StorageError};
 
-const CURRENT_SCHEMA_VERSION: i64 = 2;
+const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 impl SqliteStore {
     pub(super) async fn initialize_schema(&self) -> Result<()> {
@@ -38,6 +38,26 @@ impl SqliteStore {
                 .await?;
         }
 
+        if schema_version < 3 {
+            Self::migrate_to_v3(transaction).await?;
+            sqlx::query("PRAGMA user_version = 3")
+                .execute(&mut **transaction)
+                .await?;
+        }
+
+        Ok(())
+    }
+
+    async fn migrate_to_v3(transaction: &mut Transaction<'_, Sqlite>) -> Result<()> {
+        // Sync freshness lives in memory only, and rows cached without an account cannot be
+        // assigned to one.
+        for statement in [
+            "DROP TABLE sync_target_state",
+            "DELETE FROM pull_request_detail_cache WHERE account = ''",
+            "DELETE FROM http_cache_validators WHERE account = ''",
+        ] {
+            sqlx::query(statement).execute(&mut **transaction).await?;
+        }
         Ok(())
     }
 

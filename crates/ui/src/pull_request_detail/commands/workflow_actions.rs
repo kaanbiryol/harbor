@@ -1,5 +1,5 @@
 use gpui::Context;
-use harbor_domain::RepoId;
+use harbor_domain::{RepoId, dispatchable_workflow_run, failed_or_first_workflow_run};
 
 use crate::{
     actions::{PanelTab, WorkflowAction},
@@ -18,12 +18,8 @@ impl PullRequestDetailView {
 
         match action {
             WorkflowAction::DispatchBuild => {
-                let Some((run, workflow_id)) = self
-                    .selected
-                    .detail
-                    .workflow_runs()
-                    .iter()
-                    .find_map(|run| Some((run, run.workflow_id?)))
+                let Some((run, workflow_id)) =
+                    dispatchable_workflow_run(self.selected.detail.workflow_runs())
                 else {
                     return Err(
                         "No workflow id is available for the selected pull request head".into(),
@@ -38,13 +34,7 @@ impl PullRequestDetailView {
                 })
             }
             WorkflowAction::RerunFailedJobs => {
-                let Some(run) = self
-                    .selected
-                    .detail
-                    .workflow_runs()
-                    .iter()
-                    .find(|run| run.failed())
-                    .or_else(|| self.selected.detail.workflow_runs().first())
+                let Some(run) = failed_or_first_workflow_run(self.selected.detail.workflow_runs())
                 else {
                     return Err(
                         "No workflow run is available for the selected pull request head".into(),
@@ -75,8 +65,6 @@ impl PullRequestDetailView {
         let request = match self.workflow_action_request(action) {
             Ok(request) => request,
             Err(message) => {
-                self.action_runtime
-                    .set_workflow_action_error(message.clone());
                 self.report_error(message, cx);
                 return;
             }
@@ -109,7 +97,7 @@ impl PullRequestDetailView {
             },
             move |view, (request, result), cx| match result {
                 Ok(()) => {
-                    view.action_runtime.finish_workflow_action_success();
+                    view.action_runtime.finish_workflow_action();
                     if detail_key
                         .as_ref()
                         .is_some_and(|key| view.selected_pull_request_matches(key))
@@ -120,8 +108,7 @@ impl PullRequestDetailView {
                 }
                 Err(error) => {
                     let message = format!("Failed to {}: {error}", request.failure_label());
-                    view.action_runtime
-                        .finish_workflow_action_failure(message.clone());
+                    view.action_runtime.finish_workflow_action();
                     view.report_error(message, cx);
                 }
             },

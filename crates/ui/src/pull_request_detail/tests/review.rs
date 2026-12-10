@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use harbor_domain::{
-    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewThreadState,
+    PullRequestReview, PullRequestReviewState, ReactionContent, ReviewThread, ReviewThreadState,
 };
 
 use crate::{
-    pull_request_detail::ReviewReactionAction,
+    pull_request_detail::{PullRequestDetailView, ReviewReactionAction, reviews::review_reaction},
     test_fixtures::{pull_request, review_thread, test_time},
     test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
 };
@@ -220,4 +220,112 @@ async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppCo
             Some("next-comment")
         );
     });
+}
+
+fn open_detail_with_thread<'a>(
+    cx: &'a mut TestAppContext,
+    api: &Arc<FakeGitHubApi>,
+    thread: ReviewThread,
+) -> (Entity<PullRequestDetailView>, &'a mut VisualTestContext) {
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(vec![thread]));
+    let (view, cx) = open_detail_view(cx, api.clone());
+    view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn viewer_reacted(detail: &PullRequestDetailView, comment_id: &str) -> bool {
+    detail
+        .selected
+        .reviews
+        .review_comment(comment_id)
+        .and_then(|comment| review_reaction(comment, ReactionContent::Heart))
+        .is_some_and(|reaction| reaction.viewer_has_reacted)
+}
+
+#[gpui::test]
+async fn failed_reaction_is_taken_back_and_reported(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_thread(cx, &api, thread);
+    let reports = DetailReports::record(&view, cx);
+    api.push_add_reaction(Err(github_error("server error")));
+
+    view.update(cx, |detail, cx| {
+        detail.toggle_review_comment_reaction(comment_id.clone(), ReactionContent::Heart, cx);
+
+        assert!(viewer_reacted(detail, &comment_id));
+        assert!(detail.review_state.reaction_action_running());
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert!(!viewer_reacted(detail, &comment_id));
+        assert!(!detail.review_state.reaction_action_running());
+    });
+    assert_eq!(reports.errors().len(), 1);
+    assert!(reports.errors()[0].starts_with("Failed to update reaction"));
+    assert_eq!(
+        api.mutations(),
+        vec!["add_review_comment_reaction(\"comment-1\", Heart)"]
+    );
+}
+
+#[gpui::test]
+async fn reacting_again_removes_the_reaction(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_thread(cx, &api, thread);
+    api.push_add_reaction(Ok(()));
+    api.push_remove_reaction(Ok(()));
+
+    for expected in [true, false] {
+        view.update(cx, |detail, cx| {
+            detail.toggle_review_comment_reaction(comment_id.clone(), ReactionContent::Heart, cx);
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |detail, _| {
+            assert_eq!(viewer_reacted(detail, &comment_id), expected);
+        });
+    }
+
+    assert_eq!(
+        api.mutations(),
+        vec![
+            "add_review_comment_reaction(\"comment-1\", Heart)",
+            "remove_review_comment_reaction(\"comment-1\", Heart)",
+        ]
+    );
+}
+
+#[gpui::test]
+async fn reaction_is_refused_when_github_does_not_allow_it(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_react = false;
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_thread(cx, &api, thread);
+    let reports = DetailReports::record(&view, cx);
+
+    view.update(cx, |detail, cx| {
+        detail.toggle_review_comment_reaction(comment_id.clone(), ReactionContent::Heart, cx);
+
+        assert!(!viewer_reacted(detail, &comment_id));
+        assert!(!detail.review_state.reaction_action_running());
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        reports.errors(),
+        vec!["GitHub does not allow you to react to this comment"]
+    );
+    assert!(api.mutations().is_empty());
 }

@@ -11,21 +11,26 @@ use crate::{
 };
 
 impl PullRequestDetailView {
-    pub(in crate::pull_request_detail) fn show_full_pull_request_diff(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn show_full_pull_request_diff(&mut self, cx: &mut Context<Self>) {
         self.selected.active_commit_sha = None;
-        if self.restore_selected_pull_request_detail_snapshot(cx) {
-            self.active_tab = PanelTab::Diff;
-            self.set_status("Showing full pull request diff".to_string(), cx);
-            return;
-        }
-
-        self.selected.detail.reset_for_selection();
         self.active_tab = PanelTab::Diff;
-        self.load_active_panel_data_if_needed(cx);
-        self.set_status("Loading full pull request diff".to_string(), cx);
+        // Only the files were replaced by the commit's, so only they come back. Everything
+        // else loaded for the pull request is still current.
+        let status = if self.restore_cached_pull_request_files() {
+            "Showing full pull request diff"
+        } else {
+            self.selected.detail.clear_diff_files();
+            self.selected.detail.files_load.reset();
+            self.load_active_panel_data_if_needed(cx);
+            "Loading full pull request diff"
+        };
+        self.selected.reset_diff_selection();
+        self.reset_changed_file_filters();
+        self.sync_reviewed_file_paths_from_files();
+        self.sync_diff_list_items(cx);
+        self.reset_diff_list_scroll();
+        self.set_status(status.to_string(), cx);
+        cx.notify();
     }
 
     pub(crate) fn select_commit(&mut self, sha: String, cx: &mut Context<Self>) {

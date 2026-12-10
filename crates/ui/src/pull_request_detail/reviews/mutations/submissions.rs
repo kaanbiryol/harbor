@@ -4,7 +4,6 @@ use harbor_github::GitHubError;
 
 use crate::{
     actions::DEFAULT_REQUEST_CHANGES_BODY,
-    async_updates::SessionUpdateExt,
     pull_request_detail::{
         PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
@@ -267,7 +266,6 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.context.auth_generation;
         if self.review_state.is_submitting_pending_review()
             || self.action_runtime.pull_request_action_running()
         {
@@ -319,22 +317,23 @@ impl PullRequestDetailView {
         );
         let github_api = self.github_api_for_request();
 
-        cx.spawn_in(window, async move |this, cx| {
-            let result = github_api
-                .submit_pull_request_review(&pending_review.node_id, event, body.as_deref())
-                .await;
+        self.spawn_in_window_for_pull_request(
+            detail_key.clone(),
+            "failed to update pending review submission state",
+            async move {
+                github_api
+                    .submit_pull_request_review(&pending_review.node_id, event, body.as_deref())
+                    .await
+            },
+            move |view, result, is_still_selected, window, cx| {
+                view.review_state.finish_pending_review_submission();
+                view.action_runtime.finish_pull_request_action();
 
-            this.update_window_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update pending review submission state",
-                move |view, window, cx| {
-                    view.review_state.finish_pending_review_submission();
-
-                    match result {
-                        Ok(()) => {
-                            view.action_runtime.finish_pull_request_action();
-                            view.clear_pending_review_for_detail(&detail_key);
+                match result {
+                    Ok(()) => {
+                        view.clear_pending_review_for_detail(&detail_key);
+                        // The summary input now belongs to whichever pull request is open.
+                        if is_still_selected {
                             view.review_state.clear_pending_review_error();
                             view.review_state
                                 .review_composer_state
@@ -342,25 +341,28 @@ impl PullRequestDetailView {
                                 .update(cx, |input, cx| {
                                     input.set_value("", window, cx);
                                 });
-                            view.set_status(
-                                format!("Submitted pending review on PR #{}", pr.number),
-                                cx,
-                            );
-                            view.reload_pull_request_inbox(cx);
                         }
-                        Err(error) => {
-                            view.action_runtime.finish_pull_request_action();
-                            view.reject_pending_review(
-                                format!("Failed to submit pending review: {error}"),
-                                cx,
-                            );
-                        }
+                        view.set_status(
+                            format!("Submitted pending review on PR #{}", pr.number),
+                            cx,
+                        );
+                        view.reload_pull_request_inbox(cx);
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                    Err(error) => {
+                        let message = format!(
+                            "Failed to submit pending review on PR #{}: {error}",
+                            pr.number
+                        );
+                        if is_still_selected {
+                            view.review_state.set_pending_review_error(message.clone());
+                        }
+                        view.report_error(message, cx);
+                    }
+                }
+            },
+            window,
+            cx,
+        )
         .detach();
     }
 }

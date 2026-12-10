@@ -4,7 +4,6 @@ use harbor_domain::{PullRequestMetadataOptions, PullRequestRef, RepoId};
 
 use crate::{
     actions::PullRequestMetadataField,
-    async_updates::SessionUpdateExt,
     pull_request_detail::{PullRequestDetailView, PullRequestPatch},
 };
 
@@ -19,10 +18,8 @@ pub(crate) struct PullRequestMetadataOptionsState {
 impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn load_pull_request_metadata_options(
         &mut self,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.context.auth_generation;
         let Some(pull_request) = self.selected_pull_request() else {
             return;
         };
@@ -60,39 +57,40 @@ impl PullRequestDetailView {
         cx.notify();
         let github_api = self.github_api_for_request();
 
-        cx.spawn_in(window, async move |this, cx| {
-            let result = github_api
-                .list_pull_request_metadata_options(&repository)
-                .await;
-            this.update_window_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update pull request metadata options",
-                move |view, _, cx| {
-                    if view
-                        .pull_request_editor
-                        .metadata_options
-                        .repository
-                        .as_ref()
-                        != Some(&repository)
-                    {
-                        return;
+        self.spawn_in_session(
+            "failed to update pull request metadata options",
+            {
+                let repository = repository.clone();
+                async move {
+                    github_api
+                        .list_pull_request_metadata_options(&repository)
+                        .await
+                }
+            },
+            move |view, result, _| {
+                if view
+                    .pull_request_editor
+                    .metadata_options
+                    .repository
+                    .as_ref()
+                    != Some(&repository)
+                {
+                    return;
+                }
+                view.pull_request_editor.metadata_options.loading = false;
+                match result {
+                    Ok(options) => {
+                        view.pull_request_editor.metadata_options.options = options;
+                        view.pull_request_editor.metadata_options.error = None;
                     }
-                    view.pull_request_editor.metadata_options.loading = false;
-                    match result {
-                        Ok(options) => {
-                            view.pull_request_editor.metadata_options.options = options;
-                            view.pull_request_editor.metadata_options.error = None;
-                        }
-                        Err(error) => {
-                            view.pull_request_editor.metadata_options.error =
-                                Some(format!("Failed to load choices: {error}"));
-                        }
+                    Err(error) => {
+                        view.pull_request_editor.metadata_options.error =
+                            Some(format!("Failed to load choices: {error}"));
                     }
-                    cx.notify();
-                },
-            );
-        })
+                }
+            },
+            cx,
+        )
         .detach();
     }
 
@@ -122,7 +120,6 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.context.auth_generation;
         if self.action_runtime.pull_request_metadata_action_running() {
             self.set_status(
                 "A pull request metadata update is already running".to_string(),
@@ -139,55 +136,63 @@ impl PullRequestDetailView {
             }
         };
 
-        self.action_runtime
-            .start_pull_request_metadata_action(field);
+        // `pull_request_metadata_request` already required a selected pull request.
+        let Some(detail_key) = self.selected_pull_request_detail_key() else {
+            return;
+        };
+        self.action_runtime.start_pull_request_metadata_action();
         self.set_status(request.start_status(), cx);
         let github_api = self.github_api_for_request();
 
-        cx.spawn_in(window, async move |this, cx| {
-            let result = match request.field {
-                PullRequestMetadataField::Reviewer => {
-                    github_api
-                        .request_pull_request_reviewer(&request.pull_request, &request.value)
-                        .await
-                }
-                PullRequestMetadataField::Assignee => {
-                    github_api
-                        .add_pull_request_assignee(&request.pull_request, &request.value)
-                        .await
-                }
-                PullRequestMetadataField::Label => {
-                    github_api
-                        .add_pull_request_label(&request.pull_request, &request.value)
-                        .await
-                }
-            };
-
-            this.update_window_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update pull request metadata action state",
-                move |view, window, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.action_runtime.finish_pull_request_metadata_action();
-                            view.apply_pull_request_metadata_addition(&request, cx);
-                            view.pull_request_metadata_input(request.field)
-                                .update(cx, |input, cx| input.set_value("", window, cx));
-                            view.set_status(request.success_status(), cx);
+        self.spawn_in_window_for_pull_request(
+            detail_key,
+            "failed to update pull request metadata action state",
+            {
+                let request = request.clone();
+                async move {
+                    match request.field {
+                        PullRequestMetadataField::Reviewer => {
+                            github_api
+                                .request_pull_request_reviewer(
+                                    &request.pull_request,
+                                    &request.value,
+                                )
+                                .await
                         }
-                        Err(error) => {
-                            let message = format!("Failed to {}: {error}", request.failure_label());
-                            view.action_runtime
-                                .finish_pull_request_metadata_action_failure(message.clone());
-                            view.report_error(message, cx);
+                        PullRequestMetadataField::Assignee => {
+                            github_api
+                                .add_pull_request_assignee(&request.pull_request, &request.value)
+                                .await
+                        }
+                        PullRequestMetadataField::Label => {
+                            github_api
+                                .add_pull_request_label(&request.pull_request, &request.value)
+                                .await
                         }
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                }
+            },
+            move |view, result, is_still_selected, window, cx| {
+                view.action_runtime.finish_pull_request_metadata_action();
+                match result {
+                    Ok(()) => {
+                        view.apply_pull_request_metadata_addition(&request, cx);
+                        // The input now belongs to whichever pull request is open.
+                        if is_still_selected {
+                            view.pull_request_metadata_input(request.field)
+                                .update(cx, |input, cx| input.set_value("", window, cx));
+                        }
+                        view.set_status(request.success_status(), cx);
+                    }
+                    Err(error) => view.report_error(
+                        format!("Failed to {}: {error}", request.failure_label()),
+                        cx,
+                    ),
+                }
+            },
+            window,
+            cx,
+        )
         .detach();
     }
 

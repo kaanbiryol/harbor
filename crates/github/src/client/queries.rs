@@ -1,8 +1,75 @@
-/// Rows of a pull request search, shared by every query that lists pull requests.
+/// The fields behind a pull request's review, merge and check state, shared by every query
+/// that reads them so their selections cannot drift apart.
 /// The rollup counts cover all checks even though the connection requires a page size.
-macro_rules! pull_request_search_results_fragment {
+macro_rules! pull_request_status_fragment {
     () => {
         r#"
+fragment HarborPullRequestStatus on PullRequest {
+  reviewDecision
+  mergeStateStatus
+  isMergeQueueEnabled
+  isInMergeQueue
+  viewerCanMergeAsAdmin
+  repository {
+    viewerPermission
+  }
+  autoMergeRequest {
+    enabledAt
+  }
+  statusCheckRollup {
+    contexts(first: 1) {
+      totalCount
+      checkRunCountsByState { state count }
+      statusContextCountsByState { state count }
+    }
+  }
+}
+"#
+    };
+}
+
+/// A pull request row, shared by every query that maps its nodes into `PullRequest`.
+macro_rules! pull_request_summary_fragment {
+    () => {
+        concat!(
+            r#"
+fragment HarborPullRequestSummary on PullRequest {
+  id
+  number
+  title
+  url
+  state
+  isDraft
+  author {
+    login
+    avatarUrl(size: 48)
+  }
+  repository {
+    name
+    owner {
+      login
+    }
+  }
+  headRefName
+  baseRefName
+  headRefOid
+  createdAt
+  updatedAt
+  ...HarborPullRequestStatus
+}
+"#,
+            pull_request_status_fragment!()
+        )
+    };
+}
+
+pub(super) const PULL_REQUEST_SUMMARY_FRAGMENT: &str = pull_request_summary_fragment!();
+
+/// Rows of a pull request search, shared by every query that lists pull requests.
+macro_rules! pull_request_search_results_fragment {
+    () => {
+        concat!(
+            r#"
 fragment HarborPullRequestSearchResults on SearchResultItemConnection {
   issueCount
   pageInfo {
@@ -12,26 +79,7 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
   nodes {
     __typename
     ... on PullRequest {
-      id
-      number
-      title
-      url
-      state
-      isDraft
-      author {
-        login
-        avatarUrl(size: 48)
-      }
-      repository {
-        name
-        viewerPermission
-        owner {
-          login
-        }
-      }
-      headRefName
-      baseRefName
-      headRefOid
+      ...HarborPullRequestSummary
       stack {
         number
         size
@@ -39,23 +87,6 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
       }
       stackEntry {
         position
-      }
-      createdAt
-      updatedAt
-      reviewDecision
-      mergeStateStatus
-      isMergeQueueEnabled
-      isInMergeQueue
-      viewerCanMergeAsAdmin
-      autoMergeRequest {
-        enabledAt
-      }
-      statusCheckRollup {
-        contexts(first: 1) {
-          totalCount
-          checkRunCountsByState { state count }
-          statusContextCountsByState { state count }
-        }
       }
       assignees(first: 20) {
         nodes {
@@ -68,6 +99,47 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
           color
         }
       }
+    }
+  }
+}
+"#,
+            pull_request_summary_fragment!()
+        )
+    };
+}
+
+/// A review comment, shared by the query that loads threads and the one that pages through a
+/// long thread. Reactions are counted through `reactors` because GitHub deprecated `users`,
+/// which leaves out bots and organizations.
+macro_rules! review_comment_fragment {
+    () => {
+        r#"
+fragment HarborReviewComment on PullRequestReviewComment {
+  id
+  url
+  pullRequestReview {
+    id
+    databaseId
+  }
+  body
+  author {
+    login
+    avatarUrl(size: 48)
+  }
+  createdAt
+  updatedAt
+  path
+  line
+  originalLine
+  viewerDidAuthor
+  viewerCanUpdate
+  viewerCanDelete
+  viewerCanReact
+  reactionGroups {
+    content
+    viewerHasReacted
+    reactors {
+      totalCount
     }
   }
 }
@@ -145,7 +217,8 @@ query HarborRepositoryPullRequestCount($searchQuery: String!) {
 }
 "#;
 
-pub(super) const REVIEW_THREADS_QUERY: &str = r#"
+pub(super) const REVIEW_THREADS_QUERY: &str = concat!(
+    r#"
 query HarborPullRequestReviewThreads(
   $owner: String!,
   $repo: String!,
@@ -173,30 +246,7 @@ query HarborPullRequestReviewThreads(
           isOutdated
           comments(first: $commentPageSize) {
             nodes {
-              id
-              url
-              pullRequestReview {
-                id
-                databaseId
-              }
-              body
-              author {
-                login
-                avatarUrl(size: 48)
-              }
-              createdAt
-              updatedAt
-              path
-              line
-              originalLine
-              viewerDidAuthor
-              viewerCanUpdate
-              viewerCanDelete
-              viewerCanReact
-              reactionGroups {
-                content
-                viewerHasReacted
-              }
+              ...HarborReviewComment
             }
             pageInfo {
               hasNextPage
@@ -214,32 +264,18 @@ query HarborPullRequestReviewThreads(
     used
   }
 }
-"#;
+"#,
+    review_comment_fragment!()
+);
 
-pub(super) const PULL_REQUEST_ENRICHMENT_QUERY: &str = r#"
+pub(super) const PULL_REQUEST_ENRICHMENT_QUERY: &str = concat!(
+    r#"
 query HarborPullRequestEnrichment($ids: [ID!]!) {
   nodes(ids: $ids) {
     __typename
     ... on PullRequest {
       id
-      reviewDecision
-      mergeStateStatus
-      isMergeQueueEnabled
-      isInMergeQueue
-      viewerCanMergeAsAdmin
-      repository {
-        viewerPermission
-      }
-      autoMergeRequest {
-        enabledAt
-      }
-      statusCheckRollup {
-        contexts(first: 1) {
-          totalCount
-          checkRunCountsByState { state count }
-          statusContextCountsByState { state count }
-        }
-      }
+      ...HarborPullRequestStatus
     }
   }
   rateLimit {
@@ -249,7 +285,9 @@ query HarborPullRequestEnrichment($ids: [ID!]!) {
     used
   }
 }
-"#;
+"#,
+    pull_request_status_fragment!()
+);
 
 pub(super) const PULL_REQUEST_FILE_VIEWED_STATES_QUERY: &str = r#"
 query HarborPullRequestFileViewedStates(
@@ -282,7 +320,8 @@ query HarborPullRequestFileViewedStates(
 }
 "#;
 
-pub(super) const REVIEW_THREAD_COMMENTS_QUERY: &str = r#"
+pub(super) const REVIEW_THREAD_COMMENTS_QUERY: &str = concat!(
+    r#"
 query HarborPullRequestReviewThreadComments($threadId: ID!, $after: String, $commentPageSize: Int!) {
   node(id: $threadId) {
     ... on PullRequestReviewThread {
@@ -292,30 +331,7 @@ query HarborPullRequestReviewThreadComments($threadId: ID!, $after: String, $com
           endCursor
         }
         nodes {
-          id
-          url
-          pullRequestReview {
-            id
-            databaseId
-          }
-          body
-          author {
-            login
-            avatarUrl(size: 48)
-          }
-          createdAt
-          updatedAt
-          path
-          line
-          originalLine
-          viewerDidAuthor
-          viewerCanUpdate
-          viewerCanDelete
-          viewerCanReact
-          reactionGroups {
-            content
-            viewerHasReacted
-          }
+          ...HarborReviewComment
         }
       }
     }
@@ -327,7 +343,9 @@ query HarborPullRequestReviewThreadComments($threadId: ID!, $after: String, $com
     used
   }
 }
-"#;
+"#,
+    review_comment_fragment!()
+);
 
 pub(super) const MARK_FILE_AS_VIEWED_MUTATION: &str = r#"
 mutation HarborMarkFileAsViewed($input: MarkFileAsViewedInput!) {
@@ -474,3 +492,99 @@ mutation HarborSubmitPullRequestReview($input: SubmitPullRequestReviewInput!) {
   }
 }
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names that directly follow `marker`, in order: fragment spreads after `...` or
+    /// fragment definitions after `fragment `.
+    fn names_after<'a>(document: &'a str, marker: &str) -> Vec<&'a str> {
+        let mut names = document
+            .split(marker)
+            .skip(1)
+            .filter_map(|rest| {
+                rest.split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+                    .next()
+                    .filter(|name| !name.is_empty())
+            })
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names
+    }
+
+    #[test]
+    fn queries_define_each_fragment_they_spread_exactly_once() {
+        for (query, fragments) in [
+            (
+                REPOSITORY_PULL_REQUESTS_QUERY,
+                vec![
+                    "HarborPullRequestSearchResults",
+                    "HarborPullRequestStatus",
+                    "HarborPullRequestSummary",
+                ],
+            ),
+            (
+                OPEN_PULL_REQUEST_SECTIONS_QUERY,
+                vec![
+                    "HarborPullRequestSearchResults",
+                    "HarborPullRequestStatus",
+                    "HarborPullRequestSummary",
+                ],
+            ),
+            (
+                PULL_REQUEST_ENRICHMENT_QUERY,
+                vec!["HarborPullRequestStatus"],
+            ),
+            (REVIEW_THREADS_QUERY, vec!["HarborReviewComment"]),
+            (REVIEW_THREAD_COMMENTS_QUERY, vec!["HarborReviewComment"]),
+            (REPOSITORY_PULL_REQUEST_COUNT_QUERY, vec![]),
+            (PULL_REQUEST_FILE_VIEWED_STATES_QUERY, vec![]),
+        ] {
+            let mut spreads = names_after(query, "...");
+            spreads.dedup();
+
+            assert_eq!(names_after(query, "\nfragment "), fragments, "{query}");
+            assert_eq!(spreads, fragments, "{query}");
+        }
+    }
+
+    #[test]
+    fn pull_request_queries_select_the_fields_their_mapping_reads() {
+        for query in [
+            REPOSITORY_PULL_REQUESTS_QUERY,
+            OPEN_PULL_REQUEST_SECTIONS_QUERY,
+            PULL_REQUEST_ENRICHMENT_QUERY,
+            PULL_REQUEST_SUMMARY_FRAGMENT,
+        ] {
+            for field in [
+                "reviewDecision",
+                "mergeStateStatus",
+                "isMergeQueueEnabled",
+                "isInMergeQueue",
+                "viewerCanMergeAsAdmin",
+                "viewerPermission",
+                "autoMergeRequest",
+                "statusCheckRollup",
+            ] {
+                assert!(query.contains(field), "{field} is missing from {query}");
+            }
+        }
+    }
+
+    #[test]
+    fn review_comment_queries_select_reaction_counts() {
+        for query in [REVIEW_THREADS_QUERY, REVIEW_THREAD_COMMENTS_QUERY] {
+            let reactions = query
+                .split_once("reactionGroups {")
+                .map(|(_, rest)| rest)
+                .unwrap_or_default();
+
+            assert!(reactions.contains("viewerHasReacted"), "{query}");
+            assert!(
+                reactions.contains("reactors {\n      totalCount"),
+                "{query}"
+            );
+        }
+    }
+}

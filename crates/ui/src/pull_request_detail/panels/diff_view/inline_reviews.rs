@@ -54,7 +54,6 @@ pub(super) struct ReviewThreadRenderState<'a> {
     pub(super) active_review_thread_reply: Option<&'a str>,
     pub(super) review_thread_reply_input: Entity<TextareaState>,
     pub(super) reply_body_empty: bool,
-    pub(super) is_submitting_reply: bool,
     pub(super) reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) action_thread_id: Option<&'a str>,
     pub(super) comments: ReviewCommentListRenderState<'a>,
@@ -212,7 +211,6 @@ pub(super) fn render_review_thread_inline(
         active_review_thread_reply,
         review_thread_reply_input,
         reply_body_empty,
-        is_submitting_reply,
         reply_error,
         action_thread_id,
         comments,
@@ -222,7 +220,6 @@ pub(super) fn render_review_thread_inline(
         thread,
         active_review_thread_reply,
         reply_body_empty,
-        is_submitting_reply,
         action_thread_id,
     );
     let is_resolved = ui_state.is_resolved;
@@ -266,7 +263,6 @@ pub(super) fn render_review_thread_inline(
                 thread_id: thread_id.clone(),
                 thread_state: thread.state,
                 active_reply: ui_state.active_reply,
-                reply_button_disabled: ui_state.reply_button_disabled,
                 action_running: ui_state.action_running,
                 can_toggle_resolution: ui_state.can_toggle_resolution,
                 view_entity: view_entity.clone(),
@@ -282,15 +278,15 @@ pub(super) fn render_review_thread_inline(
                             .take(1)
                             .enumerate()
                             .map(|(index, comment)| {
-                                render_review_comment_inline(ReviewCommentRenderState::new(
+                                render_review_comment_inline(ReviewCommentRenderState {
                                     comment,
-                                    &thread_id,
-                                    index > 0,
-                                    index + 1 < thread.comments.len(),
-                                    is_resolved,
-                                    suggestion_context.clone(),
-                                    &comments,
-                                ))
+                                    thread_id: &thread_id,
+                                    is_reply: index > 0,
+                                    show_thread_rail: index + 1 < thread.comments.len(),
+                                    thread_resolved: is_resolved,
+                                    suggestion_context: suggestion_context.as_ref(),
+                                    comments: &comments,
+                                })
                             }),
                     )
                     .when(hidden_comment_count > 0, |element| {
@@ -306,15 +302,15 @@ pub(super) fn render_review_thread_inline(
                             .enumerate()
                             .skip(visible_reply_start_index)
                             .map(|(index, comment)| {
-                                render_review_comment_inline(ReviewCommentRenderState::new(
+                                render_review_comment_inline(ReviewCommentRenderState {
                                     comment,
-                                    &thread_id,
-                                    index > 0,
-                                    index + 1 < thread.comments.len(),
-                                    is_resolved,
-                                    suggestion_context.clone(),
-                                    &comments,
-                                ))
+                                    thread_id: &thread_id,
+                                    is_reply: index > 0,
+                                    show_thread_rail: index + 1 < thread.comments.len(),
+                                    thread_resolved: is_resolved,
+                                    suggestion_context: suggestion_context.as_ref(),
+                                    comments: &comments,
+                                })
                             }),
                     ),
             )
@@ -343,7 +339,7 @@ pub(super) fn render_review_thread_inline(
                             input: review_thread_reply_input.clone(),
                             input_height: px(DIFF_ROW_HEIGHT * 2.0),
                             disabled: ui_state.reply_disabled,
-                            submitting: ui_state.reply_submitting,
+                            submitting: false,
                             error: reply_error.clone(),
                             chrome: ReviewThreadReplyComposerChrome::Inline,
                             view_entity: view_entity.clone(),

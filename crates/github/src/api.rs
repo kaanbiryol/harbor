@@ -7,7 +7,7 @@ use harbor_domain::{
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };
-use std::sync::Arc;
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use crate::{
     ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, OpenPullRequestSections,
@@ -90,12 +90,28 @@ pub trait PullRequestContentSource: Send + Sync {
     async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
 }
 
+/// An OAuth device sign-in that GitHub has issued a code for.
+pub struct GitHubDeviceSignIn {
+    /// The code the user enters at `verification_uri`.
+    pub user_code: String,
+    pub verification_uri: String,
+    /// Resolves with the access token once the user approves the code, or with the reason
+    /// GitHub gave up on it.
+    pub token: Pin<Box<dyn Future<Output = Result<String>> + Send>>,
+}
+
+#[async_trait]
 pub trait GitHubAuthApi: Send + Sync {
     /// Pins requests to the current credentials, including across multi-request refreshes.
     /// Implementations with immutable credentials may use the default.
     fn snapshot(&self) -> Option<Arc<dyn GitHubApi>> {
         None
     }
+    /// Checks that the GitHub CLI is installed and signed in.
+    async fn gh_cli_preflight(&self) -> Result<()>;
+    /// Asks GitHub for a device code to sign in with.
+    async fn start_device_sign_in(&self, client_id: String) -> Result<GitHubDeviceSignIn>;
+    /// Builds the token client, which takes long enough to keep off the UI thread.
     fn configure_token(&self, token: String) -> Result<()>;
     fn configure_gh_cli(&self) -> Result<()>;
     fn clear_auth(&self) -> Result<()>;

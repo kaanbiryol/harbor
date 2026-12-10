@@ -1,10 +1,9 @@
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, preferences::InboxSections};
 use harbor_github::{GitHubError, OpenPullRequestSections};
-use harbor_storage::StorageError;
 use harbor_sync::{
     PullRequestInboxPageInfo, PullRequestInboxRefresh, PullRequestInboxRefreshRequest,
-    cache_pull_request_inbox_refresh, detect_pull_request_changes, refresh_pull_request_inbox,
+    detect_pull_request_changes, refresh_pull_request_inbox,
 };
 
 use super::{
@@ -23,18 +22,16 @@ impl AppView {
     pub(in crate::workspace) fn spawn_pull_request_inbox_refresh(
         &mut self,
         key: PullRequestInboxCacheKey,
-        force_enrichment: bool,
         cx: &mut Context<Self>,
     ) {
         let sections = self.pull_request_inbox_layout().sections;
-        self.spawn_inbox_refresh(key, sections, force_enrichment, cx);
+        self.spawn_inbox_refresh(key, sections, cx);
     }
 
     pub(super) fn spawn_inbox_refresh(
         &mut self,
         key: PullRequestInboxCacheKey,
         sections: InboxSections,
-        force_enrichment: bool,
         cx: &mut Context<Self>,
     ) {
         let repo = key.repository().clone();
@@ -55,7 +52,7 @@ impl AppView {
             {
                 let previous_pull_requests = previous_pull_requests.clone();
                 async move {
-                    let refresh = refresh_pull_request_inbox(
+                    refresh_pull_request_inbox(
                         github_api.as_ref(),
                         PullRequestInboxRefreshRequest {
                             store: store.as_ref(),
@@ -65,17 +62,12 @@ impl AppView {
                             filter_query: &filter_query,
                             page_cursor: None,
                             previous_pull_requests: &previous_pull_requests,
-                            force_enrichment,
                         },
                     )
-                    .await;
-                    let cache_result =
-                        cache_pull_request_inbox_refresh(store.as_ref(), &repo, mode, &refresh)
-                            .await;
-                    (refresh, cache_result)
+                    .await
                 }
             },
-            move |view, (refresh, cache_result), cx| {
+            move |view, refresh, cx| {
                 view.apply_inbox_refresh_result(
                     InboxRefreshContext {
                         key,
@@ -84,7 +76,6 @@ impl AppView {
                         previous_pull_requests,
                     },
                     refresh,
-                    cache_result,
                     cx,
                 );
             },
@@ -97,7 +88,6 @@ impl AppView {
         &mut self,
         context: InboxRefreshContext,
         refresh: Result<PullRequestInboxRefresh, GitHubError>,
-        cache_result: Result<(), StorageError>,
         cx: &mut Context<Self>,
     ) {
         let InboxRefreshContext {
@@ -113,9 +103,6 @@ impl AppView {
         }
 
         self.pull_request_inbox.load.succeed();
-        if let Err(error) = cache_result {
-            self.repository_state.set_error(error.to_string());
-        }
         if tracks_sync {
             if refresh.is_ok() {
                 self.mark_sync_success(mode.active_sync_target());

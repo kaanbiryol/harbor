@@ -216,8 +216,6 @@ impl PullRequestDetailView {
             return;
         }
         if let Some(blocker) = stack.merge_blocker() {
-            self.action_runtime
-                .set_pull_request_action_error(blocker.clone());
             self.report_error(blocker, cx);
             return;
         }
@@ -269,8 +267,7 @@ impl PullRequestDetailView {
                     }
                     Err(error) => {
                         let message = format!("Stack #{stack_number}: {error}");
-                        view.action_runtime
-                            .finish_pull_request_action_failure(message.clone());
+                        view.action_runtime.finish_pull_request_action();
                         view.report_error(message, cx);
                     }
                 }

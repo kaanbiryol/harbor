@@ -18,9 +18,8 @@ pub(crate) use diff_view::{
 };
 pub(crate) use pull_request_overview::merge_blocker_summary;
 pub(crate) use review::{
-    ReviewCommentActionsMenuState, ReviewDiffPreview, ReviewRowFrameState,
-    render_review_comment_actions_menu, render_review_comment_edit_composer,
-    render_review_diff_preview, render_review_reactions, review_thread_diff_preview,
+    ReviewCommentContentState, ReviewDiffPreview, ReviewRowFrameState,
+    render_review_comment_content, render_review_diff_preview, review_thread_diff_preview,
     review_thread_line_label, review_thread_suggestion_context,
 };
 pub(crate) use review_markdown::{

@@ -303,7 +303,7 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.review_state.clear_composer_and_action_state();
+        self.review_state.clear_composer();
         self.review_state
             .review_composer_state
             .comment_input

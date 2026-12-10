@@ -130,12 +130,12 @@ fn maps_review_threads_from_graphql() {
                               {
                                 "content": "THUMBS_UP",
                                 "viewerHasReacted": true,
-                                "users": { "totalCount": 3 }
+                                "reactors": { "totalCount": 3 }
                               },
                               {
                                 "content": "HEART",
                                 "viewerHasReacted": false,
-                                "users": { "totalCount": 1 }
+                                "reactors": { "totalCount": 1 }
                               }
                             ]
                           },

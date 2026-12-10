@@ -15,7 +15,7 @@ use crate::{
 };
 
 use super::{
-    DIFF_CODE_FONT_SIZE, PREFIX_WIDTH, REVIEW_MARKER_WIDTH, diff_line_height,
+    PREFIX_WIDTH, REVIEW_MARKER_WIDTH, diff_line_height,
     file_section::{render_diff_file_section_header, render_diff_unavailable_row},
     inline_review_layout::{
         review_comment_range_matches_file, review_comment_range_matches_line,
@@ -160,8 +160,7 @@ fn render_diff_line_item(
         has_thread_anchor,
         has_thread_range,
         review_line_target,
-        line_number_width: line_number_width_for_diff(diff) * row_state.code_font_size
-            / DIFF_CODE_FONT_SIZE,
+        line_number_width: line_number_width_for_diff(diff, row_state.code_font_size),
         review_marker_width: REVIEW_MARKER_WIDTH,
         view_entity: row_state.view_entity.clone(),
         mono_font_family: &row_state.mono_font_family,
@@ -202,7 +201,7 @@ fn render_review_composer_item(
         body_empty: row_state.review_comment_body_empty,
         is_submitting: row_state.is_submitting_review_comment,
         error: row_state.review_comment_error.map(ToString::to_string),
-        line_number_width: line_number_width_for_diff(diff),
+        line_number_width: line_number_width_for_diff(diff, row_state.code_font_size),
         review_marker_width: REVIEW_MARKER_WIDTH,
         view_entity: row_state.view_entity.clone(),
     })
@@ -232,12 +231,11 @@ fn render_review_thread_item(
 
     render_review_thread_inline(ReviewThreadRenderState {
         thread,
-        line_number_width: line_number_width_for_diff(diff),
+        line_number_width: line_number_width_for_diff(diff, row_state.code_font_size),
         suggestion_context: review_thread_suggestion_context(thread, file, diff),
         active_review_thread_reply: row_state.active_review_thread_reply,
         review_thread_reply_input: row_state.review_thread_reply_input.clone(),
         reply_body_empty: row_state.review_thread_reply_body_empty,
-        is_submitting_reply: row_state.is_submitting_review_thread_reply,
         reply_error: row_state.review_thread_reply_error,
         action_thread_id: row_state.review_thread_action_thread_id,
         comments: review_comment_list_state(row_state),

@@ -170,7 +170,6 @@ impl PullRequestDetailView {
                 .increment_pending_review_comment_count();
         }
 
-        self.review_state.finish_review_thread_reply_submission();
         self.review_state.review_composer_state.clear();
         self.review_state.clear_review_thread_reply_error();
         self.remeasure_overview_thread_item(&thread_id);

@@ -26,14 +26,16 @@ pub(crate) struct PullRequestDetailUiState {
     pub(crate) log_chunk: Option<Arc<harbor_logs::LogChunk>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Each section's load status as a detail snapshot keeps it, so a section that failed is
+/// restored as failed and not as loaded and empty.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct PullRequestDetailLoadedState {
-    pub(crate) details: bool,
-    pub(crate) files: bool,
-    pub(crate) checks: bool,
-    pub(crate) commits: bool,
-    pub(crate) workflows: bool,
-    pub(crate) reviews: bool,
+    pub(crate) details: LoadStatus,
+    pub(crate) files: LoadStatus,
+    pub(crate) checks: LoadStatus,
+    pub(crate) commits: LoadStatus,
+    pub(crate) workflows: LoadStatus,
+    pub(crate) reviews: LoadStatus,
 }
 
 impl Default for PullRequestDetailUiState {
@@ -76,12 +78,12 @@ impl PullRequestDetailUiState {
     }
 
     pub(crate) fn restore_loaded_sections(&mut self, sections: PullRequestDetailLoadedState) {
-        self.details_available = sections.details;
-        self.details_load = load_status_from_loaded(sections.details);
-        self.files_load = load_status_from_loaded(sections.files);
-        self.checks_load = load_status_from_loaded(sections.checks);
-        self.commits_load = load_status_from_loaded(sections.commits);
-        self.workflows_load = load_status_from_loaded(sections.workflows);
+        self.details_available = sections.details.is_finished();
+        self.details_load = sections.details;
+        self.files_load = sections.files;
+        self.checks_load = sections.checks;
+        self.commits_load = sections.commits;
+        self.workflows_load = sections.workflows;
     }
 
     pub(crate) fn replace_diff_files(
@@ -207,14 +209,14 @@ impl PullRequestDetailUiState {
         self.workflow_jobs.clone()
     }
 
-    pub(crate) fn loaded_sections(&self, reviews_loaded: bool) -> PullRequestDetailLoadedState {
+    pub(crate) fn loaded_sections(&self, reviews: LoadStatus) -> PullRequestDetailLoadedState {
         PullRequestDetailLoadedState {
-            details: self.details_load.is_finished(),
-            files: self.files_load.is_finished(),
-            checks: self.checks_load.is_finished(),
-            commits: self.commits_load.is_finished(),
-            workflows: self.workflows_load.is_finished(),
-            reviews: reviews_loaded,
+            details: self.details_load.clone(),
+            files: self.files_load.clone(),
+            checks: self.checks_load.clone(),
+            commits: self.commits_load.clone(),
+            workflows: self.workflows_load.clone(),
+            reviews,
         }
     }
 
@@ -241,13 +243,5 @@ impl PullRequestDetailUiState {
 
     pub(crate) fn details_ready(&self) -> bool {
         self.details_available || self.details_load.is_finished()
-    }
-}
-
-fn load_status_from_loaded(loaded: bool) -> LoadStatus {
-    if loaded {
-        LoadStatus::Loaded
-    } else {
-        LoadStatus::Idle
     }
 }

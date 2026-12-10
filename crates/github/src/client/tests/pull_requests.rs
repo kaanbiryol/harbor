@@ -1,7 +1,10 @@
 use serde_json::json;
 
-use super::super::{GitHubClient, PullRequestListFilter, test_support::RecordingTransport};
-use crate::{ConditionalFetch, PullRequestPageCursor};
+use super::super::{
+    GitHubClient, PullRequestListFilter,
+    test_support::{PULL_REQUEST_FILE_PAGE_LIMIT, RecordingTransport},
+};
+use crate::{ConditionalFetch, GitHubError, PullRequestPageCursor};
 use harbor_domain::{
     FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, RepoId,
     preferences::InboxSections,
@@ -602,6 +605,44 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
             "first": 100,
             "after": null,
         })
+    );
+}
+
+#[test]
+fn stops_loading_file_viewed_states_at_the_page_limit() {
+    let transport = RecordingTransport::default();
+    *transport
+        .get_response
+        .lock()
+        .expect("get response mutex should not be poisoned") = Some(json!([]));
+    *transport
+        .graphql_response
+        .lock()
+        .expect("graphql response mutex should not be poisoned") = Some(json!({
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "files": {
+                        "pageInfo": { "hasNextPage": true, "endCursor": "file-cursor" },
+                        "nodes": []
+                    }
+                }
+            }
+        }
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    let result =
+        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)));
+
+    assert!(matches!(result, Err(GitHubError::RequestBudget(_))));
+    assert_eq!(
+        transport
+            .graphql_calls
+            .lock()
+            .expect("graphql calls mutex should not be poisoned")
+            .len(),
+        PULL_REQUEST_FILE_PAGE_LIMIT
     );
 }
 

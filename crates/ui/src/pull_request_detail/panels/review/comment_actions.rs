@@ -5,16 +5,137 @@ use crate::gpui_component::{
     popover::{Popover, PopoverState},
     spinner::Spinner,
 };
-use gpui::{Anchor, App, ClipboardItem, Entity, IntoElement, Window, div, prelude::*};
+use gpui::{
+    Anchor, AnyElement, App, ClipboardItem, Div, Entity, IntoElement, Window, div, prelude::*,
+};
 use harbor_domain::ReviewComment;
 
+use super::{
+    reactions::render_review_reactions,
+    thread_chrome::{ReviewCommentListRenderState, review_comment_ui_state},
+};
 use crate::widgets::render_inline_error;
 use crate::{
-    dropdown::dropdown_menu_surface, icons::Octicon, pull_request_detail::PullRequestDetailView,
-    visual::color, widgets::ImmediateTooltip,
+    dropdown::dropdown_menu_surface,
+    icons::Octicon,
+    people::render_time_metadata,
+    pull_request_detail::{
+        PullRequestDetailView, ReviewCommentUiError, review_comment_pending_sync,
+    },
+    visual::color,
+    widgets::ImmediateTooltip,
 };
 
-pub(crate) struct ReviewCommentActionsMenuState {
+pub(crate) struct ReviewCommentContentState<'a> {
+    pub(crate) comment: &'a ReviewComment,
+    pub(crate) thread_id: &'a str,
+    /// The author's name, styled by the surface showing the comment.
+    pub(crate) author: AnyElement,
+    /// The comment text, shown unless the comment is being edited.
+    pub(crate) body: AnyElement,
+    /// Fades the comment, as in a resolved thread.
+    pub(crate) dimmed: bool,
+    pub(crate) comments: &'a ReviewCommentListRenderState<'a>,
+}
+
+/// Everything a review comment shows beside its avatar: who and when, its actions, then
+/// its text or editor and its reactions. The overview and the inline diff thread share it
+/// so a comment shows the same things in both.
+pub(crate) fn render_review_comment_content(state: ReviewCommentContentState<'_>) -> Div {
+    let ReviewCommentContentState {
+        comment,
+        thread_id,
+        author,
+        body,
+        dimmed,
+        comments,
+    } = state;
+    let ui_state = review_comment_ui_state(
+        comment,
+        comments.active_review_comment_edit,
+        comments.is_submitting_edit,
+        comments.action_comment_id,
+    );
+    let (metadata_color, body_color) = if dimmed {
+        (color::text_disabled(), color::text_disabled())
+    } else {
+        (color::text_muted(), color::text_secondary())
+    };
+    let view_entity = comments.view_entity.clone();
+
+    div()
+        .min_w_0()
+        .flex_1()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .child(author)
+                        .child(render_time_metadata(
+                            format!("review-comment-time-{}", comment.id),
+                            comment.created_at,
+                            comment.updated_at,
+                            metadata_color,
+                        ))
+                        .when(review_comment_pending_sync(comment), |element| {
+                            element.child(
+                                div()
+                                    .rounded_xs()
+                                    .border_1()
+                                    .border_color(color::border_strong())
+                                    .bg(color::row_selected_subtle())
+                                    .px_1()
+                                    .text_color(color::accent())
+                                    .child("Syncing…"),
+                            )
+                        }),
+                )
+                .child(render_review_comment_actions_menu(
+                    ReviewCommentActionsMenuState {
+                        comment_id: comment.id.clone(),
+                        thread_id: thread_id.to_string(),
+                        comment_body: comment.body.clone(),
+                        comment_url: comment.url.clone(),
+                        can_update: ui_state.can_update,
+                        can_delete: ui_state.can_delete,
+                        active_edit: ui_state.active_edit,
+                        edit_submitting: ui_state.edit_submitting,
+                        action_running: ui_state.action_running,
+                        view_entity: view_entity.clone(),
+                    },
+                )),
+        )
+        .map(|element| {
+            if ui_state.active_edit {
+                element.child(render_review_comment_edit_composer(
+                    comment.id.clone(),
+                    comments.review_comment_edit_input.clone(),
+                    comments.edit_body_empty,
+                    ui_state.edit_submitting,
+                    ReviewCommentUiError::message_for(comments.edit_error, &comment.id),
+                    view_entity.clone(),
+                ))
+            } else {
+                element.child(div().pt_2().text_sm().text_color(body_color).child(body))
+            }
+        })
+        .child(render_review_reactions(
+            comment,
+            comments.reaction_action,
+            view_entity,
+        ))
+}
+
+struct ReviewCommentActionsMenuState {
     pub(crate) comment_id: String,
     pub(crate) thread_id: String,
     pub(crate) comment_body: String,
@@ -27,9 +148,7 @@ pub(crate) struct ReviewCommentActionsMenuState {
     pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
-pub(crate) fn render_review_comment_actions_menu(
-    state: ReviewCommentActionsMenuState,
-) -> impl IntoElement {
+fn render_review_comment_actions_menu(state: ReviewCommentActionsMenuState) -> impl IntoElement {
     let ReviewCommentActionsMenuState {
         comment_id,
         thread_id,
@@ -223,7 +342,7 @@ fn render_review_comment_action_menu_item(
         .child(div().min_w_0().flex_1().text_left().child(label))
 }
 
-pub(crate) fn render_review_comment_edit_composer(
+fn render_review_comment_edit_composer(
     comment_id: String,
     review_comment_edit_input: Entity<TextareaState>,
     edit_body_empty: bool,

@@ -6,30 +6,21 @@ use crate::{GitHubError, Result};
 
 use super::errors::map_octocrab_error;
 
-#[derive(Clone)]
-pub struct GitHubDeviceFlow {
+pub(crate) struct GitHubDeviceFlow {
     client_id: String,
     codes: DeviceCodes,
 }
 
 impl GitHubDeviceFlow {
-    pub fn user_code(&self) -> &str {
+    pub(crate) fn user_code(&self) -> &str {
         &self.codes.user_code
     }
 
-    pub fn verification_uri(&self) -> &str {
+    pub(crate) fn verification_uri(&self) -> &str {
         &self.codes.verification_uri
     }
 
-    pub fn expires_in(&self) -> u64 {
-        self.codes.expires_in
-    }
-
-    pub fn interval(&self) -> u64 {
-        self.codes.interval
-    }
-
-    pub async fn poll_for_token(self) -> Result<String> {
+    pub(crate) async fn poll_for_token(self) -> Result<String> {
         smol::unblock(move || {
             let runtime = oauth_runtime()?;
             runtime.block_on(async move {
@@ -48,8 +39,7 @@ impl GitHubDeviceFlow {
     }
 }
 
-pub async fn start_oauth_device_flow(client_id: impl Into<String>) -> Result<GitHubDeviceFlow> {
-    let client_id = client_id.into();
+pub(crate) async fn start_oauth_device_flow(client_id: String) -> Result<GitHubDeviceFlow> {
     smol::unblock(move || {
         let runtime = oauth_runtime()?;
         runtime.block_on(async move {

@@ -5,15 +5,21 @@ use serde_json::Value;
 
 use crate::{GitHubError, GitHubRateLimit, GitHubRateLimitStatus};
 
-use super::response::{
-    json_body, parse_rate_limit_metadata, parse_response_metadata, response_metadata_from_headers,
-};
+use super::coordinator::GitHubRequestKind;
+use super::response::{json_body, parse_response_metadata, response_metadata_from_headers};
 
-pub(super) fn graphql_rate_limit_error(
+/// Turns the `errors` of a GraphQL response, which GitHub sends with HTTP 200, into a failure.
+/// A mutation fails on any error. A query fails only when it came back without `data`, because
+/// GitHub reports the nodes it could not load next to the rest of the result.
+pub(super) fn graphql_error(
     value: &Value,
-    metadata: &GitHubRateLimitStatus,
+    kind: GitHubRequestKind,
+    rate_limit: &GitHubRateLimitStatus,
 ) -> Option<GitHubError> {
-    let errors = value.get("errors")?.as_array()?;
+    let errors = value
+        .get("errors")?
+        .as_array()
+        .filter(|errors| !errors.is_empty())?;
 
     for error in errors {
         let message = error
@@ -27,11 +33,22 @@ pub(super) fn graphql_rate_limit_error(
         let lower_message = message.to_ascii_lowercase();
 
         if error_type.eq_ignore_ascii_case("RATE_LIMITED") || lower_message.contains("rate limit") {
-            return Some(rate_limit_error(message.to_string(), metadata.clone()));
+            return Some(rate_limit_error(message.to_string(), rate_limit.clone()));
         }
     }
 
-    None
+    let message =
+        error_details(errors.iter()).unwrap_or_else(|| "GitHub GraphQL request failed".to_string());
+    let has_data = value.get("data").is_some_and(|data| !data.is_null());
+    if kind == GitHubRequestKind::Read && has_data {
+        tracing::warn!(error = %message, "github graphql query returned partial data");
+        return None;
+    }
+
+    Some(GitHubError::Http {
+        status: StatusCode::OK.as_u16(),
+        message,
+    })
 }
 
 fn rate_limit_error(message: String, metadata: GitHubRateLimitStatus) -> GitHubError {
@@ -86,22 +103,16 @@ pub(super) fn map_http_failure(
     headers: &HeaderMap,
     body: &[u8],
 ) -> GitHubError {
-    let metadata = response_metadata_from_headers(status, headers).rate_limit;
-    let mut message = failure_message_from_body(body);
-    if message.is_empty() && metadata.remaining == Some(0) {
-        message = "GitHub rate limit exceeded".to_string();
-    }
-    let lower_message = message.to_ascii_lowercase();
+    let rate_limit = response_metadata_from_headers(status, headers).rate_limit;
+    let message = failure_message_from_body(body);
 
     if status == StatusCode::UNAUTHORIZED
-        || status == StatusCode::FORBIDDEN && lower_message.contains("bad credentials")
+        || status == StatusCode::FORBIDDEN
+            && message.to_ascii_lowercase().contains("bad credentials")
     {
         GitHubError::Unauthenticated
-    } else if lower_message.contains("rate limit")
-        || lower_message.contains("too many requests")
-        || metadata.remaining == Some(0)
-    {
-        rate_limit_error(message, metadata)
+    } else if let Some(error) = rate_limit_failure(&message, rate_limit) {
+        error
     } else if message.is_empty() {
         GitHubError::Http {
             status: status.as_u16(),
@@ -113,6 +124,26 @@ pub(super) fn map_http_failure(
             message: format!("{message} (HTTP {})", status.as_u16()),
         }
     }
+}
+
+/// A failed response is a rate limit when it says so or when it spent the last request of
+/// the window.
+fn rate_limit_failure(message: &str, rate_limit: GitHubRateLimitStatus) -> Option<GitHubError> {
+    let lower_message = message.to_ascii_lowercase();
+    let exhausted = rate_limit.remaining == Some(0);
+    if !exhausted
+        && !lower_message.contains("rate limit")
+        && !lower_message.contains("too many requests")
+    {
+        return None;
+    }
+
+    let message = if message.is_empty() {
+        "GitHub rate limit exceeded"
+    } else {
+        message
+    };
+    Some(rate_limit_error(message.to_string(), rate_limit))
 }
 
 fn failure_message_from_body(body: &[u8]) -> String {
@@ -169,11 +200,8 @@ pub(super) fn map_gh_auth_status_failure(stdout: &[u8], stderr: &[u8]) -> GitHub
 }
 
 pub(super) fn map_failed_status(stdout: &[u8], stderr: &[u8]) -> GitHubError {
-    let metadata = parse_rate_limit_metadata(stdout);
-    let mut message = failure_message(stdout, stderr);
-    if message.is_empty() && metadata.remaining == Some(0) {
-        message = "GitHub rate limit exceeded".to_string();
-    }
+    let metadata = parse_response_metadata(stdout);
+    let message = failure_message(stdout, stderr);
     let lower_message = message.to_lowercase();
 
     if lower_message.contains("not logged")
@@ -181,14 +209,11 @@ pub(super) fn map_failed_status(stdout: &[u8], stderr: &[u8]) -> GitHubError {
         || lower_message.contains("gh auth login")
     {
         GitHubError::UnauthenticatedCli
-    } else if lower_message.contains("rate limit")
-        || lower_message.contains("too many requests")
-        || metadata.remaining == Some(0)
-    {
-        rate_limit_error(message, metadata)
+    } else if let Some(error) = rate_limit_failure(&message, metadata.rate_limit) {
+        error
     } else if message.is_empty() {
         GitHubError::Transport("gh command exited with a non-zero status".to_string())
-    } else if let Some(status) = parse_response_metadata(stdout)
+    } else if let Some(status) = metadata
         .status_code
         .or_else(|| http_status_in_message(&message))
     {

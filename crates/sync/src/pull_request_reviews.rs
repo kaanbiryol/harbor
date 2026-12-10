@@ -1,10 +1,10 @@
 use futures_lite::future::zip;
 use harbor_domain::{
-    PullRequestComment, PullRequestRef, PullRequestReview, PullRequestReviewState, ReviewThread,
-    reviews::PendingReviewSession,
+    PullRequestComment, PullRequestRef, PullRequestReview, ReviewThread,
+    reviews::{PendingReviewSession, viewer_pending_review},
 };
 use harbor_github::{GitHubRepositoryApi, GitHubReviewApi, Result};
-use harbor_storage::{PullRequestDetailSection, SqliteStore, StorageError, detail_target_key};
+use harbor_storage::{AccountCache, StorageError};
 
 pub struct PullRequestReviewRefresh {
     pub current_user: Result<String>,
@@ -16,7 +16,7 @@ pub struct PullRequestReviewRefresh {
 }
 
 pub struct PullRequestReviewRefreshRequest<'a> {
-    pub store: Option<&'a SqliteStore>,
+    pub store: Option<&'a AccountCache>,
     pub pull_request: &'a PullRequestRef,
     pub head_sha: &'a str,
     pub cached_current_user: Option<String>,
@@ -86,80 +86,55 @@ where
     }
 }
 
+/// Saves the review data only when all of it loaded, so a partial or failed refresh never
+/// replaces a complete cached copy.
 async fn cache_review_refresh(
-    store: Option<&SqliteStore>,
+    store: Option<&AccountCache>,
     pull_request: &PullRequestRef,
     head_sha: &str,
     reviews: &Result<Vec<PullRequestReview>>,
     comments: &Result<Vec<PullRequestComment>>,
     threads: &Result<Vec<ReviewThread>>,
 ) -> std::result::Result<(), StorageError> {
-    let Some(store) = store else {
+    let (Some(store), Ok(reviews), Ok(comments), Ok(threads)) = (store, reviews, comments, threads)
+    else {
         return Ok(());
     };
-
-    match (reviews, comments, threads) {
-        (Ok(_), Ok(_), Ok(threads)) if threads.iter().any(|thread| !thread.comments_complete) => {
-            store
-                .record_sync_failure(
-                    &detail_target_key(pull_request, PullRequestDetailSection::Reviews),
-                    "Review comment pagination budget reached; some comments are not loaded",
-                )
-                .await
-        }
-        (Ok(reviews), Ok(comments), Ok(threads)) => {
-            store
-                .save_pull_request_reviews(pull_request, head_sha, reviews, comments, threads)
-                .await
-        }
-        (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
-            store
-                .record_sync_failure(
-                    &detail_target_key(pull_request, PullRequestDetailSection::Reviews),
-                    &error.to_string(),
-                )
-                .await
-        }
+    if threads.iter().any(|thread| !thread.comments_complete) {
+        return Ok(());
     }
+    store
+        .save_pull_request_reviews(pull_request, head_sha, reviews, comments, threads)
+        .await
 }
 
+/// The REST id of the viewer's pending review when its comment count still has to be
+/// fetched. A review the view already tracks keeps the count it has.
 fn pending_review_rest_id(
     reviews: &[PullRequestReview],
     current_user_login: Option<&str>,
     existing_pending_review: Option<&PendingReviewSession>,
 ) -> Option<String> {
-    reviews
-        .iter()
-        .find(|review| {
-            review.state == PullRequestReviewState::Pending
-                && current_user_login.is_none_or(|login| review.author == login)
-                && existing_pending_review.is_none_or(|pending_review| {
-                    review.node_id.as_deref() != Some(pending_review.node_id.as_str())
-                })
+    viewer_pending_review(reviews, current_user_login)
+        .filter(|review| {
+            existing_pending_review.is_none_or(|pending_review| {
+                review.node_id.as_deref() != Some(pending_review.node_id.as_str())
+            })
         })
         .map(|review| review.id.clone())
 }
 
 #[cfg(test)]
 mod tests {
-    use harbor_domain::RepoId;
+    use harbor_domain::{PullRequestReviewState, RepoId};
 
     use super::*;
 
     #[test]
-    fn partial_review_refresh_is_stale_and_does_not_replace_complete_cache() {
+    fn partial_review_refresh_does_not_replace_complete_cache() {
         futures_lite::future::block_on(async {
-            let directory = std::env::temp_dir().join(format!(
-                "harbor-partial-reviews-{}-{}",
-                std::process::id(),
-                chrono::Utc::now().timestamp_nanos_opt().unwrap()
-            ));
-            let store = SqliteStore::connect(harbor_storage::StorageConfig {
-                database_path: directory.join("cache.sqlite"),
-            })
-            .await
-            .unwrap()
-            .for_account("octocat");
+            let temporary = crate::test_support::TemporaryStore::new("partial-reviews").await;
+            let store = &temporary.store;
             let pull_request = RepoId::new("acme", "app").pull_request(7);
             let thread = ReviewThread {
                 id: "thread".into(),
@@ -182,7 +157,7 @@ mod tests {
             let mut partial = thread.clone();
             partial.comments_complete = false;
             cache_review_refresh(
-                Some(&store),
+                Some(store),
                 &pull_request,
                 "sha",
                 &Ok(Vec::new()),
@@ -191,16 +166,6 @@ mod tests {
             )
             .await
             .unwrap();
-            let state = store
-                .sync_target_state(&detail_target_key(
-                    &pull_request,
-                    PullRequestDetailSection::Reviews,
-                ))
-                .await
-                .unwrap()
-                .unwrap();
-            assert!(state.stale);
-            assert!(state.last_error.unwrap().contains("pagination"));
             assert_eq!(
                 store
                     .load_pull_request_reviews(&pull_request, "sha")
@@ -210,8 +175,6 @@ mod tests {
                     .2,
                 vec![thread]
             );
-            drop(store);
-            std::fs::remove_dir_all(directory).unwrap();
         });
     }
 

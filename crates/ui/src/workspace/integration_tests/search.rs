@@ -8,7 +8,7 @@ use crate::{
     actions::OpenPullRequestSearch,
     test_fixtures::pull_request,
     workspace::{
-        AppView, PullRequestInboxMode,
+        AppView, Overlay, PullRequestInboxMode,
         inbox::PullRequestSearchScope,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
@@ -203,6 +203,38 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
             25,
         )]
     );
+}
+
+#[gpui::test]
+async fn opening_another_overlay_drops_the_search_and_its_results(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut search_result = pull_request();
+    search_result.number = 99;
+    api.push_pull_request_search_page(Ok(PullRequestPage {
+        pull_requests: vec![search_result],
+        total_count: Some(1),
+        next_cursor: None,
+    }));
+    let (view, cx) = init_workspace_service_test(cx, api);
+
+    view.update_in(cx, |view, window, cx| {
+        view.set_configured_repository(pull_request().repo, cx);
+        view.open_pull_request_search(&OpenPullRequestSearch, window, cx);
+        view.set_pull_request_search_scope(PullRequestSearchScope::GitHub, window, cx);
+        view.inbox_ui.search_input.update(cx, |input, cx| {
+            input.set_value("authentication", window, cx);
+        });
+        view.schedule_pull_request_search(cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| {
+        assert_eq!(view.inbox_ui.search.results().len(), 1);
+        view.open_overlay(Overlay::CommandPalette, cx);
+        assert!(!view.is_overlay_open(Overlay::PullRequestSearch));
+        assert!(view.inbox_ui.search.results().is_empty());
+    });
 }
 
 #[gpui::test]

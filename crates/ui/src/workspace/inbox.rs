@@ -5,9 +5,11 @@ use harbor_domain::{
     RepoId,
     preferences::{InboxLayout, InboxSections},
 };
-use harbor_sync::{PullRequestInboxPageInfo, PullRequestInboxRefreshIntent};
+use harbor_sync::PullRequestInboxPageInfo;
 
-use crate::workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode, SelectionChange};
+use crate::workspace::{
+    AppView, Overlay, PullRequestInboxCacheKey, PullRequestInboxMode, SelectionChange,
+};
 
 mod filters;
 pub(crate) use filters::PullRequestInboxListRow;
@@ -27,6 +29,39 @@ pub(crate) use ui_state::{
     InboxUiState, PullRequestSearchScope, inbox_mode_empty_message, inbox_mode_label,
     inbox_mode_status_label,
 };
+
+/// Why the inbox is loading, which decides what the load may reuse and reset.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PullRequestInboxRefreshIntent {
+    PreferCache,
+    SwitchMode,
+    LightRefresh,
+    ManualRefresh,
+}
+
+impl PullRequestInboxRefreshIntent {
+    fn uses_cache(self) -> bool {
+        matches!(self, Self::PreferCache | Self::SwitchMode)
+    }
+
+    /// Tab switches show the cached snapshot as-is; only an explicit reload refetches it.
+    fn refreshes_restored_snapshot(self) -> bool {
+        self != Self::SwitchMode
+    }
+
+    fn resets_detail_state(self) -> bool {
+        matches!(self, Self::PreferCache | Self::SwitchMode)
+    }
+
+    fn prefetches_counts(self) -> bool {
+        matches!(self, Self::PreferCache | Self::ManualRefresh)
+    }
+
+    /// A scheduled refresh is not the user opening the repository.
+    fn records_selected_repository(self) -> bool {
+        self != Self::LightRefresh
+    }
+}
 
 impl AppView {
     pub(in crate::workspace) fn pull_request_inbox_layout(&self) -> InboxLayout {
@@ -105,7 +140,7 @@ impl AppView {
         if sections != InboxSections::NONE
             && let Some(key) = self.current_pull_request_inbox_key()
         {
-            self.spawn_inbox_refresh(key, sections, false, cx);
+            self.spawn_inbox_refresh(key, sections, cx);
         }
     }
 
@@ -203,8 +238,7 @@ impl AppView {
         let same_repository = self.repository_state.configured_repo() == Some(&repo);
 
         if !same_inbox {
-            self.inbox_ui.search_open = false;
-            self.clear_pull_request_search();
+            self.close_overlay(Overlay::PullRequestSearch);
         }
 
         self.cache_current_pull_request_inbox_snapshot(cx);
@@ -226,7 +260,7 @@ impl AppView {
             if refresh_intent.refreshes_restored_snapshot()
                 && self.pull_request_inbox.pagination.current_page() == 1
             {
-                self.spawn_pull_request_inbox_refresh(key, false, cx);
+                self.spawn_pull_request_inbox_refresh(key, cx);
             } else if mode == PullRequestInboxMode::Open
                 && self.pull_request_inbox.pagination.has_open_sections()
             {
@@ -247,7 +281,7 @@ impl AppView {
                 .scroll_to_item(0, ScrollStrategy::Top);
         }
         self.ensure_sync_loop(cx);
-        if refresh_intent != PullRequestInboxRefreshIntent::LightRefresh {
+        if refresh_intent.records_selected_repository() {
             self.record_selected_repository(repo.clone(), cx);
         }
         self.pull_request_inbox.start_loading();
@@ -258,7 +292,7 @@ impl AppView {
 
         self.set_status(pull_request_inbox_loading_status(&repo, mode), cx);
 
-        self.spawn_pull_request_inbox_refresh(key, refresh_intent.force_enrichment(), cx);
+        self.spawn_pull_request_inbox_refresh(key, cx);
     }
 }
 

@@ -15,8 +15,8 @@ use harbor_domain::{
 use harbor_logs::LogChunk;
 
 use super::{
-    ChangedFilesUiState, PendingReviewSession, PullRequestDetailEvent,
-    PullRequestDetailLoadedState, PullRequestDetailView, state::SelectedPullRequestState,
+    ChangedFilesUiState, PendingReviewSession, PullRequestDetailLoadedState, PullRequestDetailView,
+    state::SelectedPullRequestState,
 };
 use crate::{actions::PanelTab, diff::ParsedDiff};
 
@@ -175,34 +175,25 @@ impl PullRequestDetailView {
         self.selected.detail.is_any_loading() || self.selected.reviews.reviews_loading()
     }
 
-    /// Caches the open pull request and tells the workspace, which keeps the snapshot with
-    /// its inbox snapshot too.
-    pub(crate) fn cache_current_pull_request_detail_snapshot(&mut self, cx: &mut Context<Self>) {
-        if let Some(snapshot) = self.store_current_pull_request_detail_snapshot() {
-            cx.emit(PullRequestDetailEvent::DetailCached(snapshot));
+    /// Caches the open pull request so showing it again restores instantly. The detail
+    /// cache is the only place a snapshot lives, so half-loaded or failed detail is kept out
+    /// here.
+    pub(crate) fn cache_current_pull_request_detail_snapshot(&mut self) {
+        let Some(key) = self.selected_pull_request_detail_key() else {
+            return;
+        };
+        if self.is_loading()
+            || self.selected.detail.has_cache_blocking_error()
+            || self.showing_commit_diff()
+        {
+            return;
         }
-    }
+        let Some(pull_request) = self.selected_pull_request().cloned() else {
+            return;
+        };
 
-    pub(crate) fn store_current_pull_request_detail_snapshot(
-        &mut self,
-    ) -> Option<Arc<PullRequestDetailSnapshot>> {
-        let key = self.selected_pull_request_detail_key()?;
-        if self.is_loading() || self.selected.detail.has_cache_blocking_error() {
-            return None;
-        }
-
-        let snapshot = Arc::new(self.current_pull_request_detail_snapshot()?);
-        self.account.detail_cache.insert(key, snapshot.clone());
-        Some(snapshot)
-    }
-
-    pub(crate) fn current_pull_request_detail_snapshot(&self) -> Option<PullRequestDetailSnapshot> {
-        if self.showing_commit_diff() {
-            return None;
-        }
-        let pull_request = self.selected_pull_request().cloned()?;
-
-        Some(self.selected.snapshot(pull_request, self.active_tab))
+        let snapshot = self.selected.snapshot(pull_request, self.active_tab);
+        self.account.detail_cache.insert(key, Arc::new(snapshot));
     }
 
     /// A commit diff replaces the pull request's files, so it must not be cached as the
@@ -234,16 +225,34 @@ impl PullRequestDetailView {
         true
     }
 
-    /// Shows what an inbox snapshot remembered for `selected`, or nothing when it kept no
-    /// detail.
+    /// Puts back the pull request's own files, which stay cached while a commit's diff
+    /// replaces them on screen. Returns whether they were there.
+    pub(in crate::pull_request_detail) fn restore_cached_pull_request_files(&mut self) -> bool {
+        let Some((files, diffs)) = self
+            .selected_pull_request_detail_key()
+            .and_then(|key| self.account.detail_cache.get(&key))
+            .filter(|snapshot| snapshot.detail_loaded.files.is_loaded())
+            .map(|snapshot| (snapshot.files.clone(), snapshot.diffs.clone()))
+        else {
+            return false;
+        };
+        self.selected.detail.restore_diff_files(files, diffs);
+        self.selected.detail.files_load.succeed();
+        true
+    }
+
+    /// Shows the selection an inbox snapshot remembered, with its cached detail when the
+    /// detail cache still has it.
     pub(crate) fn restore_inbox_detail(
         &mut self,
         selected: Option<PullRequest>,
-        detail: Option<Arc<PullRequestDetailSnapshot>>,
         cx: &mut Context<Self>,
     ) {
         self.reset_selection_scoped_state(cx);
         self.set_pull_request(selected);
+        let detail = self
+            .selected_pull_request_detail_key()
+            .and_then(|key| self.account.detail_cache.get(&key).cloned());
         if let Some(detail) = detail {
             self.apply_detail_snapshot(&detail, cx);
         } else {
@@ -287,7 +296,9 @@ impl SelectedPullRequestState {
             pull_request_reviews: self.reviews.shared_pull_request_reviews(),
             pull_request_comments: self.reviews.shared_pull_request_comments(),
             review_threads: self.reviews.shared_review_threads(),
-            detail_loaded: self.detail.loaded_sections(self.reviews.reviews_finished()),
+            detail_loaded: self
+                .detail
+                .loaded_sections(self.reviews.reviews_load_status()),
             pending_review: self.reviews.pending_review_cloned(),
             log_chunk: self.detail.log_chunk.clone(),
             changed_files_state: self.changed_files.clone(),
@@ -307,13 +318,14 @@ impl SelectedPullRequestState {
             .restore_workflow_runs(snapshot.workflow_runs.clone());
         self.detail
             .restore_workflow_jobs(snapshot.workflow_jobs.clone());
-        self.detail.restore_loaded_sections(snapshot.detail_loaded);
+        self.detail
+            .restore_loaded_sections(snapshot.detail_loaded.clone());
         self.reviews.restore_review_snapshot(
             snapshot.pull_request_reviews.clone(),
             snapshot.pull_request_comments.clone(),
             snapshot.review_threads.clone(),
             snapshot.pending_review.clone(),
-            snapshot.detail_loaded.reviews,
+            snapshot.detail_loaded.reviews.clone(),
         );
         self.detail.log_chunk = snapshot.log_chunk.clone();
         self.changed_files = snapshot.changed_files_state.clone();

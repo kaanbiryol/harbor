@@ -47,10 +47,6 @@ pub(super) fn json_body(stdout: &[u8]) -> Option<&[u8]> {
         .map(|index| &stdout[index..])
 }
 
-pub(super) fn parse_rate_limit_metadata(stdout: &[u8]) -> GitHubRateLimitStatus {
-    parse_response_metadata(stdout).rate_limit
-}
-
 pub(super) fn parse_response_metadata(stdout: &[u8]) -> GitHubResponseMetadata {
     let header_bytes = json_body(stdout)
         .and_then(|json_body| stdout.len().checked_sub(json_body.len()))

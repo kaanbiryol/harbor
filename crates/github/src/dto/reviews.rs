@@ -6,7 +6,7 @@ use harbor_domain::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{ApiUser, GraphQlConnection, from_json};
+use super::{ApiUser, GraphQlConnection, from_json, graphql_data};
 use crate::{GitHubError, Result};
 
 #[derive(Debug, Deserialize)]
@@ -32,11 +32,6 @@ struct ApiPullRequestComment {
     created_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
     updated_at: Option<chrono::DateTime<chrono::Utc>>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GraphQlReviewThreadsResponse {
-    data: Option<GraphQlReviewThreadsData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,11 +102,6 @@ struct GraphQlReviewThread {
 }
 
 #[derive(Debug, Deserialize)]
-struct GraphQlReviewThreadCommentsResponse {
-    data: Option<GraphQlReviewThreadCommentsData>,
-}
-
-#[derive(Debug, Deserialize)]
 struct GraphQlReviewThreadCommentsData {
     node: Option<GraphQlReviewThreadCommentsNode>,
 }
@@ -165,11 +155,11 @@ struct GraphQlReactionGroup {
     #[serde(default, rename = "viewerHasReacted")]
     viewer_has_reacted: bool,
     #[serde(default)]
-    users: GraphQlReactionUsers,
+    reactors: GraphQlReactors,
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct GraphQlReactionUsers {
+struct GraphQlReactors {
     #[serde(default, rename = "totalCount")]
     total_count: usize,
 }
@@ -198,10 +188,7 @@ pub(crate) fn review_threads_from_graphql_value(value: Value) -> Result<Vec<Revi
 }
 
 pub(crate) fn review_threads_page_from_graphql_value(value: Value) -> Result<ReviewThreadsPage> {
-    let response: GraphQlReviewThreadsResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlReviewThreadsData = graphql_data(value)?;
     let repository = data
         .repository
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL repository".to_string()))?;
@@ -237,10 +224,7 @@ pub(crate) fn review_thread_comments_page_from_graphql_value(
     value: Value,
     cursor: &ReviewThreadCommentCursor,
 ) -> Result<ReviewThreadCommentsPage> {
-    let response: GraphQlReviewThreadCommentsResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlReviewThreadCommentsData = graphql_data(value)?;
     let node = data
         .node
         .ok_or_else(|| GitHubError::Mapping("missing GraphQL review thread node".to_string()))?;
@@ -433,7 +417,7 @@ impl GraphQlReactionGroup {
         Some(ReviewReaction {
             content: map_reaction_content(&self.content)?,
             count: self
-                .users
+                .reactors
                 .total_count
                 .max(usize::from(self.viewer_has_reacted)),
             viewer_has_reacted: self.viewer_has_reacted,

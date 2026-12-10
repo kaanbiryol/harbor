@@ -9,6 +9,7 @@ pub(crate) enum Overlay {
     RepositorySwitcher,
     InboxFilters,
     CommandPalette,
+    PullRequestSearch,
 }
 
 impl AppView {
@@ -24,7 +25,7 @@ impl AppView {
 
     pub(in crate::workspace) fn close_overlay(&mut self, overlay: Overlay) {
         if self.is_overlay_open(overlay) {
-            self.active_overlay = None;
+            self.close_workspace_transient_ui();
         }
     }
 
@@ -61,7 +62,9 @@ impl AppView {
 
     /// Closes what the workspace itself shows, for when the detail view opened a popover.
     pub(super) fn close_workspace_transient_ui(&mut self) {
-        self.active_overlay = None;
-        self.inbox_ui.search_open = false;
+        // However search closes, its results and the request in flight go with it.
+        if self.active_overlay.take() == Some(Overlay::PullRequestSearch) {
+            self.clear_pull_request_search();
+        }
     }
 }

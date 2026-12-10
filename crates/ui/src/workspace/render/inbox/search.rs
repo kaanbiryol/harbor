@@ -13,7 +13,7 @@ use crate::{
     palette::{palette_panel, render_palette_hints, render_palette_overlay},
     visual::color,
     workspace::{
-        AppView,
+        AppView, Overlay,
         inbox::{PullRequestSearchScope, inbox_mode_label},
         switchers::PullRequestSwitcherResult,
     },
@@ -290,8 +290,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.inbox_ui.search_open = false;
-        self.clear_pull_request_search();
+        self.close_overlay(Overlay::PullRequestSearch);
         window.focus(&self.focus_handle, cx);
         cx.notify();
     }

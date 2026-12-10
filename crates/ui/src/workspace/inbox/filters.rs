@@ -222,7 +222,7 @@ impl AppView {
             self.inbox_ui
                 .list_scroll
                 .scroll_to_item(0, ScrollStrategy::Top);
-            self.spawn_pull_request_inbox_refresh(key, false, cx);
+            self.spawn_pull_request_inbox_refresh(key, cx);
         }
     }
 }

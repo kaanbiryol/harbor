@@ -88,13 +88,6 @@ impl PullRequestDetailView {
         )
     }
 
-    pub(in crate::pull_request_detail) fn included_file_type_filter_count(&self) -> usize {
-        self.changed_file_type_filters()
-            .into_iter()
-            .filter(|filter| filter.included)
-            .count()
-    }
-
     pub(in crate::pull_request_detail) fn has_active_changed_file_filters(&self) -> bool {
         self.selected.changed_files.has_active_filters()
     }
@@ -164,7 +157,7 @@ impl PullRequestDetailView {
 
         if let Some(file_index) = visible_files.first().copied() {
             self.selected.select_file_index(file_index);
-            self.review_state.clear_composer_and_action_state();
+            self.review_state.clear_composer();
             self.sync_diff_list_items(cx);
             if let Some(row_index) = self.file_tree_row_index_for_file(file_index, cx) {
                 self.file_list_scroll
@@ -231,7 +224,7 @@ impl PullRequestDetailView {
         {
             self.selected.select_file_index(index);
             self.active_tab = PanelTab::Diff;
-            self.review_state.clear_composer_and_action_state();
+            self.review_state.clear_composer();
             self.sync_diff_list_items(cx);
             if let Some(row_index) = self.file_tree_row_index_for_file(index, cx) {
                 self.file_list_scroll
@@ -343,16 +336,14 @@ impl PullRequestDetailView {
                 let Err(error) = result else {
                     return;
                 };
-                if !is_still_selected {
-                    return;
-                }
 
-                if view
-                    .selected
-                    .changed_files
-                    .reviewed_file_paths
-                    .contains(&sync_path)
-                    == reviewed
+                if is_still_selected
+                    && view
+                        .selected
+                        .changed_files
+                        .reviewed_file_paths
+                        .contains(&sync_path)
+                        == reviewed
                 {
                     view.set_changed_file_reviewed_by_path(&sync_path, !reviewed);
                     view.sync_diff_list_items(cx);

@@ -13,7 +13,7 @@ pub use optimistic::{
     increment_pending_review_comment_count, is_local_review_comment_id, is_local_review_thread_id,
     merge_optimistic_review_threads, pending_review_from_reviews,
     remove_review_comment_from_threads, review_comment_pending_sync, review_position_from_range,
-    rollback_pending_review_comment_count, unresolved_review_thread_count,
+    rollback_pending_review_comment_count, unresolved_review_thread_count, viewer_pending_review,
 };
 pub use reactions::{
     ReviewReactionKey, apply_review_reaction_overrides, review_reaction,

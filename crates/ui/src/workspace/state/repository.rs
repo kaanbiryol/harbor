@@ -15,6 +15,8 @@ pub(crate) struct RepositoryUiState {
     configured_repo: Option<RepoId>,
     repository_local_paths: HashMap<RepoId, PathBuf>,
     is_loading_repositories: bool,
+    /// Why the repository list or the repository asked for cannot be shown: storage that
+    /// failed to open, or a failed load or lookup. Other failures go to the error log.
     repository_error: Option<String>,
     repository_notice: Option<String>,
 }

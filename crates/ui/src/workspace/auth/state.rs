@@ -16,6 +16,15 @@ impl Default for AuthUiState {
     }
 }
 
+/// Where a sign-in was started, which decides where its progress and failures show.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SignInSurface {
+    /// The sign-in gate, shown while nothing is signed in.
+    Gate,
+    /// Settings, switching method while the current session stays active.
+    Settings,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum GitHubCliAvailability {
     Checking,

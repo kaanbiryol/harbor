@@ -13,12 +13,12 @@ use harbor_domain::{
     preferences::InboxSections,
 };
 use harbor_github::{
-    ConditionalFetch, GitHubAuthApi, GitHubNotificationApi, GitHubPullRequestApi,
-    GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi, GitHubReviewApi,
-    GitHubReviewMutationApi, GitHubWorkflowApi, GitHubWorkflowMutationApi, HttpCacheValidator,
-    OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource, PullRequestInboxSource,
-    PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
-    WorkflowRunPage,
+    ConditionalFetch, GitHubAuthApi, GitHubDeviceSignIn, GitHubError, GitHubNotificationApi,
+    GitHubPullRequestApi, GitHubPullRequestMutationApi, GitHubRateLimitStatus, GitHubRepositoryApi,
+    GitHubReviewApi, GitHubReviewMutationApi, GitHubWorkflowApi, GitHubWorkflowMutationApi,
+    HttpCacheValidator, OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource,
+    PullRequestInboxSource, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
+    RepositoryList, Result, WorkflowRunPage,
 };
 
 use super::queues::{FakeQueue, pop_result, push_pending_result, push_result};
@@ -47,9 +47,12 @@ type FakePullRequestPageRequests =
 pub(crate) struct FakeGitHubApi {
     signed_out: Arc<AtomicBool>,
     calls: Arc<Mutex<Vec<String>>>,
+    mutations: Arc<Mutex<Vec<String>>>,
     light_pull_request_requests: FakeLightPullRequestRequests,
     pull_request_search_requests: FakePullRequestSearchRequests,
     pull_request_page_requests: FakePullRequestPageRequests,
+    gh_cli_preflight_results: FakeQueue<()>,
+    device_sign_ins: FakeQueue<GitHubDeviceSignIn>,
     repositories: FakeQueue<RepositoryList>,
     repository_lookups: FakeQueue<RepoId>,
     metadata_options: FakeQueue<PullRequestMetadataOptions>,
@@ -109,6 +112,32 @@ pub(crate) struct FakeGitHubApi {
 }
 
 impl FakeGitHubApi {
+    pub(crate) fn push_gh_cli_preflight(&self, result: Result<()>) {
+        push_result(&self.gh_cli_preflight_results, result);
+    }
+
+    /// Scripts a device sign-in that shows `user_code`. The returned sender approves it with a
+    /// token or rejects it.
+    pub(crate) fn push_device_sign_in(
+        &self,
+        user_code: &str,
+    ) -> futures::channel::oneshot::Sender<Result<String>> {
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        push_result(
+            &self.device_sign_ins,
+            Ok(GitHubDeviceSignIn {
+                user_code: user_code.to_string(),
+                verification_uri: "https://github.com/login/device".to_string(),
+                token: Box::pin(async move {
+                    receiver
+                        .await
+                        .map_err(|error| GitHubError::Transport(error.to_string()))?
+                }),
+            }),
+        );
+        sender
+    }
+
     pub(crate) fn pending_workflow_logs(
         &self,
     ) -> futures::channel::oneshot::Sender<Result<String>> {
@@ -139,6 +168,14 @@ impl FakeGitHubApi {
 
     pub(crate) fn pending_add_reaction(&self) -> futures::channel::oneshot::Sender<Result<()>> {
         push_pending_result(&self.add_reaction_results)
+    }
+
+    pub(crate) fn push_add_reaction(&self, result: Result<()>) {
+        push_result(&self.add_reaction_results, result);
+    }
+
+    pub(crate) fn push_remove_reaction(&self, result: Result<()>) {
+        push_result(&self.remove_reaction_results, result);
     }
 
     pub(crate) fn pending_current_user(&self) -> futures::channel::oneshot::Sender<Result<String>> {
@@ -435,6 +472,14 @@ impl FakeGitHubApi {
             .clone()
     }
 
+    /// What each mutation was sent, as `name(arguments)`, in the order they were made.
+    pub(crate) fn mutations(&self) -> Vec<String> {
+        self.mutations
+            .lock()
+            .expect("fake GitHub API mutations mutex should not be poisoned")
+            .clone()
+    }
+
     pub(crate) fn light_pull_request_requests(&self) -> Vec<FakeLightPullRequestRequest> {
         self.light_pull_request_requests
             .lock()
@@ -452,6 +497,13 @@ impl FakeGitHubApi {
     async fn respond<T>(&self, queue: &FakeQueue<T>, name: &str) -> Result<T> {
         self.record_call(name);
         pop_result(queue, name).await
+    }
+
+    fn record_mutation(&self, name: &str, arguments: impl std::fmt::Debug) {
+        self.mutations
+            .lock()
+            .expect("fake GitHub API mutations mutex should not be poisoned")
+            .push(format!("{name}{arguments:?}"));
     }
 
     fn record_call(&self, name: &str) {

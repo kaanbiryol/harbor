@@ -13,9 +13,8 @@ use gpui::{
     uniform_list,
 };
 use harbor_domain::{
-    MergeQueueState, MergeState, PullRequest, PullRequestStack, PullRequestStackMembership,
-    PullRequestState, ReviewDecision, StackMergeBlocker,
-    pull_request_signals::{PullRequestReadiness, merge_blocker, pull_request_readiness},
+    MergeQueueState, PullRequest, PullRequestStack, PullRequestStackMembership, PullRequestState,
+    StackMemberStatus, StackMergeBlocker, pull_request_signals::merge_blocker, stack_member_status,
 };
 
 use super::header::header_chip;
@@ -434,52 +433,25 @@ impl PullRequestDetailView {
 }
 
 fn stack_row_status(pull_request: &PullRequest) -> (&'static str, Octicon, Rgba) {
-    match pull_request.state {
-        PullRequestState::Merged => ("Merged", Octicon::Check, color::accent()),
-        PullRequestState::Closed => ("Closed", Octicon::X, color::text_muted()),
-        PullRequestState::Open
-            if pull_request.merge_capabilities.queue_state == MergeQueueState::Queued =>
-        {
-            ("Queued", Octicon::Clock, color::accent())
+    let status = stack_member_status(pull_request);
+    let (icon, tone) = match status {
+        StackMemberStatus::Merged => (Octicon::Check, color::accent()),
+        StackMemberStatus::Closed => (Octicon::X, color::text_muted()),
+        StackMemberStatus::Queued => (Octicon::Clock, color::accent()),
+        StackMemberStatus::MergeConflict => (Octicon::Alert, color::danger()),
+        StackMemberStatus::Draft => (Octicon::GitPullRequestDraft, color::text_muted()),
+        StackMemberStatus::BehindBase => (Octicon::Sync, color::warning()),
+        StackMemberStatus::Ready => (Octicon::Check, color::text_muted()),
+        StackMemberStatus::ChecksFailed => (Octicon::XCircle, color::danger()),
+        StackMemberStatus::ChecksPending => (Octicon::Clock, color::warning()),
+        StackMemberStatus::ChangesRequested | StackMemberStatus::OpenThreads => {
+            (Octicon::CommentDiscussion, color::warning())
         }
-        PullRequestState::Open if pull_request.merge_state == Some(MergeState::Dirty) => {
-            ("Merge conflict", Octicon::Alert, color::danger())
-        }
-        PullRequestState::Open if pull_request.is_draft => {
-            ("Draft", Octicon::GitPullRequestDraft, color::text_muted())
-        }
-        PullRequestState::Open if pull_request.merge_state == Some(MergeState::Behind) => {
-            ("Behind base", Octicon::Sync, color::warning())
-        }
-        PullRequestState::Open if merge_blocker(pull_request).is_none() => {
-            ("Ready", Octicon::Check, color::text_muted())
-        }
-        PullRequestState::Open => match pull_request_readiness(pull_request) {
-            PullRequestReadiness::ChecksFailed => {
-                ("Checks failed", Octicon::XCircle, color::danger())
-            }
-            PullRequestReadiness::ChecksPending => {
-                ("Checks pending", Octicon::Clock, color::warning())
-            }
-            PullRequestReadiness::ChangesRequested => (
-                "Changes requested",
-                Octicon::CommentDiscussion,
-                color::warning(),
-            ),
-            PullRequestReadiness::ReviewRequired
-                if pull_request.review_decision == Some(ReviewDecision::ReviewRequired) =>
-            {
-                ("Review required", Octicon::Eye, color::warning())
-            }
-            PullRequestReadiness::ConversationsOpen => {
-                ("Open threads", Octicon::CommentDiscussion, color::warning())
-            }
-            _ if matches!(pull_request.merge_state, None | Some(MergeState::Unknown)) => {
-                ("Status pending", Octicon::Clock, color::text_muted())
-            }
-            _ => ("Blocked", Octicon::Alert, color::warning()),
-        },
-    }
+        StackMemberStatus::ReviewRequired => (Octicon::Eye, color::warning()),
+        StackMemberStatus::StatusPending => (Octicon::Clock, color::text_muted()),
+        StackMemberStatus::Blocked => (Octicon::Alert, color::warning()),
+    };
+    (status.label(), icon, tone)
 }
 
 fn render_stack_row(

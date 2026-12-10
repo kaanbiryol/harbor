@@ -26,7 +26,7 @@ use super::{
 const PULL_REQUEST_ENRICHMENT_CHUNK_SIZE: usize = 25;
 /// GitHub's largest search page; the viewer's own sections load in one go.
 const PINNED_PULL_REQUEST_SECTION_SIZE: usize = 100;
-const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
+pub(super) const PULL_REQUEST_FILE_PAGE_LIMIT: usize = 30;
 const PULL_REQUEST_FILE_PAGE_SIZE: usize = 100;
 const PULL_REQUEST_COMMIT_PAGE_LIMIT: usize = 3;
 

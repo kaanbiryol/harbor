@@ -14,7 +14,7 @@ use crate::{
     people::avatar_url,
     visual::color,
     widgets::ImmediateTooltip,
-    workspace::{AppView, GitHubAuthSource, GitHubAuthStatus},
+    workspace::{AppView, GitHubAuthSource, GitHubAuthStatus, SignInSurface},
 };
 
 impl AppView {
@@ -152,7 +152,7 @@ fn render_github_device_code_popover(
                             let view = view.clone();
                             move |_, _, cx| {
                                 view.update(cx, |view, cx| {
-                                    view.copy_github_device_code(cx);
+                                    view.copy_github_device_code(SignInSurface::Gate, cx);
                                 });
                             }
                         }),
@@ -166,7 +166,7 @@ fn render_github_device_code_popover(
                             let view = view.clone();
                             move |_, _, cx| {
                                 view.update(cx, |view, cx| {
-                                    view.open_github_device_verification(cx);
+                                    view.open_github_device_verification(SignInSurface::Gate, cx);
                                 });
                             }
                         }),

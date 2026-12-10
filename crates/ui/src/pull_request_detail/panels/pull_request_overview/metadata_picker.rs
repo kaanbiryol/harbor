@@ -51,7 +51,7 @@ impl PullRequestDetailView {
                             if *open {
                                 input.update(cx, |input, cx| input.focus(window, cx));
                                 view.update(cx, |view, cx| {
-                                    view.load_pull_request_metadata_options(window, cx);
+                                    view.load_pull_request_metadata_options(cx);
                                 });
                             }
                         }

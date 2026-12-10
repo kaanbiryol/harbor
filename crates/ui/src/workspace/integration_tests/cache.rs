@@ -7,7 +7,7 @@ use harbor_sync::SyncTarget;
 use crate::{
     actions::PanelTab,
     diff::parse_files,
-    pull_request_detail::{ReviewActionCommentTarget, panels::DiffListItem},
+    pull_request_detail::{PendingReviewSession, ReviewActionCommentTarget, panels::DiffListItem},
     test_fixtures::{diff_file, patched_diff_file, pull_request},
     workspace::{AppView, PullRequestInboxMode, test_support::FakeGitHubApi},
 };
@@ -20,8 +20,8 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
         init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
     view.update(cx, |view, cx| {
         mark_detail_sections_loaded(view, cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         let membership = PullRequestStackMembership {
@@ -48,8 +48,8 @@ async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppC
         init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
     view.update(cx, |view, cx| {
         mark_detail_sections_loaded(view, cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.sync_runtime
@@ -101,8 +101,8 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Diff;
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.update_detail(cx, |detail, _| {
@@ -178,8 +178,8 @@ async fn cached_detail_restore_rebuilds_diff_list_items(cx: &mut TestAppContext)
         view.update_detail(cx, |detail, _| {
             detail.active_tab = PanelTab::Diff;
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         let stale_files = vec![patched_file("src/other.rs")];
@@ -260,8 +260,8 @@ async fn cached_detail_restore_preserves_diff_section_overrides(cx: &mut TestApp
                 .insert("src/b.rs".to_string());
         });
         mark_detail_sections_loaded(view, cx);
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
 
         view.update_detail(cx, |detail, _| {
@@ -389,6 +389,44 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
     cx.run_until_parked();
 
     assert_eq!(api.calls(), vec!["list_pull_request_commits"]);
+}
+
+#[gpui::test]
+async fn cached_inbox_restore_shows_changes_made_to_the_cached_detail(cx: &mut TestAppContext) {
+    let pull_request = pull_request();
+    let (view_entity, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request.repo.clone(), cx);
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.set_inbox_rows(vec![pull_request.clone()], cx);
+        mark_detail_sections_loaded(view, cx);
+        let key = view
+            .current_pull_request_inbox_key()
+            .expect("configured repository should produce inbox cache key");
+        view.cache_current_pull_request_inbox_snapshot(cx);
+
+        // A late mutation result only reaches the detail cache, after the inbox was cached.
+        let pending_review = PendingReviewSession {
+            node_id: "review-node".into(),
+            comment_count: 2,
+        };
+        view.update_detail(cx, |detail, _| {
+            let detail_key = detail
+                .selected_pull_request_detail_key()
+                .expect("selected pull request");
+            detail
+                .account
+                .detail_cache
+                .set_pending_review(&detail_key, pending_review.clone());
+        });
+
+        assert!(view.restore_pull_request_inbox_snapshot(key, cx));
+        assert_eq!(
+            view.detail.read(cx).selected.reviews.pending_review(),
+            Some(&pending_review)
+        );
+    });
 }
 
 #[gpui::test]

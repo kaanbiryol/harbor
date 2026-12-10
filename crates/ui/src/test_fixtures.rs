@@ -1,4 +1,6 @@
-pub(crate) use harbor_domain::test_fixtures::{pull_request, review_thread, test_time};
+pub(crate) use harbor_domain::test_fixtures::{
+    pull_request, pull_request_numbered, review_thread, test_time,
+};
 use harbor_domain::{
     CheckConclusion, CheckRun, CheckStatus, DiffFile, FileStatus, FileViewedState, ReactionContent,
     ReviewComment, ReviewReaction, WorkflowConclusion, WorkflowRun, WorkflowStatus,

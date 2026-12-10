@@ -3,12 +3,15 @@ use std::sync::Arc;
 use gpui::TestAppContext;
 
 use crate::{
+    actions::SignOutOfGitHub,
     test_fixtures::{patched_diff_file, pull_request, workflow_run},
+    test_support::github_error,
     workspace::{
-        GitHubAuthSource, GitHubAuthStatus, PullRequestInboxCacheKey, test_support::FakeGitHubApi,
+        AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability,
+        PullRequestInboxCacheKey, SignInSurface, test_support::FakeGitHubApi,
     },
 };
-use harbor_github::GitHubAuthApi;
+use harbor_github::{GitHubAuthApi, GitHubError};
 
 use super::init_workspace_service_test;
 
@@ -50,8 +53,12 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
+            detail.review_state.start_pending_review_submission();
+            detail
+                .review_state
+                .start_review_thread_action("thread".into());
         });
         view.cache_current_pull_request_inbox_snapshot(cx);
         let detail_key = view
@@ -98,6 +105,10 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
                 .is_none()
         );
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_none());
+        // The signed-out session drops these requests' results, so nothing else clears them.
+        let review_state = &view.detail.read(cx).review_state;
+        assert!(!review_state.is_submitting_pending_review());
+        assert!(!review_state.thread_action_running());
         assert!(view.account.login.is_none());
         assert!(
             view.account
@@ -149,4 +160,192 @@ async fn sign_in_stays_loading_until_account_resolves(cx: &mut TestAppContext) {
         assert!(view.pull_request_workspace_loading());
     });
     drop(account);
+}
+
+fn signed_in(login: &str, source: GitHubAuthSource) -> GitHubAuthStatus {
+    GitHubAuthStatus::SignedIn {
+        login: Some(login.to_string()),
+        source,
+    }
+}
+
+// These workspaces have no database, so remembering or forgetting the sign-in method always
+// fails. A sign-in or sign-out must come through that unchanged.
+
+#[gpui::test]
+async fn github_cli_sign_in_survives_a_failed_preference_save(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::signed_out());
+    api.push_gh_cli_preflight(Ok(()));
+    api.push_current_user(Ok("octocat".to_string()));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.sign_in_with_github_cli(SignInSurface::Gate, cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.error_log
+                .entries()
+                .any(|entry| entry.message.contains("failed to save auth source"))
+        );
+        assert_eq!(
+            view.auth.status,
+            signed_in("octocat", GitHubAuthSource::GhCli)
+        );
+        assert_eq!(view.account.login.as_deref(), Some("octocat"));
+    });
+    assert_eq!(api.calls()[..2], ["gh_cli_preflight", "configure_gh_cli"]);
+}
+
+#[gpui::test]
+async fn failed_github_cli_check_leaves_the_gate_signed_out(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::signed_out());
+    api.push_gh_cli_preflight(Err(GitHubError::MissingCli));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.sign_in_with_github_cli(SignInSurface::Gate, cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.auth.status, GitHubAuthStatus::SignedOut);
+        assert!(matches!(
+            view.auth.cli_availability,
+            GitHubCliAvailability::Unavailable {
+                retryable: false,
+                ..
+            }
+        ));
+    });
+    assert_eq!(api.calls(), vec!["gh_cli_preflight"]);
+}
+
+#[gpui::test]
+async fn failed_switch_to_github_cli_keeps_the_current_session(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_gh_cli_preflight(Err(GitHubError::UnauthenticatedCli));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.auth.status = signed_in("octocat", GitHubAuthSource::OAuth);
+        view.sign_in_with_github_cli(SignInSurface::Settings, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(matches!(
+            view.auth_switch_status(),
+            Some(AuthSwitchStatus::Failed(_))
+        ));
+        assert_eq!(
+            view.auth.status,
+            signed_in("octocat", GitHubAuthSource::OAuth)
+        );
+    });
+    assert!(api.has_auth());
+    assert_eq!(api.calls(), vec!["gh_cli_preflight"]);
+}
+
+#[gpui::test]
+async fn device_sign_in_shows_the_code_then_signs_in_once_approved(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::signed_out());
+    let approval = api.push_device_sign_in("8F0B-1F01");
+    api.push_current_user(Ok("octocat".to_string()));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.sign_in_with_github_oauth(SignInSurface::Gate, cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(matches!(
+            &view.auth.status,
+            GitHubAuthStatus::SigningIn { user_code, .. } if user_code == "8F0B-1F01"
+        ));
+    });
+    assert_eq!(
+        cx.read_from_clipboard().and_then(|item| item.text()),
+        Some("8F0B-1F01".to_string())
+    );
+    assert!(!api.has_auth());
+
+    approval
+        .send(Ok("token".to_string()))
+        .expect("the sign-in should still be waiting for approval");
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.auth.status,
+            signed_in("octocat", GitHubAuthSource::OAuth)
+        );
+    });
+    assert!(api.calls().contains(&"configure_token".to_string()));
+}
+
+#[gpui::test]
+async fn rejected_device_code_in_settings_keeps_the_current_session(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let approval = api.push_device_sign_in("8F0B-1F01");
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.auth.status = signed_in("octocat", GitHubAuthSource::GhCli);
+        view.sign_in_with_github_oauth(SignInSurface::Settings, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(matches!(
+            view.auth_switch_status(),
+            Some(AuthSwitchStatus::WaitingOAuth { .. })
+        ));
+    });
+
+    approval
+        .send(Err(github_error("device code expired")))
+        .expect("the sign-in should still be waiting for approval");
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(matches!(
+            view.auth_switch_status(),
+            Some(AuthSwitchStatus::Failed(message)) if message.contains("device code expired")
+        ));
+        assert_eq!(
+            view.auth.status,
+            signed_in("octocat", GitHubAuthSource::GhCli)
+        );
+    });
+    assert_eq!(api.calls(), vec!["start_device_sign_in"]);
+}
+
+#[gpui::test]
+async fn sign_out_stays_signed_out_when_the_saved_method_cannot_be_removed(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_gh_cli_preflight(Ok(()));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update_in(cx, |view, window, cx| {
+        view.auth.status = signed_in("octocat", GitHubAuthSource::OAuth);
+        view.sign_out_of_github(&SignOutOfGitHub, window, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(view.error_log.entries().any(|entry| {
+            entry
+                .message
+                .contains("Failed to remove GitHub auth preference")
+        }));
+        assert_eq!(view.auth.status, GitHubAuthStatus::SignedOut);
+        assert_eq!(view.auth.cli_availability, GitHubCliAvailability::Available);
+    });
+    assert!(!api.has_auth());
+    assert_eq!(api.calls(), vec!["clear_auth", "gh_cli_preflight"]);
 }

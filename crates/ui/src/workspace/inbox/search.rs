@@ -5,7 +5,7 @@ use harbor_domain::PullRequestRef;
 use harbor_github::PullRequestPage;
 
 use crate::workspace::{
-    AppView,
+    AppView, Overlay,
     inbox::{PullRequestSearchScope, inbox_mode_status_label},
 };
 
@@ -59,7 +59,7 @@ impl AppView {
     }
 
     pub(in crate::workspace) fn schedule_pull_request_search(&mut self, cx: &mut Context<Self>) {
-        if !self.inbox_ui.github_search_active() {
+        if !self.github_search_active() {
             return;
         }
         let query = self.github_pull_request_search_query(cx);
@@ -194,7 +194,7 @@ impl AppView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if !self.inbox_ui.github_search_active()
+        if !self.github_search_active()
             || self.inbox_ui.search.is_loading()
             || self.inbox_ui.search.is_loading_more()
         {
@@ -250,6 +250,11 @@ impl AppView {
         );
         self.tasks.set_pull_request_search_task(task);
         cx.notify();
+    }
+
+    fn github_search_active(&self) -> bool {
+        self.is_overlay_open(Overlay::PullRequestSearch)
+            && self.inbox_ui.search_scope == PullRequestSearchScope::GitHub
     }
 
     pub(in crate::workspace) fn clear_pull_request_search(&mut self) {

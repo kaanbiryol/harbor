@@ -1,9 +1,9 @@
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use http_body_util::BodyExt;
-use octocrab::Octocrab;
+use octocrab::{Octocrab, service::middleware::retry::RetryConfig};
 use serde_json::Value;
 use url::form_urlencoded;
 
@@ -14,11 +14,20 @@ use crate::{
 
 use super::{
     coordinator::{GitHubRequest, GitHubRequestKind, RequestCoordinator},
-    errors::map_octocrab_error,
+    errors::{map_http_failure, map_octocrab_error},
     graphql_read_key,
     response::workflow_log_text_from_zip,
     rest_get_read_key,
 };
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+type OctocrabBuilder = octocrab::OctocrabBuilder<
+    octocrab::NoSvc,
+    octocrab::DefaultOctocrabBuilderConfig,
+    octocrab::NoAuth,
+    octocrab::NotLayerReady,
+>;
 
 #[derive(Clone)]
 pub struct OctocrabTransport {
@@ -35,6 +44,10 @@ impl std::fmt::Debug for OctocrabTransport {
 
 impl OctocrabTransport {
     pub fn with_token(token: impl Into<String>) -> Result<Self> {
+        Self::with_builder(Octocrab::builder().personal_token(token.into()))
+    }
+
+    fn with_builder(builder: OctocrabBuilder) -> Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("harbor-github")
@@ -42,8 +55,11 @@ impl OctocrabTransport {
             .build()
             .map_err(|error| GitHubError::Transport(error.to_string()))?;
         let client = runtime.block_on(async {
-            Octocrab::builder()
-                .personal_token(token.into())
+            builder
+                // octocrab's default resends every failed request three times, mutations
+                // included, and GitHub may already have applied the first attempt.
+                .add_retry_config(RetryConfig::None)
+                .set_connect_timeout(Some(CONNECT_TIMEOUT))
                 .build()
                 .map_err(map_octocrab_error)
         })?;
@@ -84,6 +100,16 @@ pub(super) struct OctocrabResponse {
     pub(super) status: StatusCode,
     pub(super) headers: HeaderMap,
     pub(super) body: Vec<u8>,
+}
+
+impl OctocrabResponse {
+    pub(super) fn into_success(self) -> Result<Self> {
+        if self.status.is_success() {
+            Ok(self)
+        } else {
+            Err(map_http_failure(self.status, &self.headers, &self.body))
+        }
+    }
 }
 
 #[async_trait]
@@ -270,4 +296,191 @@ fn path_with_query(path: &str, query: &[(&str, &str)]) -> String {
 
     let separator = if path.contains('?') { '&' } else { '?' };
     format!("{path}{separator}{}", encoded.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::{TcpListener, TcpStream},
+        sync::Mutex,
+        thread,
+    };
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// Answers every request on a loopback port with one canned response.
+    struct LoopbackServer {
+        base_uri: String,
+        request_lines: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl LoopbackServer {
+        fn start(status: u16, body: &'static str) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base_uri = format!("http://{}", listener.local_addr().unwrap());
+            let request_lines = Arc::new(Mutex::new(Vec::new()));
+            thread::spawn({
+                let request_lines = request_lines.clone();
+                move || {
+                    for stream in listener.incoming().flatten() {
+                        let request_lines = request_lines.clone();
+                        thread::spawn(move || serve(stream, status, body, &request_lines));
+                    }
+                }
+            });
+
+            Self {
+                base_uri,
+                request_lines,
+            }
+        }
+
+        fn transport(&self) -> OctocrabTransport {
+            let builder = Octocrab::builder()
+                .personal_token("token".to_string())
+                .base_uri(self.base_uri.as_str())
+                .unwrap();
+            OctocrabTransport::with_builder(builder).unwrap()
+        }
+
+        fn request_lines(&self) -> Vec<String> {
+            self.request_lines.lock().unwrap().clone()
+        }
+    }
+
+    fn serve(
+        mut stream: TcpStream,
+        status: u16,
+        body: &'static str,
+        request_lines: &Mutex<Vec<String>>,
+    ) {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut request_line = String::new();
+            if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+                return;
+            }
+            let mut content_length = 0;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    content_length = value.trim().parse().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; content_length]).unwrap();
+            request_lines
+                .lock()
+                .unwrap()
+                .push(request_line.trim_end().to_string());
+
+            write!(
+                stream,
+                "HTTP/1.1 {status} Status\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn failed_mutations_are_sent_once() {
+        let server = LoopbackServer::start(500, r#"{"message":"Server Error"}"#);
+
+        let rest = smol::block_on(
+            server
+                .transport()
+                .rest_post("/repos/acme/app/issues/7/comments", json!({})),
+        );
+        // A second transport, so the pause between mutations does not slow the test down.
+        let graphql = smol::block_on(server.transport().graphql(
+            "mutation HarborAddReaction($input: AddReactionInput!) { addReaction(input: $input) { reaction { id } } }",
+            json!({ "input": {} }),
+        ));
+
+        assert!(matches!(rest, Err(GitHubError::Http { status: 500, .. })));
+        assert!(matches!(
+            graphql,
+            Err(GitHubError::Http { status: 500, .. })
+        ));
+        assert_eq!(
+            server.request_lines(),
+            [
+                "POST /repos/acme/app/issues/7/comments HTTP/1.1",
+                "POST /graphql HTTP/1.1"
+            ]
+        );
+    }
+
+    #[test]
+    fn graphql_errors_fail_mutations_and_keep_partial_query_data() {
+        let body = r#"{"data":{"nodes":[null]},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}"#;
+        let server = LoopbackServer::start(200, body);
+        let transport = server.transport();
+
+        let mutation = smol::block_on(transport.graphql(
+            "mutation HarborResolveReviewThread($input: ResolveReviewThreadInput!) { resolveReviewThread(input: $input) { thread { id } } }",
+            json!({ "input": {} }),
+        ));
+        let query = smol::block_on(transport.graphql(
+            "query HarborPullRequestEnrichment($ids: [ID!]!) { nodes(ids: $ids) { id } }",
+            json!({ "ids": ["PR_1"] }),
+        ));
+
+        match mutation {
+            Err(GitHubError::Http { status, message }) => {
+                assert_eq!(status, 200);
+                assert_eq!(message, "Could not resolve to a node");
+            }
+            other => panic!("expected the mutation to fail, got {other:?}"),
+        }
+        assert_eq!(query.unwrap()["data"], json!({ "nodes": [null] }));
+    }
+
+    #[test]
+    fn appends_encoded_query_to_path() {
+        assert_eq!(path_with_query("/user", &[]), "/user");
+        assert_eq!(
+            path_with_query(
+                "/search",
+                &[("q", "is:pr label:\"needs review\""), ("page", "2")]
+            ),
+            "/search?q=is%3Apr+label%3A%22needs+review%22&page=2"
+        );
+        assert_eq!(
+            path_with_query("/pulls?state=open", &[("page", "2")]),
+            "/pulls?state=open&page=2"
+        );
+    }
+
+    #[test]
+    fn builds_conditional_headers_from_validator() {
+        assert!(conditional_headers(None).unwrap().is_empty());
+
+        let validator = HttpCacheValidator {
+            etag: Some("\"abc\"".to_string()),
+            last_modified: Some("Wed, 01 May 2026 10:00:00 GMT".to_string()),
+        };
+        let headers = conditional_headers(Some(&validator)).unwrap();
+        assert_eq!(headers[header::IF_NONE_MATCH], "\"abc\"");
+        assert_eq!(
+            headers[header::IF_MODIFIED_SINCE],
+            "Wed, 01 May 2026 10:00:00 GMT"
+        );
+
+        let invalid = HttpCacheValidator {
+            etag: Some("line\nbreak".to_string()),
+            last_modified: None,
+        };
+        assert!(matches!(
+            conditional_headers(Some(&invalid)),
+            Err(GitHubError::Transport(_))
+        ));
+    }
 }

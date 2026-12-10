@@ -168,7 +168,7 @@ impl PullRequestDetailView {
                 self.reset_changed_file_filters();
                 self.sync_reviewed_file_paths_from_files();
                 self.ensure_active_file_visible(cx);
-                self.review_state.clear_composer_and_action_state();
+                self.review_state.clear_composer();
                 self.sync_diff_list_items(cx);
                 self.refresh_owned_file_filters(cx);
                 let row_index = self
@@ -195,7 +195,7 @@ impl PullRequestDetailView {
                 self.reset_changed_file_filters();
                 self.selected.changed_files.owned_file_paths.clear();
                 self.selected.reset_diff_selection();
-                self.review_state.clear_composer_and_action_state();
+                self.review_state.clear_composer();
                 self.sync_diff_list_items(cx);
                 self.file_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
@@ -204,7 +204,7 @@ impl PullRequestDetailView {
             }
         }
 
-        self.cache_current_pull_request_detail_snapshot(cx);
+        self.cache_current_pull_request_detail_snapshot();
         cx.notify();
         shown
     }

@@ -68,7 +68,7 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
             Arc::new(Vec::new()),
             snapshot,
             None,
-            true,
+            crate::load_status::LoadStatus::Loaded,
         );
         assert_eq!(indexed_review_threads(state, 12), [0, 1]);
         assert!(indexed_review_threads(state, 20).is_empty());

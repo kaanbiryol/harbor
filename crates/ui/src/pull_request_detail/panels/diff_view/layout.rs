@@ -6,7 +6,7 @@ use harbor_domain::{DiffFile, ReviewThread, diff_reviews::ReviewThreadIndex};
 use crate::{diff::ParsedDiff, list_sync::list_splice, pull_request_detail::ReviewComposer};
 
 use super::{
-    LINE_NUMBER_DIGIT_WIDTH, LINE_NUMBER_PADDING, MIN_LINE_NUMBER_WIDTH,
+    DIFF_CODE_FONT_SIZE, LINE_NUMBER_DIGIT_WIDTH, LINE_NUMBER_PADDING, MIN_LINE_NUMBER_WIDTH,
     inline_review_layout::review_comment_range_matches_file,
 };
 
@@ -305,18 +305,20 @@ fn diff_body_items(
     }
 }
 
-pub(super) fn line_number_width_for_diff(diff: &ParsedDiff) -> f32 {
-    let max_line = diff
-        .hunks
-        .iter()
-        .flat_map(|hunk| hunk.lines.iter())
-        .flat_map(|line| [line.old_line, line.new_line])
-        .flatten()
-        .max()
-        .unwrap_or(1);
-    let digits = max_line.to_string().len() as f32;
+/// The gutter width for `diff` at `code_font_size`. Line, composer and thread rows all
+/// take it from here so they stay aligned, and it is cheap enough to call per row.
+pub(super) fn line_number_width_for_diff(diff: &ParsedDiff, code_font_size: f32) -> f32 {
+    // Line numbers only grow through a diff, so the last hunk ends at the widest ones.
+    let max_line = diff.hunks.last().map_or(1, |hunk| {
+        (hunk.old_start + hunk.old_lines)
+            .max(hunk.new_start + hunk.new_lines)
+            .saturating_sub(1)
+            .max(1)
+    });
+    let digits = (max_line.ilog10() + 1) as f32;
+    let width = (digits * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING).max(MIN_LINE_NUMBER_WIDTH);
 
-    (digits * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING).max(MIN_LINE_NUMBER_WIDTH)
+    width * code_font_size / DIFF_CODE_FONT_SIZE
 }
 
 #[cfg(test)]

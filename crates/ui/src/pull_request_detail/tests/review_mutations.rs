@@ -175,7 +175,10 @@ async fn thread_reply_shows_at_once_and_settles_after_refresh(cx: &mut TestAppCo
         assert_eq!(detail.selected.reviews.review_threads(), &[replied_thread]);
         assert_eq!(detail.review_state.review_thread_reply_error(), None);
     });
-    assert!(called(&api, "add_review_thread_reply"));
+    assert_eq!(
+        api.mutations(),
+        vec!["add_review_thread_reply(\"thread-1\", None, \"Done.\")"]
+    );
 }
 
 #[gpui::test]
@@ -328,7 +331,10 @@ async fn comment_edit_saves_the_new_body_and_closes_the_editor(cx: &mut TestAppC
         );
         assert_eq!(detail.review_state.review_comment_edit_error(), None);
     });
-    assert!(called(&api, "update_review_comment"));
+    assert_eq!(
+        api.mutations(),
+        vec!["update_review_comment(\"comment-1\", \"Reworded.\")"]
+    );
 }
 
 #[gpui::test]
@@ -442,7 +448,10 @@ async fn deleting_the_only_comment_removes_its_thread(cx: &mut TestAppContext) {
             Some(0)
         );
     });
-    assert!(called(&api, "delete_review_comment"));
+    assert_eq!(
+        api.mutations(),
+        vec!["delete_review_comment(\"comment-1\",)"]
+    );
 }
 
 #[gpui::test]
@@ -509,7 +518,13 @@ async fn review_comment_shows_at_once_and_settles_after_refresh(cx: &mut TestApp
         );
         assert_eq!(detail.review_state.review_comment_error(), None);
     });
-    assert!(called(&api, "create_pull_request_review_comment"));
+    assert_eq!(
+        api.mutations(),
+        vec![format!(
+            "create_pull_request_review_comment(7, \"abc123\", {:?}, \"Needs a test.\")",
+            comment_range()
+        )]
+    );
 }
 
 #[gpui::test]
@@ -575,7 +590,13 @@ async fn starting_a_review_records_the_pending_review(cx: &mut TestAppContext) {
             &[posted_thread("Needs a test.")]
         );
     });
-    assert!(called(&api, "start_pull_request_review"));
+    assert_eq!(
+        api.mutations(),
+        vec![format!(
+            "start_pull_request_review(\"pr-node\", \"abc123\", {:?}, \"Needs a test.\")",
+            comment_range()
+        )]
+    );
 }
 
 #[gpui::test]
@@ -714,7 +735,10 @@ async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
         );
     });
     assert_eq!(reports.status(), "Submitted pending review on PR #7");
-    assert!(called(&api, "submit_pull_request_review"));
+    assert_eq!(
+        api.mutations(),
+        vec!["submit_pull_request_review(\"review-node\", Comment, Some(\"Summary\"))"]
+    );
 }
 
 #[gpui::test]
@@ -791,7 +815,10 @@ async fn approving_with_a_pending_review_submits_that_review(cx: &mut TestAppCon
     view.read_with(cx, |detail, _| {
         assert_eq!(detail.selected.reviews.pending_review(), None);
     });
-    assert!(called(&api, "submit_pull_request_review"));
+    assert_eq!(
+        api.mutations(),
+        vec!["submit_pull_request_review(\"review-node\", Approve, None)"]
+    );
     assert!(!called(&api, "approve_pull_request"));
 }
 
@@ -830,11 +857,14 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
         assert!(!detail.selected.merge_bypass_enabled);
     });
     assert_eq!(reports.status(), "Merged PR #7");
     assert_eq!(success_api.calls(), vec!["merge_pull_request"]);
+    assert_eq!(
+        success_api.mutations(),
+        vec!["merge_pull_request(7, \"abc123\", Squash)"]
+    );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_merge_pull_request(Err(github_error("merge rejected")));
@@ -850,10 +880,10 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
     failure_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
         assert!(
-            detail
-                .action_runtime
-                .pull_request_action_error()
-                .is_some_and(|error| error.contains("Failed to merge pull request"))
+            reports
+                .errors()
+                .iter()
+                .any(|error| error.contains("Failed to merge pull request"))
         );
     });
     assert!(
@@ -868,6 +898,7 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
 async fn merge_is_blocked_while_threads_are_unresolved(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
 
     view.update_in(cx, |detail, window, cx| {
         let mut pull_request = mergeable_pull_request();
@@ -876,10 +907,10 @@ async fn merge_is_blocked_while_threads_are_unresolved(cx: &mut TestAppContext) 
         detail.run_pull_request_action(merge_action(), window, cx);
 
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert!(detail.action_runtime.pull_request_action_error().is_some());
     });
     cx.run_until_parked();
 
+    assert_eq!(reports.errors().len(), 1);
     assert!(api.calls().is_empty());
 }
 
@@ -903,10 +934,13 @@ async fn request_changes_sends_the_default_body_request(cx: &mut TestAppContext)
 
     view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
-        assert_eq!(detail.action_runtime.pull_request_action_error(), None);
     });
     assert_eq!(reports.status(), "Requested changes on PR #7");
     assert_eq!(api.calls(), vec!["request_pull_request_changes"]);
+    assert_eq!(
+        api.mutations(),
+        vec!["request_pull_request_changes(7, \"Changes requested from Harbor.\")"]
+    );
 }
 
 #[gpui::test]
@@ -931,13 +965,13 @@ async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) 
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.workflow_action_running());
-        assert_eq!(detail.action_runtime.workflow_action_error(), None);
     });
     assert!(called(&success_api, "rerun_failed_jobs"));
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_rerun_failed_jobs(Err(github_error("rerun rejected")));
     let (failure_view, cx) = open_detail_view(cx, failure_api);
+    let reports = DetailReports::record(&failure_view, cx);
 
     failure_view.update(cx, |detail, cx| {
         detail.set_pull_request(Some(pull_request()));
@@ -952,10 +986,10 @@ async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) 
     failure_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.workflow_action_running());
         assert!(
-            detail
-                .action_runtime
-                .workflow_action_error()
-                .is_some_and(|error| error.contains("Failed to rerun failed jobs"))
+            reports
+                .errors()
+                .iter()
+                .any(|error| error.contains("Failed to rerun failed jobs"))
         );
     });
 }
@@ -994,6 +1028,10 @@ async fn merge_result_for_another_selection_leaves_it_alone(cx: &mut TestAppCont
         assert!(detail.selected.merge_bypass_enabled);
     });
     assert_eq!(api.calls(), vec!["merge_pull_request"]);
+    assert_eq!(
+        api.mutations(),
+        vec!["merge_pull_request(7, \"abc123\", Squash)"]
+    );
 }
 
 #[gpui::test]

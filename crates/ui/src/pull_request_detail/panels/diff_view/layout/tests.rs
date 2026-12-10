@@ -19,7 +19,10 @@ use super::*;
 fn keeps_small_diff_gutters_compact() {
     let diff = parse_unified_diff("@@ -8,2 +8,2 @@\n one\n two\n");
 
-    assert_eq!(line_number_width_for_diff(&diff), MIN_LINE_NUMBER_WIDTH);
+    assert_eq!(
+        line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE),
+        MIN_LINE_NUMBER_WIDTH
+    );
 }
 
 #[test]
@@ -27,7 +30,7 @@ fn expands_gutter_for_large_line_numbers() {
     let diff = parse_unified_diff("@@ -99999,2 +100000,2 @@\n context\n-removed\n+added\n");
 
     assert_eq!(
-        line_number_width_for_diff(&diff),
+        line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE),
         6.0 * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING
     );
 }
@@ -37,10 +40,20 @@ fn keeps_three_digit_line_numbers_on_one_visual_line() {
     let diff = parse_unified_diff("@@ -143,1 +143,1 @@\n context\n");
 
     assert_eq!(
-        line_number_width_for_diff(&diff),
+        line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE),
         3.0 * LINE_NUMBER_DIGIT_WIDTH + LINE_NUMBER_PADDING
     );
-    assert!(line_number_width_for_diff(&diff) >= 38.0);
+    assert!(line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE) >= 38.0);
+}
+
+#[test]
+fn gutter_scales_with_the_code_font_size() {
+    let diff = parse_unified_diff("@@ -143,1 +143,1 @@\n context\n");
+
+    assert_eq!(
+        line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE * 2.0),
+        line_number_width_for_diff(&diff, DIFF_CODE_FONT_SIZE) * 2.0
+    );
 }
 
 #[test]

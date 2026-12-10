@@ -24,7 +24,6 @@ pub(super) struct DiffRowRenderState<'a> {
     pub(super) active_review_thread_reply: Option<&'a str>,
     pub(super) review_thread_reply_input: Entity<TextareaState>,
     pub(super) review_thread_reply_body_empty: bool,
-    pub(super) is_submitting_review_thread_reply: bool,
     pub(super) review_thread_reply_error: Option<&'a ReviewThreadUiError>,
     pub(super) review_thread_action_thread_id: Option<&'a str>,
     pub(super) active_review_comment_edit: Option<&'a str>,
@@ -72,9 +71,6 @@ impl<'a> DiffRowRenderState<'a> {
                 .thread_reply_input
                 .clone(),
             review_thread_reply_body_empty: frame.review_thread_reply_body_empty,
-            is_submitting_review_thread_reply: view
-                .review_state
-                .is_submitting_review_thread_reply(),
             review_thread_reply_error: view.review_state.review_thread_reply_error(),
             review_thread_action_thread_id: view.review_state.review_thread_action_thread_id(),
             active_review_comment_edit: view

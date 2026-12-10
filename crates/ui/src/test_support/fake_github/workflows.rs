@@ -55,15 +55,20 @@ impl GitHubWorkflowApi for FakeGitHubApi {
 impl GitHubWorkflowMutationApi for FakeGitHubApi {
     async fn dispatch_workflow(
         &self,
-        _repository: &RepoId,
-        _workflow_id: u64,
-        _git_ref: &str,
+        repository: &RepoId,
+        workflow_id: u64,
+        git_ref: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "dispatch_workflow",
+            (repository.full_name(), workflow_id, git_ref),
+        );
         self.respond(&self.dispatch_workflow_results, "dispatch_workflow")
             .await
     }
 
-    async fn rerun_failed_jobs(&self, _repository: &RepoId, _run_id: u64) -> Result<()> {
+    async fn rerun_failed_jobs(&self, repository: &RepoId, run_id: u64) -> Result<()> {
+        self.record_mutation("rerun_failed_jobs", (repository.full_name(), run_id));
         self.respond(&self.rerun_failed_jobs_results, "rerun_failed_jobs")
             .await
     }

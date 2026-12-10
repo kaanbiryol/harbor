@@ -74,16 +74,13 @@ fn summarize_check_runs<'a>(check_runs: impl IntoIterator<Item = &'a CheckRun>) 
 
     for check_run in check_runs {
         summary.total += 1;
-        match (check_run.status, check_run.conclusion) {
-            (CheckStatus::Completed, Some(CheckConclusion::Success)) => summary.passed += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => summary.skipped += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => summary.skipped += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => summary.failed += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::Failure)) => summary.failed += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => summary.failed += 1,
-            (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => summary.failed += 1,
-            (CheckStatus::Completed, None) => summary.failed += 1,
-            (CheckStatus::InProgress | CheckStatus::Queued, _) => summary.pending += 1,
+        match check_run_filter(check_run) {
+            CheckRunFilter::Passed => summary.passed += 1,
+            CheckRunFilter::Skipped => summary.skipped += 1,
+            CheckRunFilter::Failed => summary.failed += 1,
+            CheckRunFilter::Pending => summary.pending += 1,
+            // `check_run_filter` never sorts a run into `All`.
+            CheckRunFilter::All => {}
         }
     }
 
@@ -216,6 +213,7 @@ fn check_run_matches_filter(check_run: &CheckRun, active_filter: CheckRunFilter)
     active_filter == CheckRunFilter::All || check_run_filter(check_run) == active_filter
 }
 
+/// The one bucket a check run belongs to, for both the summary counts and the filter.
 fn check_run_filter(check_run: &CheckRun) -> CheckRunFilter {
     match (check_run.status, check_run.conclusion) {
         (CheckStatus::Completed, Some(CheckConclusion::Success)) => CheckRunFilter::Passed,

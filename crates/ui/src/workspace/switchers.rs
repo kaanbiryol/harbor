@@ -260,9 +260,8 @@ impl AppView {
         result: PullRequestSwitcherResult,
         cx: &mut Context<Self>,
     ) {
-        self.inbox_ui.search_open = false;
+        self.close_overlay(Overlay::PullRequestSearch);
         self.close_overlay(Overlay::InboxFilters);
-        self.clear_pull_request_search();
         if result.inbox_index.is_none()
             && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
         {
@@ -295,7 +294,8 @@ impl AppView {
             InputEvent::Change => {
                 if is_repository_input {
                     self.repository_state.repository_switcher_selection = 0;
-                } else if is_pull_request_input && self.inbox_ui.search_open {
+                } else if is_pull_request_input && self.is_overlay_open(Overlay::PullRequestSearch)
+                {
                     self.inbox_ui.switcher_selection = 0;
                     self.inbox_ui
                         .search_scroll
@@ -310,7 +310,9 @@ impl AppView {
             {
                 self.accept_repository_switcher_selection(cx);
             }
-            InputEvent::PressEnter { .. } if is_pull_request_input && self.inbox_ui.search_open => {
+            InputEvent::PressEnter { .. }
+                if is_pull_request_input && self.is_overlay_open(Overlay::PullRequestSearch) =>
+            {
                 self.accept_pull_request_switcher_selection(cx);
             }
             _ => {}

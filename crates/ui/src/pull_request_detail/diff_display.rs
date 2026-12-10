@@ -128,9 +128,9 @@ impl PullRequestDetailView {
             this.update_or_log(
                 cx,
                 "failed to cache pull request syntax highlight state",
-                move |view, cx| {
+                move |view, _| {
                     if view.diff_syntax_target_matches(&detail_key, None) {
-                        view.cache_current_pull_request_detail_snapshot(cx);
+                        view.cache_current_pull_request_detail_snapshot();
                     }
                 },
             );

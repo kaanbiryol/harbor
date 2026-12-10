@@ -56,7 +56,10 @@ mod tests {
 
     use super::selected_pull_request::{StartedSections, UnfilledSections};
     use super::*;
-    use crate::test_fixtures::{check_run, review_thread};
+    use crate::{
+        load_status::LoadStatus,
+        test_fixtures::{check_run, review_thread},
+    };
 
     #[test]
     fn started_sections_are_the_ones_loading_or_finished() {
@@ -136,28 +139,20 @@ mod tests {
         state.mark_details_available();
         assert!(state.details_ready());
 
-        state.restore_loaded_sections(PullRequestDetailLoadedState {
-            details: true,
-            files: false,
-            checks: true,
-            commits: true,
-            workflows: false,
-            reviews: true,
-        });
+        let sections = PullRequestDetailLoadedState {
+            details: LoadStatus::Loaded,
+            files: LoadStatus::Idle,
+            checks: LoadStatus::Failed("checks failed".into()),
+            commits: LoadStatus::Loaded,
+            workflows: LoadStatus::Idle,
+            reviews: LoadStatus::Loaded,
+        };
+        state.restore_loaded_sections(sections.clone());
         assert!(state.details_load.is_loaded());
-        assert!(state.commits_load.is_finished());
-        assert!(!state.checks_load.should_load());
-        assert_eq!(
-            state.loaded_sections(true),
-            PullRequestDetailLoadedState {
-                details: true,
-                files: false,
-                checks: true,
-                commits: true,
-                workflows: false,
-                reviews: true,
-            }
-        );
+        assert!(state.files_load.should_load());
+        // A failed section comes back failed, not as loaded and empty.
+        assert_eq!(state.checks_load.error(), Some("checks failed"));
+        assert_eq!(state.loaded_sections(LoadStatus::Loaded), sections);
     }
 
     #[test]

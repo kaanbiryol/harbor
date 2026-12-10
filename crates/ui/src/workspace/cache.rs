@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, RepoId};
@@ -9,10 +6,7 @@ use harbor_domain::{PullRequest, RepoId};
 use super::inbox::{
     PullRequestInboxPagination, PullRequestRowEnrichmentKey, inbox_mode_status_label,
 };
-use crate::{
-    pull_request_detail::PullRequestDetailSnapshot,
-    workspace::{AppView, PullRequestInboxMode, SelectionChange},
-};
+use crate::workspace::{AppView, PullRequestInboxMode, SelectionChange};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PullRequestInboxCacheKey {
@@ -43,7 +37,6 @@ impl PullRequestInboxCacheKey {
 pub(crate) struct PullRequestInboxSnapshot {
     pub(crate) pull_requests: Vec<PullRequest>,
     pub(crate) pagination: PullRequestInboxPagination,
-    detail: Option<Arc<PullRequestDetailSnapshot>>,
     selected: Option<PullRequest>,
 }
 
@@ -147,49 +140,28 @@ impl AppView {
             })
     }
 
+    /// Remembers the inbox rows and selection, and has the detail view cache the open pull
+    /// request, so coming back to this inbox restores both.
     pub(in crate::workspace) fn cache_current_pull_request_inbox_snapshot(
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let detail = self
-            .detail
-            .read(cx)
-            .current_pull_request_detail_snapshot()
-            .map(Arc::new);
-        self.cache_current_pull_request_inbox_snapshot_with_detail(detail, cx);
-    }
-
-    pub(super) fn cache_current_pull_request_inbox_snapshot_with_detail(
-        &mut self,
-        detail: Option<Arc<PullRequestDetailSnapshot>>,
-        cx: &mut Context<Self>,
-    ) {
+        self.detail.update(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot()
+        });
         let Some(key) = self.current_pull_request_inbox_key() else {
             return;
         };
-        if !self.pull_request_inbox.can_cache_snapshot() || self.detail.read(cx).is_loading() {
+        if !self.pull_request_inbox.can_cache_snapshot() {
             return;
         }
 
         let snapshot = PullRequestInboxSnapshot {
             pull_requests: self.pull_request_inbox.pull_requests.clone(),
             pagination: self.pull_request_inbox.pagination.clone(),
-            detail,
             selected: self.selected_pull_request(cx).cloned(),
         };
         self.account.inbox_cache.insert_snapshot(key, snapshot);
-    }
-
-    /// Mirrors a detail snapshot the detail view just cached into the inbox snapshot, unless
-    /// the selection moved on while it was loading.
-    pub(super) fn on_detail_snapshot_cached(
-        &mut self,
-        snapshot: Arc<PullRequestDetailSnapshot>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_selected_pull_request(&snapshot.pull_request) {
-            self.cache_current_pull_request_inbox_snapshot_with_detail(Some(snapshot), cx);
-        }
     }
 
     pub(in crate::workspace) fn restore_pull_request_inbox_snapshot(
@@ -204,7 +176,6 @@ impl AppView {
         let PullRequestInboxSnapshot {
             pull_requests,
             pagination,
-            detail,
             selected,
         } = snapshot;
 
@@ -220,13 +191,7 @@ impl AppView {
         let visibility = self.pull_request_inbox_layout().sections;
         self.pull_request_inbox.show_open_sections(visibility);
         let selected = selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
-        self.change_selection(
-            SelectionChange::Restore {
-                pull_request: selected,
-                detail,
-            },
-            cx,
-        );
+        self.change_selection(SelectionChange::Restore(selected), cx);
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
         self.set_status(
@@ -258,7 +223,6 @@ mod tests {
                 PullRequestInboxSnapshot {
                     pull_requests: Vec::new(),
                     pagination: PullRequestInboxPagination::default(),
-                    detail: None,
                     selected: None,
                 },
             );

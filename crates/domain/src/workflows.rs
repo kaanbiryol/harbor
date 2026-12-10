@@ -107,6 +107,18 @@ impl WorkflowRun {
     }
 }
 
+/// The run a rerun or a log view starts from: the first failed run, else the first run.
+pub fn failed_or_first_workflow_run(runs: &[WorkflowRun]) -> Option<&WorkflowRun> {
+    runs.iter()
+        .find(|run| run.failed())
+        .or_else(|| runs.first())
+}
+
+/// The first run that knows its workflow, with that workflow's id. A new dispatch targets it.
+pub fn dispatchable_workflow_run(runs: &[WorkflowRun]) -> Option<(&WorkflowRun, u64)> {
+    runs.iter().find_map(|run| Some((run, run.workflow_id?)))
+}
+
 pub fn workflow_outcome_label(
     status: WorkflowStatus,
     conclusion: Option<WorkflowConclusion>,
@@ -175,6 +187,69 @@ pub fn job_display_name(name: &str) -> std::borrow::Cow<'_, str> {
         name.into()
     } else {
         trimmed.to_string().into()
+    }
+}
+
+#[cfg(test)]
+mod workflow_run_target_tests {
+    use chrono::{TimeZone, Utc};
+
+    use super::*;
+
+    fn run(id: u64, workflow_id: Option<u64>, conclusion: WorkflowConclusion) -> WorkflowRun {
+        let time = Utc.timestamp_opt(0, 0).single().expect("valid test time");
+        WorkflowRun {
+            id,
+            workflow_id,
+            name: format!("run {id}"),
+            workflow_name: None,
+            status: WorkflowStatus::Completed,
+            conclusion: Some(conclusion),
+            head_branch: "main".into(),
+            head_sha: "abc123".into(),
+            event: "push".into(),
+            url: String::new(),
+            html_url: String::new(),
+            created_at: time,
+            updated_at: time,
+            run_number: None,
+            run_attempt: None,
+            actor_login: None,
+            run_started_at: None,
+        }
+    }
+
+    #[test]
+    fn rerun_starts_from_the_first_failed_run_or_the_first_run() {
+        let passed = run(1, None, WorkflowConclusion::Success);
+        let cancelled = run(2, None, WorkflowConclusion::Cancelled);
+        let failed = run(3, None, WorkflowConclusion::Failure);
+
+        let runs = [passed.clone(), cancelled, failed];
+        assert_eq!(
+            failed_or_first_workflow_run(&runs).map(|run| run.id),
+            Some(2)
+        );
+        assert_eq!(
+            failed_or_first_workflow_run(std::slice::from_ref(&passed)).map(|run| run.id),
+            Some(1)
+        );
+        assert_eq!(failed_or_first_workflow_run(&[]), None);
+    }
+
+    #[test]
+    fn dispatch_targets_the_first_run_with_a_workflow_id() {
+        let runs = [
+            run(1, None, WorkflowConclusion::Failure),
+            run(2, Some(20), WorkflowConclusion::Success),
+            run(3, Some(30), WorkflowConclusion::Success),
+        ];
+
+        assert_eq!(
+            dispatchable_workflow_run(&runs).map(|(run, workflow_id)| (run.id, workflow_id)),
+            Some((2, 20))
+        );
+        assert_eq!(dispatchable_workflow_run(&runs[..1]), None);
     }
 }
 

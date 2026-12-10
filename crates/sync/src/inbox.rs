@@ -6,19 +6,17 @@ use harbor_github::{
     GitHubError, OpenPullRequestSections, PullRequestInboxSource, PullRequestListFilter,
     PullRequestPage, PullRequestPageCursor,
 };
-use harbor_storage::SqliteStore;
+use harbor_storage::AccountCache;
 
 use crate::SyncTarget;
 
-mod cache;
 mod enrichment;
 mod http_cache;
 mod light_refresh;
 mod loading;
 
-pub use cache::cache_pull_request_inbox_refresh;
 use light_refresh::refresh_light_pull_request_inbox;
-pub use loading::{PullRequestInboxRefreshIntent, append_pull_request_page};
+pub use loading::append_pull_request_page;
 
 pub const PULL_REQUEST_INBOX_PAGE_SIZE: usize = 25;
 
@@ -81,17 +79,22 @@ impl PullRequestInboxMode {
     fn uses_rest_light_refresh(self) -> bool {
         self == Self::Closed
     }
+
+    /// Whether this inbox is listed over REST, which pages by number and supports light
+    /// refresh. A filter query always goes through search instead.
+    pub fn pages_over_rest(self, filter_query: &str) -> bool {
+        self.uses_rest_light_refresh() && filter_query.is_empty()
+    }
 }
 
 pub struct PullRequestInboxRefreshRequest<'a> {
-    pub store: Option<&'a SqliteStore>,
+    pub store: Option<&'a AccountCache>,
     pub repository: &'a RepoId,
     pub mode: PullRequestInboxMode,
     pub sections: InboxSections,
     pub filter_query: &'a str,
     pub page_cursor: Option<PullRequestPageCursor>,
     pub previous_pull_requests: &'a [PullRequest],
-    pub force_enrichment: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -152,7 +155,7 @@ where
     } else {
         request.mode.list_filter()
     };
-    if !request.filter_query.is_empty() || !request.mode.uses_rest_light_refresh() {
+    if !request.mode.pages_over_rest(request.filter_query) {
         let page = fetch_pull_request_inbox_page(
             source,
             request.repository,
@@ -187,7 +190,6 @@ where
         request.mode,
         request.page_cursor,
         request.previous_pull_requests,
-        request.force_enrichment,
     )
     .await
 }

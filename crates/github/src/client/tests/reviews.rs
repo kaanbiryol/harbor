@@ -4,9 +4,10 @@ use super::super::{
     GitHubClient, SubmitPullRequestReviewEvent,
     test_support::{
         REST_CONCURRENT_PAGES, REST_PAGE_SIZE, REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT,
-        RecordingTransport, review_thread_comment_json,
+        REVIEW_THREAD_PAGE_LIMIT, RecordingTransport, review_thread_comment_json,
     },
 };
+use crate::GitHubError;
 use harbor_domain::{ReactionContent, RepoId, ReviewCommentRange, ReviewSide};
 
 #[test]
@@ -488,6 +489,41 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
         .lock()
         .expect("graphql calls mutex should not be poisoned");
     assert_eq!(calls.len(), REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT + 1);
+}
+
+#[test]
+fn stops_loading_review_threads_at_the_page_limit() {
+    let transport = RecordingTransport::default();
+    *transport
+        .graphql_response
+        .lock()
+        .expect("graphql response mutex should not be poisoned") = Some(json!({
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "reviewThreads": {
+                        "pageInfo": { "hasNextPage": true, "endCursor": "thread-cursor" },
+                        "nodes": []
+                    }
+                }
+            }
+        }
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    let result = smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app").pull_request(7), &|_| {}),
+    );
+
+    assert!(matches!(result, Err(GitHubError::RequestBudget(_))));
+    assert_eq!(
+        transport
+            .graphql_calls
+            .lock()
+            .expect("graphql calls mutex should not be poisoned")
+            .len(),
+        REVIEW_THREAD_PAGE_LIMIT
+    );
 }
 
 #[test]

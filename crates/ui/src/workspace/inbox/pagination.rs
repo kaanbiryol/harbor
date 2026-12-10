@@ -10,12 +10,11 @@ use harbor_sync::{
 
 use crate::{
     async_updates::SessionUpdateExt,
-    workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode},
+    workspace::{AppView, PullRequestInboxCacheKey},
 };
 
-/// Closed pull requests without a filter are listed over REST, which pages by number.
 fn loads_rest_pages(key: &PullRequestInboxCacheKey) -> bool {
-    key.mode() == PullRequestInboxMode::Closed && key.filter_query.is_empty()
+    key.mode().pages_over_rest(&key.filter_query)
 }
 
 impl AppView {
@@ -103,7 +102,6 @@ impl AppView {
                                     filter_query: &filter_query,
                                     page_cursor: Some(cursor),
                                     previous_pull_requests: &previous_pull_requests,
-                                    force_enrichment: false,
                                 },
                             )
                             .await
@@ -363,7 +361,7 @@ impl AppView {
                 .selected_pull_request_index()
                 .is_none_or(|selected| !visible.contains(&selected))
         {
-            self.cache_selected_pull_request_detail(cx);
+            self.cache_current_pull_request_inbox_snapshot(cx);
             self.clear_selected_pull_request_detail_state(cx);
             self.select_pull_request_row(*first, cx);
             self.update_detail(cx, |detail, _| detail.show_overview_tab());

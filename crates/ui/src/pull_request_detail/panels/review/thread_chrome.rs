@@ -20,9 +20,7 @@ use super::review_comment_action_visibility;
 pub(crate) struct ReviewThreadUiState {
     pub(crate) active_reply: bool,
     pub(crate) action_running: bool,
-    pub(crate) reply_submitting: bool,
     pub(crate) reply_disabled: bool,
-    pub(crate) reply_button_disabled: bool,
     pub(crate) is_resolved: bool,
     pub(crate) can_toggle_resolution: bool,
 }
@@ -74,7 +72,6 @@ pub(crate) struct ReviewThreadActionsState {
     pub(crate) ids: ReviewThreadActionIds,
     pub(crate) thread_id: String,
     pub(crate) active_reply: bool,
-    pub(crate) reply_button_disabled: bool,
     pub(crate) is_resolved: bool,
     pub(crate) action_running: bool,
     pub(crate) can_toggle_resolution: bool,
@@ -128,18 +125,14 @@ pub(crate) fn review_thread_ui_state(
     thread: &ReviewThread,
     active_reply_thread_id: Option<&str>,
     reply_body_empty: bool,
-    is_submitting_reply: bool,
     action_thread_id: Option<&str>,
 ) -> ReviewThreadUiState {
     let active_reply = active_reply_thread_id == Some(thread.id.as_str());
-    let reply_submitting = active_reply && is_submitting_reply;
 
     ReviewThreadUiState {
         active_reply,
         action_running: action_thread_id == Some(thread.id.as_str()),
-        reply_submitting,
-        reply_disabled: reply_body_empty || reply_submitting,
-        reply_button_disabled: is_submitting_reply,
+        reply_disabled: reply_body_empty,
         is_resolved: thread.state == ReviewThreadState::Resolved,
         can_toggle_resolution: thread.state != ReviewThreadState::Outdated,
     }
@@ -168,7 +161,6 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
         ids,
         thread_id,
         active_reply,
-        reply_button_disabled,
         is_resolved,
         action_running,
         can_toggle_resolution,
@@ -178,8 +170,7 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
 
     let reply_button = Button::new(ids.reply_button)
         .label(if active_reply { "Replying" } else { "Reply" })
-        .xsmall()
-        .disabled(reply_button_disabled);
+        .xsmall();
     let reply_button = if active_reply {
         reply_button.primary()
     } else if is_resolved {
@@ -388,23 +379,19 @@ mod tests {
     #[test]
     fn derives_inline_review_thread_reply_ui_state() {
         let thread = review_thread(ReviewThreadState::Unresolved);
-        let state = review_thread_ui_state(&thread, Some("thread"), false, true, Some("thread"));
+        let state = review_thread_ui_state(&thread, Some("thread"), true, Some("thread"));
 
         assert!(state.active_reply);
         assert!(state.action_running);
-        assert!(state.reply_submitting);
         assert!(state.reply_disabled);
-        assert!(state.reply_button_disabled);
         assert!(!state.is_resolved);
         assert!(state.can_toggle_resolution);
 
         let outdated_thread = review_thread(ReviewThreadState::Outdated);
-        let state = review_thread_ui_state(&outdated_thread, Some("other"), true, true, None);
+        let state = review_thread_ui_state(&outdated_thread, Some("other"), true, None);
 
         assert!(!state.active_reply);
-        assert!(!state.reply_submitting);
         assert!(state.reply_disabled);
-        assert!(state.reply_button_disabled);
         assert!(!state.can_toggle_resolution);
     }
 

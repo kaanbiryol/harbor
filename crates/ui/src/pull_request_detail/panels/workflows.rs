@@ -4,7 +4,10 @@ use crate::gpui_component::{
 };
 use crate::list_sync::sync_virtual_list_item_count;
 use gpui::{Context, IntoElement, ListState, div, prelude::*};
-use harbor_domain::{PullRequest, RepoId, Workflow, WorkflowRun};
+use harbor_domain::{
+    PullRequest, RepoId, Workflow, WorkflowRun, dispatchable_workflow_run,
+    failed_or_first_workflow_run,
+};
 
 use crate::actions::WorkflowAction;
 use crate::icons::Octicon;
@@ -128,11 +131,8 @@ fn render_selected_pull_request_workflow_actions(
 ) -> impl IntoElement {
     let is_loading = load.is_loading();
     let error = load.error();
-    let rerun_target = workflow_runs
-        .iter()
-        .find(|run| run.failed())
-        .or_else(|| workflow_runs.first());
-    let dispatch_target = workflow_runs.iter().find(|run| run.workflow_id.is_some());
+    let rerun_target = failed_or_first_workflow_run(workflow_runs);
+    let dispatch_target = dispatchable_workflow_run(workflow_runs).map(|(run, _)| run);
     let can_rerun = pr.is_some()
         && !is_loading
         && error.is_none()

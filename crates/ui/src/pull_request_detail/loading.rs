@@ -307,7 +307,7 @@ impl PullRequestDetailView {
             move |view, result, is_still_selected, cx| {
                 if is_still_selected {
                     apply(view, result, cx);
-                    view.cache_current_pull_request_detail_snapshot(cx);
+                    view.cache_current_pull_request_detail_snapshot();
                 }
             },
             cx,

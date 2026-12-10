@@ -60,7 +60,6 @@ impl PullRequestSearchScope {
 /// list scroll position.
 pub(crate) struct InboxUiState {
     pub(crate) list_scroll: UniformListScrollHandle,
-    pub(crate) search_open: bool,
     pub(crate) sidebar_visible: bool,
     pub(crate) search: PullRequestSearchState,
     pub(crate) search_scope: PullRequestSearchScope,
@@ -70,10 +69,4 @@ pub(crate) struct InboxUiState {
     pub(crate) filter_query_input: Entity<InputState>,
     pub(crate) filters: PullRequestFilters,
     pub(crate) prefetch_counts: bool,
-}
-
-impl InboxUiState {
-    pub(crate) fn github_search_active(&self) -> bool {
-        self.search_open && self.search_scope == PullRequestSearchScope::GitHub
-    }
 }

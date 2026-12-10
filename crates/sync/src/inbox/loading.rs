@@ -1,36 +1,5 @@
 use harbor_domain::PullRequest;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PullRequestInboxRefreshIntent {
-    PreferCache,
-    SwitchMode,
-    LightRefresh,
-    ManualRefresh,
-}
-
-impl PullRequestInboxRefreshIntent {
-    pub fn uses_cache(self) -> bool {
-        matches!(self, Self::PreferCache | Self::SwitchMode)
-    }
-
-    /// Tab switches show the cached snapshot as-is; only an explicit reload refetches it.
-    pub fn refreshes_restored_snapshot(self) -> bool {
-        self != Self::SwitchMode
-    }
-
-    pub fn resets_detail_state(self) -> bool {
-        matches!(self, Self::PreferCache | Self::SwitchMode)
-    }
-
-    pub fn force_enrichment(self) -> bool {
-        self == Self::ManualRefresh
-    }
-
-    pub fn prefetches_counts(self) -> bool {
-        matches!(self, Self::PreferCache | Self::ManualRefresh)
-    }
-}
-
 pub fn append_pull_request_page(
     pull_requests: &mut Vec<PullRequest>,
     page_pull_requests: Vec<PullRequest>,

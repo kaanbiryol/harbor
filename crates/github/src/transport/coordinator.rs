@@ -11,9 +11,7 @@ use serde_json::Value;
 
 use crate::{ConditionalFetch, GitHubApiFamily, GitHubError, GitHubRateLimitStatus, Result};
 
-use super::errors::{
-    graphql_rate_limit_error, map_failed_status, map_http_failure, map_spawn_error,
-};
+use super::errors::{graphql_error, map_failed_status, map_spawn_error};
 use super::gh_command::gh_command;
 use super::octocrab::{OctocrabRequestFuture, OctocrabResponse};
 use super::response::{
@@ -29,6 +27,9 @@ use dedupe::InFlightJsonRequest;
 
 const MAX_CONCURRENT_GITHUB_REQUESTS: usize = 4;
 pub(super) const MUTATION_REQUEST_INTERVAL: Duration = Duration::from_secs(1);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+/// Text responses are workflow log archives, which can be far larger than an API response.
+const TEXT_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GitHubRequestKind {
@@ -88,6 +89,12 @@ impl GitHubRequest {
             family: GitHubApiFamily::GraphQl,
             operation_name: graphql_operation_name(query),
         }
+    }
+
+    /// The kind of a GraphQL request, whose rejections arrive in the body of a successful
+    /// response.
+    fn graphql_kind(&self) -> Option<GitHubRequestKind> {
+        (self.family == GitHubApiFamily::GraphQl).then_some(self.kind)
     }
 }
 
@@ -198,7 +205,8 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            let response = coordinator.run_octocrab_response(runtime, request, send)?;
+            let response =
+                coordinator.run_octocrab_response(runtime, request, REQUEST_TIMEOUT, send)?;
             let metadata = response_metadata_from_headers(response.status, &response.headers);
 
             if response.status == StatusCode::NOT_MODIFIED {
@@ -207,16 +215,8 @@ impl RequestCoordinator {
                 });
             }
 
-            if !response.status.is_success() {
-                return Err(map_http_failure(
-                    response.status,
-                    &response.headers,
-                    &response.body,
-                ));
-            }
-
             Ok(ConditionalFetch::Modified {
-                value: json_value_from_body(&response.body)?,
+                value: json_value_from_body(&response.into_success()?.body)?,
                 validator: metadata.validator,
             })
         })
@@ -237,14 +237,9 @@ impl RequestCoordinator {
         let coordinator = self.clone();
 
         smol::unblock(move || {
-            let response = coordinator.run_octocrab_response(runtime, request, send)?;
-            if !response.status.is_success() {
-                return Err(map_http_failure(
-                    response.status,
-                    &response.headers,
-                    &response.body,
-                ));
-            }
+            let response = coordinator
+                .run_octocrab_response(runtime, request, TEXT_REQUEST_TIMEOUT, send)?
+                .into_success()?;
 
             map_body(&response.body)
         })
@@ -260,19 +255,16 @@ impl RequestCoordinator {
     where
         F: FnOnce() -> OctocrabRequestFuture + Send + 'static,
     {
-        let response = self.run_octocrab_response(runtime, request, send)?;
+        let graphql_kind = request.graphql_kind();
+        let response = self
+            .run_octocrab_response(runtime, request, REQUEST_TIMEOUT, send)?
+            .into_success()?;
         let metadata = response_metadata_from_headers(response.status, &response.headers);
 
-        if !response.status.is_success() {
-            return Err(map_http_failure(
-                response.status,
-                &response.headers,
-                &response.body,
-            ));
-        }
-
         let value = json_value_from_body(&response.body)?;
-        if let Some(error) = graphql_rate_limit_error(&value, &metadata.rate_limit) {
+        if let Some(kind) = graphql_kind
+            && let Some(error) = graphql_error(&value, kind, &metadata.rate_limit)
+        {
             return Err(error);
         }
 
@@ -283,6 +275,7 @@ impl RequestCoordinator {
         &self,
         runtime: Arc<tokio::runtime::Runtime>,
         request: GitHubRequest,
+        timeout: Duration,
         send: F,
     ) -> Result<OctocrabResponse>
     where
@@ -290,7 +283,16 @@ impl RequestCoordinator {
     {
         let _request_guard = self.acquire(request.kind);
         let started_at = Instant::now();
-        let response = runtime.block_on(send())?;
+        // octocrab sets no deadline, and its read timeout keeps counting while a pooled
+        // connection sits idle, so it would also fail requests that are not stalled.
+        let response = runtime
+            .block_on(async { tokio::time::timeout(timeout, send()).await })
+            .map_err(|_| {
+                GitHubError::Transport(format!(
+                    "request timed out after {} seconds",
+                    timeout.as_secs()
+                ))
+            })??;
         let metadata = response_metadata_from_headers(response.status, &response.headers);
         let graphql_cost = (request.family == GitHubApiFamily::GraphQl)
             .then(|| {
@@ -317,6 +319,7 @@ impl RequestCoordinator {
         args: Vec<String>,
         input: Option<String>,
     ) -> Result<Value> {
+        let graphql_kind = request.graphql_kind();
         let _request_guard = self.acquire(request.kind);
         let started_at = Instant::now();
         let output = run_gh_command(args, input)?;
@@ -343,7 +346,9 @@ impl RequestCoordinator {
             started_at.elapsed(),
             graphql_cost.flatten(),
         );
-        if let Some(error) = graphql_rate_limit_error(&parsed.value, &parsed.metadata.rate_limit) {
+        if let Some(kind) = graphql_kind
+            && let Some(error) = graphql_error(&parsed.value, kind, &parsed.metadata.rate_limit)
+        {
             return Err(error);
         }
 
@@ -357,39 +362,52 @@ impl RequestCoordinator {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         loop {
-            let has_capacity = state.active_requests < MAX_CONCURRENT_GITHUB_REQUESTS;
-            let mutation_ready = kind == GitHubRequestKind::Read
-                || (!state.mutation_active && mutation_interval_elapsed(&state));
+            state = match admission(&state, kind) {
+                Admission::Granted => {
+                    state.active_requests += 1;
+                    if kind == GitHubRequestKind::Mutation {
+                        state.mutation_active = true;
+                    }
 
-            if has_capacity && mutation_ready {
-                state.active_requests += 1;
-                if kind == GitHubRequestKind::Mutation {
-                    state.mutation_active = true;
+                    return RequestGuard {
+                        coordinator: self,
+                        kind,
+                    };
                 }
-
-                return RequestGuard {
-                    coordinator: self,
-                    kind,
-                };
-            }
-
-            if kind == GitHubRequestKind::Mutation
-                && has_capacity
-                && !state.mutation_active
-                && let Some(wait_duration) = mutation_interval_remaining(&state)
-            {
-                let (next_state, _) = self
-                    .state_changed
-                    .wait_timeout(state, wait_duration)
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                state = next_state;
-            } else {
-                state = self
+                Admission::WaitForMutationInterval(remaining) => {
+                    self.state_changed
+                        .wait_timeout(state, remaining)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .0
+                }
+                Admission::WaitForRelease => self
                     .state_changed
                     .wait(state)
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-            }
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            };
         }
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum Admission {
+    Granted,
+    /// Another request has to finish first.
+    WaitForRelease,
+    /// Nothing is in the way except the pause GitHub asks for between mutations.
+    WaitForMutationInterval(Duration),
+}
+
+fn admission(state: &RequestCoordinatorState, kind: GitHubRequestKind) -> Admission {
+    let has_capacity = state.active_requests < MAX_CONCURRENT_GITHUB_REQUESTS;
+    let is_mutation = kind == GitHubRequestKind::Mutation;
+
+    if !has_capacity || (is_mutation && state.mutation_active) {
+        Admission::WaitForRelease
+    } else if is_mutation && let Some(remaining) = mutation_interval_remaining(state) {
+        Admission::WaitForMutationInterval(remaining)
+    } else {
+        Admission::Granted
     }
 }
 
@@ -414,10 +432,6 @@ impl Drop for RequestGuard<'_> {
 
         self.coordinator.state_changed.notify_all();
     }
-}
-
-fn mutation_interval_elapsed(state: &RequestCoordinatorState) -> bool {
-    mutation_interval_remaining(state).is_none()
 }
 
 pub(super) fn mutation_interval_remaining(state: &RequestCoordinatorState) -> Option<Duration> {
@@ -452,4 +466,145 @@ fn run_gh_command(args: Vec<String>, input: Option<String>) -> Result<Output> {
         .map_err(|error| GitHubError::Transport(error.to_string()))?;
 
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, thread};
+
+    use super::*;
+
+    fn recent_mutation() -> RequestCoordinatorState {
+        RequestCoordinatorState::with_last_mutation_completed_at(Instant::now())
+    }
+
+    #[test]
+    fn admits_requests_up_to_the_concurrency_limit() {
+        let free = RequestCoordinatorState {
+            active_requests: MAX_CONCURRENT_GITHUB_REQUESTS - 1,
+            ..Default::default()
+        };
+        let full = RequestCoordinatorState {
+            active_requests: MAX_CONCURRENT_GITHUB_REQUESTS,
+            ..Default::default()
+        };
+
+        for kind in [GitHubRequestKind::Read, GitHubRequestKind::Mutation] {
+            assert_eq!(admission(&free, kind), Admission::Granted);
+            assert_eq!(admission(&full, kind), Admission::WaitForRelease);
+        }
+    }
+
+    #[test]
+    fn runs_one_mutation_at_a_time_without_holding_back_reads() {
+        let state = RequestCoordinatorState {
+            active_requests: 1,
+            mutation_active: true,
+            ..recent_mutation()
+        };
+
+        assert_eq!(
+            admission(&state, GitHubRequestKind::Mutation),
+            Admission::WaitForRelease
+        );
+        assert_eq!(
+            admission(&state, GitHubRequestKind::Read),
+            Admission::Granted
+        );
+    }
+
+    #[test]
+    fn paces_mutations_but_not_reads() {
+        let paced = recent_mutation();
+        let rested = RequestCoordinatorState::with_last_mutation_completed_at(
+            Instant::now() - MUTATION_REQUEST_INTERVAL * 2,
+        );
+
+        match admission(&paced, GitHubRequestKind::Mutation) {
+            Admission::WaitForMutationInterval(remaining) => {
+                assert!(remaining <= MUTATION_REQUEST_INTERVAL);
+            }
+            other => panic!("expected the mutation to wait for the interval, got {other:?}"),
+        }
+        assert_eq!(
+            admission(&paced, GitHubRequestKind::Read),
+            Admission::Granted
+        );
+        assert_eq!(
+            admission(&rested, GitHubRequestKind::Mutation),
+            Admission::Granted
+        );
+    }
+
+    #[test]
+    fn finished_request_hands_its_slot_to_a_waiter() {
+        let coordinator = Arc::new(RequestCoordinator::default());
+        let mut guards = (0..MAX_CONCURRENT_GITHUB_REQUESTS)
+            .map(|_| coordinator.acquire(GitHubRequestKind::Read))
+            .collect::<Vec<_>>();
+        let (acquired_sender, acquired_receiver) = mpsc::channel();
+        let waiter = thread::spawn({
+            let coordinator = coordinator.clone();
+            move || {
+                let _guard = coordinator.acquire(GitHubRequestKind::Read);
+                acquired_sender.send(()).unwrap();
+            }
+        });
+
+        assert!(
+            acquired_receiver
+                .recv_timeout(Duration::from_millis(50))
+                .is_err()
+        );
+        guards.pop();
+
+        acquired_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        waiter.join().unwrap();
+        drop(guards);
+        assert_eq!(coordinator.state.lock().unwrap().active_requests, 0);
+    }
+
+    #[test]
+    fn stalled_octocrab_request_fails_at_its_deadline_and_frees_its_slot() {
+        let coordinator = RequestCoordinator::default();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+
+        let result = coordinator.run_octocrab_response(
+            Arc::new(runtime),
+            GitHubRequest::rest(GitHubRequestKind::Mutation, "POST", "/stalled"),
+            Duration::from_millis(20),
+            || Box::pin(std::future::pending()),
+        );
+
+        match result {
+            Err(GitHubError::Transport(message)) => assert!(message.contains("timed out")),
+            Err(other) => panic!("expected a timeout, got {other:?}"),
+            Ok(_) => panic!("expected a timeout, got a response"),
+        }
+        let state = coordinator.state.lock().unwrap();
+        assert_eq!(state.active_requests, 0);
+        assert!(!state.mutation_active);
+    }
+
+    #[test]
+    fn finished_mutation_starts_the_pacing_interval() {
+        let coordinator = RequestCoordinator::default();
+
+        let guard = coordinator.acquire(GitHubRequestKind::Mutation);
+        {
+            let state = coordinator.state.lock().unwrap();
+            assert!(state.mutation_active);
+            assert_eq!(state.last_mutation_completed_at, None);
+        }
+        drop(guard);
+
+        let state = coordinator.state.lock().unwrap();
+        assert!(!state.mutation_active);
+        assert!(mutation_interval_remaining(&state).is_some());
+    }
 }

@@ -75,9 +75,7 @@ impl AppView {
             return;
         }
 
-        self.close_transient_ui(cx);
-        self.inbox_ui.search_open = true;
-        self.clear_pull_request_search();
+        self.open_overlay(Overlay::PullRequestSearch, cx);
         self.inbox_ui.search_scope = PullRequestSearchScope::default();
         self.inbox_ui.search_input.update(cx, |input, cx| {
             input.set_placeholder(PullRequestSearchScope::default().placeholder(), window, cx);
@@ -99,9 +97,8 @@ impl AppView {
             return;
         }
 
-        let transient_ui_open = self.active_overlay.is_some()
-            || self.inbox_ui.search_open
-            || self.detail.read(cx).has_transient_ui();
+        let transient_ui_open =
+            self.active_overlay.is_some() || self.detail.read(cx).has_transient_ui();
         // Escape inside a text field (a comment draft, a search box) belongs to that field.
         let workspace_has_focus = self.focus_handle.is_focused(window);
         if !transient_ui_open

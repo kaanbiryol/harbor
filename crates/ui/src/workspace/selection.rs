@@ -1,9 +1,7 @@
-use std::sync::Arc;
-
 use gpui::{App, Context, ScrollStrategy};
 use harbor_domain::PullRequest;
 
-use crate::{pull_request_detail::PullRequestDetailSnapshot, workspace::AppView};
+use crate::workspace::AppView;
 
 /// How the detail view takes a new selection.
 pub(in crate::workspace) enum SelectionChange {
@@ -11,11 +9,9 @@ pub(in crate::workspace) enum SelectionChange {
     Keep(Option<PullRequest>),
     /// Show the pull request from the detail cache, or load it.
     Show(PullRequest),
-    /// Show what an inbox snapshot remembered for its selection.
-    Restore {
-        pull_request: Option<PullRequest>,
-        detail: Option<Arc<PullRequestDetailSnapshot>>,
-    },
+    /// Show the selection an inbox snapshot remembered, from the detail cache when it is
+    /// still there.
+    Restore(Option<PullRequest>),
     /// Drop the selection and everything loaded for it.
     Clear,
     /// Drop the selection and everything loaded for the signed-in account.
@@ -31,7 +27,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let pull_request = match &change {
-            SelectionChange::Keep(pull_request) | SelectionChange::Restore { pull_request, .. } => {
+            SelectionChange::Keep(pull_request) | SelectionChange::Restore(pull_request) => {
                 pull_request.as_ref()
             }
             SelectionChange::Show(pull_request) => Some(pull_request),
@@ -45,10 +41,7 @@ impl AppView {
         self.update_detail(cx, |detail, cx| match change {
             SelectionChange::Keep(pull_request) => detail.set_pull_request(pull_request),
             SelectionChange::Show(pull_request) => detail.show_pull_request(pull_request, cx),
-            SelectionChange::Restore {
-                pull_request,
-                detail: snapshot,
-            } => detail.restore_inbox_detail(pull_request, snapshot, cx),
+            SelectionChange::Restore(pull_request) => detail.restore_inbox_detail(pull_request, cx),
             SelectionChange::Clear => detail.clear(cx),
             SelectionChange::ClearAccount => detail.clear_account_content(cx),
         });
@@ -89,19 +82,6 @@ impl AppView {
     pub(crate) fn select_pull_request_row(&mut self, index: usize, cx: &mut Context<Self>) {
         let pull_request = self.pull_request_inbox.pull_requests.get(index).cloned();
         self.change_selection(SelectionChange::Keep(pull_request), cx);
-    }
-
-    /// Caches the open pull request's detail, and the inbox with it, before the selection
-    /// moves away.
-    pub(in crate::workspace) fn cache_selected_pull_request_detail(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(snapshot) = self.detail.update(cx, |detail, _| {
-            detail.store_current_pull_request_detail_snapshot()
-        }) {
-            self.cache_current_pull_request_inbox_snapshot_with_detail(Some(snapshot), cx);
-        }
     }
 
     /// Clears what the detail view loaded for the selection but keeps the selection.
@@ -159,7 +139,7 @@ impl AppView {
         pull_request: PullRequest,
         cx: &mut Context<Self>,
     ) {
-        self.cache_selected_pull_request_detail(cx);
+        self.cache_current_pull_request_inbox_snapshot(cx);
         self.change_selection(SelectionChange::Show(pull_request), cx);
         if let Some(page) = self
             .selected_pull_request_index()

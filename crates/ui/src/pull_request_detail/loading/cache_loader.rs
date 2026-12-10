@@ -74,13 +74,21 @@ impl PullRequestDetailView {
                                 return None;
                             }
 
-                            let Ok(cached) = result else {
-                                if defer_review_load_until_cache {
-                                    view.selected.reviews.reset_reviews_load();
-                                    view.load_active_panel_data_if_needed(cx);
-                                    cx.notify();
+                            let cached = match result {
+                                Ok(cached) => cached,
+                                Err(error) => {
+                                    // The network load already running replaces the cache.
+                                    tracing::warn!(
+                                        %error,
+                                        "failed to load cached pull request detail"
+                                    );
+                                    if defer_review_load_until_cache {
+                                        view.selected.reviews.reset_reviews_load();
+                                        view.load_active_panel_data_if_needed(cx);
+                                        cx.notify();
+                                    }
+                                    return None;
                                 }
-                                return None;
                             };
                             view.apply_stored_pull_request_detail(
                                 cached,
@@ -167,5 +175,117 @@ impl PullRequestDetailView {
         }
 
         files_for_syntax
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use gpui::TestAppContext;
+    use harbor_domain::{CheckStatus, ReviewThreadState};
+
+    use super::*;
+    use crate::{
+        actions::PanelTab,
+        test_fixtures::{check_run, patched_diff_file, pull_request, review_thread},
+        test_support::{DetailReports, FakeGitHubApi, open_detail_view},
+    };
+
+    #[gpui::test]
+    async fn stored_detail_only_fills_sections_that_have_nothing_loaded(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api.clone());
+        let reports = DetailReports::record(&view, cx);
+        let loaded_check = check_run(CheckStatus::Completed, None);
+        let stored_check = CheckRun {
+            name: "stored".to_string(),
+            ..loaded_check.clone()
+        };
+        let files = vec![patched_diff_file()];
+
+        view.update(cx, |detail, cx| {
+            detail.set_pull_request(Some(pull_request()));
+            detail
+                .selected
+                .detail
+                .replace_check_runs(vec![loaded_check.clone()]);
+
+            let files_for_syntax = detail.apply_stored_pull_request_detail(
+                CachedSelectedPullRequestDetail {
+                    files: Some((files.clone(), parse_files(&files))),
+                    check_runs: Some(vec![stored_check]),
+                    ..Default::default()
+                },
+                false,
+                7,
+                cx,
+            );
+
+            assert_eq!(files_for_syntax, Some(files.clone()));
+            assert_eq!(detail.selected.detail.files(), files.as_slice());
+            assert_eq!(detail.selected.detail.check_runs(), [loaded_check]);
+        });
+        cx.run_until_parked();
+
+        assert_eq!(reports.status(), "Showing cached PR #7 details");
+        assert!(api.calls().is_empty());
+    }
+
+    #[gpui::test]
+    async fn deferred_review_load_starts_when_the_store_has_no_reviews(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api.clone());
+
+        view.update(cx, |detail, cx| {
+            detail.set_pull_request(Some(pull_request()));
+            detail.active_tab = PanelTab::Diff;
+            detail.selected.reviews.start_reviews_load();
+
+            detail.apply_stored_pull_request_detail(
+                CachedSelectedPullRequestDetail::default(),
+                true,
+                7,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+
+        assert!(
+            api.calls()
+                .contains(&"list_pull_request_reviews".to_string())
+        );
+    }
+
+    #[gpui::test]
+    async fn stored_reviews_stand_in_for_the_deferred_review_load(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api.clone());
+
+        view.update(cx, |detail, cx| {
+            detail.set_pull_request(Some(pull_request()));
+            detail.active_tab = PanelTab::Diff;
+            detail.selected.reviews.start_reviews_load();
+
+            detail.apply_stored_pull_request_detail(
+                CachedSelectedPullRequestDetail {
+                    review_data: Some((
+                        Vec::new(),
+                        Vec::new(),
+                        vec![review_thread(ReviewThreadState::Unresolved)],
+                    )),
+                    ..Default::default()
+                },
+                true,
+                7,
+                cx,
+            );
+
+            assert_eq!(detail.selected.reviews.review_threads().len(), 1);
+            assert!(!detail.selected.reviews.reviews_loading());
+        });
+        cx.run_until_parked();
+
+        assert!(api.calls().is_empty());
     }
 }

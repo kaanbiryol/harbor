@@ -112,6 +112,25 @@ impl<T: SessionEntity> SessionUpdateExt<T> for WeakEntity<T> {
 /// Runs `work` off the UI thread, then hands its output to `apply` if the auth session that
 /// started it is still current. Callers keep their own staleness checks inside `apply` and
 /// decide where to store or detach the returned task.
+/// `spawn_in_session` for results that need the window, such as ones that reset an input.
+pub(crate) fn spawn_in_window_session<V: SessionEntity, T: Send + 'static>(
+    view: &V,
+    context: &'static str,
+    work: impl Future<Output = T> + Send + 'static,
+    apply: impl FnOnce(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Task<()> {
+    let generation = view.session_generation();
+    cx.spawn_in(window, async move |this, cx| {
+        let output = cx.background_spawn(work).await;
+        this.update_window_in_session_or_log(cx, generation, context, move |view, window, cx| {
+            apply(view, output, window, cx);
+            cx.notify();
+        });
+    })
+}
+
 pub(crate) fn spawn_in_session<V: SessionEntity, T: Send + 'static>(
     view: &V,
     context: &'static str,

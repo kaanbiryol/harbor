@@ -23,6 +23,19 @@ pub(crate) fn from_json<T: DeserializeOwned>(value: Value) -> Result<T> {
 }
 
 #[derive(Debug, Deserialize)]
+struct GraphQlResponse<T> {
+    data: Option<T>,
+}
+
+/// Takes `data` out of a GraphQL response. The transport has already turned a response that
+/// GitHub rejected into an error, so its `errors` are not looked at again.
+fn graphql_data<T: DeserializeOwned>(value: Value) -> Result<T> {
+    from_json::<GraphQlResponse<T>>(value)?
+        .data
+        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))
+}
+
+#[derive(Debug, Deserialize)]
 struct ApiUser {
     login: String,
     #[serde(default, alias = "avatarUrl")]

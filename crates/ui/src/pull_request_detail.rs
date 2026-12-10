@@ -18,7 +18,7 @@ mod tests;
 mod view;
 mod workflow_logs;
 
-pub(crate) use cache::{PullRequestDetailCacheKey, PullRequestDetailSnapshot};
+pub(crate) use cache::PullRequestDetailCacheKey;
 pub(crate) use changed_files::ChangedFilesUiState;
 pub(crate) use harbor_domain::changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,

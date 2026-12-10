@@ -19,22 +19,28 @@ pub struct OptimisticReviewCommentHandle {
     pub comment_id: String,
 }
 
+/// The viewer's unsubmitted review. Until the login is known, any pending review counts.
+pub fn viewer_pending_review<'a>(
+    reviews: &'a [PullRequestReview],
+    current_user_login: Option<&str>,
+) -> Option<&'a PullRequestReview> {
+    reviews.iter().find(|review| {
+        review.state == PullRequestReviewState::Pending
+            && current_user_login.is_none_or(|login| review.author == login)
+            && review
+                .node_id
+                .as_ref()
+                .is_some_and(|node_id| !node_id.is_empty())
+    })
+}
+
 pub fn pending_review_from_reviews(
     reviews: &[PullRequestReview],
     current_user_login: Option<&str>,
     existing_pending_review: Option<&PendingReviewSession>,
     pending_review_comment_count: Option<usize>,
 ) -> Option<PendingReviewSession> {
-    reviews
-        .iter()
-        .find(|review| {
-            review.state == PullRequestReviewState::Pending
-                && current_user_login.is_none_or(|login| review.author == login)
-                && review
-                    .node_id
-                    .as_ref()
-                    .is_some_and(|node_id| !node_id.is_empty())
-        })
+    viewer_pending_review(reviews, current_user_login)
         .and_then(|review| {
             let node_id = review.node_id.clone()?;
             let comment_count = pending_review_comment_count.unwrap_or_else(|| {

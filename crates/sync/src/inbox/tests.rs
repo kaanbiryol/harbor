@@ -126,7 +126,6 @@ fn request(repository: &RepoId, mode: PullRequestInboxMode) -> PullRequestInboxR
         filter_query: "",
         page_cursor: None,
         previous_pull_requests: &[],
-        force_enrichment: false,
     }
 }
 

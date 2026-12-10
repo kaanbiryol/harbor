@@ -3,7 +3,7 @@ use gpui::{Entity, IntoElement, div, prelude::*};
 
 use crate::{
     visual::color,
-    workspace::{AppView, AuthSwitchStatus},
+    workspace::{AppView, AuthSwitchStatus, SignInSurface},
 };
 
 pub(super) fn render_auth_switch_status(
@@ -78,7 +78,10 @@ pub(super) fn render_auth_switch_status(
                                         let view = view.clone();
                                         move |_, _, cx| {
                                             view.update(cx, |view, cx| {
-                                                view.copy_github_auth_switch_device_code(cx);
+                                                view.copy_github_device_code(
+                                                    SignInSurface::Settings,
+                                                    cx,
+                                                );
                                             });
                                         }
                                     }),
@@ -92,7 +95,10 @@ pub(super) fn render_auth_switch_status(
                                         let view = view.clone();
                                         move |_, _, cx| {
                                             view.update(cx, |view, cx| {
-                                                view.open_github_auth_switch_verification(cx);
+                                                view.open_github_device_verification(
+                                                    SignInSurface::Settings,
+                                                    cx,
+                                                );
                                             });
                                         }
                                     }),

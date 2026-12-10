@@ -2,10 +2,10 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, TimeZone, Utc};
 use harbor_domain::{ChecksSummary, PullRequest, test_fixtures::pull_request_numbered};
-use harbor_storage::{SqliteStore, StorageConfig};
+use harbor_storage::{AccountCache, SqliteStore, StorageConfig};
 
 pub(crate) struct TemporaryStore {
-    pub(crate) store: SqliteStore,
+    pub(crate) store: AccountCache,
     directory: PathBuf,
 }
 

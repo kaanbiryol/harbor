@@ -198,9 +198,10 @@ impl Render for AppView {
             .when(!show_auth_gate, |element| {
                 element.child(self.render_status_bar(cx))
             })
-            .when(!show_auth_gate && self.inbox_ui.search_open, |element| {
-                element.child(self.render_pull_request_search_palette(cx))
-            })
+            .when(
+                !show_auth_gate && self.is_overlay_open(Overlay::PullRequestSearch),
+                |element| element.child(self.render_pull_request_search_palette(cx)),
+            )
             .when(self.is_overlay_open(Overlay::CommandPalette), |element| {
                 element.child(self.render_command_palette(cx))
             })

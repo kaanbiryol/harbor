@@ -1,8 +1,8 @@
 use sqlx::Row;
 
-use super::{Result, SqliteStore, StoredHttpCacheValidator};
+use super::{AccountCache, Result, StoredHttpCacheValidator};
 
-impl SqliteStore {
+impl AccountCache {
     pub async fn load_http_cache_validator(
         &self,
         request_key: &str,
@@ -13,7 +13,7 @@ impl SqliteStore {
              WHERE request_key = ?1 AND account = ?2",
         )
         .bind(request_key)
-        .bind(&self.cache_account)
+        .bind(&self.account)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -45,7 +45,7 @@ impl SqliteStore {
         .bind(request_key)
         .bind(&validator.etag)
         .bind(&validator.last_modified)
-        .bind(&self.cache_account)
+        .bind(&self.account)
         .execute(&self.pool)
         .await?;
 

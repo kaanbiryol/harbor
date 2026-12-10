@@ -1,6 +1,6 @@
 use harbor_domain::{PullRequest, RepoId};
 use harbor_github::{ConditionalFetch, GitHubError, HttpCacheValidator, PullRequestPageCursor};
-use harbor_storage::SqliteStore;
+use harbor_storage::AccountCache;
 
 use super::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
@@ -16,12 +16,11 @@ use super::{
 
 pub(super) async fn refresh_light_pull_request_inbox<S>(
     source: &S,
-    store: Option<&SqliteStore>,
+    store: Option<&AccountCache>,
     repository: &RepoId,
     mode: PullRequestInboxMode,
     page_cursor: Option<PullRequestPageCursor>,
     previous_pull_requests: &[PullRequest],
-    force_enrichment: bool,
 ) -> std::result::Result<PullRequestInboxRefresh, GitHubError>
 where
     S: PullRequestInboxSource + ?Sized,
@@ -85,7 +84,6 @@ where
             repository = %repository.full_name(),
             mode = mode.key(),
             pull_request_count = node_ids.len(),
-            forced = force_enrichment,
             "github graphql source: pull request row enrichment"
         );
         match source.enrich_pull_requests_by_node_ids(&node_ids).await {
@@ -105,7 +103,7 @@ where
 }
 
 async fn save_validator(
-    store: &SqliteStore,
+    store: &AccountCache,
     repository: &RepoId,
     mode: PullRequestInboxMode,
     validator_key: &str,

@@ -168,22 +168,25 @@ impl AppView {
                 let repository = repository.clone();
                 async move { store.set_repository_pinned(&repository, pinned).await }
             },
-            move |view, result, cx| match result {
-                Ok(()) => {
-                    view.repository_state.clear_error();
-                    view.set_status(
+            move |view, result, cx| {
+                let action = if pinned { "pin" } else { "unpin" };
+                match result {
+                    Ok(()) => view.set_status(
                         format!(
                             "{} {}",
                             if pinned { "Pinned" } else { "Unpinned" },
                             repository.full_name()
                         ),
                         cx,
-                    );
-                }
-                Err(error) => {
-                    view.repository_state
-                        .set_pinned(repository.clone(), !pinned);
-                    view.repository_state.set_error(error.to_string());
+                    ),
+                    Err(error) => {
+                        view.repository_state
+                            .set_pinned(repository.clone(), !pinned);
+                        view.report_error(
+                            format!("Failed to {action} {}: {error}", repository.full_name()),
+                            cx,
+                        );
+                    }
                 }
             },
             cx,
@@ -206,12 +209,9 @@ impl AppView {
         self.spawn_in_session(
             "failed to update repository write state",
             async move { store.record_repository(&repository).await },
-            |view, result, _| match result {
-                Ok(()) => {
-                    view.repository_state.clear_error();
-                }
-                Err(error) => {
-                    view.repository_state.set_error(error.to_string());
+            |view, result, cx| {
+                if let Err(error) = result {
+                    view.report_error(format!("Failed to remember the repository: {error}"), cx);
                 }
             },
             cx,

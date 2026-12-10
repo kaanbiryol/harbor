@@ -152,7 +152,6 @@ impl Render for InlineReviewThreadHarness {
                     .value()
                     .trim()
                     .is_empty(),
-                is_submitting_reply: view.review_state.is_submitting_review_thread_reply(),
                 review_thread_reply_error: view.review_state.review_thread_reply_error().cloned(),
                 action_thread_id: view
                     .review_state
@@ -206,7 +205,6 @@ impl Render for InlineReviewThreadHarness {
             active_review_thread_reply: active_reply_thread_id,
             review_thread_reply_input: render_state.reply_input.clone(),
             reply_body_empty: render_state.reply_body_empty,
-            is_submitting_reply: render_state.is_submitting_reply,
             reply_error: render_state.review_thread_reply_error.as_ref(),
             action_thread_id,
             comments: comments.clone(),
@@ -220,7 +218,6 @@ struct ReviewThreadTestState {
     active_reply_thread_id: Option<String>,
     reply_input: Entity<TextareaState>,
     reply_body_empty: bool,
-    is_submitting_reply: bool,
     review_thread_reply_error: Option<ReviewThreadUiError>,
     action_thread_id: Option<String>,
     active_comment_edit_id: Option<String>,

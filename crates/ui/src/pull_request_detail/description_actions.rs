@@ -3,7 +3,6 @@ use std::ops::Range;
 use gpui::{Context, Window};
 
 use crate::{
-    async_updates::SessionUpdateExt,
     markdown::tasks::set_task_checked,
     pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch},
 };
@@ -24,8 +23,6 @@ impl PullRequestDetailView {
         let body = pull_request.body.clone().unwrap_or_default();
 
         self.selected.description_editing = true;
-        self.action_runtime
-            .clear_pull_request_description_action_error();
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| {
@@ -48,8 +45,6 @@ impl PullRequestDetailView {
         }
 
         self.selected.description_editing = false;
-        self.action_runtime
-            .clear_pull_request_description_action_error();
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -138,7 +133,6 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let auth_generation = self.context.auth_generation;
         if self
             .action_runtime
             .pull_request_description_action_running()
@@ -167,26 +161,30 @@ impl PullRequestDetailView {
         );
         let github_api = self.github_api_for_request();
 
-        cx.spawn_in(window, async move |this, cx| {
-            let result = github_api
-                .update_pull_request_body(&pull_request_node_id, &body)
-                .await;
-
-            this.update_window_in_session_or_log(
-                cx,
-                auth_generation,
-                "failed to update pull request description state",
-                move |view, window, cx| {
-                    match result {
-                        Ok(()) => {
-                            view.action_runtime.finish_pull_request_description_action();
-                            // An optimistic save already shows `body`.
-                            if restore_body.is_none() {
-                                view.set_pull_request_body(
-                                    &detail_key,
-                                    (!body.is_empty()).then_some(body),
-                                    cx,
-                                );
+        self.spawn_in_window_for_pull_request(
+            detail_key.clone(),
+            "failed to update pull request description state",
+            {
+                let body = body.clone();
+                async move {
+                    github_api
+                        .update_pull_request_body(&pull_request_node_id, &body)
+                        .await
+                }
+            },
+            move |view, result, is_still_selected, window, cx| {
+                view.action_runtime.finish_pull_request_description_action();
+                match result {
+                    Ok(()) => {
+                        // An optimistic save already shows `body`.
+                        if restore_body.is_none() {
+                            view.set_pull_request_body(
+                                &detail_key,
+                                (!body.is_empty()).then_some(body),
+                                cx,
+                            );
+                            // The editor now belongs to whichever pull request is open.
+                            if is_still_selected {
                                 view.selected.description_editing = false;
                                 view.pull_request_editor.description_input.update(
                                     cx,
@@ -195,28 +193,28 @@ impl PullRequestDetailView {
                                     },
                                 );
                             }
-                            view.set_status(
-                                format!("Saved description for PR #{pull_request_number}"),
-                                cx,
-                            );
                         }
-                        Err(error) => {
-                            let message = format!(
-                                "Failed to save PR #{pull_request_number} description: {error}"
-                            );
-                            view.action_runtime
-                                .finish_pull_request_description_action_failure(message.clone());
-                            if let Some(restore_body) = restore_body {
-                                view.set_pull_request_body(&detail_key, restore_body, cx);
-                            }
-                            view.report_error(message, cx);
-                        }
+                        view.set_status(
+                            format!("Saved description for PR #{pull_request_number}"),
+                            cx,
+                        );
                     }
-
-                    cx.notify();
-                },
-            );
-        })
+                    Err(error) => {
+                        if let Some(restore_body) = restore_body {
+                            view.set_pull_request_body(&detail_key, restore_body, cx);
+                        }
+                        view.report_error(
+                            format!(
+                                "Failed to save PR #{pull_request_number} description: {error}"
+                            ),
+                            cx,
+                        );
+                    }
+                }
+            },
+            window,
+            cx,
+        )
         .detach();
     }
 }

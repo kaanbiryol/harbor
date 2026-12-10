@@ -18,7 +18,7 @@ fn initializes_schema_at_current_version() {
         .await
         .expect("connect sqlite store");
 
-        assert_eq!(schema_version(&store).await, 2);
+        assert_eq!(schema_version(&store).await, 3);
 
         cleanup_database(database_path);
     });
@@ -53,7 +53,7 @@ fn upgrades_unversioned_database_without_losing_data() {
             .await
             .expect("load repositories after migration");
 
-        assert_eq!(schema_version(&migrated_store).await, 2);
+        assert_eq!(schema_version(&migrated_store).await, 3);
         assert_eq!(repositories.len(), 1);
         assert_eq!(repositories[0].id, repository);
 
@@ -71,7 +71,7 @@ fn rejects_database_from_newer_harbor_version() {
         let store = SqliteStore::connect(config.clone())
             .await
             .expect("connect sqlite store");
-        sqlx::query("PRAGMA user_version = 3")
+        sqlx::query("PRAGMA user_version = 4")
             .execute(&store.pool)
             .await
             .expect("set newer schema version");
@@ -85,8 +85,8 @@ fn rejects_database_from_newer_harbor_version() {
         assert!(matches!(
             error,
             StorageError::UnsupportedSchemaVersion {
-                found: 3,
-                supported: 2
+                found: 4,
+                supported: 3
             }
         ));
 
@@ -371,17 +371,18 @@ fn saves_and_loads_detail_sections_independently() {
         })
         .await
         .expect("connect sqlite store");
+        let cache = store.for_account("octocat");
         let pull_request = pull_request(7);
 
-        store
+        cache
             .save_pull_request_metadata(&pull_request)
             .await
             .expect("save metadata");
-        store
+        cache
             .save_pull_request_check_runs(&pull_request.reference(), &pull_request.head_sha, &[])
             .await
             .expect("save checks");
-        store
+        cache
             .save_pull_request_reviews(
                 &pull_request.reference(),
                 &pull_request.head_sha,
@@ -392,15 +393,15 @@ fn saves_and_loads_detail_sections_independently() {
             .await
             .expect("save reviews");
 
-        let cached_metadata = store
+        let cached_metadata = cache
             .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load metadata");
-        let cached_checks = store
+        let cached_checks = cache
             .load_pull_request_check_runs(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load checks");
-        let cached_reviews = store
+        let cached_reviews = cache
             .load_pull_request_reviews(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load reviews")
@@ -425,9 +426,10 @@ fn invalid_detail_cache_rows_are_discarded() {
         })
         .await
         .expect("connect sqlite store");
+        let cache = store.for_account("octocat");
         let pull_request = pull_request(7);
 
-        store
+        cache
             .save_pull_request_metadata(&pull_request)
             .await
             .expect("save metadata");
@@ -440,7 +442,7 @@ fn invalid_detail_cache_rows_are_discarded() {
         .await
         .expect("corrupt detail cache");
 
-        let cached = store
+        let cached = cache
             .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
             .await
             .expect("load invalid detail as cache miss");
@@ -460,36 +462,6 @@ fn invalid_detail_cache_rows_are_discarded() {
 }
 
 #[test]
-fn records_sync_failure() {
-    smol::block_on(async {
-        let database_path = test_database_path("sync-failure");
-        let store = SqliteStore::connect(StorageConfig {
-            database_path: database_path.clone(),
-        })
-        .await
-        .expect("connect sqlite store");
-        let repository = RepoId::new("acme", "app");
-        let target_key = inbox_target_key(&repository, "open");
-
-        store
-            .record_sync_failure(&target_key, "rate limited")
-            .await
-            .expect("record failure");
-
-        let target_state = store
-            .sync_target_state(&target_key)
-            .await
-            .expect("load target state")
-            .expect("target state");
-
-        assert_eq!(target_state.last_error.as_deref(), Some("rate limited"));
-        assert!(target_state.stale);
-
-        cleanup_database(database_path);
-    });
-}
-
-#[test]
 fn saves_and_loads_http_cache_validator() {
     smol::block_on(async {
         let database_path = test_database_path("http-cache-validator");
@@ -498,17 +470,18 @@ fn saves_and_loads_http_cache_validator() {
         })
         .await
         .expect("connect sqlite store");
+        let cache = store.for_account("octocat");
         let validator = StoredHttpCacheValidator {
             etag: Some("\"abc\"".to_string()),
             last_modified: Some("Wed, 01 May 2026 10:00:00 GMT".to_string()),
         };
 
-        store
+        cache
             .save_http_cache_validator("rest:acme/app:open", &validator)
             .await
             .expect("save validator");
 
-        let cached = store
+        let cached = cache
             .load_http_cache_validator("rest:acme/app:open")
             .await
             .expect("load validator");
@@ -520,7 +493,7 @@ fn saves_and_loads_http_cache_validator() {
 }
 
 #[test]
-fn account_caches_are_isolated_and_preferences_are_shared() {
+fn account_caches_are_isolated() {
     smol::block_on(async {
         let database_path = test_database_path("account-cache");
         let store = SqliteStore::connect(StorageConfig {
@@ -543,11 +516,6 @@ fn account_caches_are_isolated_and_preferences_are_shared() {
             .save_http_cache_validator("request", &validator)
             .await
             .unwrap();
-        alice.record_sync_success("target").await.unwrap();
-        alice
-            .set_repository_pinned(&pull_request.repo, true)
-            .await
-            .unwrap();
         assert_eq!(
             bob.load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
                 .await
@@ -558,8 +526,6 @@ fn account_caches_are_isolated_and_preferences_are_shared() {
             bob.load_http_cache_validator("request").await.unwrap(),
             None
         );
-        assert_eq!(bob.sync_target_state("target").await.unwrap(), None);
-        assert_eq!(bob.pinned_repositories().await.unwrap().len(), 1);
         assert_eq!(
             store
                 .for_account("alice")
@@ -568,12 +534,6 @@ fn account_caches_are_isolated_and_preferences_are_shared() {
                 .unwrap(),
             Some(pull_request)
         );
-        // A response captured before an account switch still writes only to its original namespace.
-        alice
-            .record_sync_failure("target", "late failure")
-            .await
-            .unwrap();
-        assert_eq!(bob.sync_target_state("target").await.unwrap(), None);
         store.pool.close().await;
         cleanup_database(database_path);
     });
@@ -589,11 +549,17 @@ fn account_migration_discards_unowned_cache_and_preserves_preferences() {
         let store = SqliteStore::connect(config.clone()).await.unwrap();
         let pull_request = pull_request(42);
         store
+            .for_account("octocat")
             .save_pull_request_metadata(&pull_request)
             .await
             .unwrap();
         store
             .set_repository_pinned(&pull_request.repo, true)
+            .await
+            .unwrap();
+        // Version 1 databases still had the sync state table that version 3 drops.
+        sqlx::query("CREATE TABLE sync_target_state (target_key TEXT PRIMARY KEY)")
+            .execute(&store.pool)
             .await
             .unwrap();
         sqlx::query("PRAGMA user_version = 1")
@@ -604,12 +570,65 @@ fn account_migration_discards_unowned_cache_and_preserves_preferences() {
         let migrated = SqliteStore::connect(config).await.unwrap();
         assert_eq!(
             migrated
+                .for_account("octocat")
                 .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
                 .await
                 .unwrap(),
             None
         );
         assert_eq!(migrated.pinned_repositories().await.unwrap().len(), 1);
+        migrated.pool.close().await;
+        cleanup_database(database_path);
+    });
+}
+
+#[test]
+fn version_three_migration_drops_sync_state_and_unowned_cache_rows() {
+    smol::block_on(async {
+        let database_path = test_database_path("unowned-cache-rows");
+        let config = StorageConfig {
+            database_path: database_path.clone(),
+        };
+        let store = SqliteStore::connect(config.clone()).await.unwrap();
+        let pull_request = pull_request(42);
+        store
+            .for_account("octocat")
+            .save_pull_request_metadata(&pull_request)
+            .await
+            .unwrap();
+        for statement in [
+            "CREATE TABLE sync_target_state (target_key TEXT PRIMARY KEY)",
+            "INSERT INTO pull_request_detail_cache
+                (account, owner, name, number, head_sha, section, data_json, fetched_at)
+             VALUES ('', 'acme', 'app', 42, 'sha', 'metadata', '{}', 0)",
+            "INSERT INTO http_cache_validators (account, request_key, etag, updated_at)
+             VALUES ('', 'request', 'etag', 0)",
+            "PRAGMA user_version = 2",
+        ] {
+            sqlx::query(statement).execute(&store.pool).await.unwrap();
+        }
+        store.pool.close().await;
+
+        let migrated = SqliteStore::connect(config).await.unwrap();
+
+        assert_eq!(schema_version(&migrated).await, 3);
+        let leftovers = sqlx::query_scalar::<_, i64>(
+            "SELECT (SELECT COUNT(*) FROM pull_request_detail_cache WHERE account = '')
+                + (SELECT COUNT(*) FROM http_cache_validators WHERE account = '')
+                + (SELECT COUNT(*) FROM sqlite_master WHERE name = 'sync_target_state')",
+        )
+        .fetch_one(&migrated.pool)
+        .await
+        .unwrap();
+        assert_eq!(leftovers, 0);
+        assert_eq!(
+            migrated
+                .for_account("octocat")
+                .load_pull_request_metadata(&pull_request.reference(), &pull_request.head_sha)
+                .await
+                .unwrap(),
+            Some(pull_request)
+        );
         migrated.pool.close().await;
         cleanup_database(database_path);
     });

@@ -150,7 +150,6 @@ impl AppView {
             pull_request_inbox: PullRequestInboxState::visible_by_default(),
             inbox_ui: InboxUiState {
                 list_scroll: UniformListScrollHandle::new(),
-                search_open: false,
                 sidebar_visible: true,
                 search: PullRequestSearchState::default(),
                 search_scope: PullRequestSearchScope::default(),

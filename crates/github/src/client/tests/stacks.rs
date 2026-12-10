@@ -58,6 +58,38 @@ fn loads_minimal_rest_members_and_batches_their_details_in_stack_order() {
 }
 
 #[test]
+fn stack_members_select_and_map_auto_merge_through_the_shared_selection() {
+    let transport = RecordingTransport::default();
+    *transport.get_response.lock().unwrap() = Some(json!({
+        "number": 17, "base": {"ref": "main"}, "pull_requests": [{"number": 8}, {"number": 2}]
+    }));
+    let mut auto_merging = member(8, "OPEN");
+    auto_merging["autoMergeRequest"] = json!({"enabledAt": "2026-05-01T10:00:00Z"});
+    *transport.graphql_response.lock().unwrap() = Some(json!({"data": {"repository": {
+        "pr8": auto_merging, "pr2": member(2, "OPEN")
+    }}}));
+
+    let stack = smol::block_on(
+        GitHubClient::new(transport.clone())
+            .get_pull_request_stack(&RepoId::new("acme", "app"), 17),
+    )
+    .unwrap();
+
+    assert!(stack.pull_requests[0].merge_capabilities.auto_merge_enabled);
+    assert!(!stack.pull_requests[1].merge_capabilities.auto_merge_enabled);
+    let calls = transport.graphql_calls.lock().unwrap();
+    let query = &calls[0].0;
+    assert!(query.contains("pr8: pullRequest(number: 8) { ...HarborPullRequestSummary body }"));
+    for definition in [
+        "fragment HarborPullRequestSummary on PullRequest {",
+        "fragment HarborPullRequestStatus on PullRequest {",
+        "autoMergeRequest {",
+    ] {
+        assert_eq!(query.matches(definition).count(), 1, "{definition}");
+    }
+}
+
+#[test]
 fn rejects_partial_stack_details_and_graphql_errors() {
     let transport = RecordingTransport::default();
     *transport.get_response.lock().unwrap() = Some(json!({

@@ -47,7 +47,7 @@ use selection::SelectionChange;
 
 pub use auth::state::GitHubAuthSource;
 pub(crate) use auth::state::{
-    AuthSwitchStatus, AuthUiState, GitHubAuthStatus, GitHubCliAvailability,
+    AuthSwitchStatus, AuthUiState, GitHubAuthStatus, GitHubCliAvailability, SignInSurface,
 };
 pub use notifications::DockBadge;
 pub(crate) use settings::{SettingsSection, SettingsUiState};
@@ -138,7 +138,7 @@ impl AppView {
             preferences: self.preferences.value.clone(),
             configured_repo: self.repository_state.configured_repo_cloned(),
             local_path: self.current_repository_local_path().cloned(),
-            cache_store: self.storage(),
+            cache_store: self.cache_store(),
         };
         self.detail
             .update(cx, |detail, cx| detail.set_context(context, cx));
@@ -168,7 +168,12 @@ impl AppView {
             PullRequestDetailEvent::Status(status) => self.set_status(status.clone(), cx),
             PullRequestDetailEvent::Error(message) => self.report_error(message.clone(), cx),
             PullRequestDetailEvent::CacheFailed(error) => {
-                self.repository_state.set_error(error.clone());
+                // Logged without a toast: the data itself loaded, and a broken cache would
+                // otherwise raise one on every refresh.
+                self.error_log.push(
+                    format!("Failed to cache pull request data: {error}"),
+                    chrono::Utc::now(),
+                );
                 cx.notify();
             }
             PullRequestDetailEvent::PullRequestUpdated {
@@ -182,9 +187,6 @@ impl AppView {
                     patch.apply(row);
                 }
                 cx.notify();
-            }
-            PullRequestDetailEvent::DetailCached(snapshot) => {
-                self.on_detail_snapshot_cached(snapshot.clone(), cx);
             }
             PullRequestDetailEvent::SyncSucceeded(target) => self.mark_sync_success(*target),
             PullRequestDetailEvent::SyncFailed(target) => self.mark_sync_failure(*target),
@@ -222,8 +224,7 @@ impl AppView {
             return;
         }
 
-        self.inbox_ui.search_open = false;
-        self.clear_pull_request_search();
+        self.close_overlay(Overlay::PullRequestSearch);
 
         if let Some(repository) = self.repository_state.configured_repo_cloned() {
             self.switch_pull_request_inbox_mode(repository, mode, cx);

@@ -6,7 +6,7 @@ use gpui::{
 use crate::diff::{DiffHunk, DiffLineKind};
 use crate::{pull_request_detail::PullRequestDetailView, test_support::init_test_theme};
 
-use super::super::DIFF_ROW_HEIGHT;
+use super::super::{DIFF_CODE_FONT_SIZE, DIFF_ROW_HEIGHT};
 
 #[gpui::test]
 async fn unwrapped_diff_lines_stay_one_row_and_follow_font_size(cx: &mut TestAppContext) {
@@ -120,23 +120,26 @@ impl Render for DiffLineHarness {
                     has_thread_anchor: false,
                     has_thread_range: false,
                     review_line_target: None,
-                    line_number_width: line_number_width_for_diff(&ParsedDiff {
-                        hunks: vec![DiffHunk {
-                            header: "@@ -143,1 +143,1 @@".to_string(),
-                            old_start: 143,
-                            old_lines: 1,
-                            new_start: 143,
-                            new_lines: 1,
-                            lines: vec![DiffLine {
-                                kind: DiffLineKind::Context,
-                                old_line: Some(143),
-                                new_line: Some(143),
-                                text: "short line".to_string(),
-                                syntax_highlights: Vec::new(),
-                                changed_range: None,
+                    line_number_width: line_number_width_for_diff(
+                        &ParsedDiff {
+                            hunks: vec![DiffHunk {
+                                header: "@@ -143,1 +143,1 @@".to_string(),
+                                old_start: 143,
+                                old_lines: 1,
+                                new_start: 143,
+                                new_lines: 1,
+                                lines: vec![DiffLine {
+                                    kind: DiffLineKind::Context,
+                                    old_line: Some(143),
+                                    new_line: Some(143),
+                                    text: "short line".to_string(),
+                                    syntax_highlights: Vec::new(),
+                                    changed_range: None,
+                                }],
                             }],
-                        }],
-                    }),
+                        },
+                        DIFF_CODE_FONT_SIZE,
+                    ),
                     review_marker_width: REVIEW_MARKER_WIDTH,
                     view_entity: self.view_entity.clone(),
                     mono_font_family: &mono_font_family,

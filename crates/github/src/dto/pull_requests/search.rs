@@ -8,22 +8,12 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{map_merge_state, map_pull_request_state};
-use crate::dto::{ApiUser, GraphQlConnection, GraphQlPageInfo, from_json};
+use crate::dto::{ApiUser, GraphQlConnection, GraphQlPageInfo, graphql_data};
 use crate::{GitHubError, Result};
-
-#[derive(Debug, Deserialize)]
-struct GraphQlPullRequestSearchResponse {
-    data: Option<GraphQlPullRequestSearchData>,
-}
 
 #[derive(Debug, Deserialize)]
 struct GraphQlPullRequestSearchData {
     search: GraphQlPullRequestSearchConnection,
-}
-
-#[derive(Debug, Deserialize)]
-struct GraphQlOpenPullRequestSectionsResponse {
-    data: Option<GraphQlOpenPullRequestSectionsData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -35,18 +25,8 @@ struct GraphQlOpenPullRequestSectionsData {
 }
 
 #[derive(Debug, Deserialize)]
-struct GraphQlPullRequestSearchCountResponse {
-    data: Option<GraphQlPullRequestSearchCountData>,
-}
-
-#[derive(Debug, Deserialize)]
 struct GraphQlPullRequestSearchCountData {
     search: GraphQlPullRequestSearchCount,
-}
-
-#[derive(Debug, Deserialize)]
-struct GraphQlPullRequestEnrichmentResponse {
-    data: Option<GraphQlPullRequestEnrichmentData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -217,10 +197,7 @@ pub(crate) struct PullRequestSearchPage {
 pub(crate) fn pull_request_search_page_from_graphql_value(
     value: Value,
 ) -> Result<PullRequestSearchPage> {
-    let response: GraphQlPullRequestSearchResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlPullRequestSearchData = graphql_data(value)?;
 
     search_page_from_connection(data.search)
 }
@@ -235,10 +212,7 @@ pub(crate) fn open_pull_request_sections_from_graphql_value(
     value: Value,
     sections: InboxSections,
 ) -> Result<OpenPullRequestSearchSections> {
-    let response: GraphQlOpenPullRequestSectionsResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlOpenPullRequestSectionsData = graphql_data(value)?;
 
     Ok(OpenPullRequestSearchSections {
         review_requested: search_section(
@@ -288,10 +262,7 @@ fn search_page_from_connection(
 }
 
 pub(crate) fn pull_request_search_count_from_graphql_value(value: Value) -> Result<usize> {
-    let response: GraphQlPullRequestSearchCountResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlPullRequestSearchCountData = graphql_data(value)?;
 
     Ok(data.search.issue_count)
 }
@@ -299,10 +270,7 @@ pub(crate) fn pull_request_search_count_from_graphql_value(value: Value) -> Resu
 pub(crate) fn pull_request_enrichments_from_graphql_value(
     value: Value,
 ) -> Result<Vec<PullRequestEnrichment>> {
-    let response: GraphQlPullRequestEnrichmentResponse = from_json(value)?;
-    let data = response
-        .data
-        .ok_or_else(|| GitHubError::Mapping("missing GraphQL response data".to_string()))?;
+    let data: GraphQlPullRequestEnrichmentData = graphql_data(value)?;
 
     data.nodes
         .into_iter()

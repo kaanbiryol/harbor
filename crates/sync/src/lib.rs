@@ -13,9 +13,8 @@ pub use changes::{
 };
 pub use inbox::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
-    PullRequestInboxRefresh, PullRequestInboxRefreshIntent, PullRequestInboxRefreshRequest,
-    append_pull_request_page, cache_pull_request_inbox_refresh, fetch_pull_request_inbox_page,
-    refresh_pull_request_inbox,
+    PullRequestInboxRefresh, PullRequestInboxRefreshRequest, append_pull_request_page,
+    fetch_pull_request_inbox_page, refresh_pull_request_inbox,
 };
 pub use notifications::{
     NotificationInboxFetch, NotificationInboxValidator, fetch_notification_inbox,

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    MergeMethod, MergeQueueState, PullRequest, PullRequestState,
-    pull_request_signals::merge_blocker,
+    MergeMethod, MergeQueueState, MergeState, PullRequest, PullRequestState, ReviewDecision,
+    pull_request_signals::{PullRequestReadiness, merge_blocker, pull_request_readiness},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -110,10 +110,87 @@ impl PullRequestStack {
     }
 }
 
+/// What a stack's row says about one of its pull requests: the first thing that decides
+/// whether the stack can merge through it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StackMemberStatus {
+    Merged,
+    Closed,
+    Queued,
+    MergeConflict,
+    Draft,
+    BehindBase,
+    Ready,
+    ChecksFailed,
+    ChecksPending,
+    ChangesRequested,
+    ReviewRequired,
+    OpenThreads,
+    /// GitHub has not computed mergeability yet.
+    StatusPending,
+    Blocked,
+}
+
+impl StackMemberStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Merged => "Merged",
+            Self::Closed => "Closed",
+            Self::Queued => "Queued",
+            Self::MergeConflict => "Merge conflict",
+            Self::Draft => "Draft",
+            Self::BehindBase => "Behind base",
+            Self::Ready => "Ready",
+            Self::ChecksFailed => "Checks failed",
+            Self::ChecksPending => "Checks pending",
+            Self::ChangesRequested => "Changes requested",
+            Self::ReviewRequired => "Review required",
+            Self::OpenThreads => "Open threads",
+            Self::StatusPending => "Status pending",
+            Self::Blocked => "Blocked",
+        }
+    }
+}
+
+pub fn stack_member_status(pull_request: &PullRequest) -> StackMemberStatus {
+    match pull_request.state {
+        PullRequestState::Merged => StackMemberStatus::Merged,
+        PullRequestState::Closed => StackMemberStatus::Closed,
+        PullRequestState::Open
+            if pull_request.merge_capabilities.queue_state == MergeQueueState::Queued =>
+        {
+            StackMemberStatus::Queued
+        }
+        PullRequestState::Open if pull_request.merge_state == Some(MergeState::Dirty) => {
+            StackMemberStatus::MergeConflict
+        }
+        PullRequestState::Open if pull_request.is_draft => StackMemberStatus::Draft,
+        PullRequestState::Open if pull_request.merge_state == Some(MergeState::Behind) => {
+            StackMemberStatus::BehindBase
+        }
+        PullRequestState::Open if merge_blocker(pull_request).is_none() => StackMemberStatus::Ready,
+        PullRequestState::Open => match pull_request_readiness(pull_request) {
+            PullRequestReadiness::ChecksFailed => StackMemberStatus::ChecksFailed,
+            PullRequestReadiness::ChecksPending => StackMemberStatus::ChecksPending,
+            PullRequestReadiness::ChangesRequested => StackMemberStatus::ChangesRequested,
+            PullRequestReadiness::ReviewRequired
+                if pull_request.review_decision == Some(ReviewDecision::ReviewRequired) =>
+            {
+                StackMemberStatus::ReviewRequired
+            }
+            PullRequestReadiness::ConversationsOpen => StackMemberStatus::OpenThreads,
+            _ if matches!(pull_request.merge_state, None | Some(MergeState::Unknown)) => {
+                StackMemberStatus::StatusPending
+            }
+            _ => StackMemberStatus::Blocked,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MergeState, test_fixtures::pull_request};
+    use crate::test_fixtures::pull_request;
 
     fn stack() -> PullRequestStack {
         let mut bottom = pull_request();
@@ -177,5 +254,84 @@ mod tests {
         assert!(stack.merge_blocker().unwrap().contains("permission"));
         stack.pull_requests[1].state = PullRequestState::Closed;
         assert!(stack.merge_blocker().unwrap().contains("not open"));
+    }
+
+    #[test]
+    fn member_status_names_the_first_thing_holding_a_pull_request_back() {
+        let status = |edit: fn(&mut PullRequest)| {
+            let mut pull_request = pull_request();
+            edit(&mut pull_request);
+            stack_member_status(&pull_request)
+        };
+
+        assert_eq!(status(|_| {}), StackMemberStatus::Ready);
+        assert_eq!(
+            status(|pr| pr.state = PullRequestState::Merged),
+            StackMemberStatus::Merged
+        );
+        assert_eq!(
+            status(|pr| pr.merge_capabilities.queue_state = MergeQueueState::Queued),
+            StackMemberStatus::Queued
+        );
+        // Conflicts outrank a draft, which outranks being behind.
+        assert_eq!(
+            status(|pr| {
+                pr.is_draft = true;
+                pr.merge_state = Some(MergeState::Dirty);
+            }),
+            StackMemberStatus::MergeConflict
+        );
+        assert_eq!(
+            status(|pr| {
+                pr.is_draft = true;
+                pr.merge_state = Some(MergeState::Behind);
+            }),
+            StackMemberStatus::Draft
+        );
+        assert_eq!(
+            status(|pr| pr.merge_state = Some(MergeState::Behind)),
+            StackMemberStatus::BehindBase
+        );
+        assert_eq!(
+            status(|pr| pr.checks_summary.failed = 1),
+            StackMemberStatus::ChecksFailed
+        );
+        assert_eq!(
+            status(|pr| pr.checks_summary.pending = 1),
+            StackMemberStatus::ChecksPending
+        );
+        assert_eq!(
+            status(|pr| {
+                pr.merge_state = Some(MergeState::Blocked);
+                pr.review_decision = Some(ReviewDecision::ChangesRequested);
+            }),
+            StackMemberStatus::ChangesRequested
+        );
+        assert_eq!(
+            status(|pr| {
+                pr.merge_state = Some(MergeState::Blocked);
+                pr.review_decision = Some(ReviewDecision::ReviewRequired);
+            }),
+            StackMemberStatus::ReviewRequired
+        );
+        assert_eq!(
+            status(|pr| {
+                pr.review_decision = Some(ReviewDecision::Approved);
+                pr.unresolved_threads = 2;
+            }),
+            StackMemberStatus::OpenThreads
+        );
+        assert_eq!(
+            status(|pr| pr.merge_state = None),
+            StackMemberStatus::StatusPending
+        );
+        // Blocked by a rule the app cannot name, such as a missing required check.
+        assert_eq!(
+            status(|pr| {
+                pr.merge_state = Some(MergeState::Blocked);
+                pr.review_decision = Some(ReviewDecision::Approved);
+            }),
+            StackMemberStatus::Blocked
+        );
     }
 }

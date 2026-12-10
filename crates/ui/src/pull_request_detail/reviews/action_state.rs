@@ -91,14 +91,6 @@ impl ReviewRuntimeState {
         self.review_comment_error = None;
     }
 
-    pub(crate) fn is_submitting_review_thread_reply(&self) -> bool {
-        self.is_submitting_review_thread_reply
-    }
-
-    pub(crate) fn finish_review_thread_reply_submission(&mut self) {
-        self.is_submitting_review_thread_reply = false;
-    }
-
     pub(crate) fn review_thread_reply_error(&self) -> Option<&ReviewThreadUiError> {
         self.review_thread_reply_error.as_ref()
     }
@@ -224,20 +216,34 @@ impl ReviewRuntimeState {
         self.pending_review_error = None;
     }
 
-    pub(crate) fn clear_composer_and_action_state(&mut self) {
+    /// Closes the composer and drops its errors. The markers of requests in flight stay:
+    /// only the request finishing clears them.
+    pub(crate) fn clear_composer(&mut self) {
         self.review_composer_state.clear();
         self.review_comment_error = None;
         self.review_thread_reply_error = None;
         self.review_comment_edit_error = None;
-        self.review_comment_action_comment_id = None;
-        self.review_reaction_action = None;
     }
 
     /// Clears error and composer state for a new selection. Keeps the review data
     /// generation and the composer entity so late results stay detectable as stale.
     pub(crate) fn reset_for_selection(&mut self) {
         self.pending_review_error = None;
-        self.clear_composer_and_action_state();
+        self.clear_composer();
+    }
+
+    /// Forgets the requests in flight for an account that signed out. Their results are
+    /// dropped with the session, so nothing else would clear these markers.
+    pub(crate) fn reset_for_account(&mut self) {
+        self.reset_for_selection();
+        self.is_submitting_review_comment = false;
+        self.is_submitting_review_comment_edit = false;
+        self.is_submitting_pending_review = false;
+        self.review_thread_action_thread_id = None;
+        self.review_comment_action_comment_id = None;
+        self.review_reaction_action = None;
+        self.review_thread_state_overrides.clear();
+        self.review_reaction_overrides.clear();
     }
 }
 

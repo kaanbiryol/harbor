@@ -10,14 +10,11 @@ mod repositories;
 mod rows;
 mod schema;
 mod settings;
-mod sync_state;
 mod types;
 
-pub use pull_request_cache::{detail_target_key, inbox_target_key};
 pub use repositories::StoredRepositories;
 pub use types::{
     PullRequestDetailSection, RecentRepository, StorageConfig, StoredHttpCacheValidator,
-    SyncTargetState,
 };
 
 pub type Result<T> = std::result::Result<T, StorageError>;
@@ -34,18 +31,26 @@ pub enum StorageError {
     Operation(String),
 }
 
+/// The app's database: local preferences and repositories. GitHub caches are reached through
+/// `for_account`, so cached data always belongs to a known account.
 #[derive(Clone)]
 pub struct SqliteStore {
     pool: SqlitePool,
-    cache_account: String,
+}
+
+/// One GitHub account's cached pull request data and HTTP validators.
+#[derive(Clone)]
+pub struct AccountCache {
+    pool: SqlitePool,
+    account: String,
 }
 
 impl SqliteStore {
-    /// Scopes GitHub caches to a verified account while sharing local preferences.
-    pub fn for_account(&self, login: &str) -> Self {
-        Self {
+    /// Scopes GitHub caches to a verified account.
+    pub fn for_account(&self, login: &str) -> AccountCache {
+        AccountCache {
             pool: self.pool.clone(),
-            cache_account: login.to_ascii_lowercase(),
+            account: login.to_ascii_lowercase(),
         }
     }
 
@@ -63,10 +68,7 @@ impl SqliteStore {
             .max_connections(4)
             .connect_with(options)
             .await?;
-        let store = Self {
-            pool,
-            cache_account: String::new(),
-        };
+        let store = Self { pool };
         store.initialize_schema().await?;
         Ok(store)
     }

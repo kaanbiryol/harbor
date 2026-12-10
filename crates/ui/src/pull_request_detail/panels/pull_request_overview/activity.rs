@@ -142,7 +142,6 @@ impl PullRequestDetailView {
             active_review_thread_reply: composer.active_thread_reply(),
             reply_input: composer.thread_reply_input.clone(),
             reply_body_empty: row_frame.review_thread_reply_body_empty,
-            is_submitting_reply: review_state.is_submitting_review_thread_reply(),
             reply_error: review_state.review_thread_reply_error(),
             action_thread_id: review_state.review_thread_action_thread_id(),
             diff_preview,

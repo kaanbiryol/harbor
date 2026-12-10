@@ -266,8 +266,8 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     );
 
     view_entity.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.cache_current_pull_request_detail_snapshot(cx);
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
         });
         view.update_detail(cx, |detail, _| {
             detail.overview_state.cache_current_content();

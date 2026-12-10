@@ -11,12 +11,6 @@ pub use harbor_domain::pages::{
 };
 pub use session::GitHubSession;
 use transport::{GhCliTransport, GitHubTransport, GitHubTransportSource, OctocrabTransport};
-pub use transport::{GitHubDeviceFlow, start_oauth_device_flow};
-
-/// Checks that the GitHub CLI is installed and signed in.
-pub async fn gh_cli_preflight() -> Result<()> {
-    GhCliTransport::default().preflight().await
-}
 
 pub type Result<T> = std::result::Result<T, GitHubError>;
 
@@ -125,7 +119,7 @@ pub enum GitHubError {
     Mapping(String),
 }
 pub use api::{
-    GitHubApi, GitHubAuthApi, GitHubNotificationApi, GitHubPullRequestApi,
+    GitHubApi, GitHubAuthApi, GitHubDeviceSignIn, GitHubNotificationApi, GitHubPullRequestApi,
     GitHubPullRequestMutationApi, GitHubRepositoryApi, GitHubReviewApi, GitHubReviewMutationApi,
     GitHubWorkflowApi, GitHubWorkflowMutationApi, PullRequestCiSource, PullRequestContentSource,
     PullRequestInboxSource,

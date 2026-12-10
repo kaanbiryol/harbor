@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::coordinator::{GitHubRequest, GitHubRequestKind};
 use super::errors::{map_gh_auth_status_failure, map_http_failure};
 use super::*;
 
@@ -90,6 +91,7 @@ fn maps_graphql_primary_rate_limit_errors() {
         used: None,
     };
     let value = json!({
+        "data": { "viewer": { "login": "octocat" } },
         "errors": [
             {
                 "type": "RATE_LIMITED",
@@ -98,7 +100,7 @@ fn maps_graphql_primary_rate_limit_errors() {
         ]
     });
 
-    let error = graphql_rate_limit_error(&value, &metadata).unwrap();
+    let error = graphql_error(&value, GitHubRequestKind::Read, &metadata).unwrap();
 
     match error {
         GitHubError::RateLimited(limit) => {
@@ -110,6 +112,96 @@ fn maps_graphql_primary_rate_limit_errors() {
         }
         other => panic!("expected primary rate limit error, got {other:?}"),
     }
+}
+
+#[test]
+fn graphql_errors_fail_mutations_and_queries_without_data() {
+    let rate_limit = GitHubRateLimitStatus::default();
+    let errors = json!([
+        { "type": "UNPROCESSABLE", "message": "Pull request is in clean status" },
+        { "message": "Second problem" }
+    ]);
+    let partial = json!({ "data": { "nodes": [null] }, "errors": errors });
+    let rejected = json!({ "data": null, "errors": errors });
+    let without_data = json!({ "errors": errors });
+
+    for (value, kind) in [
+        (&partial, GitHubRequestKind::Mutation),
+        (&rejected, GitHubRequestKind::Mutation),
+        (&rejected, GitHubRequestKind::Read),
+        (&without_data, GitHubRequestKind::Read),
+    ] {
+        match graphql_error(value, kind, &rate_limit) {
+            Some(GitHubError::Http { status, message }) => {
+                assert_eq!(status, 200);
+                assert_eq!(message, "Pull request is in clean status; Second problem");
+            }
+            other => panic!("expected {kind:?} to fail for {value}, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn graphql_queries_keep_partial_data_and_clean_responses_pass() {
+    let rate_limit = GitHubRateLimitStatus::default();
+    let partial = json!({
+        "data": { "nodes": [null] },
+        "errors": [{ "type": "NOT_FOUND", "message": "Could not resolve to a node" }]
+    });
+    let clean = json!({ "data": { "viewer": { "login": "octocat" } } });
+    let empty_errors = json!({ "data": null, "errors": [] });
+
+    assert!(graphql_error(&partial, GitHubRequestKind::Read, &rate_limit).is_none());
+    for kind in [GitHubRequestKind::Read, GitHubRequestKind::Mutation] {
+        assert!(graphql_error(&clean, kind, &rate_limit).is_none());
+        assert!(graphql_error(&empty_errors, kind, &rate_limit).is_none());
+    }
+}
+
+#[test]
+fn classifies_graphql_documents_by_their_first_operation_keyword() {
+    for mutation in [
+        "mutation HarborAddReaction($input: AddReactionInput!) { addReaction(input: $input) { reaction { id } } }",
+        "\n  mutation HarborAddReaction { addReaction { reaction { id } } }",
+        "# Adds a reaction.\n# query is not the keyword here\nmutation HarborAddReaction { addReaction { reaction { id } } }",
+        "mutation{ addReaction { reaction { id } } }",
+        "mutation($input: AddReactionInput!) { addReaction(input: $input) { reaction { id } } }",
+    ] {
+        assert!(is_graphql_mutation(mutation), "{mutation}");
+        assert_eq!(
+            GitHubRequest::graphql(mutation).kind,
+            GitHubRequestKind::Mutation
+        );
+    }
+
+    for query in [
+        "query HarborViewer { viewer { login } }",
+        "{ viewer { login } }",
+        "# mutation in a comment\nquery HarborViewer { viewer { login } }",
+        "query mutationCount { viewer { login } }",
+        "mutationCount { viewer { login } }",
+        "#mutation",
+        "",
+    ] {
+        assert!(!is_graphql_mutation(query), "{query}");
+        assert_eq!(GitHubRequest::graphql(query).kind, GitHubRequestKind::Read);
+    }
+}
+
+#[test]
+fn names_graphql_operations_for_attribution() {
+    assert_eq!(
+        graphql_operation_name("\nquery HarborRepositoryPullRequests($first: Int!) { search }"),
+        "HarborRepositoryPullRequests"
+    );
+    assert_eq!(
+        graphql_operation_name("mutation HarborAddReaction($input: AddReactionInput!) { x }"),
+        "HarborAddReaction"
+    );
+    assert_eq!(
+        graphql_operation_name("{ viewer { login } }"),
+        "GraphQL query"
+    );
 }
 
 #[test]

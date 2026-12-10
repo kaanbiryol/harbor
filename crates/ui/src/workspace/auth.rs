@@ -3,12 +3,13 @@ pub(super) mod oauth;
 pub(super) mod state;
 
 use gpui::{AppContext, Context, ScrollStrategy, Window};
-use harbor_storage::SqliteStore;
+use harbor_storage::{AccountCache, SqliteStore};
 
 use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace::AppView};
 
 use super::{
-    GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, SelectionChange, state::AccountState,
+    AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, SelectionChange,
+    SignInSurface, state::AccountState,
 };
 
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
@@ -57,6 +58,31 @@ impl AppView {
                     | GitHubAuthStatus::Failed(_)
                     | GitHubAuthStatus::SignedIn { .. }
             )
+    }
+
+    /// Shows a failed sign-in where it was started. A failed switch in settings leaves the
+    /// current session alone.
+    pub(super) fn fail_github_sign_in(
+        &mut self,
+        surface: SignInSurface,
+        context: &str,
+        error: String,
+        cx: &mut Context<Self>,
+    ) {
+        let message = format!("{context}: {error}");
+        match surface {
+            SignInSurface::Gate => {
+                self.auth.status = GitHubAuthStatus::Failed(error);
+                self.auth.popover_open = true;
+                if !self.github_api.has_auth() {
+                    self.show_github_sign_in_required(cx);
+                }
+            }
+            SignInSurface::Settings => {
+                self.settings.auth_switch_status = Some(AuthSwitchStatus::Failed(message.clone()));
+            }
+        }
+        self.set_status(message, cx);
     }
 
     fn fail_github_credential_load(&mut self, error: String, cx: &mut Context<Self>) {
@@ -108,7 +134,7 @@ impl AppView {
             this.update_or_log(cx, "failed to update github auth state", move |view, cx| {
                 match source_result {
                     Ok(Some(GitHubAuthSource::GhCli)) => {
-                        view.sign_in_with_github_cli(true, cx);
+                        view.sign_in_with_github_cli(SignInSurface::Gate, cx);
                     }
                     Ok(source @ (Some(GitHubAuthSource::OAuth) | None)) => {
                         view.load_github_oauth_credentials(source, cx);
@@ -129,33 +155,40 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let token_task = cx.read_credentials(GITHUB_CREDENTIAL_URL);
+        let github_api = self.github_api.clone();
 
         self.tasks.set_auth_task(cx.spawn(async move |this, cx| {
             let token_result = token_task
                 .await
                 .map(|credential| credential.map(|(_username, password)| password))
                 .map_err(|error| error.to_string());
+            let configured = match token_result {
+                Ok(Some(password)) => {
+                    let configure_task = cx.background_spawn(async move {
+                        let token =
+                            String::from_utf8(password).map_err(|error| error.to_string())?;
+                        github_api
+                            .configure_token(token)
+                            .map_err(|error| error.to_string())
+                    });
+                    Ok(Some(configure_task.await))
+                }
+                Ok(None) => Ok(None),
+                Err(error) => Err(error),
+            };
 
             this.update_or_log(
                 cx,
                 "failed to update github oauth state",
                 move |view, cx| {
-                    match token_result {
-                        Ok(Some(password)) => {
-                            let token = String::from_utf8(password)
-                                .map_err(|error| error.to_string())
-                                .and_then(|token| {
-                                    let source = saved_source.unwrap_or(GitHubAuthSource::OAuth);
-                                    view.configure_github_token(token)?;
-                                    Ok(source)
-                                });
-                            match token {
-                                Ok(source) => view.finish_authenticated_github_sign_in(source, cx),
-                                Err(error) => {
-                                    view.auth.popover_open = true;
-                                    view.fail_github_credential_load(error, cx);
-                                }
-                            }
+                    match configured {
+                        Ok(Some(Ok(()))) => view.finish_authenticated_github_sign_in(
+                            saved_source.unwrap_or(GitHubAuthSource::OAuth),
+                            cx,
+                        ),
+                        Ok(Some(Err(error))) => {
+                            view.auth.popover_open = true;
+                            view.fail_github_credential_load(error, cx);
                         }
                         Ok(None) => {
                             view.auth.status = GitHubAuthStatus::SignedOut;
@@ -206,14 +239,12 @@ impl AppView {
                 "failed to update github sign out state",
                 move |view, cx| {
                     if let Some(message) = credential_removal_failure(delete_token_result) {
-                        view.auth.status = GitHubAuthStatus::Failed(message.clone());
                         view.report_error(
                             format!("Failed to remove GitHub credentials: {message}"),
                             cx,
                         );
                     }
                     if let Err(error) = delete_source_result {
-                        view.auth.status = GitHubAuthStatus::Failed(error.clone());
                         view.report_error(
                             format!("Failed to remove GitHub auth preference: {error}"),
                             cx,
@@ -277,17 +308,11 @@ impl AppView {
         );
     }
 
-    pub(super) fn configure_github_token(&self, token: String) -> std::result::Result<(), String> {
-        self.github_api
-            .configure_token(token)
-            .map_err(|error| error.to_string())
-    }
-
     pub(super) fn github_api_for_request(&self) -> std::sync::Arc<dyn harbor_github::GitHubApi> {
         crate::async_updates::github_api_for_request(&self.github_api)
     }
 
-    pub(super) fn cache_store(&self) -> Option<SqliteStore> {
+    pub(in crate::workspace) fn cache_store(&self) -> Option<AccountCache> {
         let account = self.account.login.as_deref()?;
         self.storage().map(|store| store.for_account(account))
     }

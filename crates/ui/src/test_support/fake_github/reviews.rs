@@ -53,21 +53,29 @@ impl GitHubReviewApi for FakeGitHubApi {
 impl GitHubReviewMutationApi for FakeGitHubApi {
     async fn submit_pull_request_review(
         &self,
-        _pull_request_review_node_id: &str,
-        _event: SubmitPullRequestReviewEvent,
-        _body: Option<&str>,
+        pull_request_review_node_id: &str,
+        event: SubmitPullRequestReviewEvent,
+        body: Option<&str>,
     ) -> Result<()> {
+        self.record_mutation(
+            "submit_pull_request_review",
+            (pull_request_review_node_id, event, body),
+        );
         self.respond(&self.submit_review_results, "submit_pull_request_review")
             .await
     }
 
     async fn create_pull_request_review_comment(
         &self,
-        _pull_request: &PullRequestRef,
-        _commit_id: &str,
-        _range: &ReviewCommentRange,
-        _body: &str,
+        pull_request: &PullRequestRef,
+        commit_id: &str,
+        range: &ReviewCommentRange,
+        body: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "create_pull_request_review_comment",
+            (pull_request.number, commit_id, range, body),
+        );
         self.respond(
             &self.create_comment_results,
             "create_pull_request_review_comment",
@@ -77,73 +85,93 @@ impl GitHubReviewMutationApi for FakeGitHubApi {
 
     async fn start_pull_request_review(
         &self,
-        _pull_request_node_id: &str,
-        _commit_id: &str,
-        _range: &ReviewCommentRange,
-        _body: &str,
+        pull_request_node_id: &str,
+        commit_id: &str,
+        range: &ReviewCommentRange,
+        body: &str,
     ) -> Result<String> {
+        self.record_mutation(
+            "start_pull_request_review",
+            (pull_request_node_id, commit_id, range, body),
+        );
         self.respond(&self.start_review_results, "start_pull_request_review")
             .await
     }
 
     async fn add_pending_review_thread(
         &self,
-        _pull_request_review_node_id: &str,
-        _range: &ReviewCommentRange,
-        _body: &str,
+        pull_request_review_node_id: &str,
+        range: &ReviewCommentRange,
+        body: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "add_pending_review_thread",
+            (pull_request_review_node_id, range, body),
+        );
         self.respond(&self.pending_thread_results, "add_pending_review_thread")
             .await
     }
 
     async fn add_review_thread_reply(
         &self,
-        _thread_id: &ReviewThreadId,
-        _pull_request_review_node_id: Option<&str>,
-        _body: &str,
+        thread_id: &ReviewThreadId,
+        pull_request_review_node_id: Option<&str>,
+        body: &str,
     ) -> Result<()> {
+        self.record_mutation(
+            "add_review_thread_reply",
+            (thread_id.as_str(), pull_request_review_node_id, body),
+        );
         self.respond(&self.reply_results, "add_review_thread_reply")
             .await
     }
 
-    async fn resolve_review_thread(&self, _thread_id: &ReviewThreadId) -> Result<()> {
+    async fn resolve_review_thread(&self, thread_id: &ReviewThreadId) -> Result<()> {
+        self.record_mutation("resolve_review_thread", (thread_id.as_str(),));
         self.respond(&self.resolve_thread_results, "resolve_review_thread")
             .await
     }
 
-    async fn unresolve_review_thread(&self, _thread_id: &ReviewThreadId) -> Result<()> {
+    async fn unresolve_review_thread(&self, thread_id: &ReviewThreadId) -> Result<()> {
+        self.record_mutation("unresolve_review_thread", (thread_id.as_str(),));
         self.respond(&self.unresolve_thread_results, "unresolve_review_thread")
             .await
     }
 
-    async fn update_review_comment(
-        &self,
-        _comment_id: &ReviewCommentId,
-        _body: &str,
-    ) -> Result<()> {
+    async fn update_review_comment(&self, comment_id: &ReviewCommentId, body: &str) -> Result<()> {
+        self.record_mutation("update_review_comment", (comment_id.as_str(), body));
         self.respond(&self.update_comment_results, "update_review_comment")
             .await
     }
 
-    async fn delete_review_comment(&self, _comment_id: &ReviewCommentId) -> Result<()> {
+    async fn delete_review_comment(&self, comment_id: &ReviewCommentId) -> Result<()> {
+        self.record_mutation("delete_review_comment", (comment_id.as_str(),));
         self.respond(&self.delete_comment_results, "delete_review_comment")
             .await
     }
 
     async fn add_review_comment_reaction(
         &self,
-        _comment_id: &ReviewCommentId,
-        _content: ReactionContent,
+        comment_id: &ReviewCommentId,
+        content: ReactionContent,
     ) -> Result<()> {
+        self.record_mutation(
+            "add_review_comment_reaction",
+            (comment_id.as_str(), content),
+        );
         self.respond(&self.add_reaction_results, "add_review_comment_reaction")
             .await
     }
 
     async fn remove_review_comment_reaction(
         &self,
-        _comment_id: &ReviewCommentId,
-        _content: ReactionContent,
+        comment_id: &ReviewCommentId,
+        content: ReactionContent,
     ) -> Result<()> {
+        self.record_mutation(
+            "remove_review_comment_reaction",
+            (comment_id.as_str(), content),
+        );
         self.respond(
             &self.remove_reaction_results,
             "remove_review_comment_reaction",

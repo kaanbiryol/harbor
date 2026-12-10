@@ -4,9 +4,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde_json::Value;
 
+use crate::{ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, Result};
 #[cfg(test)]
-use crate::GitHubApiFamily;
-use crate::{ConditionalFetch, GitHubError, GitHubRateLimitStatus, HttpCacheValidator, Result};
+use crate::{GitHubApiFamily, GitHubError};
 
 mod coordinator;
 mod errors;
@@ -22,9 +22,9 @@ use coordinator::{
     mutation_interval_remaining,
 };
 #[cfg(test)]
-use errors::{graphql_rate_limit_error, map_failed_status};
+use errors::{graphql_error, map_failed_status};
 pub use gh_cli::GhCliTransport;
-pub use oauth::{GitHubDeviceFlow, start_oauth_device_flow};
+pub(crate) use oauth::start_oauth_device_flow;
 pub use octocrab::OctocrabTransport;
 #[cfg(test)]
 use response::parse_json_output;
@@ -207,34 +207,34 @@ fn graphql_operation_name(query: &str) -> String {
     }
 }
 
+/// A document's operation keyword is its first token once whitespace and `#` comments are
+/// skipped. Reading a mutation as a query would dedupe it and skip its pacing.
 fn is_graphql_mutation(query: &str) -> bool {
-    query.trim_start().starts_with("mutation")
+    let mut document = query.trim_start();
+    while let Some(comment) = document.strip_prefix('#') {
+        document = comment
+            .split_once('\n')
+            .map_or("", |(_, rest)| rest)
+            .trim_start();
+    }
+
+    document.strip_prefix("mutation").is_some_and(|rest| {
+        !rest.starts_with(|character: char| character.is_ascii_alphanumeric() || character == '_')
+    })
 }
 
-fn graphql_field_arg(key: &str, value: &Value) -> Result<(String, String)> {
-    let field = match value {
-        Value::Null => (String::from("--field"), format!("{key}=null")),
-        Value::Bool(value) => (String::from("--field"), format!("{key}={value}")),
-        Value::Number(value) => (String::from("--field"), format!("{key}={value}")),
-        Value::String(value) => (String::from("--raw-field"), format!("{key}={value}")),
-        Value::Array(_) | Value::Object(_) => {
-            return Err(GitHubError::Transport(format!(
-                "complex graphql variable `{key}` is not supported by GhCliTransport yet"
-            )));
-        }
+/// The `gh api graphql` flag and field for a scalar variable. Lists and objects have no field
+/// syntax, so variables holding one are sent as a JSON request body instead.
+fn graphql_field_arg(key: &str, value: &Value) -> Option<[String; 2]> {
+    let (flag, value) = match value {
+        Value::Null => ("--field", "null".to_string()),
+        Value::Bool(value) => ("--field", value.to_string()),
+        Value::Number(value) => ("--field", value.to_string()),
+        Value::String(value) => ("--raw-field", value.clone()),
+        Value::Array(_) | Value::Object(_) => return None,
     };
 
-    Ok(field)
-}
-
-fn graphql_variables_need_input(variables: &Value) -> bool {
-    variables
-        .as_object()
-        .is_some_and(|variables| variables.values().any(value_is_complex))
-}
-
-fn value_is_complex(value: &Value) -> bool {
-    matches!(value, Value::Array(_) | Value::Object(_))
+    Some([flag.to_string(), format!("{key}={value}")])
 }
 
 #[cfg(test)]

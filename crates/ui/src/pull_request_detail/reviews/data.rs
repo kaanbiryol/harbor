@@ -107,6 +107,10 @@ impl ReviewData {
         self.reviews_load.is_loading()
     }
 
+    pub(crate) fn reviews_load_status(&self) -> LoadStatus {
+        self.reviews_load.clone()
+    }
+
     pub(crate) fn reviews_finished(&self) -> bool {
         self.reviews_load.is_finished()
     }
@@ -145,17 +149,13 @@ impl ReviewData {
         pull_request_comments: Arc<Vec<PullRequestComment>>,
         review_threads: Arc<Vec<ReviewThread>>,
         pending_review: Option<PendingReviewSession>,
-        reviews_loaded: bool,
+        reviews_load: LoadStatus,
     ) {
         self.pull_request_reviews = pull_request_reviews;
         self.pull_request_comments = pull_request_comments;
         self.set_review_threads(review_threads);
         self.pending_review = pending_review;
-        if reviews_loaded {
-            self.apply_reviews_success();
-        } else {
-            self.reset_reviews_load();
-        }
+        self.reviews_load = reviews_load;
     }
 
     pub(crate) fn apply_loaded_review_data(

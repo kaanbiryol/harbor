@@ -28,7 +28,6 @@ impl PullRequestDetailView {
         self.selected.changed_files.reset();
         self.overview_state.clear_content();
         self.review_state.reset_for_selection();
-        self.action_runtime.clear_errors();
         self.sync_diff_list_items(cx);
     }
 
@@ -40,7 +39,6 @@ impl PullRequestDetailView {
         self.selected.reset();
         self.close_overlay(DetailOverlay::Stack);
         self.review_state.reset_for_selection();
-        self.action_runtime.clear_errors();
         self.review_action_comment.target = None;
         self.workflow_log_panel.close();
     }
@@ -67,6 +65,7 @@ impl PullRequestDetailView {
         self.account = DetailAccount::default();
         self.diff_display = Default::default();
         self.action_runtime = Default::default();
+        self.review_state.reset_for_account();
         self.pull_request_editor.metadata_options = Default::default();
         self.repository_actions_state.clear();
         self.set_pull_request(None);

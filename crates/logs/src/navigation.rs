@@ -5,6 +5,8 @@ use harbor_domain::{
     workflow_outcome_label,
 };
 
+// Narrower than `WorkflowRun::failed`: cancelled and action-required steps are stopped, not
+// broken, so failed-step navigation skips them.
 fn is_failure(conclusion: Option<WorkflowConclusion>) -> bool {
     matches!(
         conclusion,

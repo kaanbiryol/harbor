@@ -10,7 +10,7 @@ use harbor_domain::{
     checks::CheckRunFilter, preferences::AppPreferences,
 };
 use harbor_github::GitHubApi;
-use harbor_storage::SqliteStore;
+use harbor_storage::AccountCache;
 use harbor_sync::SyncTarget;
 
 use crate::{
@@ -20,7 +20,7 @@ use crate::{
 
 use super::{
     ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState,
-    cache::{PullRequestDetailCache, PullRequestDetailCacheKey, PullRequestDetailSnapshot},
+    cache::{PullRequestDetailCache, PullRequestDetailCacheKey},
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
     render::{DetailRegions, HeaderCopyFeedback},
@@ -85,7 +85,7 @@ pub(crate) struct DetailContext {
     pub(crate) preferences: AppPreferences,
     pub(crate) configured_repo: Option<RepoId>,
     pub(crate) local_path: Option<PathBuf>,
-    pub(crate) cache_store: Option<SqliteStore>,
+    pub(crate) cache_store: Option<AccountCache>,
 }
 
 /// Caches that belong to the signed-in account and are dropped on sign-out.
@@ -148,7 +148,6 @@ pub(crate) enum PullRequestDetailEvent {
         patch: PullRequestPatch,
     },
     /// The open pull request was cached; the workspace keeps it with its inbox snapshot.
-    DetailCached(Arc<PullRequestDetailSnapshot>),
     SyncSucceeded(SyncTarget),
     SyncFailed(SyncTarget),
     /// Something changed on GitHub that the inbox rows may not show yet.
@@ -501,7 +500,7 @@ impl PullRequestDetailView {
         crate::async_updates::github_api_for_request(&self.github_api)
     }
 
-    pub(in crate::pull_request_detail) fn cache_store(&self) -> Option<SqliteStore> {
+    pub(in crate::pull_request_detail) fn cache_store(&self) -> Option<AccountCache> {
         self.context.cache_store.clone()
     }
 
@@ -593,6 +592,36 @@ impl PullRequestDetailView {
                 let is_still_selected = view.selected_pull_request_matches(&detail_key);
                 apply(view, output, is_still_selected, cx);
             },
+            cx,
+        )
+    }
+
+    /// `spawn_for_pull_request` for results that need the window, such as ones that reset an
+    /// input.
+    pub(in crate::pull_request_detail) fn spawn_in_window_for_pull_request<T: Send + 'static>(
+        &self,
+        detail_key: PullRequestDetailCacheKey,
+        context: &'static str,
+        work: impl Future<Output = T> + Send + 'static,
+        apply: impl FnOnce(
+            &mut PullRequestDetailView,
+            T,
+            bool,
+            &mut Window,
+            &mut Context<PullRequestDetailView>,
+        ) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        async_updates::spawn_in_window_session(
+            self,
+            context,
+            work,
+            move |view, output, window, cx| {
+                let is_still_selected = view.selected_pull_request_matches(&detail_key);
+                apply(view, output, is_still_selected, window, cx);
+            },
+            window,
             cx,
         )
     }
