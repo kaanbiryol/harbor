@@ -63,20 +63,14 @@ impl WorkflowLogState {
         chunk: Option<Arc<LogChunk>>,
         jobs: Arc<Vec<WorkflowJob>>,
     ) {
-        let chunk = chunk.filter(|chunk| chunk.is_current_format());
-        self.jobs = if chunk.is_some() {
-            jobs
-        } else {
-            Arc::new(Vec::new())
+        self.clear_content();
+        let Some(chunk) = chunk.filter(|chunk| chunk.is_current_format()) else {
+            return;
         };
-        self.logs_final = false;
-        self.visible_lines =
-            Arc::new((0..chunk.as_ref().map_or(0, |chunk| chunk.lines.len())).collect());
-        self.selected_section = None;
-        self.selected_run = chunk.as_ref().map(|chunk| chunk.run_id);
-        self.filter_task = None;
-        self.is_filtering = false;
-        self.chunk = chunk;
+        self.jobs = jobs;
+        self.visible_lines = Arc::new((0..chunk.lines.len()).collect());
+        self.selected_run = Some(chunk.run_id);
+        self.chunk = Some(chunk);
     }
 
     pub(crate) fn shared_chunk(&self) -> Option<Arc<LogChunk>> {
@@ -116,6 +110,7 @@ impl WorkflowLogState {
         self.selected_section = None;
         self.filter_task = None;
         self.is_filtering = false;
+        self.error = None;
     }
 
     pub(crate) fn apply_jobs_failure(&mut self, error: impl Into<String>) {

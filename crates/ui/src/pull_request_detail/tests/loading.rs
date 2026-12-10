@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::TestAppContext;
 use harbor_domain::{CheckStatus, RepoId, ReviewThreadState, Workflow, WorkflowState};
-use harbor_github::WorkflowRunPage;
+use harbor_github::{GitHubError, WorkflowRunPage};
 use harbor_sync::SyncTarget;
 
 use crate::{
@@ -98,6 +98,42 @@ async fn logs_of_a_rerun_run_load_again(cx: &mut TestAppContext) {
     let calls = api.calls();
     assert_eq!(
         calls
+            .iter()
+            .filter(|call| *call == "workflow_run_log")
+            .count(),
+        2
+    );
+}
+
+#[gpui::test]
+async fn rerun_after_a_failed_log_load_loads_the_new_attempt(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_workflow_runs(Ok(vec![workflow_run()]));
+    api.push_workflow_jobs(Ok(Vec::new()));
+    api.push_workflow_logs(Err(GitHubError::Transport("offline".into())));
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    let mut rerun = workflow_run();
+    rerun.run_attempt = Some(2);
+    api.push_rerun_failed_jobs(Ok(()));
+    api.push_check_runs(Ok(Vec::new()));
+    api.push_workflow_runs(Ok(vec![rerun]));
+    api.push_workflow_jobs(Ok(Vec::new()));
+    api.push_workflow_logs(Ok("second attempt".to_string()));
+    view_entity.update(cx, |detail, cx| {
+        detail.run_workflow_action(crate::actions::WorkflowAction::RerunFailedJobs, cx);
+    });
+    cx.run_until_parked();
+    view_entity.update(cx, |detail, cx| detail.select_panel_tab(PanelTab::Logs, cx));
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.calls()
             .iter()
             .filter(|call| *call == "workflow_run_log")
             .count(),
