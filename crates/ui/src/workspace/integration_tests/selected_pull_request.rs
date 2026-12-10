@@ -1003,7 +1003,8 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
 async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_files(Ok(vec![patched_diff_file()]));
-    let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
+    api.push_files(Ok(Vec::new()));
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, cx| {
@@ -1013,24 +1014,16 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
     cx.run_until_parked();
 
     view_entity.update(cx, |view, cx| {
-        assert_eq!(view.detail.read(cx).selected.detail.files().len(), 1);
-        view.update_detail(cx, |detail, _| {
+        view.update_detail(cx, |detail, cx| {
+            assert_eq!(detail.selected.detail.files().len(), 1);
             detail.cache_current_pull_request_detail_snapshot();
+            detail.show_full_pull_request_diff(cx);
         });
-        let key = view
-            .detail
-            .read(cx)
-            .selected_pull_request_detail_key()
-            .expect("a pull request is selected");
-        assert!(
-            view.detail
-                .read(cx)
-                .account
-                .detail_cache
-                .get(&key)
-                .is_none()
-        );
     });
+    cx.run_until_parked();
+
+    // Leaving the commit reloads the pull request's files instead of keeping the commit's.
+    assert!(api.calls().contains(&"list_pull_request_files".to_string()));
 }
 
 #[gpui::test]

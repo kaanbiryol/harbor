@@ -9,8 +9,10 @@ use super::coordinator::GitHubRequestKind;
 use super::response::{json_body, parse_response_metadata, response_metadata_from_headers};
 
 /// Turns the `errors` of a GraphQL response, which GitHub sends with HTTP 200, into a failure.
-/// A mutation fails on any error. A query fails only when it came back without `data`, because
-/// GitHub reports the nodes it could not load next to the rest of the result.
+/// A mutation fails on any error. A query keeps its data when every error sits inside a root
+/// field that loaded, because GitHub reports the nodes it could not load next to the rest of
+/// the result. An error on a root field such as `repository` leaves nothing to show, and
+/// `data` is never null once a query selects `rateLimit`.
 pub(super) fn graphql_error(
     value: &Value,
     kind: GitHubRequestKind,
@@ -39,8 +41,10 @@ pub(super) fn graphql_error(
 
     let message =
         error_details(errors.iter()).unwrap_or_else(|| "GitHub GraphQL request failed".to_string());
-    let has_data = value.get("data").is_some_and(|data| !data.is_null());
-    if kind == GitHubRequestKind::Read && has_data {
+    if kind == GitHubRequestKind::Read
+        && let Some(data) = value.get("data").filter(|data| !data.is_null())
+        && errors.iter().all(|error| root_field_loaded(error, data))
+    {
         tracing::warn!(error = %message, "github graphql query returned partial data");
         return None;
     }
@@ -49,6 +53,14 @@ pub(super) fn graphql_error(
         status: StatusCode::OK.as_u16(),
         message,
     })
+}
+
+fn root_field_loaded(error: &Value, data: &Value) -> bool {
+    error
+        .pointer("/path/0")
+        .and_then(Value::as_str)
+        .and_then(|root| data.get(root))
+        .is_some_and(|field| !field.is_null())
 }
 
 fn rate_limit_error(message: String, metadata: GitHubRateLimitStatus) -> GitHubError {

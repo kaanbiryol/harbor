@@ -90,6 +90,7 @@ impl PullRequestDetailView {
                                 .on_click(cx.listener(|view, _, window, cx| {
                                     view.submit_pending_pull_request_review(
                                         SubmitPullRequestReviewEvent::Approve,
+                                        None,
                                         window,
                                         cx,
                                     );
@@ -106,6 +107,7 @@ impl PullRequestDetailView {
                                 .on_click(cx.listener(|view, _, window, cx| {
                                     view.submit_pending_pull_request_review(
                                         SubmitPullRequestReviewEvent::Comment,
+                                        None,
                                         window,
                                         cx,
                                     );
@@ -122,6 +124,7 @@ impl PullRequestDetailView {
                                 .on_click(cx.listener(|view, _, window, cx| {
                                     view.submit_pending_pull_request_review(
                                         SubmitPullRequestReviewEvent::RequestChanges,
+                                        None,
                                         window,
                                         cx,
                                     );

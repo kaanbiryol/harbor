@@ -67,10 +67,6 @@ where
         ConditionalFetch::Modified { value, validator } => (value, validator),
     };
 
-    if is_first_page && let (Some(store), Some(validator)) = (store, validator) {
-        save_validator(store, repository, mode, &validator_key, validator).await;
-    }
-
     let page_info = PullRequestInboxPageInfo::from_page(&page);
     let mut pull_requests = page.pull_requests;
 
@@ -94,6 +90,12 @@ where
             Err(error) => Some(error.to_string()),
         }
     };
+
+    // Saved last: a refresh dropped before its rows are shown must not leave a validator that
+    // makes the next refresh report the old rows as unchanged.
+    if is_first_page && let (Some(store), Some(validator)) = (store, validator) {
+        save_validator(store, repository, mode, &validator_key, validator).await;
+    }
 
     Ok(PullRequestInboxRefresh::Modified {
         pull_requests,

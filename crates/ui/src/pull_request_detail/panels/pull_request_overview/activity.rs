@@ -59,7 +59,7 @@ impl PullRequestDetailView {
             return;
         };
         let expanded = overview_thread_expanded(
-            thread.state,
+            thread,
             self.overview_state.thread_expansion_override(thread_id),
         );
         self.overview_state

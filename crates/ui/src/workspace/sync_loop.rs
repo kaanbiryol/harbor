@@ -49,6 +49,15 @@ impl AppView {
         self.sync_runtime.mark_failure(target);
     }
 
+    /// Drops the running inbox load. Its sync attempt is forgotten too: nothing else would
+    /// clear it, and it would stop every later scheduled refresh of the inbox.
+    pub(in crate::workspace) fn cancel_pull_request_list_task(&mut self) {
+        self.tasks.cancel_pull_request_list_task();
+        for target in [SyncTarget::ActiveInbox, SyncTarget::ActiveInboxLight] {
+            self.sync_runtime.mark_cancelled(target);
+        }
+    }
+
     pub(in crate::workspace) fn mark_active_inbox_stale(&mut self) {
         self.sync_runtime
             .mark_stale(self.pull_request_inbox.mode().active_sync_target());
@@ -263,6 +272,30 @@ mod tests {
             assert!(matches!(
                 view.sync_decision(SyncTarget::SelectedPullRequestChecks, SyncReason::Scheduled),
                 SyncDecision::Wait(_)
+            ));
+        });
+    }
+
+    #[gpui::test]
+    async fn restoring_a_cached_inbox_frees_the_dropped_inbox_sync(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
+
+        view.update(cx, |view, cx| {
+            view.set_configured_repository(pull_request().repo, cx);
+            view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+            let key = view
+                .current_pull_request_inbox_key()
+                .expect("configured repository should produce an inbox key");
+            view.cache_current_pull_request_inbox_snapshot(cx);
+            let target = view.pull_request_inbox.mode().active_sync_target();
+            view.mark_sync_attempt(target);
+
+            assert!(view.restore_pull_request_inbox_snapshot(key, cx));
+
+            assert!(!matches!(
+                view.sync_decision(target, SyncReason::Scheduled),
+                SyncDecision::SkipInFlight
             ));
         });
     }

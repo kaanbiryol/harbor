@@ -330,7 +330,7 @@ fn paginates_pull_request_review_thread_comments() {
         }),
         json!({
             "data": {
-                "node": {
+                "thread0": {
                     "comments": {
                         "pageInfo": {
                             "hasNextPage": false,
@@ -340,12 +340,8 @@ fn paginates_pull_request_review_thread_comments() {
                             review_thread_comment_json("comment-2", "Second comment")
                         ]
                     }
-                }
-            }
-        }),
-        json!({
-            "data": {
-                "node": {
+                },
+                "thread1": {
                     "comments": {
                         "pageInfo": {
                             "hasNextPage": false,
@@ -388,24 +384,94 @@ fn paginates_pull_request_review_thread_comments() {
         .graphql_calls
         .lock()
         .expect("graphql calls mutex should not be poisoned");
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 2);
     assert!(calls[1].0.contains("HarborPullRequestReviewThreadComments"));
+    assert!(calls[1].0.contains("thread1: node(id: $thread1)"));
     assert_eq!(
         calls[1].1,
         json!({
-            "threadId": "thread-1",
-            "after": "comment-cursor-1",
             "commentPageSize": 50,
+            "thread0": "thread-1",
+            "after0": "comment-cursor-1",
+            "thread1": "thread-2",
+            "after1": "comment-cursor-2",
         })
     );
-    assert_eq!(
-        calls[2].1,
-        json!({
-            "threadId": "thread-2",
-            "after": "comment-cursor-2",
-            "commentPageSize": 50,
+}
+
+#[test]
+fn loads_replies_of_many_threads_in_few_requests() {
+    let thread_count = 100;
+    let transport = RecordingTransport::default();
+    let threads = (0..thread_count)
+        .map(|index| {
+            json!({
+                "id": format!("thread-{index}"),
+                "path": "src/app.rs",
+                "line": 42,
+                "diffSide": "RIGHT",
+                "startLine": null,
+                "startDiffSide": null,
+                "originalLine": 42,
+                "isResolved": false,
+                "isOutdated": false,
+                "comments": {
+                    "pageInfo": { "hasNextPage": true, "endCursor": format!("cursor-{index}") },
+                    "nodes": [review_thread_comment_json(&format!("opening-{index}"), "Opening")]
+                }
+            })
         })
+        .collect::<Vec<_>>();
+    *transport
+        .graphql_responses
+        .lock()
+        .expect("graphql responses mutex should not be poisoned") = vec![json!({
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "reviewThreads": {
+                        "pageInfo": { "hasNextPage": false, "endCursor": null },
+                        "nodes": threads
+                    }
+                }
+            }
+        }
+    })];
+    let replies = (0..8)
+        .map(|index| {
+            (
+                format!("thread{index}"),
+                json!({
+                    "comments": {
+                        "pageInfo": { "hasNextPage": false, "endCursor": null },
+                        "nodes": [review_thread_comment_json("reply", "Reply")]
+                    }
+                }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>();
+    *transport
+        .graphql_response
+        .lock()
+        .expect("graphql response mutex should not be poisoned") = Some(json!({ "data": replies }));
+    let client = GitHubClient::new(transport.clone());
+
+    let threads = smol::block_on(
+        client.list_review_threads(&RepoId::new("acme", "app").pull_request(7), &|_| {}),
+    )
+    .unwrap();
+
+    assert_eq!(threads.len(), thread_count);
+    assert!(
+        threads
+            .iter()
+            .all(|thread| thread.comments_complete && thread.comments.len() == 2)
     );
+    let calls = transport
+        .graphql_calls
+        .lock()
+        .expect("graphql calls mutex should not be poisoned");
+    assert_eq!(calls.len(), 1 + thread_count.div_ceil(8));
 }
 
 #[test]
@@ -450,7 +516,7 @@ fn keeps_partial_review_thread_comments_when_pagination_budget_is_hit() {
     for index in 2..=REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT + 1 {
         responses.push(json!({
             "data": {
-                "node": {
+                "thread0": {
                     "comments": {
                         "pageInfo": {
                             "hasNextPage": true,

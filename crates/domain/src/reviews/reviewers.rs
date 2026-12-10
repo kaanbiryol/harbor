@@ -26,7 +26,11 @@ pub struct PullRequestReviewer {
     pub status: ReviewerStatus,
 }
 
+/// Who is reviewing a pull request and where each of them stands, as GitHub shows it: the
+/// author's replies are not reviews, and a later comment does not take back an approval or a
+/// change request.
 pub fn pull_request_reviewers(
+    author: &str,
     requested_reviewers: &[PullRequestPerson],
     reviews: &[PullRequestReview],
 ) -> Vec<PullRequestReviewer> {
@@ -40,7 +44,8 @@ pub fn pull_request_reviewers(
         .collect::<Vec<_>>();
 
     for review in reviews {
-        if review.author.eq_ignore_ascii_case("ghost") {
+        if review.author.eq_ignore_ascii_case("ghost") || review.author.eq_ignore_ascii_case(author)
+        {
             continue;
         }
 
@@ -62,7 +67,9 @@ pub fn pull_request_reviewers(
         };
 
         if let Some(index) = existing_index {
-            reviewers[index].status = status;
+            if status != ReviewerStatus::Commented {
+                reviewers[index].status = status;
+            }
         } else {
             reviewers.push(PullRequestReviewer {
                 person: PullRequestPerson {
@@ -104,7 +111,7 @@ mod tests {
             reviewer_review("changes", PullRequestReviewState::ChangesRequested),
         ];
 
-        let reviewers = pull_request_reviewers(&requested, &reviews);
+        let reviewers = pull_request_reviewers("author", &requested, &reviews);
 
         assert_eq!(reviewers.len(), 3);
         assert_eq!(reviewers[0].person, requested[0]);
@@ -127,7 +134,7 @@ mod tests {
             reviewer_review("reviewer", PullRequestReviewState::Approved),
         ];
 
-        let reviewers = pull_request_reviewers(&requested, &reviews);
+        let reviewers = pull_request_reviewers("author", &requested, &reviews);
 
         assert_eq!(reviewers.len(), 2);
         assert_eq!(reviewers[0].status, ReviewerStatus::Requested);
@@ -141,7 +148,7 @@ mod tests {
         submitted_review.author_avatar_url =
             Some("https://avatars.githubusercontent.com/in/12345?v=4".to_string());
 
-        let reviewers = pull_request_reviewers(&[], &[submitted_review]);
+        let reviewers = pull_request_reviewers("author", &[], &[submitted_review]);
 
         assert_eq!(
             reviewers[0].person.avatar_url.as_deref(),
@@ -158,6 +165,33 @@ mod tests {
             reviewer_review("dismissed", PullRequestReviewState::Dismissed),
         ];
 
-        assert!(pull_request_reviewers(&[], &reviews).is_empty());
+        assert!(pull_request_reviewers("author", &[], &reviews).is_empty());
+    }
+
+    #[test]
+    fn later_comment_keeps_an_approval_or_change_request() {
+        let reviews = vec![
+            reviewer_review("approver", PullRequestReviewState::Approved),
+            reviewer_review("approver", PullRequestReviewState::Commented),
+            reviewer_review("blocker", PullRequestReviewState::ChangesRequested),
+            reviewer_review("blocker", PullRequestReviewState::Commented),
+        ];
+
+        let statuses = pull_request_reviewers("author", &[], &reviews)
+            .into_iter()
+            .map(|reviewer| reviewer.status)
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            statuses,
+            [ReviewerStatus::Approved, ReviewerStatus::ChangesRequested]
+        );
+    }
+
+    #[test]
+    fn author_replies_are_not_reviews() {
+        let reviews = vec![reviewer_review("Author", PullRequestReviewState::Commented)];
+
+        assert!(pull_request_reviewers("author", &[], &reviews).is_empty());
     }
 }

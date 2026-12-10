@@ -62,6 +62,19 @@ impl AppView {
 
     /// Shows a failed sign-in where it was started. A failed switch in settings leaves the
     /// current session alone.
+    /// The gate's sign-in commands stay in the command palette, but a failure there would sign
+    /// out the current session. Switching methods while signed in goes through Settings.
+    pub(super) fn refuse_gate_sign_in_while_signed_in(&mut self, cx: &mut Context<Self>) -> bool {
+        let signed_in = matches!(self.auth.status, GitHubAuthStatus::SignedIn { .. });
+        if signed_in {
+            self.set_status(
+                "Already signed in to GitHub; change the sign-in method in Settings".to_string(),
+                cx,
+            );
+        }
+        signed_in
+    }
+
     pub(super) fn fail_github_sign_in(
         &mut self,
         surface: SignInSurface,
@@ -368,6 +381,8 @@ impl AppView {
         self.repository_state.clear();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.clear_rows();
+        // The next account starts on its inbox, not on the pull request the last one had open.
+        self.pull_request_inbox.set_visible(true);
         self.reset_pull_request_filters();
         self.change_selection(SelectionChange::ClearAccount, cx);
         self.inbox_ui.switcher_selection = 0;

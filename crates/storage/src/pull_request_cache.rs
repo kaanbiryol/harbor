@@ -249,6 +249,19 @@ impl AccountCache {
         .bind(account)
         .execute(&mut **transaction)
         .await?;
+        // Detail is looked up by the pull request's current head, so rows for earlier heads
+        // can never be read again.
+        sqlx::query(
+            "DELETE FROM pull_request_detail_cache
+             WHERE account = ?1 AND owner = ?2 AND name = ?3 AND number = ?4 AND head_sha <> ?5",
+        )
+        .bind(account)
+        .bind(&pull_request.repo.owner)
+        .bind(&pull_request.repo.name)
+        .bind(pull_request.number as i64)
+        .bind(head_sha)
+        .execute(&mut **transaction)
+        .await?;
 
         Ok(())
     }

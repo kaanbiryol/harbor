@@ -19,6 +19,9 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.refuse_gate_sign_in_while_signed_in(cx) {
+            return;
+        }
         self.sign_in_with_github_cli(SignInSurface::Gate, cx);
     }
 

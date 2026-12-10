@@ -74,16 +74,21 @@ impl OctocrabTransport {
     async fn rest_write(&self, method: Method, path: &str, body: Value) -> Result<Value> {
         let request = GitHubRequest::rest(GitHubRequestKind::Mutation, method.as_str(), path);
         let path = path.to_string();
+        let body = Arc::new(body);
         let client = self.client.clone();
         let runtime = self.runtime.clone();
         self.coordinator
             .run_octocrab_json(runtime, request, None, move || {
+                let method = method.clone();
+                let path = path.clone();
+                let body = body.clone();
+                let client = client.clone();
                 Box::pin(async move {
                     let response = match method {
-                        Method::PUT => client._put(path, Some(&body)).await,
-                        Method::PATCH => client._patch(path, Some(&body)).await,
-                        Method::DELETE => client._delete(path, Some(&body)).await,
-                        _ => client._post(path, Some(&body)).await,
+                        Method::PUT => client._put(path, Some(&*body)).await,
+                        Method::PATCH => client._patch(path, Some(&*body)).await,
+                        Method::DELETE => client._delete(path, Some(&*body)).await,
+                        _ => client._post(path, Some(&*body)).await,
                     }
                     .map_err(map_octocrab_error)?;
                     octocrab_response(response).await
@@ -125,6 +130,8 @@ impl GitHubTransport for OctocrabTransport {
                 GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 Some(read_key),
                 move || {
+                    let client = client.clone();
+                    let uri = uri.clone();
                     Box::pin(async move {
                         let response = client._get(uri).await.map_err(map_octocrab_error)?;
                         octocrab_response(response).await
@@ -149,6 +156,9 @@ impl GitHubTransport for OctocrabTransport {
                 runtime,
                 GitHubRequest::rest(GitHubRequestKind::Read, "GET", path),
                 move || {
+                    let client = client.clone();
+                    let uri = uri.clone();
+                    let headers = headers.clone();
                     Box::pin(async move {
                         let response = client
                             ._get_with_headers(uri, Some(headers))
@@ -196,6 +206,8 @@ impl GitHubTransport for OctocrabTransport {
                 runtime,
                 GitHubRequest::rest(GitHubRequestKind::Read, "GET", &path),
                 move || {
+                    let client = client.clone();
+                    let path = path.clone();
                     Box::pin(async move {
                         let response = client._get(path).await.map_err(map_octocrab_error)?;
                         let response = client
@@ -214,17 +226,19 @@ impl GitHubTransport for OctocrabTransport {
         let request = GitHubRequest::graphql(query);
         let read_key =
             (request.kind == GitHubRequestKind::Read).then(|| graphql_read_key(query, &variables));
-        let body = serde_json::json!({
+        let body = Arc::new(serde_json::json!({
             "query": query,
             "variables": variables,
-        });
+        }));
         let client = self.client.clone();
         let runtime = self.runtime.clone();
         self.coordinator
             .run_octocrab_json(runtime, request, read_key, move || {
+                let client = client.clone();
+                let body = body.clone();
                 Box::pin(async move {
                     let response = client
-                        ._post("/graphql", Some(&body))
+                        ._post("/graphql", Some(&*body))
                         .await
                         .map_err(map_octocrab_error)?;
                     octocrab_response(response).await
@@ -311,7 +325,9 @@ mod tests {
 
     use super::*;
 
-    /// Answers every request on a loopback port with one canned response.
+    type CannedResponse = (u16, &'static str);
+
+    /// Answers requests on a loopback port with canned responses in order, repeating the last.
     struct LoopbackServer {
         base_uri: String,
         request_lines: Arc<Mutex<Vec<String>>>,
@@ -319,15 +335,21 @@ mod tests {
 
     impl LoopbackServer {
         fn start(status: u16, body: &'static str) -> Self {
+            Self::start_with_responses(vec![(status, body)])
+        }
+
+        fn start_with_responses(responses: Vec<CannedResponse>) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let base_uri = format!("http://{}", listener.local_addr().unwrap());
             let request_lines = Arc::new(Mutex::new(Vec::new()));
+            let responses = Arc::new(responses);
             thread::spawn({
                 let request_lines = request_lines.clone();
                 move || {
                     for stream in listener.incoming().flatten() {
                         let request_lines = request_lines.clone();
-                        thread::spawn(move || serve(stream, status, body, &request_lines));
+                        let responses = responses.clone();
+                        thread::spawn(move || serve(stream, &responses, &request_lines));
                     }
                 }
             });
@@ -353,8 +375,7 @@ mod tests {
 
     fn serve(
         mut stream: TcpStream,
-        status: u16,
-        body: &'static str,
+        responses: &[CannedResponse],
         request_lines: &Mutex<Vec<String>>,
     ) {
         let mut reader = BufReader::new(stream.try_clone().unwrap());
@@ -375,10 +396,12 @@ mod tests {
                 }
             }
             reader.read_exact(&mut vec![0; content_length]).unwrap();
-            request_lines
-                .lock()
-                .unwrap()
-                .push(request_line.trim_end().to_string());
+            let request_index = {
+                let mut request_lines = request_lines.lock().unwrap();
+                request_lines.push(request_line.trim_end().to_string());
+                request_lines.len() - 1
+            };
+            let (status, body) = responses[request_index.min(responses.len() - 1)];
 
             write!(
                 stream,
@@ -390,8 +413,34 @@ mod tests {
     }
 
     #[test]
+    fn reads_retry_once_after_a_gateway_error_but_not_after_a_client_error() {
+        let flaky = LoopbackServer::start_with_responses(vec![
+            (502, r#"{"message":"Bad Gateway"}"#),
+            (200, r#"{"id":1}"#),
+        ]);
+        let missing = LoopbackServer::start(404, r#"{"message":"Not Found"}"#);
+
+        let recovered = smol::block_on(flaky.transport().rest_get("/repos/acme/app", &[]));
+        let not_found = smol::block_on(missing.transport().rest_get("/repos/acme/gone", &[]));
+
+        assert_eq!(recovered.unwrap(), json!({ "id": 1 }));
+        assert_eq!(
+            flaky.request_lines(),
+            [
+                "GET /repos/acme/app HTTP/1.1",
+                "GET /repos/acme/app HTTP/1.1"
+            ]
+        );
+        assert!(matches!(
+            not_found,
+            Err(GitHubError::Http { status: 404, .. })
+        ));
+        assert_eq!(missing.request_lines(), ["GET /repos/acme/gone HTTP/1.1"]);
+    }
+
+    #[test]
     fn failed_mutations_are_sent_once() {
-        let server = LoopbackServer::start(500, r#"{"message":"Server Error"}"#);
+        let server = LoopbackServer::start(502, r#"{"message":"Bad Gateway"}"#);
 
         let rest = smol::block_on(
             server
@@ -404,10 +453,10 @@ mod tests {
             json!({ "input": {} }),
         ));
 
-        assert!(matches!(rest, Err(GitHubError::Http { status: 500, .. })));
+        assert!(matches!(rest, Err(GitHubError::Http { status: 502, .. })));
         assert!(matches!(
             graphql,
-            Err(GitHubError::Http { status: 500, .. })
+            Err(GitHubError::Http { status: 502, .. })
         ));
         assert_eq!(
             server.request_lines(),
@@ -420,7 +469,7 @@ mod tests {
 
     #[test]
     fn graphql_errors_fail_mutations_and_keep_partial_query_data() {
-        let body = r#"{"data":{"nodes":[null]},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a node"}]}"#;
+        let body = r#"{"data":{"nodes":[null]},"errors":[{"type":"NOT_FOUND","path":["nodes",0],"message":"Could not resolve to a node"}]}"#;
         let server = LoopbackServer::start(200, body);
         let transport = server.transport();
 
@@ -441,6 +490,27 @@ mod tests {
             other => panic!("expected the mutation to fail, got {other:?}"),
         }
         assert_eq!(query.unwrap()["data"], json!({ "nodes": [null] }));
+    }
+
+    #[test]
+    fn graphql_queries_fail_when_a_root_field_did_not_load() {
+        let server = LoopbackServer::start(
+            200,
+            r#"{"data":{"repository":null,"rateLimit":{"cost":1,"remaining":4999,"limit":5000,"used":1}},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository"}]}"#,
+        );
+
+        let query = smol::block_on(server.transport().graphql(
+            "query HarborPullRequestReviewThreads($owner: String!) { repository(owner: $owner, name: \"app\") { id } rateLimit { cost } }",
+            json!({ "owner": "acme" }),
+        ));
+
+        match query {
+            Err(GitHubError::Http { status, message }) => {
+                assert_eq!(status, 200);
+                assert_eq!(message, "Could not resolve to a Repository");
+            }
+            other => panic!("expected the query to fail, got {other:?}"),
+        }
     }
 
     #[test]

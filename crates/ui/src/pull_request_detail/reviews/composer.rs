@@ -239,6 +239,11 @@ impl PullRequestDetailView {
         target: ReviewLineTarget,
         cx: &mut Context<Self>,
     ) {
+        // Comments anchor to the pull request's head, and a commit's line numbers differ.
+        if self.showing_commit_diff() {
+            self.set_status("Show all changes to comment on a line".to_string(), cx);
+            return;
+        }
         self.review_state
             .review_composer_state
             .start_line_selection(target);

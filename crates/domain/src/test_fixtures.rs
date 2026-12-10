@@ -85,6 +85,7 @@ pub fn positioned_review_comment() -> ReviewComment {
 pub fn review_thread(state: ReviewThreadState) -> ReviewThread {
     ReviewThread {
         comments_complete: true,
+        is_outdated: false,
         id: "thread-1".to_string(),
         path: "src/lib.rs".to_string(),
         range: None,

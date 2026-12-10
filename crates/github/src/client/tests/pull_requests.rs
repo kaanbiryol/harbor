@@ -4,7 +4,7 @@ use super::super::{
     GitHubClient, PullRequestListFilter,
     test_support::{PULL_REQUEST_FILE_PAGE_LIMIT, RecordingTransport},
 };
-use crate::{ConditionalFetch, GitHubError, PullRequestPageCursor};
+use crate::{ConditionalFetch, PullRequestPageCursor};
 use harbor_domain::{
     FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, RepoId,
     preferences::InboxSections,
@@ -609,6 +609,41 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
 }
 
 #[test]
+fn lists_pull_request_files_as_unviewed_when_viewed_states_fail() {
+    let transport = RecordingTransport::default();
+    *transport
+        .get_response
+        .lock()
+        .expect("get response mutex should not be poisoned") = Some(json!([
+        {
+            "filename": "src/lib.rs",
+            "status": "modified",
+            "additions": 2,
+            "deletions": 1,
+            "changes": 3,
+            "patch": "@@ -1 +1 @@\n-old\n+new\n"
+        }
+    ]));
+    let client = GitHubClient::new(transport.clone());
+
+    let files =
+        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)))
+            .unwrap();
+
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "src/lib.rs");
+    assert_eq!(files[0].viewed_state, FileViewedState::Unviewed);
+    assert_eq!(
+        transport
+            .graphql_calls
+            .lock()
+            .expect("graphql calls mutex should not be poisoned")
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn stops_loading_file_viewed_states_at_the_page_limit() {
     let transport = RecordingTransport::default();
     *transport
@@ -635,7 +670,7 @@ fn stops_loading_file_viewed_states_at_the_page_limit() {
     let result =
         smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)));
 
-    assert!(matches!(result, Err(GitHubError::RequestBudget(_))));
+    assert_eq!(result.unwrap(), []);
     assert_eq!(
         transport
             .graphql_calls

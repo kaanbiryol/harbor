@@ -120,7 +120,7 @@ impl PullRequestDetailView {
             reviewed_file_paths: &self.selected.changed_files.reviewed_file_paths,
             expanded_diff_file_paths: &self.selected.changed_files.expanded_diff_file_paths,
             collapsed_diff_file_paths: &self.selected.changed_files.collapsed_diff_file_paths,
-            review_threads: self.selected.reviews.review_threads(),
+            review_threads: self.diff_review_threads(),
             review_composer: self.review_state.review_composer_state.inline_composer(),
         });
         if sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, next_items) {

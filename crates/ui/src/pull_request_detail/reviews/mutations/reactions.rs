@@ -76,11 +76,9 @@ impl PullRequestDetailView {
                 }
             },
             move |view, result, is_still_selected, cx| {
-                // Selection changes already cleared the action flag, and a new action may
-                // own it now.
-                if is_still_selected {
-                    view.review_state.finish_review_reaction_action();
-                }
+                // The marker blocks every reaction until this request finishes, whichever pull
+                // request is selected by then.
+                view.review_state.finish_review_reaction_action();
 
                 match result {
                     Ok(()) => {

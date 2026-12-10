@@ -198,8 +198,17 @@ impl PullRequestDetailView {
 
     /// A commit diff replaces the pull request's files, so it must not be cached as the
     /// pull request's detail.
-    fn showing_commit_diff(&self) -> bool {
+    pub(crate) fn showing_commit_diff(&self) -> bool {
         self.selected.active_commit_sha.is_some()
+    }
+
+    /// Review threads anchor to the pull request's diff, so a commit diff shows none.
+    pub(crate) fn diff_review_threads(&self) -> &[ReviewThread] {
+        if self.showing_commit_diff() {
+            &[]
+        } else {
+            self.selected.reviews.review_threads()
+        }
     }
 
     pub(crate) fn restore_selected_pull_request_detail_snapshot(

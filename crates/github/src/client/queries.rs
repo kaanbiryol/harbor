@@ -320,32 +320,47 @@ query HarborPullRequestFileViewedStates(
 }
 "#;
 
-pub(super) const REVIEW_THREAD_COMMENTS_QUERY: &str = concat!(
-    r#"
-query HarborPullRequestReviewThreadComments($threadId: ID!, $after: String, $commentPageSize: Int!) {
-  node(id: $threadId) {
-    ... on PullRequestReviewThread {
-      comments(first: $commentPageSize, after: $after) {
-        pageInfo {
+/// The next comment page of `thread_count` review threads, each under its own alias, so
+/// threads with replies share a request instead of costing one each.
+pub(super) fn review_thread_comments_query(thread_count: usize) -> String {
+    let variables = (0..thread_count)
+        .map(|index| format!(", $thread{index}: ID!, $after{index}: String"))
+        .collect::<String>();
+    let threads = (0..thread_count)
+        .map(|index| {
+            format!(
+                r#"
+  thread{index}: node(id: $thread{index}) {{
+    ... on PullRequestReviewThread {{
+      comments(first: $commentPageSize, after: $after{index}) {{
+        pageInfo {{
           hasNextPage
           endCursor
-        }
-        nodes {
+        }}
+        nodes {{
           ...HarborReviewComment
-        }
-      }
-    }
-  }
-  rateLimit {
+        }}
+      }}
+    }}
+  }}"#
+            )
+        })
+        .collect::<String>();
+
+    format!(
+        r#"
+query HarborPullRequestReviewThreadComments($commentPageSize: Int!{variables}) {{{threads}
+  rateLimit {{
     cost
     remaining
     limit
     used
-  }
+  }}
+}}
+{}"#,
+        review_comment_fragment!()
+    )
 }
-"#,
-    review_comment_fragment!()
-);
 
 pub(super) const MARK_FILE_AS_VIEWED_MUTATION: &str = r#"
 mutation HarborMarkFileAsViewed($input: MarkFileAsViewedInput!) {
@@ -537,7 +552,10 @@ mod tests {
                 vec!["HarborPullRequestStatus"],
             ),
             (REVIEW_THREADS_QUERY, vec!["HarborReviewComment"]),
-            (REVIEW_THREAD_COMMENTS_QUERY, vec!["HarborReviewComment"]),
+            (
+                review_thread_comments_query(2).as_str(),
+                vec!["HarborReviewComment"],
+            ),
             (REPOSITORY_PULL_REQUEST_COUNT_QUERY, vec![]),
             (PULL_REQUEST_FILE_VIEWED_STATES_QUERY, vec![]),
         ] {
@@ -574,7 +592,10 @@ mod tests {
 
     #[test]
     fn review_comment_queries_select_reaction_counts() {
-        for query in [REVIEW_THREADS_QUERY, REVIEW_THREAD_COMMENTS_QUERY] {
+        for query in [
+            REVIEW_THREADS_QUERY,
+            review_thread_comments_query(2).as_str(),
+        ] {
             let reactions = query
                 .split_once("reactionGroups {")
                 .map(|(_, rest)| rest)

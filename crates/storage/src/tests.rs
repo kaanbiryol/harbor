@@ -634,6 +634,97 @@ fn version_three_migration_drops_sync_state_and_unowned_cache_rows() {
     });
 }
 
+#[test]
+fn saving_a_new_head_drops_the_detail_of_earlier_heads() {
+    smol::block_on(async {
+        let database_path = test_database_path("earlier-heads");
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .unwrap();
+        let cache = store.for_account("octocat");
+        let earlier = pull_request(42);
+        let mut current = earlier.clone();
+        current.head_sha = "new-head".to_string();
+        let other = pull_request(43);
+        for pull_request in [&earlier, &other, &current] {
+            cache
+                .save_pull_request_metadata(pull_request)
+                .await
+                .unwrap();
+        }
+
+        let reference = earlier.reference();
+        assert_eq!(
+            cache
+                .load_pull_request_metadata(&reference, &earlier.head_sha)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            cache
+                .load_pull_request_metadata(&reference, "new-head")
+                .await
+                .unwrap(),
+            Some(current)
+        );
+        assert_eq!(
+            cache
+                .load_pull_request_metadata(&other.reference(), &other.head_sha)
+                .await
+                .unwrap(),
+            Some(other)
+        );
+        store.pool.close().await;
+        cleanup_database(database_path);
+    });
+}
+
+#[test]
+fn startup_drops_detail_that_was_not_refreshed_for_a_month() {
+    smol::block_on(async {
+        let database_path = test_database_path("stale-detail");
+        let config = StorageConfig {
+            database_path: database_path.clone(),
+        };
+        let store = SqliteStore::connect(config.clone()).await.unwrap();
+        let (stale, fresh) = (pull_request(42), pull_request(43));
+        let cache = store.for_account("octocat");
+        cache.save_pull_request_metadata(&stale).await.unwrap();
+        cache.save_pull_request_metadata(&fresh).await.unwrap();
+        sqlx::query(
+            "UPDATE pull_request_detail_cache SET fetched_at = unixepoch() - 31 * 86400
+             WHERE number = 42",
+        )
+        .execute(&store.pool)
+        .await
+        .unwrap();
+        store.pool.close().await;
+
+        let reopened = SqliteStore::connect(config).await.unwrap();
+        let cache = reopened.for_account("octocat");
+
+        assert_eq!(
+            cache
+                .load_pull_request_metadata(&stale.reference(), &stale.head_sha)
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            cache
+                .load_pull_request_metadata(&fresh.reference(), &fresh.head_sha)
+                .await
+                .unwrap(),
+            Some(fresh)
+        );
+        reopened.pool.close().await;
+        cleanup_database(database_path);
+    });
+}
+
 fn test_database_path(name: &str) -> PathBuf {
     let suffix = SystemTime::now()
         .duration_since(UNIX_EPOCH)

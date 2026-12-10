@@ -75,6 +75,12 @@ impl SyncState {
     pub fn mark_stale(&mut self) {
         self.stale = true;
     }
+
+    /// Forgets an attempt that was dropped before it finished. Nothing else would clear the
+    /// in-flight mark, and it would stop every later sync of the target.
+    pub fn mark_cancelled(&mut self) {
+        self.in_flight = false;
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

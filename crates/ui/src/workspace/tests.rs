@@ -113,6 +113,7 @@ fn benchmark_scroll_review_index(cx: &mut TestAppContext) {
             let threads = (1..=thread_count)
                 .map(|line| harbor_domain::ReviewThread {
                     comments_complete: true,
+                    is_outdated: false,
                     id: format!("thread-{line}"),
                     path: "src/lib.rs".to_string(),
                     range: Some(harbor_domain::ReviewCommentRange {

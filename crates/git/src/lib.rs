@@ -20,6 +20,8 @@ pub enum GitError {
     RemoteMismatch { owner: String, repo: String },
     #[error("managed worktree has local changes: {0}")]
     DirtyWorktree(PathBuf),
+    #[error("managed worktree has local commits that are on no branch: {0}")]
+    UnreferencedCommits(PathBuf),
     #[error("managed worktree path has no parent directory: {0}")]
     MissingWorktreeParent(PathBuf),
     #[error("git command failed: {0}")]
@@ -100,22 +102,31 @@ pub fn create_or_update_pr_worktree_in(
                 "worktree folder belongs to another local repository".to_string(),
             ));
         }
+        if worktree_has_changes(&worktree_path)? {
+            return Err(GitError::DirtyWorktree(worktree_path));
+        }
+        // Commits made on the detached head are reachable from no ref, so checking out the
+        // new pull request head would leave them to the reflog.
+        let referencing = git_stdout(
+            &worktree_path,
+            ["for-each-ref", "--contains", "HEAD", "--count=1"],
+        )?;
+        if referencing.trim().is_empty() {
+            return Err(GitError::UnreferencedCommits(worktree_path));
+        }
     }
 
+    // Forced, since a rebased or amended pull request no longer fast-forwards the local ref.
     git_stdout(
         &local_repository.repo_path,
         [
             OsString::from("fetch"),
             OsString::from(local_repository.remote_name),
-            OsString::from(format!("pull/{number}/head:{reference}")),
+            OsString::from(format!("+pull/{number}/head:{reference}")),
         ],
     )?;
 
     if worktree_path.exists() {
-        if worktree_has_changes(&worktree_path)? {
-            return Err(GitError::DirtyWorktree(worktree_path));
-        }
-
         git_stdout(
             &worktree_path,
             [
@@ -419,6 +430,47 @@ mod tests {
     }
 
     #[test]
+    fn updates_a_worktree_after_the_pull_request_was_force_pushed() {
+        let fixture = LocalGitFixture::new("force-pushed-worktree");
+        fixture.commit_and_publish_pull_request("first\n");
+        let worktree = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect("create pull request worktree");
+
+        let amended_sha = fixture.amend_and_publish_pull_request("amended\n");
+        create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect("update force-pushed pull request worktree");
+        assert_eq!(
+            git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("worktree head"),
+            amended_sha
+        );
+
+        fixture.cleanup();
+    }
+
+    #[test]
+    fn refuses_to_update_a_worktree_with_commits_on_no_branch() {
+        let fixture = LocalGitFixture::new("local-commit-worktree");
+        fixture.commit_and_publish_pull_request("first\n");
+        let worktree = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect("create pull request worktree");
+        std::fs::write(worktree.join("README.md"), "local work\n").expect("modify file");
+        run_git(&worktree, ["commit", "-am", "local work"]);
+        let local_sha = git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("local head");
+
+        fixture.commit_and_publish_pull_request("second\n");
+        assert!(matches!(
+            create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None),
+            Err(GitError::UnreferencedCommits(path)) if path == worktree
+        ));
+        assert_eq!(
+            git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("worktree head"),
+            local_sha
+        );
+
+        fixture.cleanup();
+    }
+
+    #[test]
     fn refuses_to_update_a_dirty_pull_request_worktree() {
         let fixture = LocalGitFixture::new("dirty-worktree");
         fixture.commit_and_publish_pull_request("first\n");
@@ -525,6 +577,21 @@ mod tests {
             std::fs::write(self.source.join("README.md"), contents).expect("write fixture file");
             run_git(&self.source, ["add", "README.md"]);
             run_git(&self.source, ["commit", "-m", "fixture"]);
+            let sha = git_stdout(&self.source, ["rev-parse", "HEAD"]).expect("fixture head");
+            let pull_request_ref = format!("{sha}:refs/pull/7/head");
+            run_git(
+                &self.source,
+                ["push", "--force", "origin", &pull_request_ref],
+            );
+            sha
+        }
+
+        fn amend_and_publish_pull_request(&self, contents: &str) -> String {
+            std::fs::write(self.source.join("README.md"), contents).expect("write fixture file");
+            run_git(
+                &self.source,
+                ["commit", "--amend", "-am", "amended fixture"],
+            );
             let sha = git_stdout(&self.source, ["rev-parse", "HEAD"]).expect("fixture head");
             let pull_request_ref = format!("{sha}:refs/pull/7/head");
             run_git(

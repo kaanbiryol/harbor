@@ -10,6 +10,7 @@ fn main() {
     let threads = (1..=THREAD_COUNT)
         .map(|line| ReviewThread {
             comments_complete: true,
+            is_outdated: false,
             id: format!("thread-{line}"),
             path: "src/lib.rs".to_string(),
             range: Some(ReviewCommentRange {

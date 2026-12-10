@@ -295,6 +295,7 @@ impl ReviewData {
 
         self.review_threads_mut().push(ReviewThread {
             comments_complete: true,
+            is_outdated: false,
             id: format!("{LOCAL_REVIEW_THREAD_ID_PREFIX}{sequence}"),
             path: range.path.clone(),
             range: Some(range),

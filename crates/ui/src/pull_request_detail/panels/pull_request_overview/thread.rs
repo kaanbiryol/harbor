@@ -26,7 +26,6 @@ use crate::{
         },
     },
     visual::{Tone, color, tone_colors},
-    widgets::render_status_pill,
 };
 
 use super::timeline::{render_timeline_icon, render_timeline_row_with_node_offset};
@@ -61,7 +60,7 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
         comments,
         view_entity,
     } = state;
-    let (status, tone, icon) = review_thread_state_presentation(thread.state);
+    let (_, tone, icon) = review_thread_state_presentation(thread.state);
     // The PR status card already flags open threads, so the timeline stays neutral.
     let tone = if tone == Tone::Warning {
         Tone::Neutral
@@ -108,8 +107,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                 index,
                 expanded,
                 ui_state,
-                status,
-                tone,
                 &view_entity,
             ))
             .when_some(diff_preview, move |element, preview| {
@@ -176,8 +173,6 @@ fn render_overview_thread_header(
     index: usize,
     expanded: bool,
     ui_state: ReviewThreadUiState,
-    status: &'static str,
-    tone: Tone,
     view_entity: &Entity<PullRequestDetailView>,
 ) -> Div {
     let (directory, file_name) = match thread.path.rsplit_once('/') {
@@ -266,8 +261,6 @@ fn render_overview_thread_header(
                 .suffix(move |_, _| {
                     render_overview_thread_resolution(
                         ui_state,
-                        status,
-                        tone,
                         &resolution_thread_id,
                         &resolution_view,
                     )
@@ -280,61 +273,46 @@ fn render_overview_thread_header(
         )
 }
 
-/// The resolve or reopen button, or the thread's status when the viewer cannot change it.
 fn render_overview_thread_resolution(
     ui_state: ReviewThreadUiState,
-    status: &'static str,
-    tone: Tone,
     thread_id: &str,
     view_entity: &Entity<PullRequestDetailView>,
 ) -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap_2()
-        .when(ui_state.can_toggle_resolution, |element| {
-            let selector = format!("overview-toggle-thread-{thread_id}");
-            // Color only the small icon so the action reads at a glance without loud fills.
-            let icon = if ui_state.is_resolved {
-                Icon::new(Octicon::Undo).text_color(color::text_muted())
+    div().flex_none().flex().items_center().gap_2().child({
+        let selector = format!("overview-toggle-thread-{thread_id}");
+        // Color only the small icon so the action reads at a glance without loud fills.
+        let icon = if ui_state.is_resolved {
+            Icon::new(Octicon::Undo).text_color(color::text_muted())
+        } else {
+            Icon::new(Octicon::Check).text_color(tone_colors(Tone::Success).text)
+        };
+        let button = Button::new(selector.clone())
+            .debug_selector(move || selector.clone())
+            .icon(icon)
+            .label(if ui_state.is_resolved {
+                "Reopen"
             } else {
-                Icon::new(Octicon::Check).text_color(tone_colors(Tone::Success).text)
-            };
-            let button = Button::new(selector.clone())
-                .debug_selector(move || selector.clone())
-                .icon(icon)
-                .label(if ui_state.is_resolved {
-                    "Reopen"
-                } else {
-                    "Resolve"
-                })
-                .xsmall()
-                .ghost()
-                .when(ui_state.is_resolved, |button| {
-                    button.text_color(color::text_muted())
-                })
-                .loading(ui_state.action_running)
-                .disabled(ui_state.action_running);
+                "Resolve"
+            })
+            .xsmall()
+            .ghost()
+            .when(ui_state.is_resolved, |button| {
+                button.text_color(color::text_muted())
+            })
+            .loading(ui_state.action_running)
+            .disabled(ui_state.action_running);
 
-            element.child(button.on_click({
-                let view_entity = view_entity.clone();
-                let thread_id = thread_id.to_string();
-                move |_, _, cx| {
-                    cx.stop_propagation();
-                    view_entity.update(cx, |view, cx| {
-                        view.set_review_thread_resolved(
-                            thread_id.clone(),
-                            !ui_state.is_resolved,
-                            cx,
-                        );
-                    });
-                }
-            }))
+        button.on_click({
+            let view_entity = view_entity.clone();
+            let thread_id = thread_id.to_string();
+            move |_, _, cx| {
+                cx.stop_propagation();
+                view_entity.update(cx, |view, cx| {
+                    view.set_review_thread_resolved(thread_id.clone(), !ui_state.is_resolved, cx);
+                });
+            }
         })
-        .when(!ui_state.can_toggle_resolution, |element| {
-            element.child(render_status_pill(status, tone))
-        })
+    })
 }
 
 /// The collapsed reply box that opens the reply composer.
@@ -432,39 +410,39 @@ fn overview_thread_summary(thread: &ReviewThread) -> String {
     let comments = count_label(comment_count, "comment", "comments");
     match thread.state {
         ReviewThreadState::Resolved => format!("· {comments} · resolved"),
-        ReviewThreadState::Outdated => format!("· {comments} · outdated"),
+        ReviewThreadState::Unresolved if thread.is_outdated => format!("· {comments} · outdated"),
         ReviewThreadState::Unresolved => format!("· {comments}"),
     }
 }
 
+/// Open discussions start expanded. Outdated ones start collapsed, as on GitHub, since the
+/// code they discuss is gone.
 pub(super) fn overview_thread_expanded(
-    state: ReviewThreadState,
+    thread: &ReviewThread,
     override_expanded: Option<bool>,
 ) -> bool {
-    override_expanded.unwrap_or(state == ReviewThreadState::Unresolved)
+    override_expanded
+        .unwrap_or(thread.state == ReviewThreadState::Unresolved && !thread.is_outdated)
 }
 
 #[cfg(test)]
 mod tests {
-    use harbor_domain::ReviewThreadState;
+    use harbor_domain::{ReviewThread, ReviewThreadState, test_fixtures::review_thread};
 
     use super::overview_thread_expanded;
 
     #[test]
     fn unresolved_threads_start_expanded_and_completed_threads_start_collapsed() {
-        assert!(overview_thread_expanded(
-            ReviewThreadState::Unresolved,
-            None
-        ));
-        assert!(!overview_thread_expanded(ReviewThreadState::Resolved, None));
-        assert!(!overview_thread_expanded(ReviewThreadState::Outdated, None));
-        assert!(overview_thread_expanded(
-            ReviewThreadState::Resolved,
-            Some(true)
-        ));
-        assert!(!overview_thread_expanded(
-            ReviewThreadState::Unresolved,
-            Some(false)
-        ));
+        let unresolved = review_thread(ReviewThreadState::Unresolved);
+        let resolved = review_thread(ReviewThreadState::Resolved);
+        let outdated = ReviewThread {
+            is_outdated: true,
+            ..unresolved.clone()
+        };
+        assert!(overview_thread_expanded(&unresolved, None));
+        assert!(!overview_thread_expanded(&resolved, None));
+        assert!(!overview_thread_expanded(&outdated, None));
+        assert!(overview_thread_expanded(&resolved, Some(true)));
+        assert!(!overview_thread_expanded(&unresolved, Some(false)));
     }
 }

@@ -4,6 +4,11 @@ use sqlx::{
 };
 use thiserror::Error;
 
+/// How long cached pull request detail is kept without being refreshed. Opening a pull
+/// request refreshes it, so this only drops what nobody looked at in that time.
+const PULL_REQUEST_DETAIL_RETENTION: std::time::Duration =
+    std::time::Duration::from_secs(30 * 24 * 60 * 60);
+
 mod http_cache;
 mod pull_request_cache;
 mod repositories;
@@ -70,7 +75,19 @@ impl SqliteStore {
             .await?;
         let store = Self { pool };
         store.initialize_schema().await?;
+        if let Err(error) = store.prune_unused_pull_request_detail().await {
+            tracing::warn!(%error, "failed to prune cached pull request detail");
+        }
         Ok(store)
+    }
+
+    /// Keeps the cache from growing with every pull request ever viewed.
+    async fn prune_unused_pull_request_detail(&self) -> Result<()> {
+        sqlx::query("DELETE FROM pull_request_detail_cache WHERE fetched_at < unixepoch() - ?1")
+            .bind(PULL_REQUEST_DETAIL_RETENTION.as_secs() as i64)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 }
 

@@ -124,12 +124,22 @@ fn graphql_errors_fail_mutations_and_queries_without_data() {
     let partial = json!({ "data": { "nodes": [null] }, "errors": errors });
     let rejected = json!({ "data": null, "errors": errors });
     let without_data = json!({ "errors": errors });
+    let root_errors = json!([
+        { "type": "UNPROCESSABLE", "path": ["nodes", 0], "message": "Pull request is in clean status" },
+        { "path": ["repository"], "message": "Second problem" }
+    ]);
+    let missing_root = json!({
+        "data": { "nodes": [null], "repository": null, "rateLimit": { "cost": 1 } },
+        "errors": root_errors
+    });
 
     for (value, kind) in [
         (&partial, GitHubRequestKind::Mutation),
         (&rejected, GitHubRequestKind::Mutation),
         (&rejected, GitHubRequestKind::Read),
         (&without_data, GitHubRequestKind::Read),
+        (&partial, GitHubRequestKind::Read),
+        (&missing_root, GitHubRequestKind::Read),
     ] {
         match graphql_error(value, kind, &rate_limit) {
             Some(GitHubError::Http { status, message }) => {
@@ -146,7 +156,11 @@ fn graphql_queries_keep_partial_data_and_clean_responses_pass() {
     let rate_limit = GitHubRateLimitStatus::default();
     let partial = json!({
         "data": { "nodes": [null] },
-        "errors": [{ "type": "NOT_FOUND", "message": "Could not resolve to a node" }]
+        "errors": [{
+            "type": "NOT_FOUND",
+            "path": ["nodes", 0],
+            "message": "Could not resolve to a node"
+        }]
     });
     let clean = json!({ "data": { "viewer": { "login": "octocat" } } });
     let empty_errors = json!({ "data": null, "errors": [] });

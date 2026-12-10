@@ -238,6 +238,30 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.report_cache_error(refresh.cache_error, cx);
+        let failed_part = [
+            refresh.reviews.as_ref().err(),
+            refresh.threads.as_ref().err(),
+            refresh.comments.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .next();
+        // A failed refresh keeps the review data already shown rather than mixing in empty
+        // parts.
+        if let Some(error) = failed_part
+            && !self.selected.unfilled_sections().reviews
+        {
+            self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
+            self.selected.reviews.apply_reviews_success();
+            self.set_status(
+                format!(
+                    "{}: {error}",
+                    mode.failed_status(target.pull_request.number)
+                ),
+                cx,
+            );
+            return;
+        }
         let incomplete_comments = refresh
             .threads
             .as_ref()

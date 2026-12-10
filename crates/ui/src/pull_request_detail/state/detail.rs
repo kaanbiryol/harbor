@@ -159,10 +159,6 @@ impl PullRequestDetailUiState {
         self.check_runs.clone()
     }
 
-    pub(crate) fn clear_check_runs(&mut self) {
-        self.check_runs = Arc::new(Vec::new());
-    }
-
     pub(crate) fn replace_commits(&mut self, commits: Vec<PullRequestCommit>) {
         self.commits = Arc::new(commits);
     }
@@ -195,10 +191,6 @@ impl PullRequestDetailUiState {
 
     pub(crate) fn shared_workflow_runs(&self) -> Arc<Vec<WorkflowRun>> {
         self.workflow_runs.clone()
-    }
-
-    pub(crate) fn clear_workflow_runs(&mut self) {
-        self.workflow_runs = Arc::new(Vec::new());
     }
 
     pub(crate) fn restore_workflow_jobs(&mut self, workflow_jobs: Arc<Vec<WorkflowJob>>) {

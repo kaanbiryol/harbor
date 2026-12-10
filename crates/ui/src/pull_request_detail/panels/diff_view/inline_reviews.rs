@@ -264,7 +264,6 @@ pub(super) fn render_review_thread_inline(
                 thread_state: thread.state,
                 active_reply: ui_state.active_reply,
                 action_running: ui_state.action_running,
-                can_toggle_resolution: ui_state.can_toggle_resolution,
                 view_entity: view_entity.clone(),
             }))
             .child(

@@ -22,7 +22,6 @@ pub(crate) struct ReviewThreadUiState {
     pub(crate) action_running: bool,
     pub(crate) reply_disabled: bool,
     pub(crate) is_resolved: bool,
-    pub(crate) can_toggle_resolution: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +73,6 @@ pub(crate) struct ReviewThreadActionsState {
     pub(crate) active_reply: bool,
     pub(crate) is_resolved: bool,
     pub(crate) action_running: bool,
-    pub(crate) can_toggle_resolution: bool,
     pub(crate) view_entity: Entity<PullRequestDetailView>,
 }
 
@@ -134,7 +132,6 @@ pub(crate) fn review_thread_ui_state(
         action_running: action_thread_id == Some(thread.id.as_str()),
         reply_disabled: reply_body_empty,
         is_resolved: thread.state == ReviewThreadState::Resolved,
-        can_toggle_resolution: thread.state != ReviewThreadState::Outdated,
     }
 }
 
@@ -163,7 +160,6 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
         active_reply,
         is_resolved,
         action_running,
-        can_toggle_resolution,
         view_entity,
     } = state;
     let toggle_label = if is_resolved { "Reopen" } else { "Resolve" };
@@ -204,7 +200,7 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
                 .label(toggle_label)
                 .xsmall()
                 .loading(action_running)
-                .disabled(!can_toggle_resolution || action_running);
+                .disabled(action_running);
             let button = if is_resolved {
                 button.ghost()
             } else {
@@ -239,7 +235,6 @@ pub(crate) fn review_thread_state_presentation(
     match state {
         ReviewThreadState::Unresolved => ("unresolved", Tone::Warning, Octicon::CommentDiscussion),
         ReviewThreadState::Resolved => ("resolved", Tone::Success, Octicon::CheckCircle),
-        ReviewThreadState::Outdated => ("outdated", Tone::Neutral, Octicon::Clock),
     }
 }
 
@@ -385,19 +380,17 @@ mod tests {
         assert!(state.action_running);
         assert!(state.reply_disabled);
         assert!(!state.is_resolved);
-        assert!(state.can_toggle_resolution);
 
-        let outdated_thread = review_thread(ReviewThreadState::Outdated);
-        let state = review_thread_ui_state(&outdated_thread, Some("other"), true, None);
+        let state = review_thread_ui_state(&thread, Some("other"), true, None);
 
         assert!(!state.active_reply);
         assert!(state.reply_disabled);
-        assert!(!state.can_toggle_resolution);
     }
 
     fn review_thread(state: ReviewThreadState) -> ReviewThread {
         ReviewThread {
             comments_complete: true,
+            is_outdated: false,
             id: "thread".to_string(),
             path: "src/app.rs".to_string(),
             range: None,

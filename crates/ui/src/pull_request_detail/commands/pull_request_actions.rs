@@ -111,17 +111,19 @@ impl PullRequestDetailView {
     ) {
         if self.selected.reviews.has_pending_review() {
             match action {
-                PullRequestAction::Approve { .. } => {
+                PullRequestAction::Approve { body } => {
                     self.submit_pending_pull_request_review(
                         SubmitPullRequestReviewEvent::Approve,
+                        body,
                         window,
                         cx,
                     );
                     return;
                 }
-                PullRequestAction::RequestChanges { .. } => {
+                PullRequestAction::RequestChanges { body } => {
                     self.submit_pending_pull_request_review(
                         SubmitPullRequestReviewEvent::RequestChanges,
+                        body,
                         window,
                         cx,
                     );
@@ -304,6 +306,11 @@ impl PullRequestDetailView {
             self.set_status("No review action comment to submit".to_string(), cx);
             return;
         };
+        // The action would be refused, so keep the dialog and its text for a retry.
+        if self.action_runtime.pull_request_action_running() {
+            self.set_status("A pull request action is already running".to_string(), cx);
+            return;
+        }
 
         let body = self
             .review_action_comment
@@ -344,6 +351,11 @@ impl PullRequestDetailView {
             .to_string();
         if body.is_empty() {
             self.set_status("Enter a comment before posting".to_string(), cx);
+            return;
+        }
+        // The action would be refused, so keep the text for a retry.
+        if self.action_runtime.pull_request_action_running() {
+            self.set_status("A pull request action is already running".to_string(), cx);
             return;
         }
 

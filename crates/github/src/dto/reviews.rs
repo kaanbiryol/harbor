@@ -350,7 +350,12 @@ impl GraphQlReviewThread {
             id: self.id,
             path,
             range,
-            state: map_review_thread_state(self.is_resolved, self.is_outdated),
+            state: if self.is_resolved {
+                ReviewThreadState::Resolved
+            } else {
+                ReviewThreadState::Unresolved
+            },
+            is_outdated: self.is_outdated,
             comments,
             comments_complete: !self.comments.page_info.has_next_page,
         }
@@ -479,16 +484,6 @@ fn map_pull_request_review_state(state: &str) -> PullRequestReviewState {
         "changes_requested" => PullRequestReviewState::ChangesRequested,
         "dismissed" => PullRequestReviewState::Dismissed,
         _ => PullRequestReviewState::Commented,
-    }
-}
-
-fn map_review_thread_state(is_resolved: bool, is_outdated: bool) -> ReviewThreadState {
-    if is_resolved {
-        ReviewThreadState::Resolved
-    } else if is_outdated {
-        ReviewThreadState::Outdated
-    } else {
-        ReviewThreadState::Unresolved
     }
 }
 

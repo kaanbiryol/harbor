@@ -245,7 +245,10 @@ fn maps_review_threads_from_graphql() {
     assert!(threads[0].comments[1].viewer_did_author);
     assert!(threads[0].comments[1].viewer_can_update);
     assert!(threads[0].comments[1].viewer_can_delete);
-    assert_eq!(threads[1].state, ReviewThreadState::Outdated);
+    // GitHub still counts an outdated thread as open until someone resolves it.
+    assert_eq!(threads[1].state, ReviewThreadState::Unresolved);
+    assert!(threads[1].is_outdated);
+    assert!(!threads[0].is_outdated);
     assert_eq!(
         threads[1]
             .range

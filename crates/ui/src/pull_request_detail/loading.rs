@@ -176,20 +176,8 @@ impl PullRequestDetailView {
         }
 
         self.reset_selected_pull_request_detail_state(load.pull_request.number, cx);
-        let defer_review_load_until_cache = should_defer_review_load_until_cache(
-            fetch_policy,
-            self.cache_store().is_some(),
-            self.active_tab,
-        );
-        if defer_review_load_until_cache {
-            self.selected.reviews.start_reviews_load();
-        }
         if fetch_policy == PullRequestDetailFetchPolicy::PreferCache {
-            self.spawn_cached_selected_pull_request_detail_loader(
-                load.clone(),
-                defer_review_load_until_cache,
-                cx,
-            );
+            self.spawn_cached_selected_pull_request_detail_loader(load.clone(), cx);
         }
 
         self.spawn_pull_request_metadata_loader(load.clone(), cx);
@@ -340,61 +328,5 @@ impl PullRequestDetailView {
             | SyncTarget::InvolvedPullRequests => {}
         }
         self.load_active_panel_data_if_needed(cx);
-    }
-}
-
-fn should_defer_review_load_until_cache(
-    fetch_policy: PullRequestDetailFetchPolicy,
-    has_store: bool,
-    active_tab: PanelTab,
-) -> bool {
-    fetch_policy == PullRequestDetailFetchPolicy::PreferCache
-        && has_store
-        && matches!(active_tab, PanelTab::Overview | PanelTab::Diff)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defers_review_loading_until_cache_for_cache_backed_review_tabs() {
-        assert!(should_defer_review_load_until_cache(
-            PullRequestDetailFetchPolicy::PreferCache,
-            true,
-            PanelTab::Diff
-        ));
-        assert!(should_defer_review_load_until_cache(
-            PullRequestDetailFetchPolicy::PreferCache,
-            true,
-            PanelTab::Overview
-        ));
-    }
-
-    #[test]
-    fn does_not_defer_review_loading_without_cache_or_for_non_review_tabs() {
-        assert!(!should_defer_review_load_until_cache(
-            PullRequestDetailFetchPolicy::Refresh,
-            true,
-            PanelTab::Diff
-        ));
-        assert!(!should_defer_review_load_until_cache(
-            PullRequestDetailFetchPolicy::PreferCache,
-            false,
-            PanelTab::Diff
-        ));
-
-        for tab in [
-            PanelTab::Commits,
-            PanelTab::Checks,
-            PanelTab::Actions,
-            PanelTab::Logs,
-        ] {
-            assert!(!should_defer_review_load_until_cache(
-                PullRequestDetailFetchPolicy::PreferCache,
-                true,
-                tab
-            ));
-        }
     }
 }

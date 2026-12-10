@@ -26,6 +26,7 @@ struct FakeInboxSource {
     light_page: Option<ConditionalFetch<PullRequestPage>>,
     enrichments: Vec<PullRequestEnrichment>,
     enrichment_error: Option<GitHubError>,
+    enrichment_never_finishes: bool,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -36,6 +37,14 @@ impl FakeInboxSource {
 
     fn calls(&self) -> Vec<Call> {
         std::mem::take(&mut *self.calls.lock().unwrap())
+    }
+
+    fn enrichment_started(&self) -> bool {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| matches!(call, Call::Enrich(_)))
     }
 }
 
@@ -102,6 +111,9 @@ impl PullRequestInboxSource for FakeInboxSource {
         node_ids: &[String],
     ) -> Result<Vec<PullRequestEnrichment>> {
         self.record(Call::Enrich(node_ids.to_vec()));
+        if self.enrichment_never_finishes {
+            futures_lite::future::pending::<()>().await;
+        }
         match &self.enrichment_error {
             Some(error) => Err(error.clone()),
             None => Ok(self.enrichments.clone()),
@@ -346,6 +358,48 @@ fn light_refresh_saves_the_first_page_validator_and_applies_enrichment() {
                 .await
                 .unwrap(),
             Some(stored_validator("first"))
+        );
+    });
+}
+
+#[test]
+fn light_refresh_dropped_before_its_rows_are_ready_saves_no_validator() {
+    futures_lite::future::block_on(async {
+        let temporary = TemporaryStore::new("light-dropped").await;
+        let store = &temporary.store;
+        let repository = RepoId::new("acme", "app");
+        let source = FakeInboxSource {
+            light_page: Some(ConditionalFetch::Modified {
+                value: page(&[7]),
+                validator: Some(validator("first")),
+            }),
+            enrichment_never_finishes: true,
+            ..Default::default()
+        };
+
+        let mut refresh = Box::pin(refresh_pull_request_inbox(
+            &source,
+            PullRequestInboxRefreshRequest {
+                store: Some(store),
+                ..request(&repository, PullRequestInboxMode::Closed)
+            },
+        ));
+        while !source.enrichment_started() {
+            assert!(
+                futures_lite::future::poll_once(&mut refresh)
+                    .await
+                    .is_none()
+            );
+            futures_lite::future::yield_now().await;
+        }
+        drop(refresh);
+
+        assert_eq!(
+            store
+                .load_http_cache_validator(CLOSED_VALIDATOR_KEY)
+                .await
+                .unwrap(),
+            None
         );
     });
 }

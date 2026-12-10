@@ -216,11 +216,9 @@ impl PullRequestDetailView {
                 async move { github_api.delete_review_comment(&comment_id).await }
             },
             move |view, result, is_still_selected, cx| {
-                // Selection changes already cleared the action flag, and a new action may
-                // own it now.
-                if is_still_selected {
-                    view.review_state.finish_review_comment_action();
-                }
+                // The marker blocks every comment action until this request finishes, whichever
+                // pull request is selected by then.
+                view.review_state.finish_review_comment_action();
 
                 match result {
                     Ok(()) => {

@@ -183,7 +183,7 @@ impl AppView {
             .select_repository(key.repository.clone());
         self.pull_request_inbox.set_mode(key.mode);
         self.pull_request_inbox.pagination = pagination;
-        self.tasks.cancel_pull_request_list_task();
+        self.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.pending_open_refresh = None;
 

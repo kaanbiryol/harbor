@@ -15,14 +15,17 @@ use super::{
         ADD_PULL_REQUEST_REVIEW_MUTATION, ADD_PULL_REQUEST_REVIEW_THREAD_MUTATION,
         ADD_PULL_REQUEST_REVIEW_THREAD_REPLY_MUTATION, ADD_REACTION_MUTATION,
         DELETE_REVIEW_COMMENT_MUTATION, REMOVE_REACTION_MUTATION, RESOLVE_REVIEW_THREAD_MUTATION,
-        REVIEW_THREAD_COMMENTS_QUERY, REVIEW_THREADS_QUERY, SUBMIT_PULL_REQUEST_REVIEW_MUTATION,
+        REVIEW_THREADS_QUERY, SUBMIT_PULL_REQUEST_REVIEW_MUTATION,
         UNRESOLVE_REVIEW_THREAD_MUTATION, UPDATE_REVIEW_COMMENT_MUTATION,
+        review_thread_comments_query,
     },
 };
 
-const REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE: usize = 8;
-// Every thread with a reply needs one extra request, since the first page carries only its
-// opening comment, so the budget has to cover a busy pull request.
+const REVIEW_THREAD_COMMENT_CONCURRENT_REQUESTS: usize = 8;
+const REVIEW_THREADS_PER_COMMENT_REQUEST: usize = 8;
+// Every thread with a reply needs another comment page, since the first page carries only its
+// opening comment. Threads share requests, and the budget counts requests, so it covers about
+// 500 threads with replies.
 pub(super) const REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT: usize = 64;
 pub(super) const REVIEW_THREAD_PAGE_LIMIT: usize = 20;
 // GitHub answers in about 3s for 100 threads but 1s for 5, so larger pages finish a big pull
@@ -115,7 +118,7 @@ where
         let (repository, number) = (&pull_request.repo, pull_request.number);
         let mut threads = Vec::new();
         let mut after = None;
-        let mut extra_comment_pages_loaded = 0;
+        let mut comment_requests_made = 0;
         let mut thread_pages_loaded = 0;
 
         loop {
@@ -145,7 +148,7 @@ where
             self.append_review_thread_comment_pages(
                 &mut threads,
                 page.comment_cursors,
-                &mut extra_comment_pages_loaded,
+                &mut comment_requests_made,
             )
             .await?;
 
@@ -166,37 +169,42 @@ where
         &self,
         threads: &mut [ReviewThread],
         cursors: Vec<dto::ReviewThreadCommentCursor>,
-        loaded_pages: &mut usize,
+        requests_made: &mut usize,
     ) -> Result<()> {
         let mut pending = VecDeque::from(cursors);
 
         while !pending.is_empty() {
             let remaining_budget =
-                REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT.saturating_sub(*loaded_pages);
+                REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT.saturating_sub(*requests_made);
             if remaining_budget == 0 {
                 tracing::warn!(
                     pending_comment_pages = pending.len(),
-                    loaded_comment_pages = *loaded_pages,
+                    comment_requests = *requests_made,
                     "stopped paginating review thread comments; rendering partial review threads"
                 );
                 return Ok(());
             }
 
+            let request_count = pending
+                .len()
+                .div_ceil(REVIEW_THREADS_PER_COMMENT_REQUEST)
+                .min(REVIEW_THREAD_COMMENT_CONCURRENT_REQUESTS)
+                .min(remaining_budget);
             let batch_size = pending
                 .len()
-                .min(REVIEW_THREAD_COMMENT_PAGE_BATCH_SIZE)
-                .min(remaining_budget);
+                .min(request_count * REVIEW_THREADS_PER_COMMENT_REQUEST);
             let batch = pending.drain(..batch_size).collect::<Vec<_>>();
-            *loaded_pages += batch.len();
+            *requests_made += request_count;
             let pages = join_all(
                 batch
-                    .iter()
-                    .map(|cursor| self.review_thread_comment_page(cursor)),
+                    .chunks(REVIEW_THREADS_PER_COMMENT_REQUEST)
+                    .map(|cursors| self.review_thread_comment_pages(cursors)),
             )
-            .await;
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?;
 
-            for (mut cursor, page) in batch.into_iter().zip(pages) {
-                let page = page?;
+            for (mut cursor, page) in batch.into_iter().zip(pages.into_iter().flatten()) {
                 let thread = threads
                     .iter_mut()
                     .find(|thread| thread.id == cursor.thread_id)
@@ -223,25 +231,46 @@ where
         Ok(())
     }
 
-    async fn review_thread_comment_page(
+    /// The next comment page of each thread in `cursors`, in the same order.
+    async fn review_thread_comment_pages(
         &self,
-        cursor: &dto::ReviewThreadCommentCursor,
-    ) -> Result<dto::ReviewThreadCommentsPage> {
-        let after = cursor.after.as_deref().ok_or_else(|| {
-            GitHubError::Mapping("review thread comments page was missing an end cursor".into())
-        })?;
-        let response = self
+        cursors: &[dto::ReviewThreadCommentCursor],
+    ) -> Result<Vec<dto::ReviewThreadCommentsPage>> {
+        let mut variables = Map::new();
+        variables.insert(
+            "commentPageSize".to_string(),
+            json!(REVIEW_THREAD_COMMENT_PAGE_SIZE),
+        );
+        for (index, cursor) in cursors.iter().enumerate() {
+            let after = cursor.after.as_deref().ok_or_else(|| {
+                GitHubError::Mapping("review thread comments page was missing an end cursor".into())
+            })?;
+            variables.insert(format!("thread{index}"), json!(cursor.thread_id));
+            variables.insert(format!("after{index}"), json!(after));
+        }
+        let mut response = self
             .transport
             .graphql(
-                REVIEW_THREAD_COMMENTS_QUERY,
-                json!({
-                    "threadId": cursor.thread_id,
-                    "after": after,
-                    "commentPageSize": REVIEW_THREAD_COMMENT_PAGE_SIZE,
-                }),
+                &review_thread_comments_query(cursors.len()),
+                Value::Object(variables),
             )
             .await?;
-        dto::review_thread_comments_page_from_graphql_value(response, cursor)
+
+        cursors
+            .iter()
+            .enumerate()
+            .map(|(index, cursor)| {
+                // Each alias holds what a query for that thread alone returns as its `node`.
+                let node = response
+                    .pointer_mut(&format!("/data/thread{index}"))
+                    .map(Value::take)
+                    .unwrap_or(Value::Null);
+                dto::review_thread_comments_page_from_graphql_value(
+                    json!({ "data": { "node": node } }),
+                    cursor,
+                )
+            })
+            .collect()
     }
 
     pub async fn create_pull_request_review_comment(

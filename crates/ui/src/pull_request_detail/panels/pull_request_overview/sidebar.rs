@@ -24,6 +24,7 @@ impl PullRequestDetailView {
             avatar_url: pr.author_avatar_url.clone(),
         };
         let reviewers = pull_request_reviewers(
+            &pr.author,
             &pr.requested_reviewers,
             self.selected.reviews.pull_request_reviews(),
         );

@@ -4,7 +4,7 @@ use gpui::TestAppContext;
 use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabilities};
 
 use crate::{
-    actions::{PullRequestAction, PullRequestMetadataField, WorkflowAction},
+    actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
     test_fixtures::{pull_request, pull_request_numbered, workflow_run},
     test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
 };
@@ -275,6 +275,30 @@ async fn workflow_action_reports_success_and_failure_from_service(cx: &mut TestA
         );
         assert!(reports.status().contains("dispatch failed"));
     });
+}
+
+#[gpui::test]
+async fn comment_refused_while_an_action_runs_keeps_its_text(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .action_runtime
+            .start_pull_request_action(PullRequestActionKind::Merge);
+        detail.overview_comment_input.update(cx, |input, cx| {
+            input.set_value("Looks ready to me.", window, cx);
+        });
+
+        detail.submit_overview_comment(window, cx);
+
+        assert_eq!(
+            detail.overview_comment_input.read(cx).value(),
+            "Looks ready to me."
+        );
+    });
+    assert!(api.mutations().is_empty());
 }
 
 #[gpui::test]

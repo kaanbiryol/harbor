@@ -101,9 +101,13 @@ impl PullRequestChangeEvent {
     }
 }
 
+/// What changed between two loads of a list of pull requests. Lists are windows (a page, a
+/// filter, the most recently updated), so a pull request entering one is new only when it was
+/// created after `previous_checked_at`. Without a previous check, nothing counts as new.
 pub fn detect_pull_request_changes(
     previous: &[PullRequest],
     current: &[PullRequest],
+    previous_checked_at: Option<DateTime<Utc>>,
 ) -> Vec<PullRequestChangeEvent> {
     let mut events = Vec::new();
     let previous_by_key = previous
@@ -115,14 +119,20 @@ pub fn detect_pull_request_changes(
         let Some(previous_pull_request) =
             previous_by_key.get(&(&current_pull_request.repo, current_pull_request.number))
         else {
-            events.push(event(
-                current_pull_request,
-                PullRequestChangeKind::NewPullRequest,
-                current_pull_request
-                    .updated_at
-                    .map(|time| time.to_rfc3339())
-                    .unwrap_or_else(|| current_pull_request.head_sha.clone()),
-            ));
+            let created_since_check = current_pull_request
+                .created_at
+                .zip(previous_checked_at)
+                .is_some_and(|(created_at, checked_at)| created_at > checked_at);
+            if created_since_check {
+                events.push(event(
+                    current_pull_request,
+                    PullRequestChangeKind::NewPullRequest,
+                    current_pull_request
+                        .updated_at
+                        .map(|time| time.to_rfc3339())
+                        .unwrap_or_else(|| current_pull_request.head_sha.clone()),
+                ));
+            }
             continue;
         };
 
@@ -137,27 +147,6 @@ pub fn detect_pull_request_changes(
         }
     }
 
-    events
-}
-
-/// The involved search is a window of recently updated pull requests, so an older pull request
-/// entering it is not new. Only ones created after the previous check count as new.
-pub fn detect_involved_pull_request_changes(
-    previous: &[PullRequest],
-    current: &[PullRequest],
-    previous_checked_at: DateTime<Utc>,
-) -> Vec<PullRequestChangeEvent> {
-    let mut events = detect_pull_request_changes(previous, current);
-    events.retain(|event| {
-        event.kind != PullRequestChangeKind::NewPullRequest
-            || current.iter().any(|pull_request| {
-                pull_request.repo == event.repo
-                    && pull_request.number == event.number
-                    && pull_request
-                        .created_at
-                        .is_some_and(|created_at| created_at > previous_checked_at)
-            })
-    });
     events
 }
 
@@ -328,7 +317,7 @@ mod tests {
             ..ChecksSummary::default()
         };
 
-        let changes = detect_pull_request_changes(&[previous], &[current]);
+        let changes = detect_pull_request_changes(&[previous], &[current], None);
 
         assert!(changes.iter().any(|change| {
             change.kind == PullRequestChangeKind::ChangesRequested && change.number == 7
@@ -354,7 +343,7 @@ mod tests {
         let mut current = previous.clone();
         current.review_decision = Some(ReviewDecision::Approved);
         current.updated_at = Some(time(2));
-        let events = detect_pull_request_changes(&[previous], &[current]);
+        let events = detect_pull_request_changes(&[previous], &[current], None);
         assert_eq!(events.len(), 1);
         assert!(
             events
@@ -373,7 +362,7 @@ mod tests {
         let mut current = previous.clone();
         current[1].head_sha = "def456".to_string();
 
-        let changes = detect_pull_request_changes(&previous, &current);
+        let changes = detect_pull_request_changes(&previous, &current, None);
 
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].number, 8);
@@ -387,10 +376,12 @@ mod tests {
         let mut other_repository = pull_request(7);
         other_repository.repo = RepoId::new("acme", "api");
         other_repository.head_sha = "def456".to_string();
+        other_repository.created_at = Some(time(6));
 
         let changes = detect_pull_request_changes(
             std::slice::from_ref(&previous),
             &[previous.clone(), other_repository],
+            Some(time(5)),
         );
 
         assert_eq!(changes.len(), 1);
@@ -399,17 +390,20 @@ mod tests {
     }
 
     #[test]
-    fn involved_changes_only_report_pull_requests_created_since_the_last_check() {
+    fn only_pull_requests_created_since_the_last_check_are_new() {
         let mut older = pull_request(7);
         older.created_at = Some(time(1));
         let mut created_since = pull_request(8);
         created_since.created_at = Some(time(6));
+        let current = [older, created_since];
 
-        let changes = detect_involved_pull_request_changes(&[], &[older, created_since], time(5));
+        let changes = detect_pull_request_changes(&[], &current, Some(time(5)));
 
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].number, 8);
         assert_eq!(changes[0].kind, PullRequestChangeKind::NewPullRequest);
+        // A list loaded for the first time sets the baseline.
+        assert!(detect_pull_request_changes(&[], &current, None).is_empty());
     }
 
     #[test]
@@ -436,7 +430,7 @@ mod tests {
         current.review_decision = Some(ReviewDecision::ChangesRequested);
         current.merge_state = None;
 
-        let keys = detect_pull_request_changes(&[previous], &[current])
+        let keys = detect_pull_request_changes(&[previous], &[current], None)
             .iter()
             .map(PullRequestChangeEvent::dedupe_key)
             .collect::<Vec<_>>();

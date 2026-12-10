@@ -180,6 +180,14 @@ impl PullRequestDetailView {
                 self.selected.detail.files_load.succeed();
                 self.set_status(format!("Loaded {count} changed files for PR #{number}"), cx);
             }
+            // A failed refresh keeps the files already shown.
+            Err(error) if !self.selected.detail.files().is_empty() => {
+                self.selected.detail.files_load.succeed();
+                self.set_status(
+                    format!("Failed to refresh changed files for PR #{number}: {error}"),
+                    cx,
+                );
+            }
             Err(error) => {
                 self.selected.detail.clear_diff_files();
                 self.selected

@@ -47,6 +47,9 @@ impl PullRequestDetailView {
         }
 
         if !self.selected_pull_request_matches(detail_key) {
+            // The composer now belongs to another pull request, so the comment is only
+            // reported, not restored.
+            self.report_error(message, cx);
             return;
         }
         // Reopen the composer so the user can retry without retyping the comment.
@@ -249,7 +252,7 @@ impl PullRequestDetailView {
                             composer,
                             line_selection,
                         },
-                        format!("Failed to submit review comment: {error}"),
+                        format!("Failed to submit review comment on PR #{number}: {error}"),
                         cx,
                     ),
                 }
@@ -260,9 +263,12 @@ impl PullRequestDetailView {
 }
 
 impl PullRequestDetailView {
+    /// Submits the viewer's pending review. `body` is text typed for this action, such as in
+    /// the approve dialog; without it the pending review's summary field is the body.
     pub(in crate::pull_request_detail) fn submit_pending_pull_request_review(
         &mut self,
         event: SubmitPullRequestReviewEvent,
+        body: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -282,13 +288,14 @@ impl PullRequestDetailView {
             return;
         };
 
-        let body = self
-            .review_state
-            .review_composer_state
-            .pending_review_body_input
-            .read(cx)
-            .value()
-            .to_string();
+        let body = body.unwrap_or_else(|| {
+            self.review_state
+                .review_composer_state
+                .pending_review_body_input
+                .read(cx)
+                .value()
+                .to_string()
+        });
         if event == SubmitPullRequestReviewEvent::Comment
             && pending_review.comment_count == 0
             && body.trim().is_empty()

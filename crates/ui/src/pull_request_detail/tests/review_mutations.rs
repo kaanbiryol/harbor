@@ -96,6 +96,7 @@ fn posted_thread(body: &str) -> ReviewThread {
     let range = comment_range();
     ReviewThread {
         comments_complete: true,
+        is_outdated: false,
         id: "thread-2".to_string(),
         path: range.path.clone(),
         range: Some(range.clone()),
@@ -528,6 +529,31 @@ async fn review_comment_shows_at_once_and_settles_after_refresh(cx: &mut TestApp
 }
 
 #[gpui::test]
+async fn review_comment_failing_after_the_selection_moved_is_reported(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    let reports = DetailReports::record(&view, cx);
+    api.push_create_pull_request_review_comment(Err(github_error("comment rejected")));
+    let mut next_pull_request = pull_request();
+    next_pull_request.number += 1;
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+        detail.show_pull_request(next_pull_request, cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        reports.errors(),
+        vec![
+            "Failed to submit review comment on PR #7: github transport failed: comment rejected"
+                .to_string()
+        ]
+    );
+}
+
+#[gpui::test]
 async fn failed_review_comment_is_removed_and_reopens_the_composer(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
@@ -698,6 +724,7 @@ fn submit_pending_review(
         set_text(&input, summary, window, cx);
         detail.submit_pending_pull_request_review(
             SubmitPullRequestReviewEvent::Comment,
+            None,
             window,
             cx,
         );
@@ -820,6 +847,60 @@ async fn approving_with_a_pending_review_submits_that_review(cx: &mut TestAppCon
         vec!["submit_pull_request_review(\"review-node\", Approve, None)"]
     );
     assert!(!called(&api, "approve_pull_request"));
+}
+
+#[gpui::test]
+async fn commit_diff_shows_no_threads_and_takes_no_line_comments(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![posted_thread("Looks off")]);
+
+    view.update(cx, |detail, cx| {
+        detail.selected.active_commit_sha = Some("commit-sha".to_string());
+        detail.start_review_line_selection(
+            ReviewLineTarget {
+                hunk_index: 0,
+                line_index: 2,
+                range: comment_range(),
+            },
+            cx,
+        );
+
+        assert!(detail.diff_review_threads().is_empty());
+        assert!(
+            detail
+                .review_state
+                .review_composer_state
+                .line_selection()
+                .is_none()
+        );
+    });
+}
+
+#[gpui::test]
+async fn approve_dialog_text_goes_with_the_pending_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Ok(()));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        detail.run_pull_request_action(
+            PullRequestAction::Approve {
+                body: Some("Ship it".to_string()),
+            },
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.mutations(),
+        vec!["submit_pull_request_review(\"review-node\", Approve, Some(\"Ship it\"))"]
+    );
 }
 
 fn mergeable_pull_request() -> harbor_domain::PullRequest {

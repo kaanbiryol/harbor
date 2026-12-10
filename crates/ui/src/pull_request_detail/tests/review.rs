@@ -6,7 +6,7 @@ use harbor_domain::{
 };
 
 use crate::{
-    pull_request_detail::{PullRequestDetailView, ReviewReactionAction, reviews::review_reaction},
+    pull_request_detail::{PullRequestDetailView, reviews::review_reaction},
     test_fixtures::{pull_request, review_thread, test_time},
     test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
 };
@@ -122,6 +122,34 @@ async fn refresh_review_data_keeps_threads_when_reviews_fail(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn failed_review_refresh_keeps_the_threads_already_shown(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    api.push_current_user(Ok("octocat".to_string()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(vec![thread.clone()]));
+    api.push_current_user(Ok("octocat".to_string()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Err(github_error("threads failed")));
+    let (view_entity, cx) = open_detail_view(cx, api);
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| detail.load_selected_review_data(cx));
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.reviews.review_threads(), &[thread]);
+        assert!(detail.selected.reviews.reviews_error().is_none());
+    });
+}
+
+#[gpui::test]
 async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);
@@ -173,7 +201,7 @@ async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mu
 }
 
 #[gpui::test]
-async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppContext) {
+async fn late_reaction_result_frees_reactions_on_the_next_selection(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);
     let comment_id = thread.comments[0].id.clone();
@@ -197,28 +225,17 @@ async fn late_reaction_result_leaves_the_next_selection_alone(cx: &mut TestAppCo
         detail.show_pull_request(next_pull_request, cx);
     });
     cx.run_until_parked();
-
-    view.update(cx, |detail, _| {
-        detail
-            .review_state
-            .start_review_reaction_action(ReviewReactionAction {
-                comment_id: "next-comment".into(),
-                content: ReactionContent::Heart,
-            });
+    view.read_with(cx, |detail, _| {
+        assert!(detail.review_state.reaction_action_running());
     });
+
     reaction_result
         .send(Ok(()))
         .expect("reaction request should still be waiting");
     cx.run_until_parked();
 
     view.read_with(cx, |detail, _| {
-        assert_eq!(
-            detail
-                .review_state
-                .review_reaction_action()
-                .map(|action| action.comment_id.as_str()),
-            Some("next-comment")
-        );
+        assert!(!detail.review_state.reaction_action_running());
     });
 }
 

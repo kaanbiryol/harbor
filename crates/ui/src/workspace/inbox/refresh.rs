@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, preferences::InboxSections};
 use harbor_github::{GitHubError, OpenPullRequestSections};
@@ -16,6 +17,8 @@ struct InboxRefreshContext {
     sections: InboxSections,
     tracks_sync: bool,
     previous_pull_requests: Vec<PullRequest>,
+    /// When the rows being replaced were loaded, which decides what counts as new.
+    previous_checked_at: Option<DateTime<Utc>>,
 }
 
 impl AppView {
@@ -38,6 +41,10 @@ impl AppView {
         let mode = key.mode();
         let tracks_sync = mode != PullRequestInboxMode::Open
             || sections == self.pull_request_inbox_layout().sections;
+        self.cancel_pull_request_list_task();
+        let previous_checked_at = self
+            .sync_runtime
+            .last_successful_fetch_at(mode.active_sync_target());
         self.pull_request_inbox.start_loading();
         if tracks_sync {
             self.mark_sync_attempt(mode.active_sync_target());
@@ -74,6 +81,7 @@ impl AppView {
                         sections,
                         tracks_sync,
                         previous_pull_requests,
+                        previous_checked_at,
                     },
                     refresh,
                     cx,
@@ -95,10 +103,14 @@ impl AppView {
             sections,
             tracks_sync,
             previous_pull_requests,
+            previous_checked_at,
         } = context;
         let repo = key.repository().clone();
         let mode = key.mode();
         if self.current_pull_request_inbox_key().as_ref() != Some(&key) {
+            if tracks_sync {
+                self.sync_runtime.mark_cancelled(mode.active_sync_target());
+            }
             return;
         }
 
@@ -117,6 +129,7 @@ impl AppView {
                 let events = detect_pull_request_changes(
                     &previous_pull_requests,
                     &self.pull_request_inbox.pull_requests,
+                    previous_checked_at,
                 );
                 self.handle_pull_request_change_events(events, cx);
             }
@@ -138,8 +151,11 @@ impl AppView {
             }) => {
                 let count = pull_requests.len();
                 let status = pull_request_inbox_loaded_status(&repo, mode, count, &page_info);
-                let change_events =
-                    detect_pull_request_changes(&previous_pull_requests, &pull_requests);
+                let change_events = detect_pull_request_changes(
+                    &previous_pull_requests,
+                    &pull_requests,
+                    previous_checked_at,
+                );
                 self.apply_loaded_pull_request_inbox(&key, pull_requests, page_info, cx);
                 if enrichment_error.is_none() {
                     self.account
@@ -206,6 +222,9 @@ impl AppView {
             .inbox_cache
             .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
         self.finish_inbox_refresh(selection.pull_request, reload_detail, cx);
+        if had_pending {
+            self.pull_request_inbox.set_visible(false);
+        }
         let info = self.pull_request_inbox.page_info();
         self.set_status(
             pull_request_inbox_loaded_status(
@@ -227,14 +246,16 @@ impl AppView {
         page_info: PullRequestInboxPageInfo,
         cx: &mut Context<Self>,
     ) {
-        let keep_previous = (self.pull_request_inbox.pagination.current_page() == 1
-            || self.is_pull_request_open())
-            && !self.has_active_pull_request_filters();
+        // An open pull request stays open whether or not the refreshed rows include it.
+        let keep_previous = self.is_pull_request_open()
+            || (self.pull_request_inbox.pagination.current_page() == 1
+                && !self.has_active_pull_request_filters());
 
         self.account.inbox_cache.clear_row_enrichment_attempts();
         self.pull_request_inbox
             .install_first_page(pull_requests, page_info.clone());
         let pending = self.take_pending_pull_request(key.repository());
+        let had_pending = pending.is_some();
         self.update_pull_request_inbox_count(key.clone(), &page_info);
 
         let selection = selection_after_refresh(SelectionCandidates {
@@ -245,6 +266,9 @@ impl AppView {
             first_row: self.pull_request_inbox.pull_requests.first(),
         });
         self.finish_inbox_refresh(selection.pull_request, selection.changed, cx);
+        if had_pending {
+            self.pull_request_inbox.set_visible(false);
+        }
     }
 
     /// Moves the selection to what a refresh left. `reload_detail` loads the selection

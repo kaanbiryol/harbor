@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use harbor_sync::{ActivityState, SyncDecision, SyncPolicy, SyncReason, SyncState, SyncTarget};
 
 pub(crate) struct SyncRuntimeState {
@@ -82,6 +82,18 @@ impl SyncRuntimeState {
             .entry(target)
             .or_default()
             .mark_failure(Utc::now());
+    }
+
+    pub(crate) fn last_successful_fetch_at(&self, target: SyncTarget) -> Option<DateTime<Utc>> {
+        self.sync_states
+            .get(&target)
+            .and_then(|state| state.last_successful_fetch_at)
+    }
+
+    pub(crate) fn mark_cancelled(&mut self, target: SyncTarget) {
+        if let Some(state) = self.sync_states.get_mut(&target) {
+            state.mark_cancelled();
+        }
     }
 
     pub(crate) fn mark_stale(&mut self, target: SyncTarget) {

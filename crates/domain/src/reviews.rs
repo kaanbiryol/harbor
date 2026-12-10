@@ -25,7 +25,6 @@ pub use reviewers::{PullRequestReviewer, ReviewerStatus, pull_request_reviewers}
 pub enum ReviewThreadState {
     Resolved,
     Unresolved,
-    Outdated,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -157,6 +156,10 @@ pub struct ReviewThread {
     pub path: String,
     pub range: Option<ReviewCommentRange>,
     pub state: ReviewThreadState,
+    /// The lines it was left on changed since, so it no longer anchors to the current diff.
+    /// It still counts as unresolved until someone resolves it.
+    #[serde(default)]
+    pub is_outdated: bool,
     pub comments: Vec<ReviewComment>,
     /// False when pagination stopped before all comments were loaded.
     #[serde(default)]

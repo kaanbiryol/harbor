@@ -19,7 +19,6 @@ pub(super) struct ReviewThreadHeaderState {
     pub(super) thread_state: ReviewThreadState,
     pub(super) active_reply: bool,
     pub(super) action_running: bool,
-    pub(super) can_toggle_resolution: bool,
     pub(super) view_entity: Entity<PullRequestDetailView>,
 }
 
@@ -29,7 +28,6 @@ pub(super) fn render_review_thread_header(state: ReviewThreadHeaderState) -> imp
         thread_state,
         active_reply,
         action_running,
-        can_toggle_resolution,
         view_entity,
     } = state;
     let is_resolved = thread_state == ReviewThreadState::Resolved;
@@ -67,7 +65,6 @@ pub(super) fn render_review_thread_header(state: ReviewThreadHeaderState) -> imp
             active_reply,
             is_resolved,
             action_running,
-            can_toggle_resolution,
             view_entity,
         }))
 }

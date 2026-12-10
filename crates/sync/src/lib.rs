@@ -7,10 +7,7 @@ mod pull_request_reviews;
 #[cfg(test)]
 mod test_support;
 
-pub use changes::{
-    PullRequestChangeEvent, PullRequestChangeKind, detect_involved_pull_request_changes,
-    detect_pull_request_changes,
-};
+pub use changes::{PullRequestChangeEvent, PullRequestChangeKind, detect_pull_request_changes};
 pub use inbox::{
     PULL_REQUEST_INBOX_PAGE_SIZE, PullRequestInboxMode, PullRequestInboxPageInfo,
     PullRequestInboxRefresh, PullRequestInboxRefreshRequest, append_pull_request_page,

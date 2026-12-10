@@ -143,6 +143,7 @@ mod tests {
                 state: harbor_domain::ReviewThreadState::Unresolved,
                 comments: Vec::new(),
                 comments_complete: true,
+                is_outdated: false,
             };
             store
                 .save_pull_request_reviews(

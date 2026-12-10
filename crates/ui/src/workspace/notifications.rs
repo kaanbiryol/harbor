@@ -10,7 +10,7 @@ pub(crate) use state::{InvolvedPullRequests, NotificationState};
 use chrono::Utc;
 use harbor_domain::{PullRequest, RepoId, notifications::NotificationThread};
 use harbor_sync::fetch_notification_inbox;
-use harbor_sync::{PullRequestChangeEvent, SyncTarget, detect_involved_pull_request_changes};
+use harbor_sync::{PullRequestChangeEvent, SyncTarget, detect_pull_request_changes};
 
 use std::cell::Cell;
 
@@ -275,10 +275,10 @@ impl AppView {
             .as_ref()
             .map(|involved| involved.pull_requests.as_slice())
             .unwrap_or_default();
-        let events = detect_involved_pull_request_changes(
+        let events = detect_pull_request_changes(
             &previous.pull_requests,
             current,
-            previous.checked_at,
+            Some(previous.checked_at),
         );
         self.handle_pull_request_change_events(events, cx);
     }
@@ -359,7 +359,7 @@ impl AppView {
         };
 
         cx.activate(true);
-        self.select_pull_request_value(pull_request, cx);
+        self.open_pull_request_value(pull_request, cx);
         if view_checks {
             self.select_panel_tab(PanelTab::Checks, cx);
         }

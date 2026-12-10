@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use futures::future::try_join;
+use futures::future::join;
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
     PullRequestRef, RepoId, preferences::InboxSections,
@@ -300,7 +300,7 @@ where
             "/repos/{}/{}/pulls/{number}/files",
             repository.owner, repository.name
         );
-        let (mut files, viewed_states) = try_join(
+        let (files, viewed_states) = join(
             self.rest_get_pages(
                 &path,
                 &[],
@@ -309,10 +309,20 @@ where
             ),
             self.list_pull_request_file_viewed_states(pull_request),
         )
-        .await?;
-        for file in &mut files {
-            if let Some(viewed_state) = viewed_states.get(&file.path) {
-                file.viewed_state = *viewed_state;
+        .await;
+        let mut files = files?;
+        // Viewed states come from GraphQL, which has its own rate limit and failures, and
+        // the diff is still worth showing without them.
+        match viewed_states {
+            Ok(viewed_states) => {
+                for file in &mut files {
+                    if let Some(viewed_state) = viewed_states.get(&file.path) {
+                        file.viewed_state = *viewed_state;
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "showing pull request files without their viewed states");
             }
         }
 
@@ -362,9 +372,11 @@ where
 
         loop {
             if pages_loaded >= PULL_REQUEST_FILE_PAGE_LIMIT {
-                return Err(GitHubError::RequestBudget(format!(
-                    "stopped loading pull request file viewed states after {PULL_REQUEST_FILE_PAGE_LIMIT} pages"
-                )));
+                tracing::warn!(
+                    pages_loaded,
+                    "stopped loading pull request file viewed states; later files show as unviewed"
+                );
+                break;
             }
             pages_loaded += 1;
 

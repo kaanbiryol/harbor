@@ -4,7 +4,6 @@ use harbor_domain::{
     CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestReview, ReviewThread,
     WorkflowRun,
 };
-use harbor_sync::SyncTarget;
 
 use crate::{
     async_updates::SessionUpdateExt,
@@ -31,7 +30,6 @@ impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn spawn_cached_selected_pull_request_detail_loader(
         &mut self,
         load: SelectedPullRequestLoad,
-        defer_review_load_until_cache: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(store) = self.cache_store() else {
@@ -82,17 +80,11 @@ impl PullRequestDetailView {
                                         %error,
                                         "failed to load cached pull request detail"
                                     );
-                                    if defer_review_load_until_cache {
-                                        view.selected.reviews.reset_reviews_load();
-                                        view.load_active_panel_data_if_needed(cx);
-                                        cx.notify();
-                                    }
                                     return None;
                                 }
                             };
                             view.apply_stored_pull_request_detail(
                                 cached,
-                                defer_review_load_until_cache,
                                 load.pull_request.number,
                                 cx,
                             )
@@ -115,18 +107,17 @@ impl PullRequestDetailView {
         );
     }
 
-    /// Fills the sections that have nothing loaded yet from the stored copy. Returns the
-    /// files it installed, which still need syntax highlighting.
+    /// Fills the sections that have nothing loaded yet from the stored copy, which stands in
+    /// until the network load replaces it: the store keeps no age, so it is never treated as
+    /// current. Returns the files it installed, which still need syntax highlighting.
     fn apply_stored_pull_request_detail(
         &mut self,
         cached: CachedSelectedPullRequestDetail,
-        defer_review_load_until_cache: bool,
         number: u64,
         cx: &mut Context<Self>,
     ) -> Option<Vec<DiffFile>> {
         let unfilled = self.selected.unfilled_sections();
         let mut applied_any = false;
-        let mut applied_review_data = false;
         let mut files_for_syntax = None;
 
         if let Some(metadata) = cached.metadata.filter(|_| unfilled.metadata) {
@@ -158,16 +149,8 @@ impl PullRequestDetailView {
         {
             self.replace_reviews_and_loaded_threads(reviews, comments, threads, cx);
             self.sync_diff_list_items(cx);
-            self.selected.reviews.apply_reviews_success();
-            self.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
             self.refresh_owned_file_filters(cx);
             applied_any = true;
-            applied_review_data = true;
-        }
-
-        if defer_review_load_until_cache && !applied_review_data {
-            self.selected.reviews.reset_reviews_load();
-            self.load_active_panel_data_if_needed(cx);
         }
 
         if applied_any {
@@ -217,7 +200,6 @@ mod tests {
                     check_runs: Some(vec![stored_check]),
                     ..Default::default()
                 },
-                false,
                 7,
                 cx,
             );
@@ -233,32 +215,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn deferred_review_load_starts_when_the_store_has_no_reviews(cx: &mut TestAppContext) {
-        let api = Arc::new(FakeGitHubApi::default());
-        let (view, cx) = open_detail_view(cx, api.clone());
-
-        view.update(cx, |detail, cx| {
-            detail.set_pull_request(Some(pull_request()));
-            detail.active_tab = PanelTab::Diff;
-            detail.selected.reviews.start_reviews_load();
-
-            detail.apply_stored_pull_request_detail(
-                CachedSelectedPullRequestDetail::default(),
-                true,
-                7,
-                cx,
-            );
-        });
-        cx.run_until_parked();
-
-        assert!(
-            api.calls()
-                .contains(&"list_pull_request_reviews".to_string())
-        );
-    }
-
-    #[gpui::test]
-    async fn stored_reviews_stand_in_for_the_deferred_review_load(cx: &mut TestAppContext) {
+    async fn stored_reviews_show_while_the_network_load_runs(cx: &mut TestAppContext) {
         let api = Arc::new(FakeGitHubApi::default());
         let (view, cx) = open_detail_view(cx, api.clone());
 
@@ -276,16 +233,12 @@ mod tests {
                     )),
                     ..Default::default()
                 },
-                true,
                 7,
                 cx,
             );
 
             assert_eq!(detail.selected.reviews.review_threads().len(), 1);
-            assert!(!detail.selected.reviews.reviews_loading());
+            assert!(detail.selected.reviews.reviews_loading());
         });
-        cx.run_until_parked();
-
-        assert!(api.calls().is_empty());
     }
 }

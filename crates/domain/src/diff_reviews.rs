@@ -19,6 +19,9 @@ impl ReviewThreadIndex {
     pub fn new(review_threads: &[ReviewThread]) -> Self {
         let mut index = Self::default();
         for (thread_index, thread) in review_threads.iter().enumerate() {
+            if thread.is_outdated {
+                continue;
+            }
             if let Some(range) = thread.range.as_ref() {
                 index.insert(
                     &range.path,
@@ -207,6 +210,24 @@ mod tests {
     }
 
     #[test]
+    fn outdated_threads_stay_off_the_current_diff() {
+        let file = test_file("src/lib.rs");
+        let thread = ReviewThread {
+            is_outdated: true,
+            ..review_thread("thread-1", "src/lib.rs", ReviewSide::Right, None, Some(2))
+        };
+
+        assert!(
+            matching_lines(
+                &file,
+                "@@ -1,2 +1,3 @@\n context\n+added\n unchanged\n",
+                &[thread]
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
     fn anchors_left_side_thread_to_removed_line() {
         let file = test_file("src/lib.rs");
         let thread = review_thread("thread-1", "src/lib.rs", ReviewSide::Left, None, Some(10));
@@ -292,6 +313,7 @@ mod tests {
     ) -> ReviewThread {
         ReviewThread {
             comments_complete: true,
+            is_outdated: false,
             id: id.to_string(),
             path: path.to_string(),
             range: None,

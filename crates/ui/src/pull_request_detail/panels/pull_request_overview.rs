@@ -130,7 +130,7 @@ impl PullRequestDetailView {
                             .find(|thread| thread.id == *id)
                             .map(|thread| {
                                 let expanded = overview_thread_expanded(
-                                    thread.state,
+                                    thread,
                                     view.overview_state.thread_expansion_override(&thread.id),
                                 );
                                 view.render_overview_thread_event(

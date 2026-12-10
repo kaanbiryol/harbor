@@ -1,15 +1,42 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{RepoId, ReviewThreadState, Workflow, WorkflowState};
+use harbor_domain::{CheckStatus, RepoId, ReviewThreadState, Workflow, WorkflowState};
 use harbor_github::WorkflowRunPage;
+use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
     pull_request_detail::DetailContext,
-    test_fixtures::{patched_diff_file, pull_request, review_thread, test_time, workflow_run},
-    test_support::{FakeGitHubApi, assert_calls_unordered, open_detail_view},
+    test_fixtures::{
+        check_run, patched_diff_file, pull_request, review_thread, test_time, workflow_run,
+    },
+    test_support::{FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view},
 };
+
+#[gpui::test]
+async fn failed_checks_refresh_keeps_the_checks_already_shown(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let check = check_run(CheckStatus::Completed, None);
+    api.push_check_runs(Ok(vec![check.clone()]));
+    api.push_check_runs(Err(github_error("checks failed")));
+    let (view_entity, cx) = open_detail_view(cx, api);
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.select_panel_tab(PanelTab::Checks, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| {
+        detail.run_scheduled_panel_sync(SyncTarget::SelectedPullRequestChecks, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.detail.check_runs(), [check]);
+        assert!(detail.selected.detail.checks_load.error().is_none());
+    });
+}
 
 #[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {

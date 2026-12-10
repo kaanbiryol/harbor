@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{GitHubError, Result};
 
-use super::{GitHubRequestKind, RequestCoordinator};
+use super::{GitHubRequestKind, RequestCoordinator, is_cancelled_error};
 
 #[derive(Default)]
 pub(super) struct InFlightJsonRequest {
@@ -48,7 +48,12 @@ impl RequestCoordinator {
         run: impl FnOnce() -> Result<Value>,
     ) -> Result<Value> {
         match self.json_dedupe_role(kind, read_key) {
-            JsonDedupeRole::Follower(in_flight) => in_flight.wait(),
+            JsonDedupeRole::Follower(in_flight) => match in_flight.wait() {
+                // The leader's caller went away before it got a slot, but this one still wants
+                // the result.
+                Err(error) if is_cancelled_error(&error) => run(),
+                result => result,
+            },
             JsonDedupeRole::Leader(in_flight, read_key) => {
                 let mut leader = DedupeLeader {
                     coordinator: self,
@@ -145,6 +150,7 @@ mod tests {
 
     use serde_json::json;
 
+    use super::super::cancelled_error;
     use super::*;
 
     const READ_KEY: &str = "repos/octo/harbor/pulls";
@@ -218,6 +224,30 @@ mod tests {
         assert!(leader.join().is_err());
         let follower_result = follower.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(matches!(follower_result, Err(GitHubError::Transport(_))));
+        assert!(!has_in_flight_reads(&coordinator));
+    }
+
+    #[test]
+    fn followers_of_a_cancelled_leader_run_their_own_request() {
+        let coordinator = Arc::new(RequestCoordinator::default());
+        let (release, leader) = spawn_blocked_leader(&coordinator, || Err(cancelled_error()));
+        let follower = thread::spawn({
+            let coordinator = coordinator.clone();
+            move || {
+                coordinator.run_deduped_json(
+                    GitHubRequestKind::Read,
+                    Some(READ_KEY.to_string()),
+                    || Ok(json!({ "id": 2 })),
+                )
+            }
+        });
+        // Lets the follower find the leader in flight before the leader gives up.
+        thread::sleep(Duration::from_millis(50));
+
+        release.send(()).unwrap();
+
+        assert!(is_cancelled_error(&leader.join().unwrap().unwrap_err()));
+        assert_eq!(follower.join().unwrap().unwrap(), json!({ "id": 2 }));
         assert!(!has_in_flight_reads(&coordinator));
     }
 

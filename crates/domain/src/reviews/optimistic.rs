@@ -34,6 +34,9 @@ pub fn viewer_pending_review<'a>(
     })
 }
 
+/// The viewer's pending review after loading `reviews`. A review the view already tracks
+/// survives a list that does not include it yet, since GitHub can list a review it just
+/// started late, but not a list that shows it submitted.
 pub fn pending_review_from_reviews(
     reviews: &[PullRequestReview],
     current_user_login: Option<&str>,
@@ -54,7 +57,15 @@ pub fn pending_review_from_reviews(
                 comment_count,
             })
         })
-        .or_else(|| existing_pending_review.cloned())
+        .or_else(|| {
+            existing_pending_review
+                .filter(|pending_review| {
+                    !reviews.iter().any(|review| {
+                        review.node_id.as_deref() == Some(pending_review.node_id.as_str())
+                    })
+                })
+                .cloned()
+        })
 }
 
 pub fn apply_review_thread_state_overrides(
@@ -275,6 +286,34 @@ mod tests {
                 .expect("pending review should be detected");
 
         assert_eq!(pending_review.comment_count, 2);
+    }
+
+    #[test]
+    fn pending_review_survives_a_list_that_does_not_show_it_yet() {
+        let existing = PendingReviewSession {
+            node_id: "review-node".to_string(),
+            comment_count: 2,
+        };
+
+        assert_eq!(
+            pending_review_from_reviews(&[], Some("alex"), Some(&existing), None),
+            Some(existing)
+        );
+    }
+
+    #[test]
+    fn pending_review_submitted_elsewhere_is_dropped() {
+        let mut submitted = pending_review("review-rest", "review-node", "alex");
+        submitted.state = PullRequestReviewState::Commented;
+        let existing = PendingReviewSession {
+            node_id: "review-node".to_string(),
+            comment_count: 2,
+        };
+
+        assert_eq!(
+            pending_review_from_reviews(&[submitted], Some("alex"), Some(&existing), None),
+            None
+        );
     }
 
     #[test]
@@ -502,6 +541,7 @@ mod tests {
     ) -> ReviewThread {
         ReviewThread {
             comments_complete: true,
+            is_outdated: false,
             id: thread_id.to_string(),
             path: range.path.clone(),
             range: Some(range.clone()),

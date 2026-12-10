@@ -217,8 +217,10 @@ impl PullRequestDetailView {
                             );
                         }
 
-                        let message = format!("Failed to post reply: {error}");
-                        if is_still_selected {
+                        let message = format!("Failed to post reply on PR #{number}: {error}");
+                        if !is_still_selected {
+                            view.report_error(message, cx);
+                        } else {
                             if view
                                 .review_state
                                 .review_composer_state

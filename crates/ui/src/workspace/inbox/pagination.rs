@@ -128,6 +128,7 @@ impl AppView {
                 loading_page += 1;
             }
         });
+        self.cancel_pull_request_list_task();
         self.tasks.set_pull_request_list_task(task);
     }
 
@@ -302,6 +303,7 @@ impl AppView {
                 },
             );
         });
+        self.cancel_pull_request_list_task();
         self.tasks.set_pull_request_list_task(task);
     }
 

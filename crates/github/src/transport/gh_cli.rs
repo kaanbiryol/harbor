@@ -10,9 +10,10 @@ use crate::{
 };
 
 use super::{
-    coordinator::{GitHubRequest, GitHubRequestKind, RequestCoordinator},
-    errors::{map_gh_auth_status_failure, map_spawn_error},
-    gh_command::gh_command,
+    coordinator::{
+        GitHubRequest, GitHubRequestKind, REQUEST_TIMEOUT, RequestCoordinator, run_gh_command,
+    },
+    errors::map_gh_auth_status_failure,
     graphql_field_arg, graphql_read_key, rest_get_read_key,
 };
 
@@ -38,10 +39,11 @@ impl Default for GhCliTransport {
 impl GhCliTransport {
     pub async fn preflight(&self) -> Result<()> {
         smol::unblock(|| {
-            let output = gh_command()
-                .args(["auth", "status"])
-                .output()
-                .map_err(map_spawn_error)?;
+            let output = run_gh_command(
+                vec!["auth".to_string(), "status".to_string()],
+                None,
+                REQUEST_TIMEOUT,
+            )?;
 
             if output.status.success() {
                 Ok(())
