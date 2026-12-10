@@ -502,6 +502,43 @@ async fn failed_approval_reopens_its_dialog_with_its_text(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+async fn reopened_approval_dialog_keeps_the_head_it_approved(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_approve_pull_request(Err(github_error("approval failed")));
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+        detail
+            .review_action_comment
+            .input
+            .update(cx, |input, cx| input.set_value("Looks good", window, cx));
+        detail.submit_review_action_comment_dialog(window, cx);
+        let mut pushed = pull_request();
+        pushed.head_sha = "new-head".to_string();
+        detail.set_pull_request(Some(pushed));
+    });
+    cx.run_until_parked();
+    view.update_in(cx, |detail, window, cx| {
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|error| error.contains("new commits"))
+    );
+    assert_eq!(
+        api.mutations(),
+        vec!["approve_pull_request(7, \"abc123\", Some(\"Looks good\"))"]
+    );
+}
+
+#[gpui::test]
 async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_create_pull_request_comment(Ok(()));

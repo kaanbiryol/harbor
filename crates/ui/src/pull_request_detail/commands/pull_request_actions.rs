@@ -16,7 +16,9 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
+    pull_request_detail::{
+        PullRequestDetailCacheKey, PullRequestDetailView, ReviewActionCommentTarget,
+    },
 };
 
 impl PullRequestDetailView {
@@ -276,45 +278,54 @@ impl PullRequestDetailView {
             }
             PullRequestActionRequest::Approve {
                 pull_request,
+                head_sha,
                 body: Some(body),
-                ..
             } => self.reopen_review_action_comment_dialog(
                 ReviewActionCommentTarget::Approve,
-                pull_request,
+                PullRequestDetailCacheKey::new(pull_request.clone(), head_sha.clone()),
                 body.clone(),
                 window,
                 cx,
             ),
-            // The shortcut sends the default body; only typed text came from the dialog.
+            // The shortcut sends the default body; only typed text came from the dialog. A change
+            // request names no head, so the open one serves.
             PullRequestActionRequest::RequestChanges { pull_request, body }
                 if body != DEFAULT_REQUEST_CHANGES_BODY =>
             {
-                self.reopen_review_action_comment_dialog(
-                    ReviewActionCommentTarget::RequestChanges,
-                    pull_request,
-                    body.clone(),
-                    window,
-                    cx,
-                );
+                if let Some(opened_for) = self
+                    .selected_pull_request_detail_key()
+                    .filter(|key| key.pull_request() == pull_request)
+                {
+                    self.reopen_review_action_comment_dialog(
+                        ReviewActionCommentTarget::RequestChanges,
+                        opened_for,
+                        body.clone(),
+                        window,
+                        cx,
+                    );
+                }
             }
             _ => {}
         }
     }
 
-    /// Reopens the review dialog with text that failed to post, while its pull request is open
-    /// and no other dialog or popover took its place.
+    /// Reopens the review dialog with text that failed to post, for the pull request and head
+    /// it named, while that pull request is open and the detail view shows no overlay or
+    /// review dialog.
     pub(in crate::pull_request_detail) fn reopen_review_action_comment_dialog(
         &mut self,
         target: ReviewActionCommentTarget,
-        pull_request: &PullRequestRef,
+        opened_for: PullRequestDetailCacheKey,
         body: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.has_transient_ui() || !self.is_open_pull_request(pull_request) {
+        if self.has_transient_ui() || !self.is_open_pull_request(opened_for.pull_request()) {
             return;
         }
         self.open_review_action_comment_dialog(target, window, cx);
+        // A retry over commits pushed meanwhile then asks first, as the failed approval would.
+        self.review_action_comment.pull_request = Some(opened_for);
         self.review_action_comment
             .input
             .update(cx, |input, cx| input.set_value(body, window, cx));
@@ -410,10 +421,7 @@ impl PullRequestDetailView {
             return;
         };
         let number = opened_for.pull_request().number;
-        if !self
-            .selected_pull_request()
-            .is_some_and(|pull_request| pull_request.reference() == *opened_for.pull_request())
-        {
+        if !self.is_open_pull_request(opened_for.pull_request()) {
             self.review_action_comment.target = None;
             window.close_dialog(cx);
             self.report_error(

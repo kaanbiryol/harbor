@@ -288,7 +288,8 @@ impl PullRequestDetailView {
             return;
         };
 
-        let body_from_dialog = body.is_some();
+        // Text passed in came from the review dialog, which reopens with it on failure.
+        let dialog_text = body.clone();
         let body = body.unwrap_or_else(|| {
             self.review_state
                 .review_composer_state
@@ -305,8 +306,6 @@ impl PullRequestDetailView {
             return;
         }
 
-        // Text passed in came from the review dialog, which reopens with it on failure.
-        let dialog_text = body_from_dialog.then(|| body.clone());
         let body = match event {
             SubmitPullRequestReviewEvent::RequestChanges if body.trim().is_empty() => {
                 Some(DEFAULT_REQUEST_CHANGES_BODY.to_string())
@@ -382,7 +381,7 @@ impl PullRequestDetailView {
                         if let (Some(target), Some(text)) = (target, dialog_text) {
                             view.reopen_review_action_comment_dialog(
                                 target,
-                                &pr.reference(),
+                                detail_key.clone(),
                                 text,
                                 window,
                                 cx,
