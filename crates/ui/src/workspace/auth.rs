@@ -60,8 +60,6 @@ impl AppView {
             )
     }
 
-    /// Shows a failed sign-in where it was started. A failed switch in settings leaves the
-    /// current session alone.
     /// The gate's sign-in commands stay in the command palette, but a failure there would sign
     /// out the current session. Switching methods while signed in goes through Settings.
     pub(super) fn refuse_gate_sign_in_while_signed_in(&mut self, cx: &mut Context<Self>) -> bool {
@@ -75,6 +73,8 @@ impl AppView {
         signed_in
     }
 
+    /// Shows a failed sign-in where it was started. A failed switch in settings leaves the
+    /// current session alone.
     pub(super) fn fail_github_sign_in(
         &mut self,
         surface: SignInSurface,

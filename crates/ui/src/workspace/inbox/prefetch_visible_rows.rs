@@ -125,27 +125,8 @@ impl AppView {
             if !requested_keys.contains(&row_key) {
                 continue;
             }
-            let Some(enrichment) = enrichments_by_node_id.remove(&pull_request.node_id) else {
-                continue;
-            };
-
-            if pull_request.review_decision != enrichment.review_decision {
-                pull_request.review_decision = enrichment.review_decision;
-                changed = true;
-            }
-            if let Some(merge_state) = enrichment.merge_state
-                && pull_request.merge_state != Some(merge_state)
-            {
-                pull_request.merge_state = Some(merge_state);
-                changed = true;
-            }
-            if pull_request.checks_summary != enrichment.checks_summary {
-                pull_request.checks_summary = enrichment.checks_summary;
-                changed = true;
-            }
-            if pull_request.merge_capabilities != enrichment.merge_capabilities {
-                pull_request.merge_capabilities = enrichment.merge_capabilities;
-                changed = true;
+            if let Some(enrichment) = enrichments_by_node_id.remove(&pull_request.node_id) {
+                changed |= pull_request.apply_enrichment(enrichment);
             }
         }
 

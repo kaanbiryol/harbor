@@ -53,14 +53,9 @@ pub(super) fn apply_pull_request_enrichments(
         .collect::<HashMap<_, _>>();
 
     for pull_request in pull_requests {
-        let Some(enrichment) = enrichments_by_node_id.remove(&pull_request.node_id) else {
-            continue;
-        };
-
-        pull_request.review_decision = enrichment.review_decision;
-        pull_request.merge_state = enrichment.merge_state;
-        pull_request.checks_summary = enrichment.checks_summary;
-        pull_request.merge_capabilities = enrichment.merge_capabilities;
+        if let Some(enrichment) = enrichments_by_node_id.remove(&pull_request.node_id) {
+            pull_request.apply_enrichment(enrichment);
+        }
     }
 }
 
@@ -152,5 +147,25 @@ mod tests {
             pull_requests[1].merge_capabilities.queue_state,
             MergeQueueState::Queued
         );
+    }
+
+    #[test]
+    fn enrichment_without_a_merge_state_keeps_the_known_one() {
+        let mut pull_requests = vec![pull_request(7)];
+        pull_requests[0].node_id = "node-7".to_string();
+        pull_requests[0].merge_state = Some(MergeState::Clean);
+
+        apply_pull_request_enrichments(
+            &mut pull_requests,
+            vec![PullRequestEnrichment {
+                node_id: "node-7".to_string(),
+                review_decision: None,
+                merge_state: None,
+                checks_summary: ChecksSummary::default(),
+                merge_capabilities: PullRequestMergeCapabilities::default(),
+            }],
+        );
+
+        assert_eq!(pull_requests[0].merge_state, Some(MergeState::Clean));
     }
 }

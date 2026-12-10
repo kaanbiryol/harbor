@@ -301,6 +301,25 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn inbox_reload_frees_the_dropped_pull_request_sync(cx: &mut TestAppContext) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = init_workspace_with_inbox(cx, api, vec![pull_request()]);
+
+        view.update(cx, |view, cx| {
+            view.mark_sync_attempt(METADATA);
+            view.update_detail(cx, |detail, cx| detail.reset_for_inbox_reload(cx));
+        });
+        cx.run_until_parked();
+
+        view.read_with(cx, |view, _| {
+            assert_ne!(
+                view.sync_decision(METADATA, SyncReason::Scheduled),
+                SyncDecision::SkipInFlight
+            );
+        });
+    }
+
+    #[gpui::test]
     async fn failed_scheduled_sync_backs_off_instead_of_retrying(cx: &mut TestAppContext) {
         let api = Arc::new(FakeGitHubApi::default());
         api.push_pull_request_detail(Err(github_error("server error")));

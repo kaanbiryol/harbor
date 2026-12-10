@@ -22,6 +22,8 @@ impl PullRequestDetailView {
 
     /// Drops loaded detail and errors while the inbox reloads from scratch.
     pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
+        // The cancelled loads would otherwise stay marked in flight and stop their syncs.
+        cx.emit(PullRequestDetailEvent::SelectionReset);
         self.tasks.cancel_selected_pull_request_tasks();
         self.clear_detail_loaded_state();
         self.selected.reviews = Default::default();

@@ -189,6 +189,22 @@ impl PullRequest {
     pub fn reference(&self) -> PullRequestRef {
         self.repo.pull_request(self.number)
     }
+
+    /// Applies the review and merge fields loaded after the row. Returns whether any changed.
+    /// GitHub leaves the merge state out while it is still computing it, so the last known
+    /// one stays.
+    pub fn apply_enrichment(&mut self, enrichment: PullRequestEnrichment) -> bool {
+        let merge_state = enrichment.merge_state.or(self.merge_state);
+        let changed = self.review_decision != enrichment.review_decision
+            || self.merge_state != merge_state
+            || self.checks_summary != enrichment.checks_summary
+            || self.merge_capabilities != enrichment.merge_capabilities;
+        self.review_decision = enrichment.review_decision;
+        self.merge_state = merge_state;
+        self.checks_summary = enrichment.checks_summary;
+        self.merge_capabilities = enrichment.merge_capabilities;
+        changed
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
