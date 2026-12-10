@@ -218,20 +218,24 @@ impl PullRequestDetailView {
                         }
 
                         let message = format!("Failed to post reply on PR #{number}: {error}");
-                        if !is_still_selected {
-                            view.report_error(message, cx);
-                        } else {
-                            if view
-                                .review_state
+                        // The reply names its thread, so it reopens with its draft whatever is
+                        // shown now.
+                        if view
+                            .review_state
+                            .review_composer_state
+                            .active_thread_reply()
+                            .is_none()
+                        {
+                            view.review_state
                                 .review_composer_state
-                                .active_thread_reply()
-                                .is_none()
-                            {
-                                view.review_state
-                                    .review_composer_state
-                                    .open_thread_reply(thread_id.clone());
-                            }
+                                .open_thread_reply(thread_id.clone());
+                        }
+                        if is_still_selected {
                             view.reject_review_thread_reply(thread_id, message, cx);
+                        } else {
+                            view.review_state
+                                .set_review_thread_reply_error(thread_id, message.clone());
+                            view.report_error(message, cx);
                         }
                     }
                 }

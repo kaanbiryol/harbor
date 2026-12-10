@@ -1,12 +1,17 @@
 //! Every way the detail view drops state, from the narrowest to the widest:
 //!
-//! 1. `clear_detail_loaded_state` marks every section as not loaded, so it loads again.
-//! 2. `reset_for_inbox_reload` also drops reviews, changed-file state and overview content,
-//!    but keeps the reader's place: active commit, diff position, scrolls and the log panel.
-//! 3. `reset_selection_scoped_state` drops everything scoped to the selected pull request.
-//! 4. `clear_selected_pull_request_detail_state` also drops overview content and scrolls.
-//! 5. `clear` also drops the pull request itself.
-//! 6. `clear_account_content` also drops everything loaded for the signed-in account.
+//! 1. `reset_for_inbox_reload` drops loaded detail, reviews, changed-file state and overview
+//!    content, but keeps the reader's place: active commit, diff position, scrolls and the log
+//!    panel.
+//! 2. `reset_selection_scoped_state` drops everything scoped to the selected pull request.
+//! 3. `clear_selected_pull_request_detail_state` also drops overview content and scrolls.
+//! 4. `clear` also drops the pull request itself.
+//! 5. `clear_account_content` also drops everything loaded for the signed-in account.
+//!
+//! Drafts that name what they edit survive rungs 1-4: the description edit (its pull request),
+//! a thread reply or comment edit (its thread or comment) and the review dialog (its pull
+//! request and head). They show only next to what they name, and their request results match
+//! by that name rather than by `is_still_selected`. Only `clear_account_content` drops them.
 
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
@@ -14,18 +19,13 @@ use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, view::
 use crate::actions::PanelTab;
 
 impl PullRequestDetailView {
-    pub(crate) fn clear_detail_loaded_state(&mut self) {
-        self.selected.detail.reset_for_selection();
-        self.close_overlay(DetailOverlay::Stack);
-        self.selected.reviews.reset_reviews_load();
-    }
-
     /// Drops loaded detail and errors while the inbox reloads from scratch.
     pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
         // The cancelled loads would otherwise stay marked in flight and stop their syncs.
         cx.emit(PullRequestDetailEvent::SelectionReset);
         self.tasks.cancel_selected_pull_request_tasks();
-        self.clear_detail_loaded_state();
+        self.selected.detail.reset_for_selection();
+        self.close_overlay(DetailOverlay::Stack);
         self.selected.reviews = Default::default();
         self.selected.changed_files.reset();
         self.overview_state.clear_content();

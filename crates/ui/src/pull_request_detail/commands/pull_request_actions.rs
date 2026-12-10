@@ -16,9 +16,7 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    pull_request_detail::{
-        PullRequestDetailCacheKey, PullRequestDetailView, ReviewActionCommentTarget,
-    },
+    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
 };
 
 impl PullRequestDetailView {
@@ -297,11 +295,13 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(pull_request) = self.selected_pull_request_detail_key() else {
+            self.report_error("Select a pull request before reviewing".to_string(), cx);
+            return;
+        };
         self.close_transient_ui(cx);
         self.review_action_comment.target = Some(target);
-        self.review_action_comment.pull_request = self
-            .selected_pull_request()
-            .map(PullRequestDetailCacheKey::for_pull_request);
+        self.review_action_comment.pull_request = Some(pull_request);
         self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.set_placeholder(target.placeholder(), window, cx);
@@ -350,9 +350,7 @@ impl PullRequestDetailView {
         if target == ReviewActionCommentTarget::Approve
             && !self.selected_pull_request_matches(&opened_for)
         {
-            self.review_action_comment.pull_request = self
-                .selected_pull_request()
-                .map(PullRequestDetailCacheKey::for_pull_request);
+            self.review_action_comment.pull_request = self.selected_pull_request_detail_key();
             self.report_error(
                 format!(
                     "Did not approve: PR #{number} has new commits since you opened this dialog. Approve again to approve them."

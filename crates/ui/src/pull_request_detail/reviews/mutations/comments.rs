@@ -151,29 +151,27 @@ impl PullRequestDetailView {
                 match result {
                     Ok(()) => {
                         view.set_status(format!("Updated review comment on PR #{number}"), cx);
-                        if is_still_selected {
-                            if let Some(comment) =
+                        if is_still_selected
+                            && let Some(comment) =
                                 view.selected.reviews.review_comment_mut(&comment_id)
-                            {
-                                comment.body = body;
-                            }
-                            // The reader may have opened another composer while this saved.
-                            if view
-                                .review_state
-                                .review_composer_state
-                                .take_active_comment_edit_if(|active_id| active_id == comment_id)
-                                .is_some()
-                            {
-                                view.review_state.clear_review_comment_edit_error();
-                            }
+                        {
+                            comment.body = body;
+                        }
+                        // The editor names its comment, so it closes whatever is shown now,
+                        // unless the reader opened another composer while this saved.
+                        if view
+                            .review_state
+                            .review_composer_state
+                            .take_active_comment_edit_if(|active_id| active_id == comment_id)
+                            .is_some()
+                        {
+                            view.review_state.clear_review_comment_edit_error();
                         }
                     }
                     Err(error) => {
                         let message = format!("Failed to update review comment: {error}");
-                        if is_still_selected {
-                            view.review_state
-                                .set_review_comment_edit_error(comment_id, message.clone());
-                        }
+                        view.review_state
+                            .set_review_comment_edit_error(comment_id, message.clone());
                         view.set_status(message, cx);
                     }
                 }

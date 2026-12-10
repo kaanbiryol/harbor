@@ -34,10 +34,6 @@ pub(crate) struct ReviewData {
 }
 
 impl ReviewData {
-    pub(crate) fn reset_reviews_load(&mut self) {
-        self.reviews_load.reset();
-    }
-
     pub(crate) fn pull_request_reviews(&self) -> &[PullRequestReview] {
         self.pull_request_reviews.as_slice()
     }
