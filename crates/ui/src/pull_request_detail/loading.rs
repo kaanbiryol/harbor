@@ -4,7 +4,7 @@ mod commit_loaders;
 mod content_loaders;
 
 use gpui::Context;
-use harbor_domain::{MergeState, PullRequest, PullRequestRef};
+use harbor_domain::{PullRequest, PullRequestRef};
 use harbor_sync::SyncTarget;
 
 use crate::{
@@ -80,18 +80,7 @@ impl PullRequestDetailView {
         let description_changed = detail.body != selected.body;
         let detail_key = PullRequestDetailCacheKey::for_pull_request(selected);
 
-        if detail.head_sha == selected.head_sha {
-            if detail.review_decision.is_none() {
-                detail.review_decision = selected.review_decision;
-            }
-            detail.merge_state = MergeState::latest_known(detail.merge_state, selected.merge_state);
-            detail.checks_summary = selected.checks_summary;
-            detail.merge_capabilities = selected.merge_capabilities;
-            detail.unresolved_threads = selected.unresolved_threads;
-        }
-        if detail.created_at.is_none() {
-            detail.created_at = selected.created_at;
-        }
+        detail.keep_row_fields_from(selected);
 
         self.update_selected_pull_request(PullRequestPatch::Replace(Box::new(detail.clone())), cx);
         if description_changed {

@@ -246,7 +246,6 @@ impl PullRequestDetailView {
             }
             None => None,
         };
-        let has_warnings = review_error.is_some();
         // A part that failed keeps what is already shown for it; the load still reports
         // the failure.
         match refresh.comments {
@@ -299,7 +298,7 @@ impl PullRequestDetailView {
         let number = target.pull_request.number;
         let status = match (reviews_loaded, thread_count) {
             (true, Some(thread_count)) => {
-                mode.loaded_review_data_status(number, thread_count, has_warnings)
+                mode.loaded_review_data_status(number, thread_count, review_error.is_some())
             }
             (false, Some(thread_count)) => mode.loaded_threads_only_status(number, thread_count),
             (true, None) => mode.loaded_reviews_only_status(number),

@@ -150,6 +150,28 @@ async fn failed_review_refresh_keeps_the_threads_already_shown(cx: &mut TestAppC
 }
 
 #[gpui::test]
+async fn failed_comments_load_reports_warnings(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Err(github_error("comments failed")));
+    api.push_review_threads(Ok(Vec::new()));
+    let (view, cx) = open_detail_view(cx, api);
+    let reports = DetailReports::record(&view, cx);
+    view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        reports.status().contains("warnings"),
+        "{}",
+        reports.status()
+    );
+}
+
+#[gpui::test]
 async fn partial_refresh_keeps_a_resolve_github_has_not_shown_yet(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);

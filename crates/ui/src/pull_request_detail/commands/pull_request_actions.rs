@@ -220,6 +220,12 @@ impl PullRequestDetailView {
                         {
                             view.reload_after_review(cx);
                         }
+                        // A merged pull request leaves the open inbox, so only its own reload
+                        // shows it merged.
+                        PullRequestActionRequest::Merge { .. } if is_still_selected => {
+                            view.refresh_selected_pull_request_metadata_only(cx);
+                            view.reload_pull_request_inbox(cx);
+                        }
                         _ => view.reload_pull_request_inbox(cx),
                     }
                     view.set_status(status, cx);

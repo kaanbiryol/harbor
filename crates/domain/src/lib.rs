@@ -201,6 +201,25 @@ impl PullRequest {
         self.repo.pull_request(self.number)
     }
 
+    /// REST responses leave out the review, merge, checks and thread fields that GraphQL rows
+    /// carry. A response for the same head keeps them from the copy already known.
+    pub fn keep_row_fields_from(&mut self, known: &PullRequest) {
+        if self.created_at.is_none() {
+            self.created_at = known.created_at;
+        }
+        if self.head_sha != known.head_sha {
+            return;
+        }
+        if self.node_id.is_empty() {
+            self.node_id = known.node_id.clone();
+        }
+        self.review_decision = self.review_decision.or(known.review_decision);
+        self.merge_state = MergeState::latest_known(self.merge_state, known.merge_state);
+        self.checks_summary = known.checks_summary;
+        self.merge_capabilities = known.merge_capabilities;
+        self.unresolved_threads = known.unresolved_threads;
+    }
+
     /// Inbox rows leave out the description, review requests and thread count, which only
     /// the detail load fetches. A refreshed row of the open pull request takes them from it.
     pub fn fill_detail_fields_from(&mut self, detail: PullRequest) {
@@ -245,7 +264,35 @@ pub struct PullRequestComment {
 
 #[cfg(test)]
 mod tests {
-    use super::short_commit_sha;
+    use super::{
+        MergeState, ReviewDecision, short_commit_sha, test_fixtures::pull_request_numbered,
+    };
+
+    #[test]
+    fn row_fields_are_kept_only_for_the_same_head() {
+        let mut known = pull_request_numbered(7);
+        known.review_decision = Some(ReviewDecision::Approved);
+        known.merge_state = Some(MergeState::Clean);
+        known.unresolved_threads = 2;
+        let mut response = pull_request_numbered(7);
+        response.review_decision = None;
+        response.merge_state = Some(MergeState::Unknown);
+        response.created_at = None;
+
+        let mut same_head = response.clone();
+        same_head.keep_row_fields_from(&known);
+        assert_eq!(same_head.review_decision, Some(ReviewDecision::Approved));
+        assert_eq!(same_head.merge_state, Some(MergeState::Clean));
+        assert_eq!(same_head.unresolved_threads, 2);
+        assert_eq!(same_head.created_at, known.created_at);
+
+        let mut new_head = response;
+        new_head.head_sha = "new-head".to_string();
+        new_head.keep_row_fields_from(&known);
+        assert_eq!(new_head.review_decision, None);
+        assert_eq!(new_head.merge_state, Some(MergeState::Unknown));
+        assert_eq!(new_head.created_at, known.created_at);
+    }
 
     #[test]
     fn short_commit_sha_limits_full_hashes_to_seven_characters() {

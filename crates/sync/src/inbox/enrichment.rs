@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use harbor_domain::{MergeState, PullRequest, PullRequestEnrichment};
+use harbor_domain::{PullRequest, PullRequestEnrichment};
 
 pub(super) fn merge_light_pull_request_rows(previous: &[PullRequest], current: &mut [PullRequest]) {
     let previous_by_number = previous
@@ -9,26 +9,9 @@ pub(super) fn merge_light_pull_request_rows(previous: &[PullRequest], current: &
         .collect::<HashMap<_, _>>();
 
     for pull_request in current {
-        let Some(previous_pull_request) = previous_by_number.get(&pull_request.number) else {
-            continue;
-        };
-
-        if previous_pull_request.head_sha != pull_request.head_sha {
-            continue;
+        if let Some(previous_pull_request) = previous_by_number.get(&pull_request.number) {
+            pull_request.keep_row_fields_from(previous_pull_request);
         }
-
-        if pull_request.node_id.is_empty() {
-            pull_request.node_id = previous_pull_request.node_id.clone();
-        }
-        pull_request.review_decision = previous_pull_request.review_decision;
-        pull_request.checks_summary = previous_pull_request.checks_summary;
-        pull_request.merge_capabilities = previous_pull_request.merge_capabilities;
-        pull_request.unresolved_threads = previous_pull_request.unresolved_threads;
-        if pull_request.created_at.is_none() {
-            pull_request.created_at = previous_pull_request.created_at;
-        }
-        pull_request.merge_state =
-            MergeState::latest_known(pull_request.merge_state, previous_pull_request.merge_state);
     }
 }
 

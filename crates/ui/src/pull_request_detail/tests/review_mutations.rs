@@ -922,6 +922,9 @@ fn merge_action() -> PullRequestAction {
 async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     success_api.push_merge_pull_request(Ok(()));
+    let mut merged = mergeable_pull_request();
+    merged.state = harbor_domain::PullRequestState::Merged;
+    success_api.push_pull_request_detail(Ok(merged));
     let (success_view, cx) = open_detail_view(cx, success_api.clone());
     let reports = DetailReports::record(&success_view, cx);
 
@@ -938,9 +941,18 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
         assert!(!detail.selected.merge_bypass_enabled);
+        // The merged pull request leaves the open inbox, so only its own reload shows it.
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.state),
+            Some(harbor_domain::PullRequestState::Merged)
+        );
     });
-    assert_eq!(reports.status(), "Merged PR #7");
-    assert_eq!(success_api.calls(), vec!["merge_pull_request"]);
+    assert_eq!(
+        success_api.calls(),
+        vec!["merge_pull_request", "get_pull_request"]
+    );
     assert_eq!(
         success_api.mutations(),
         vec!["merge_pull_request(7, \"abc123\", Squash)"]
