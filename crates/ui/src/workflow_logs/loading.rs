@@ -207,7 +207,8 @@ impl WorkflowLogView {
                 match log_result {
                     Ok(mut chunk) => {
                         chunk.run_attempt = run_attempt;
-                        chunk.run_finished = run_finished;
+                        // Logs parsed without their jobs lack step sections, so they load again.
+                        chunk.run_finished = run_finished && !view.state.has_error();
                         view.state.apply_log_success(chunk);
                         if !refresh && view.state.selected_section.is_none() {
                             view.state.selected_section = first_failed_section(&view.state.jobs);
