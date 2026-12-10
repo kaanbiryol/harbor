@@ -22,7 +22,7 @@ pub(super) fn render_logs_panel(
     view: &WorkflowLogView,
     cx: &mut Context<WorkflowLogView>,
 ) -> impl IntoElement {
-    let all_skipped = all_jobs_skipped(&view.jobs);
+    let all_skipped = all_jobs_skipped(&view.state.jobs);
     render_log_header(view, all_skipped, cx)
         .children(render_log_toolbar(view, all_skipped, cx))
         .child(
@@ -186,7 +186,7 @@ fn render_log_toolbar(
 ) -> Option<gpui::Div> {
     let state = &view.state;
     let run = view.selected_workflow_run_for_logs();
-    let jobs = view.jobs.as_slice();
+    let jobs = view.state.jobs.as_slice();
     let chunk = state.chunk();
     let line_count = state.visible_lines.len();
     let input = state

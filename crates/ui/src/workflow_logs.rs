@@ -20,7 +20,6 @@ pub(crate) struct WorkflowLogView {
     repository: RepoId,
     pub(crate) runs: Arc<Vec<WorkflowRun>>,
     pub(crate) runs_loading: bool,
-    pub(crate) jobs: Arc<Vec<WorkflowJob>>,
     pub(crate) state: WorkflowLogState,
     pub(crate) code_font_size: f32,
     status: String,
@@ -58,7 +57,6 @@ impl WorkflowLogView {
             code_font_size,
             runs: Arc::new(Vec::new()),
             runs_loading: false,
-            jobs: Arc::new(Vec::new()),
             status: String::new(),
         }
     }
@@ -75,21 +73,19 @@ impl WorkflowLogView {
                 && finished_attempt(previous_runs, *run_id)
                     .is_some_and(|attempt| finished_attempt(&runs, *run_id) == Some(attempt))
         });
-        // Logs of a run that is gone or was run again no longer apply; a run that is still
-        // there stays selected.
-        let selected_run_gone = self
-            .state
-            .selected_run
-            .is_some_and(|id| !runs.iter().any(|run| run.id == id));
-        let logs_outdated = self
-            .state
-            .chunk()
-            .is_some_and(|chunk| !runs.iter().any(|run| logs_belong_to(chunk, run)));
-        if selected_run_gone || logs_outdated {
-            let selected_run = self.state.selected_run.filter(|_| !selected_run_gone);
-            self.state.clear_content();
-            self.state.selected_run = selected_run;
-            self.jobs = Arc::new(Vec::new());
+        // Logs shown or loading for a run that is gone or was run again no longer apply; a run
+        // that is still there stays selected.
+        if let Some(selected_run) = self.state.selected_run {
+            let attempt = |runs: &[WorkflowRun]| {
+                runs.iter()
+                    .find(|run| run.id == selected_run)
+                    .map(|run| run.run_attempt)
+            };
+            let current_attempt = attempt(&runs);
+            if current_attempt.is_none() || attempt(&self.runs) != current_attempt {
+                self.state.clear_content();
+                self.state.selected_run = current_attempt.map(|_| selected_run);
+            }
         }
         self.runs = runs;
         cx.notify();
@@ -101,11 +97,12 @@ impl WorkflowLogView {
         chunk: Option<Arc<LogChunk>>,
         jobs: Arc<Vec<WorkflowJob>>,
     ) {
-        let chunk = chunk.filter(|chunk| self.runs.iter().any(|run| logs_belong_to(chunk, run)));
-        if chunk.is_some() {
-            self.jobs = jobs;
-        }
-        self.state.restore_chunk(chunk);
+        let chunk = chunk.filter(|chunk| {
+            self.runs
+                .iter()
+                .any(|run| chunk.run_id == run.id && chunk.run_attempt == run.run_attempt)
+        });
+        self.state.restore_chunk(chunk, jobs);
     }
 
     pub(crate) fn set_runs_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
@@ -142,15 +139,11 @@ impl WorkflowLogView {
     fn emit_update(&self, error: Option<String>, cx: &mut Context<Self>) {
         cx.emit(WorkflowLogUpdate {
             chunk: self.state.shared_chunk(),
-            jobs: self.jobs.clone(),
+            jobs: self.state.jobs.clone(),
             status: self.status.clone(),
             error,
         });
     }
-}
-
-fn logs_belong_to(chunk: &LogChunk, run: &WorkflowRun) -> bool {
-    chunk.run_id == run.id && chunk.run_attempt == run.run_attempt
 }
 
 fn finished_attempt(runs: &[WorkflowRun], run_id: u64) -> Option<Option<u64>> {

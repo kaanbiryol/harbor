@@ -8,6 +8,7 @@ pub(crate) struct WorkflowLogState {
     pub(crate) navigation_jobs: HashMap<u64, Result<Arc<Vec<WorkflowJob>>, String>>,
     pub(crate) navigation_task: Option<Task<()>>,
     chunk: Option<Arc<LogChunk>>,
+    pub(crate) jobs: Arc<Vec<WorkflowJob>>,
     /// The shown logs loaded after their run finished, so they no longer change.
     pub(crate) logs_final: bool,
     pub(crate) selected_run: Option<u64>,
@@ -33,6 +34,7 @@ impl WorkflowLogState {
             navigation_jobs: HashMap::new(),
             navigation_task: None,
             chunk: None,
+            jobs: Arc::new(Vec::new()),
             logs_final: false,
             selected_run: None,
             selected_section: None,
@@ -56,8 +58,18 @@ impl WorkflowLogState {
         self.chunk.as_deref()
     }
 
-    pub(crate) fn restore_chunk(&mut self, chunk: Option<Arc<LogChunk>>) {
+    pub(crate) fn restore_chunk(
+        &mut self,
+        chunk: Option<Arc<LogChunk>>,
+        jobs: Arc<Vec<WorkflowJob>>,
+    ) {
         let chunk = chunk.filter(|chunk| chunk.is_current_format());
+        self.jobs = if chunk.is_some() {
+            jobs
+        } else {
+            Arc::new(Vec::new())
+        };
+        self.logs_final = false;
         self.visible_lines =
             Arc::new((0..chunk.as_ref().map_or(0, |chunk| chunk.lines.len())).collect());
         self.selected_section = None;
@@ -98,6 +110,7 @@ impl WorkflowLogState {
         self.selected_run = None;
         self.widest_line = None;
         self.chunk = None;
+        self.jobs = Arc::new(Vec::new());
         self.logs_final = false;
         self.visible_lines = Arc::new(Vec::new());
         self.selected_section = None;
@@ -128,13 +141,14 @@ mod tests {
     #[test]
     fn reloads_legacy_cached_logs_and_keeps_current_output() {
         let mut state = WorkflowLogState::new();
-        state.restore_chunk(Some(Arc::new(LogChunk::default())));
+        state.restore_chunk(Some(Arc::new(LogChunk::default())), Arc::new(Vec::new()));
         assert!(state.chunk().is_none());
         assert!(state.visible_lines.is_empty());
 
-        state.restore_chunk(Some(Arc::new(harbor_logs::parse_workflow_log(
-            42, "output",
-        ))));
+        state.restore_chunk(
+            Some(Arc::new(harbor_logs::parse_workflow_log(42, "output"))),
+            Arc::new(Vec::new()),
+        );
         assert_eq!(state.chunk().unwrap().run_id, 42);
         assert_eq!(state.visible_lines.as_ref(), &[0]);
     }

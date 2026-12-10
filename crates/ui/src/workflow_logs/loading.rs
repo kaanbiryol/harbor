@@ -21,7 +21,6 @@ impl WorkflowLogView {
         }
         if self.selected_workflow_run_for_logs().map(|run| run.id) != Some(run_id) {
             self.state.clear_content();
-            self.jobs = Arc::new(Vec::new());
         }
         self.state.selected_run = Some(run_id);
         self.state.selected_section = section;
@@ -49,7 +48,7 @@ impl WorkflowLogView {
                 .is_some_and(|chunk| chunk.run_id == run_id)
             && !self.state.navigation_jobs.contains_key(&run_id)
         {
-            let jobs = self.jobs.clone();
+            let jobs = self.state.jobs.clone();
             self.state.navigation_jobs.insert(run_id, Ok(jobs));
         }
         let runs = self
@@ -140,7 +139,6 @@ impl WorkflowLogView {
             self.state.clear_content();
             self.state.selected_run = Some(run.id);
             self.state.selected_section = section;
-            self.jobs = Arc::new(Vec::new());
         }
         self.state.start_loading();
         self.status = format!("Loading logs for {}", run.label());
@@ -176,7 +174,7 @@ impl WorkflowLogView {
                 match jobs_result {
                     Ok(jobs) => {
                         view.state.navigation_jobs.insert(run_id, Ok(jobs.clone()));
-                        view.jobs = jobs;
+                        view.state.jobs = jobs;
                     }
                     Err(error) => {
                         view.state
@@ -213,7 +211,7 @@ impl WorkflowLogView {
                         view.state.apply_log_success(chunk);
                         view.state.logs_final = run_finished;
                         if !refresh && view.state.selected_section.is_none() {
-                            view.state.selected_section = first_failed_section(&view.jobs);
+                            view.state.selected_section = first_failed_section(&view.state.jobs);
                         }
                         view.filter_workflow_logs_with_scroll(!refresh, cx);
                         if !view.state.has_error() {
@@ -241,7 +239,7 @@ impl WorkflowLogView {
 
 impl WorkflowLogView {
     pub(crate) fn select_next_failed_step(&mut self, cx: &mut Context<Self>) {
-        let failures = failed_step_sections(&self.jobs);
+        let failures = failed_step_sections(&self.state.jobs);
         let current = failures
             .iter()
             .position(|section| Some(section) == self.state.selected_section.as_ref());

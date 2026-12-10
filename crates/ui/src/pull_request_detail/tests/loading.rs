@@ -181,6 +181,98 @@ async fn rerun_of_the_selected_run_keeps_it_selected(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn rerun_during_a_log_load_loads_the_new_attempt(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    for _ in 0..4 {
+        api.push_workflow_jobs(Ok(Vec::new()));
+    }
+    let first_attempt_logs = api.pending_workflow_logs();
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.selected.detail.workflows_load.succeed();
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    let mut rerun = workflow_run();
+    rerun.run_attempt = Some(2);
+    api.push_workflow_runs(Ok(vec![rerun]));
+    api.push_workflow_logs(Ok("second attempt".to_string()));
+    view_entity.update(cx, |detail, cx| {
+        detail.run_scheduled_panel_sync(SyncTarget::SelectedPullRequestWorkflows, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        first_attempt_logs
+            .send(Ok("first attempt".to_string()))
+            .is_err()
+    );
+    cx.run_until_parked();
+    view_entity.update(cx, |detail, cx| {
+        let logs = detail
+            .ensure_workflow_log_view(cx)
+            .expect("the logs view is open");
+        logs.read_with(cx, |logs, _| {
+            assert_eq!(
+                logs.state
+                    .chunk()
+                    .map(|chunk| (chunk.run_id, chunk.run_attempt)),
+                Some((42, Some(2)))
+            );
+        });
+    });
+}
+
+#[gpui::test]
+async fn check_with_an_unavailable_run_drops_the_shown_run_s_jobs(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_workflow_jobs(Ok(vec![harbor_domain::WorkflowJob {
+        id: 1,
+        name: "Test".into(),
+        status: harbor_domain::WorkflowStatus::Completed,
+        conclusion: Some(harbor_domain::WorkflowConclusion::Failure),
+        steps: Vec::new(),
+    }]));
+    for _ in 0..3 {
+        api.push_workflow_jobs(Ok(Vec::new()));
+    }
+    api.push_workflow_logs(Ok("output".to_string()));
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.selected.detail.workflows_load.succeed();
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| {
+        detail.active_tab = PanelTab::Checks;
+        detail.open_check_logs(999, "Missing".into(), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| {
+        let logs = detail
+            .ensure_workflow_log_view(cx)
+            .expect("the logs view is open");
+        logs.read_with(cx, |logs, _| {
+            assert!(logs.state.error().is_some());
+            assert!(logs.state.jobs.is_empty());
+        });
+    });
+}
+
+#[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
