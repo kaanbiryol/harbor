@@ -15,7 +15,9 @@ use crate::{
         ReviewLineSelection, ReviewLineTarget,
     },
     test_fixtures::{pull_request, review_comment, review_thread, workflow_run},
-    test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
+    test_support::{
+        DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
+    },
 };
 
 fn enqueue_review_data(api: &FakeGitHubApi, threads: Vec<ReviewThread>) {
@@ -1065,11 +1067,14 @@ async fn request_changes_sends_the_default_body_request(cx: &mut TestAppContext)
 async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     success_api.push_rerun_failed_jobs(Ok(()));
+    success_api.push_check_runs(Ok(Vec::new()));
+    success_api.push_workflow_runs(Ok(vec![workflow_run()]));
     let (success_view, cx) = open_detail_view(cx, success_api.clone());
     let reports = DetailReports::record(&success_view, cx);
 
     success_view.update(cx, |detail, cx| {
         detail.set_pull_request(Some(pull_request()));
+        detail.selected.detail.files_load.succeed();
         detail
             .selected
             .detail
@@ -1083,8 +1088,17 @@ async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) 
 
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.workflow_action_running());
+        // A rerun changes only the runs and their checks; the rest stays loaded.
+        assert!(!detail.selected.detail.files_load.should_load());
     });
-    assert!(called(&success_api, "rerun_failed_jobs"));
+    assert_calls_unordered(
+        success_api.calls(),
+        vec![
+            "rerun_failed_jobs",
+            "list_check_runs",
+            "list_workflow_runs_for_head",
+        ],
+    );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_rerun_failed_jobs(Err(github_error("rerun rejected")));

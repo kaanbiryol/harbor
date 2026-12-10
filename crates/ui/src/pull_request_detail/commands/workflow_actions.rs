@@ -102,7 +102,7 @@ impl PullRequestDetailView {
                         .as_ref()
                         .is_some_and(|key| view.selected_pull_request_matches(key))
                     {
-                        view.refresh_selected_pull_request(cx);
+                        view.reload_selected_checks_and_workflows(cx);
                     }
                     view.set_status(request.success_status(), cx);
                 }

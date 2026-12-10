@@ -43,6 +43,52 @@ async fn cached_detail_keeps_the_inbox_stack_membership(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn cached_detail_takes_a_row_refreshed_after_it(cx: &mut TestAppContext) {
+    let (view, cx) =
+        init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
+    view.update(cx, |view, cx| {
+        mark_detail_sections_loaded(view, cx);
+        view.update_inbox_row(
+            0,
+            |row| {
+                row.body = Some("Description".to_string());
+                row.unresolved_threads = 2;
+            },
+            cx,
+        );
+        view.update_detail(cx, |detail, _| {
+            detail.cache_current_pull_request_detail_snapshot();
+        });
+
+        view.update_inbox_row(
+            0,
+            |row| {
+                row.title = "Refreshed title".to_string();
+                row.body = None;
+                row.unresolved_threads = 0;
+                row.updated_at =
+                    Some(row.updated_at.unwrap_or_default() + chrono::TimeDelta::hours(1));
+            },
+            cx,
+        );
+        assert!(view.update_detail(cx, |detail, cx| {
+            detail.restore_selected_pull_request_detail_snapshot(cx)
+        }));
+
+        let shown = view
+            .selected_pull_request(cx)
+            .expect("the pull request stays open");
+        assert_eq!(shown.title, "Refreshed title");
+        assert_eq!(shown.body.as_deref(), Some("Description"));
+        assert_eq!(shown.unresolved_threads, 2);
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].title,
+            "Refreshed title"
+        );
+    });
+}
+
+#[gpui::test]
 async fn cached_detail_restore_clears_previous_selection_state(cx: &mut TestAppContext) {
     let (view, cx) =
         init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);

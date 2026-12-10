@@ -23,6 +23,23 @@ impl PullRequestDetailView {
         self.update_selected_pull_request(PullRequestPatch::ChecksSummary(summary), cx);
     }
 
+    /// A workflow action changes only the runs and their checks.
+    pub(in crate::pull_request_detail) fn reload_selected_checks_and_workflows(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(load) = self
+            .selected_pull_request()
+            .map(SelectedPullRequestLoad::from_pull_request)
+        else {
+            return;
+        };
+        self.selected.detail.checks_load.reset();
+        self.selected.detail.workflows_load.reset();
+        self.spawn_pull_request_checks_loader(load.clone(), cx);
+        self.spawn_pull_request_workflows_loader(load, cx);
+    }
+
     pub(in crate::pull_request_detail) fn spawn_pull_request_checks_loader(
         &mut self,
         load: SelectedPullRequestLoad,

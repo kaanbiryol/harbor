@@ -201,8 +201,9 @@ impl PullRequest {
         self.repo.pull_request(self.number)
     }
 
-    /// REST responses leave out the review, merge, checks and thread fields that GraphQL rows
-    /// carry. A response for the same head keeps them from the copy already known.
+    /// REST responses leave out the review, merge and checks fields that GraphQL rows carry,
+    /// and the thread count the thread load sets. A response for the same head keeps them
+    /// from the copy already known.
     pub fn keep_row_fields_from(&mut self, known: &PullRequest) {
         if self.created_at.is_none() {
             self.created_at = known.created_at;
@@ -217,7 +218,9 @@ impl PullRequest {
         self.merge_state = MergeState::latest_known(self.merge_state, known.merge_state);
         self.checks_summary = known.checks_summary;
         self.merge_capabilities = known.merge_capabilities;
-        self.unresolved_threads = known.unresolved_threads;
+        if self.unresolved_threads == 0 {
+            self.unresolved_threads = known.unresolved_threads;
+        }
     }
 
     /// Inbox search rows leave out the description, review requests and thread count, and
