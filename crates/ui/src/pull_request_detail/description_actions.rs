@@ -20,9 +20,11 @@ impl PullRequestDetailView {
             );
             return;
         };
-        let body = pull_request.body.clone().unwrap_or_default();
+        let base_body = pull_request.body.clone();
+        let body = base_body.clone().unwrap_or_default();
 
         self.selected.description_editing = true;
+        self.selected.description_edit_base = base_body;
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| {
@@ -63,7 +65,8 @@ impl PullRequestDetailView {
             .value()
             .trim_end()
             .to_string();
-        self.submit_pull_request_description(body, None, window, cx);
+        let base_body = self.selected.description_edit_base.clone();
+        self.submit_pull_request_description(body, base_body, None, window, cx);
     }
 
     /// Sets a description task list item to `checked`, showing the change
@@ -107,7 +110,13 @@ impl PullRequestDetailView {
         };
 
         self.set_pull_request_body(&detail_key, Some(body.clone()), cx);
-        self.submit_pull_request_description(body, Some(previous_body), window, cx);
+        self.submit_pull_request_description(
+            body,
+            previous_body.clone(),
+            Some(previous_body),
+            window,
+            cx,
+        );
     }
 
     fn set_pull_request_body(
@@ -124,11 +133,13 @@ impl PullRequestDetailView {
         self.overview_state.invalidate_description(detail_key);
     }
 
-    /// Saves `body` as the selected pull request's description. A failed save
-    /// restores `restore_body` when it is set.
+    /// Saves `body` as the selected pull request's description, unless the description on GitHub
+    /// is no longer `base_body`: the whole body is written, so a save over someone else's newer
+    /// edit would drop it. A failed save restores `restore_body` when it is set.
     fn submit_pull_request_description(
         &mut self,
         body: String,
+        base_body: Option<String>,
         restore_body: Option<Option<String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -150,6 +161,7 @@ impl PullRequestDetailView {
             );
             return;
         };
+        let pull_request_ref = pull_request.reference();
         let pull_request_node_id = pull_request.node_id.clone();
         let pull_request_number = pull_request.number;
         let detail_key = PullRequestDetailCacheKey::for_pull_request(pull_request);
@@ -167,15 +179,41 @@ impl PullRequestDetailView {
             {
                 let body = body.clone();
                 async move {
+                    let current = github_api.get_pull_request(&pull_request_ref).await?;
+                    if current.body.as_deref().unwrap_or_default()
+                        != base_body.as_deref().unwrap_or_default()
+                    {
+                        return Ok(DescriptionSave::ChangedOnGitHub(current.body));
+                    }
                     github_api
                         .update_pull_request_body(&pull_request_node_id, &body)
-                        .await
+                        .await?;
+                    Ok::<_, harbor_github::GitHubError>(DescriptionSave::Saved)
                 }
             },
             move |view, result, is_still_selected, window, cx| {
                 view.action_runtime.finish_pull_request_description_action();
                 match result {
-                    Ok(()) => {
+                    Ok(DescriptionSave::ChangedOnGitHub(current_body)) => {
+                        let editing = restore_body.is_none();
+                        view.set_pull_request_body(&detail_key, current_body.clone(), cx);
+                        if editing && is_still_selected {
+                            view.selected.description_edit_base = current_body;
+                        }
+                        view.report_error(
+                            if editing {
+                                format!(
+                                    "Did not save: PR #{pull_request_number}'s description changed on GitHub since you started editing. Save again to replace it."
+                                )
+                            } else {
+                                format!(
+                                    "Did not save: PR #{pull_request_number}'s description changed on GitHub. It now shows the latest version."
+                                )
+                            },
+                            cx,
+                        );
+                    }
+                    Ok(DescriptionSave::Saved) => {
                         // An optimistic save already shows `body`.
                         if restore_body.is_none() {
                             view.set_pull_request_body(
@@ -217,4 +255,9 @@ impl PullRequestDetailView {
         )
         .detach();
     }
+}
+
+enum DescriptionSave {
+    Saved,
+    ChangedOnGitHub(Option<String>),
 }

@@ -14,6 +14,7 @@ use crate::{
 #[gpui::test]
 async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
+    api.push_pull_request_detail(Ok(pull_request()));
     api.push_update_pull_request_body(Ok(()));
     let (view, cx) = open_detail_view(cx, api);
 
@@ -52,6 +53,9 @@ async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mu
 #[gpui::test]
 async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
+    let mut on_github = pull_request();
+    on_github.body = Some("Old description".to_string());
+    success_api.push_pull_request_detail(Ok(on_github));
     success_api.push_update_pull_request_body(Ok(()));
     let (success_view, cx) = open_detail_view(cx, success_api.clone());
 
@@ -81,13 +85,17 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
         );
         assert!(!detail.selected.description_editing);
     });
-    assert_eq!(success_api.calls(), vec!["update_pull_request_body"]);
+    assert_eq!(
+        success_api.calls(),
+        vec!["get_pull_request", "update_pull_request_body"]
+    );
     assert_eq!(
         success_api.mutations(),
         vec!["update_pull_request_body(\"pr-node\", \"Updated description\")"]
     );
 
     let failure_api = Arc::new(FakeGitHubApi::default());
+    failure_api.push_pull_request_detail(Ok(pull_request()));
     failure_api.push_update_pull_request_body(Err(github_error("permission denied")));
     let (failure_view, cx) = open_detail_view(cx, failure_api);
     let reports = DetailReports::record(&failure_view, cx);
@@ -125,6 +133,43 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
                 .any(|error| error.contains("permission denied"))
         );
     });
+}
+
+#[gpui::test]
+async fn description_save_over_a_newer_github_edit_asks_to_save_again(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut on_github = pull_request();
+    on_github.body = Some("Edited on GitHub".to_string());
+    api.push_pull_request_detail(Ok(on_github.clone()));
+    api.push_pull_request_detail(Ok(on_github));
+    api.push_update_pull_request_body(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        let mut shown = pull_request();
+        shown.body = Some("Original".to_string());
+        detail.set_pull_request(Some(shown));
+        detail.start_pull_request_description_edit(window, cx);
+        detail
+            .pull_request_editor
+            .description_input
+            .update(cx, |input, cx| input.set_value("Mine", window, cx));
+        detail.save_pull_request_description(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    view.read_with(cx, |detail, _| assert!(detail.selected.description_editing));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.save_pull_request_description(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.mutations(),
+        vec!["update_pull_request_body(\"pr-node\", \"Mine\")"]
+    );
 }
 
 #[gpui::test]

@@ -915,15 +915,25 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn description_task_toggles_save_optimistically_and_revert_on_failure(
+async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_edits(
     cx: &mut TestAppContext,
 ) {
     let body = "Intro\n\n- [ ] first\n- [ ] second";
+    let checked_body = "Intro\n\n- [ ] first\n- [x] second";
+    let on_github = |body: &str| {
+        let mut pull_request = pull_request();
+        pull_request.body = Some(body.to_string());
+        Ok(pull_request)
+    };
     let api = Arc::new(FakeGitHubApi::default());
+    api.push_pull_request_detail(on_github(body));
     api.push_update_pull_request_body(Ok(()));
+    api.push_pull_request_detail(on_github(checked_body));
     api.push_update_pull_request_body(Err(harbor_github::GitHubError::Transport(
         "offline".to_string(),
     )));
+    let edited_on_github = "Intro\n\n- [ ] first\n- [x] second\n- [ ] third";
+    api.push_pull_request_detail(on_github(edited_on_github));
     let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
         let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
         view.update(cx, |view, cx| {
@@ -976,7 +986,6 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
         })
     };
 
-    let checked_body = "Intro\n\n- [ ] first\n- [x] second";
     assert_eq!(toggle(true, cx).as_deref(), Some(checked_body));
     cx.run_until_parked();
     cx.refresh()
@@ -992,8 +1001,24 @@ async fn description_task_toggles_save_optimistically_and_revert_on_failure(
             Some(checked_body)
         );
     });
+
+    toggle(false, cx);
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pull_request_inbox.pull_requests[0].body.as_deref(),
+            Some(edited_on_github)
+        );
+    });
     assert_eq!(
         api.calls(),
-        vec!["update_pull_request_body", "update_pull_request_body"]
+        vec![
+            "get_pull_request",
+            "update_pull_request_body",
+            "get_pull_request",
+            "update_pull_request_body",
+            "get_pull_request",
+        ]
     );
 }
