@@ -101,6 +101,7 @@ pub(crate) enum PullRequestPatch {
     Body(Option<String>),
     ChecksSummary(ChecksSummary),
     UnresolvedThreads(usize),
+    DraftStatus(bool),
     Dequeued {
         head_sha: String,
     },
@@ -117,6 +118,7 @@ impl PullRequestPatch {
             Self::Body(body) => pull_request.body = body.clone(),
             Self::ChecksSummary(summary) => pull_request.checks_summary = *summary,
             Self::UnresolvedThreads(count) => pull_request.unresolved_threads = *count,
+            Self::DraftStatus(is_draft) => pull_request.is_draft = *is_draft,
             Self::Dequeued { head_sha } => {
                 if pull_request.head_sha == *head_sha
                     && pull_request.merge_capabilities.queue_state == MergeQueueState::Queued

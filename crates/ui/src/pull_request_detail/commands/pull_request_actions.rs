@@ -2,7 +2,7 @@ use crate::gpui_component::WindowExt;
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
 use harbor_domain::{
-    MergeMethod, PullRequestRef,
+    MergeMethod, PullRequestRef, PullRequestState,
     pull_request_signals::{
         MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
         review_action_blocker,
@@ -16,7 +16,7 @@ use crate::{
         PullRequestAction, PullRequestActionKind, RebasePullRequest, RequestChanges,
         ToggleMergeRequirementsBypass,
     },
-    pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
+    pull_request_detail::{PullRequestDetailView, PullRequestPatch, ReviewActionCommentTarget},
 };
 
 impl PullRequestDetailView {
@@ -30,6 +30,32 @@ impl PullRequestDetailView {
         let pull_request = pr.reference();
 
         match action {
+            PullRequestAction::SetDraft { is_draft } => {
+                if pr.state != PullRequestState::Open {
+                    return Err(format!(
+                        "PR #{} must be open to change its draft status",
+                        pr.number
+                    ));
+                }
+                if pr.is_draft == is_draft {
+                    let stage = if is_draft {
+                        "a draft"
+                    } else {
+                        "ready for review"
+                    };
+                    return Err(format!("PR #{} is already {stage}", pr.number));
+                }
+                if pr.node_id.is_empty() {
+                    return Err(format!("PR #{} is missing its GitHub ID", pr.number));
+                }
+
+                Ok(PullRequestActionRequest::SetDraft {
+                    pull_request,
+                    pull_request_node_id: pr.node_id.clone(),
+                    is_draft,
+                    stack_number: pr.stack.as_ref().map(|stack| stack.number),
+                })
+            }
             PullRequestAction::Comment { body } => {
                 let body = body.trim().to_string();
                 if body.is_empty() {
@@ -127,8 +153,10 @@ impl PullRequestDetailView {
                     );
                     return;
                 }
-                PullRequestAction::Comment { .. } => {}
-                PullRequestAction::Merge { .. } | PullRequestAction::MergeWhenReady => {}
+                PullRequestAction::Comment { .. }
+                | PullRequestAction::Merge { .. }
+                | PullRequestAction::MergeWhenReady
+                | PullRequestAction::SetDraft { .. } => {}
             }
         }
 
@@ -159,6 +187,15 @@ impl PullRequestDetailView {
             "failed to update pull request action state",
             async move {
                 let result = match &request {
+                    PullRequestActionRequest::SetDraft {
+                        pull_request_node_id,
+                        is_draft,
+                        ..
+                    } => {
+                        github_api
+                            .set_pull_request_draft(pull_request_node_id, *is_draft)
+                            .await
+                    }
                     PullRequestActionRequest::Comment { pull_request, body } => {
                         github_api
                             .create_pull_request_comment(pull_request, body)
@@ -199,6 +236,39 @@ impl PullRequestDetailView {
                 Ok(()) => {
                     let status = request.success_status();
                     view.action_runtime.finish_pull_request_action();
+                    if let PullRequestActionRequest::SetDraft {
+                        pull_request,
+                        is_draft,
+                        stack_number,
+                        ..
+                    } = &request
+                    {
+                        view.update_pull_request(
+                            pull_request.clone(),
+                            PullRequestPatch::DraftStatus(*is_draft),
+                            cx,
+                        );
+                        if view.selected.detail.details_load.is_loading()
+                            && view.selected_pull_request().is_some_and(|selected| {
+                                selected.repo == pull_request.repo
+                                    && selected.number == pull_request.number
+                            })
+                        {
+                            view.refresh_selected_pull_request_metadata_only(cx);
+                        }
+                        if let Some(stack_number) = stack_number
+                            && view.selected_pull_request().is_some_and(|selected| {
+                                selected.repo == pull_request.repo
+                                    && selected
+                                        .stack
+                                        .as_ref()
+                                        .is_some_and(|stack| stack.number == *stack_number)
+                            })
+                        {
+                            view.selected.detail.stack_load.reset();
+                            view.load_selected_pull_request_stack(cx);
+                        }
+                    }
                     if is_still_selected
                         && matches!(
                             &request,
@@ -426,6 +496,12 @@ impl PullRequestDetailView {
 
 #[derive(Clone, Debug)]
 pub(crate) enum PullRequestActionRequest {
+    SetDraft {
+        pull_request: PullRequestRef,
+        pull_request_node_id: String,
+        is_draft: bool,
+        stack_number: Option<u64>,
+    },
     Comment {
         pull_request: PullRequestRef,
         body: String,
@@ -453,6 +529,7 @@ pub(crate) enum PullRequestActionRequest {
 impl PullRequestActionRequest {
     pub(crate) fn kind(&self) -> PullRequestActionKind {
         match self {
+            Self::SetDraft { .. } => PullRequestActionKind::SetDraft,
             Self::Comment { .. } => PullRequestActionKind::Comment,
             Self::Approve { .. } | Self::RequestChanges { .. } => PullRequestActionKind::Review,
             Self::Merge { .. } | Self::MergeWhenReady { .. } => PullRequestActionKind::Merge,
@@ -461,7 +538,8 @@ impl PullRequestActionRequest {
 
     pub(crate) fn number(&self) -> u64 {
         match self {
-            Self::Comment { pull_request, .. }
+            Self::SetDraft { pull_request, .. }
+            | Self::Comment { pull_request, .. }
             | Self::Approve { pull_request, .. }
             | Self::RequestChanges { pull_request, .. }
             | Self::Merge { pull_request, .. } => pull_request.number,
@@ -471,6 +549,12 @@ impl PullRequestActionRequest {
 
     pub(crate) fn start_status(&self) -> String {
         match self {
+            Self::SetDraft { is_draft: true, .. } => {
+                format!("Converting PR #{} to draft", self.number())
+            }
+            Self::SetDraft { .. } => {
+                format!("Marking PR #{} ready for review", self.number())
+            }
             Self::Comment { .. } => format!("Posting comment on PR #{}", self.number()),
             Self::Approve { .. } => format!("Approving PR #{}", self.number()),
             Self::RequestChanges { .. } => {
@@ -485,6 +569,10 @@ impl PullRequestActionRequest {
 
     pub(crate) fn success_status(&self) -> String {
         match self {
+            Self::SetDraft { is_draft: true, .. } => {
+                format!("PR #{} is now a draft", self.number())
+            }
+            Self::SetDraft { .. } => format!("PR #{} is ready for review", self.number()),
             Self::Comment { .. } => format!("Posted comment on PR #{}", self.number()),
             Self::Approve { .. } => format!("Approved PR #{}", self.number()),
             Self::RequestChanges { .. } => {
@@ -499,6 +587,8 @@ impl PullRequestActionRequest {
 
     pub(crate) fn failure_label(&self) -> &'static str {
         match self {
+            Self::SetDraft { is_draft: true, .. } => "convert pull request to draft",
+            Self::SetDraft { .. } => "mark pull request as ready for review",
             Self::Comment { .. } => "post pull request comment",
             Self::Approve { .. } => "approve pull request",
             Self::RequestChanges { .. } => "request changes",

@@ -224,7 +224,31 @@ impl PullRequestDetailView {
                 pull_request_action_running,
             )
         });
-        let merge_control = if let Some(plan) = &merge_plan {
+        let merge_control = if pr.state == PullRequestState::Open && pr.is_draft {
+            let metadata_available = !pr.node_id.is_empty();
+            Button::new("mark-ready-for-review")
+                .label("Ready for review")
+                .small()
+                .primary()
+                .disabled(pull_request_action_running || !metadata_available)
+                .loading(
+                    self.action_runtime.pull_request_action_kind()
+                        == Some(PullRequestActionKind::SetDraft),
+                )
+                .tooltip(if metadata_available {
+                    "Mark this pull request as ready for review"
+                } else {
+                    "Waiting for pull request metadata from GitHub"
+                })
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.run_pull_request_action(
+                        PullRequestAction::SetDraft { is_draft: false },
+                        window,
+                        cx,
+                    );
+                }))
+                .into_any_element()
+        } else if let Some(plan) = &merge_plan {
             self.render_merge_control(pr, plan, overview_loading, cx)
         } else {
             self.render_stack_merge_control(overview_loading, cx)
@@ -240,6 +264,11 @@ impl PullRequestDetailView {
         });
         let queue_removal_disabled =
             pull_request_action_running || self.selected.detail.stack_load.is_loading();
+        let convert_to_draft = (pr.state == PullRequestState::Open && !pr.is_draft)
+            .then(|| self.selected_pull_request_detail_key())
+            .flatten();
+        let draft_action_disabled = pull_request_action_running || pr.node_id.is_empty();
+        let detail_view = cx.entity().downgrade();
         div()
             .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
@@ -338,6 +367,31 @@ impl PullRequestDetailView {
                             );
                         }
 
+                        if let Some(detail_key) = convert_to_draft.clone() {
+                            let view = detail_view.clone();
+                            menu = menu.separator().item(
+                                PopupMenuItem::new("Convert to draft")
+                                    .disabled(draft_action_disabled)
+                                    .on_click(move |_, window, cx| {
+                                        view.update_or_log(
+                                            cx,
+                                            "failed to convert pull request to draft",
+                                            |view, cx| {
+                                                if view.selected_pull_request_matches(&detail_key) {
+                                                    view.run_pull_request_action(
+                                                        PullRequestAction::SetDraft {
+                                                            is_draft: true,
+                                                        },
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }
+                                            },
+                                        );
+                                    }),
+                            );
+                        }
+
                         menu.separator()
                             .menu("Open on GitHub", Box::new(OpenPullRequestInBrowser))
                     }),
@@ -366,9 +420,6 @@ impl PullRequestDetailView {
             let status = match pr.state {
                 PullRequestState::Merged => Some(("Merged", Octicon::Check)),
                 PullRequestState::Closed => Some(("Closed", Octicon::X)),
-                PullRequestState::Open if pr.is_draft => {
-                    Some(("Draft", Octicon::GitPullRequestDraft))
-                }
                 PullRequestState::Open
                     if pr.merge_capabilities.queue_state == MergeQueueState::Unknown
                         && !plan.bypass_enabled =>

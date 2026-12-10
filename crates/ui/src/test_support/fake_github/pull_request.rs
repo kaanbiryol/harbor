@@ -217,4 +217,14 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
         self.respond(&self.dequeue_results, "dequeue_pull_request")
             .await
     }
+
+    async fn set_pull_request_draft(
+        &self,
+        pull_request_node_id: &str,
+        is_draft: bool,
+    ) -> Result<()> {
+        self.record_mutation("set_pull_request_draft", (pull_request_node_id, is_draft));
+        self.respond(&self.set_draft_results, "set_pull_request_draft")
+            .await
+    }
 }

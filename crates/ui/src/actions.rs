@@ -304,6 +304,7 @@ pub(crate) enum PullRequestActionKind {
     Comment,
     Review,
     Merge,
+    SetDraft,
 }
 
 #[derive(Clone, Debug)]
@@ -322,6 +323,9 @@ pub(crate) enum PullRequestAction {
         bypass_requirements: bool,
     },
     MergeWhenReady,
+    SetDraft {
+        is_draft: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

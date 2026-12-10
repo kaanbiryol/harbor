@@ -410,6 +410,128 @@ async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppContext) {
+    for stacked in [false, true] {
+        let api = Arc::new(FakeGitHubApi::default());
+        let mut stack = stack();
+        for member in &mut stack.pull_requests {
+            member.is_draft = true;
+        }
+        let mut draft = stack.pull_requests[0].clone();
+        if !stacked {
+            draft.stack = None;
+        }
+        let declined = api.pending_set_pull_request_draft();
+        let accepted = api.pending_set_pull_request_draft();
+        let converted = api.pending_set_pull_request_draft();
+        let stale_metadata = api.pending_detail();
+        let _updated_metadata = api.pending_detail();
+        let _draft_metadata = api.pending_detail();
+        let stack_refresh = stacked.then(|| api.pending_stack());
+        let _draft_stack_refresh = stacked.then(|| api.pending_stack());
+        let _inbox_refresh = api.pending_open_pull_request_sections();
+        let _draft_inbox_refresh = api.pending_open_pull_request_sections();
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+            view.update(cx, |view, cx| {
+                view.set_configured_repository(draft.repo.clone(), cx);
+                view.set_inbox_rows(vec![draft.clone(), stack.pull_requests[1].clone()], cx);
+                view.pull_request_inbox.set_visible(false);
+                view.update_detail(cx, |detail, cx| {
+                    detail.active_tab = PanelTab::Diff;
+                    if stacked {
+                        detail.selected.detail.stack = Some(Arc::new(stack.clone()));
+                        detail.selected.detail.stack_load.succeed();
+                    }
+                    detail.refresh_selected_pull_request_metadata_only(cx);
+                });
+            });
+            view
+        });
+        cx.refresh().unwrap();
+
+        cx.update(|window, cx| {
+            assert_eq!(
+                window.find("mark-ready-for-review").label(),
+                Some("Ready for review")
+            );
+            window.click("mark-ready-for-review", cx);
+        });
+        cx.run_until_parked();
+        cx.refresh().unwrap();
+        cx.update(|window, _| {
+            assert_eq!(window.find("mark-ready-for-review").disabled(), Some(true));
+        });
+        declined
+            .send(Err(github_error("requires write access")))
+            .unwrap();
+        cx.run_until_parked();
+        cx.refresh().unwrap();
+        view.read_with(cx, |view, cx| {
+            assert!(view.selected_pull_request(cx).unwrap().is_draft);
+            assert!(
+                view.error_log
+                    .entries()
+                    .any(|entry| entry.message.contains("requires write access"))
+            );
+        });
+
+        cx.update(|window, cx| window.click("mark-ready-for-review", cx));
+        accepted.send(Ok(())).unwrap();
+        cx.run_until_parked();
+        cx.refresh().unwrap();
+        assert!(stale_metadata.send(Ok(draft.clone())).is_err());
+        assert!(cx.update(|window, _| window.try_find("mark-ready-for-review").is_none()));
+        view.read_with(cx, |view, cx| {
+            assert!(!view.selected_pull_request(cx).unwrap().is_draft);
+            assert!(!view.pull_request_inbox.pull_requests[0].is_draft);
+            assert!(view.pull_request_inbox.pull_requests[1].is_draft);
+        });
+        assert_eq!(api.open_inbox_requests().len(), 1);
+        if let Some(stack_refresh) = stack_refresh {
+            stack.pull_requests[0].is_draft = false;
+            stack_refresh.send(Ok(stack)).unwrap();
+            cx.run_until_parked();
+            cx.refresh().unwrap();
+            cx.update(|window, _| {
+                assert_eq!(
+                    window.find("merge-pull-request-stack").disabled(),
+                    Some(true)
+                );
+            });
+        }
+
+        cx.update(|window, cx| {
+            window.click("pull-request-more-actions", cx);
+            for _ in 0..3 {
+                window.press("down", cx);
+            }
+            window.press("enter", cx);
+        });
+        converted.send(Ok(())).unwrap();
+        cx.run_until_parked();
+        cx.refresh().unwrap();
+        cx.update(|window, _| {
+            assert_eq!(
+                window.find("mark-ready-for-review").label(),
+                Some("Ready for review")
+            );
+        });
+        view.read_with(cx, |view, cx| {
+            assert!(view.selected_pull_request(cx).unwrap().is_draft);
+            assert!(view.pull_request_inbox.pull_requests[0].is_draft);
+        });
+        assert_eq!(
+            api.mutations(),
+            [false, false, true].map(|is_draft| format!(
+                "set_pull_request_draft{:?}",
+                (draft.node_id.as_str(), is_draft)
+            ))
+        );
+    }
+}
+
+#[gpui::test]
 async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (entity, cx) = init_workspace_service_test(cx, api.clone());

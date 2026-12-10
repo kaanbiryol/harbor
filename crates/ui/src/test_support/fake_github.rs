@@ -99,6 +99,7 @@ pub(crate) struct FakeGitHubApi {
     merge_results: FakeQueue<()>,
     merge_when_ready_results: FakeQueue<()>,
     dequeue_results: FakeQueue<()>,
+    set_draft_results: FakeQueue<()>,
     submit_review_results: FakeQueue<()>,
     create_comment_results: FakeQueue<()>,
     start_review_results: FakeQueue<String>,
@@ -386,6 +387,12 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_dequeue_pull_request(&self, result: Result<()>) {
         push_result(&self.dequeue_results, result);
+    }
+
+    pub(crate) fn pending_set_pull_request_draft(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<()>> {
+        push_pending_result(&self.set_draft_results)
     }
 
     pub(crate) fn push_request_pull_request_reviewer(&self, result: Result<()>) {
