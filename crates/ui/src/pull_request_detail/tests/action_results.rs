@@ -136,6 +136,23 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+async fn description_edit_waits_for_a_save_in_flight(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = api.pending_detail();
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.start_pull_request_description_edit(window, cx);
+        detail.save_pull_request_description(window, cx);
+        detail.selected.reset();
+        detail.start_pull_request_description_edit(window, cx);
+        assert!(!detail.selected.description_editing);
+    });
+    drop(current);
+}
+
+#[gpui::test]
 async fn description_save_over_a_newer_github_edit_asks_to_save_again(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let mut on_github = pull_request();

@@ -12,7 +12,7 @@ pub(crate) struct SelectedPullRequestState {
     pub(crate) reviews: ReviewData,
     pub(crate) active_commit_sha: Option<String>,
     pub(crate) description_editing: bool,
-    /// The description the open edit started from.
+    /// The GitHub description a save from the open editor may replace.
     pub(crate) description_edit_base: Option<String>,
     pub(crate) merge_bypass_enabled: bool,
     file_index: usize,

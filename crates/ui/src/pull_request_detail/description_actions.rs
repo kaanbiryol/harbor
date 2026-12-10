@@ -20,6 +20,13 @@ impl PullRequestDetailView {
             );
             return;
         };
+        if self
+            .action_runtime
+            .pull_request_description_action_running()
+        {
+            self.set_status("The pull request description is already being saved", cx);
+            return;
+        }
         let base_body = pull_request.body.clone();
         let body = base_body.clone().unwrap_or_default();
 
@@ -65,8 +72,8 @@ impl PullRequestDetailView {
             .value()
             .trim_end()
             .to_string();
-        let base_body = self.selected.description_edit_base.clone();
-        self.submit_pull_request_description(body, base_body, None, window, cx);
+        let base = self.selected.description_edit_base.clone();
+        self.submit_pull_request_description(body, DescriptionChange::Editor { base }, window, cx);
     }
 
     /// Sets a description task list item to `checked`, showing the change
@@ -112,8 +119,9 @@ impl PullRequestDetailView {
         self.set_pull_request_body(&detail_key, Some(body.clone()), cx);
         self.submit_pull_request_description(
             body,
-            previous_body.clone(),
-            Some(previous_body),
+            DescriptionChange::TaskToggle {
+                previous: previous_body,
+            },
             window,
             cx,
         );
@@ -134,13 +142,12 @@ impl PullRequestDetailView {
     }
 
     /// Saves `body` as the selected pull request's description, unless the description on GitHub
-    /// is no longer `base_body`: the whole body is written, so a save over someone else's newer
-    /// edit would drop it. A failed save restores `restore_body` when it is set.
+    /// is no longer the one `change` started from: the whole body is written, so a save over
+    /// someone else's newer edit would drop it.
     fn submit_pull_request_description(
         &mut self,
         body: String,
-        base_body: Option<String>,
-        restore_body: Option<Option<String>>,
+        change: DescriptionChange,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -172,6 +179,10 @@ impl PullRequestDetailView {
             cx,
         );
         let github_api = self.github_api_for_request();
+        let base_body = match &change {
+            DescriptionChange::Editor { base } => base.clone(),
+            DescriptionChange::TaskToggle { previous } => previous.clone(),
+        };
 
         self.spawn_in_window_for_pull_request(
             detail_key.clone(),
@@ -195,7 +206,7 @@ impl PullRequestDetailView {
                 view.action_runtime.finish_pull_request_description_action();
                 match result {
                     Ok(DescriptionSave::ChangedOnGitHub(current_body)) => {
-                        let editing = restore_body.is_none();
+                        let editing = matches!(change, DescriptionChange::Editor { .. });
                         view.set_pull_request_body(&detail_key, current_body.clone(), cx);
                         if editing && is_still_selected {
                             view.selected.description_edit_base = current_body;
@@ -214,8 +225,8 @@ impl PullRequestDetailView {
                         );
                     }
                     Ok(DescriptionSave::Saved) => {
-                        // An optimistic save already shows `body`.
-                        if restore_body.is_none() {
+                        // A task toggle already shows `body`.
+                        if let DescriptionChange::Editor { .. } = change {
                             view.set_pull_request_body(
                                 &detail_key,
                                 (!body.is_empty()).then_some(body),
@@ -238,8 +249,8 @@ impl PullRequestDetailView {
                         );
                     }
                     Err(error) => {
-                        if let Some(restore_body) = restore_body {
-                            view.set_pull_request_body(&detail_key, restore_body, cx);
+                        if let DescriptionChange::TaskToggle { previous } = change {
+                            view.set_pull_request_body(&detail_key, previous, cx);
                         }
                         view.report_error(
                             format!(
@@ -255,6 +266,14 @@ impl PullRequestDetailView {
         )
         .detach();
     }
+}
+
+enum DescriptionChange {
+    /// A save from the editor; GitHub must still have `base`.
+    Editor { base: Option<String> },
+    /// A task toggle already shown; GitHub must still have `previous`, which is shown again if
+    /// the save fails.
+    TaskToggle { previous: Option<String> },
 }
 
 enum DescriptionSave {
