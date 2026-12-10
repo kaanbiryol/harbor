@@ -598,6 +598,26 @@ async fn markdown_links_to_loaded_pull_requests_select_them(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+async fn markdown_links_open_only_web_and_mail_links(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+
+    for (url, opens) in [
+        ("file:///Applications/Calculator.app", false),
+        ("x-custom-handler://run", false),
+        ("https://example.com/docs", true),
+    ] {
+        view_entity.update_in(cx, |view, window, cx| {
+            view.update_detail(cx, |detail, cx| {
+                detail.open_markdown_link(&OpenMarkdownLink { url: url.into() }, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.opened_url().as_deref() == Some(url), opens, "{url}");
+    }
+}
+
+#[gpui::test]
 async fn all_open_lists_viewer_sections_first_and_pages_only_the_rest(cx: &mut TestAppContext) {
     use crate::workspace::PullRequestInboxListRow;
     use harbor_domain::pull_request_signals::PullRequestInboxGroup;

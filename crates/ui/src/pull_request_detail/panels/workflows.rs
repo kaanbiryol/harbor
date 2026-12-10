@@ -138,7 +138,7 @@ fn render_selected_pull_request_workflow_actions(
         && error.is_none()
         && rerun_target.is_some()
         && running_action.is_none();
-    let can_dispatch = pr.is_some()
+    let can_dispatch = pr.is_some_and(|pr| !pr.is_cross_repository)
         && !is_loading
         && error.is_none()
         && dispatch_target.is_some()

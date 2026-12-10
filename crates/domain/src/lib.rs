@@ -180,6 +180,9 @@ pub struct PullRequest {
     pub head_ref: String,
     pub base_ref: String,
     pub head_sha: String,
+    /// The head branch lives in a fork, which the base repository cannot build by name.
+    #[serde(default)]
+    pub is_cross_repository: bool,
     pub review_decision: Option<ReviewDecision>,
     pub merge_state: Option<MergeState>,
     #[serde(default)]

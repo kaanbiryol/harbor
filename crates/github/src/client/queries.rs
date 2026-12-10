@@ -53,6 +53,7 @@ fragment HarborPullRequestSummary on PullRequest {
   headRefName
   baseRefName
   headRefOid
+  isCrossRepository
   createdAt
   updatedAt
   ...HarborPullRequestStatus

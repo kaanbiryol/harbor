@@ -77,6 +77,13 @@ struct ApiRef {
     name: String,
     #[serde(default)]
     sha: String,
+    #[serde(default)]
+    repo: Option<ApiRefRepository>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct ApiRefRepository {
+    full_name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -159,6 +166,8 @@ impl ApiPullRequest {
             .user
             .map(|user| (user.login, user.avatar_url))
             .unwrap_or_else(|| ("ghost".to_string(), None));
+        // A deleted fork leaves the head without a repository.
+        let is_cross_repository = self.head.repo != self.base.repo;
 
         PullRequest {
             repo,
@@ -174,6 +183,7 @@ impl ApiPullRequest {
             head_ref: self.head.name,
             base_ref: self.base.name,
             head_sha: self.head.sha,
+            is_cross_repository,
             review_decision: None,
             merge_state: self
                 .mergeable_state

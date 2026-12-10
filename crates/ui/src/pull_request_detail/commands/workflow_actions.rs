@@ -18,6 +18,11 @@ impl PullRequestDetailView {
 
         match action {
             WorkflowAction::DispatchBuild => {
+                if pr.is_cross_repository {
+                    return Err(
+                        "Trigger build runs on a branch of this repository, so it cannot build a pull request from a fork".into(),
+                    );
+                }
                 let Some((run, workflow_id)) =
                     dispatchable_workflow_run(self.selected.detail.workflow_runs())
                 else {

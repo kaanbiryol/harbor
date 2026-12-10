@@ -1064,6 +1064,33 @@ async fn request_changes_sends_the_default_body_request(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn trigger_build_refuses_a_pull_request_from_a_fork(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view, cx);
+    let mut fork_pull_request = pull_request();
+    fork_pull_request.is_cross_repository = true;
+
+    view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(fork_pull_request));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.run_workflow_action(WorkflowAction::DispatchBuild, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    assert!(
+        reports
+            .errors()
+            .iter()
+            .any(|error| error.contains("from a fork"))
+    );
+}
+
+#[gpui::test]
 async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     success_api.push_rerun_failed_jobs(Ok(()));

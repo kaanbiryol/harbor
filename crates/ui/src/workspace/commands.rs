@@ -156,7 +156,10 @@ impl AppView {
         });
         match loaded_index {
             Some(index) => self.select_pull_request(index, cx),
-            None => cx.open_url(url),
+            // Descriptions and comments come from anyone who can comment, and other schemes
+            // can launch local apps or files.
+            None if is_web_or_mail_link(url) => cx.open_url(url),
+            None => self.set_status(format!("Harbor only opens web and mail links: {url}"), cx),
         }
     }
 
@@ -185,6 +188,14 @@ fn pull_request_link_base(url: &str) -> Option<&str> {
     let end = number_start + digits;
     let boundary = url[end..].chars().next();
     (digits > 0 && matches!(boundary, None | Some('/' | '#' | '?'))).then(|| &url[..end])
+}
+
+fn is_web_or_mail_link(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    })
 }
 
 #[cfg(test)]

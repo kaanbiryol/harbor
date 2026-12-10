@@ -75,11 +75,16 @@ impl WorkflowLogView {
                 && finished_attempt(previous_runs, *run_id)
                     .is_some_and(|attempt| finished_attempt(&runs, *run_id) == Some(attempt))
         });
-        if self
-            .state
-            .selected_run
-            .is_some_and(|id| !runs.iter().any(|run| run.id == id))
-        {
+        let attempt = |runs: &[WorkflowRun], id: u64| {
+            runs.iter()
+                .find(|run| run.id == id)
+                .map(|run| run.run_attempt)
+        };
+        // The shown logs belong to a run that is gone or was run again.
+        if self.state.selected_run.is_some_and(|id| {
+            let current = attempt(&runs, id);
+            current.is_none() || attempt(&self.runs, id).is_some_and(|shown| Some(shown) != current)
+        }) {
             self.state.clear_content();
             self.jobs = Arc::new(Vec::new());
         }

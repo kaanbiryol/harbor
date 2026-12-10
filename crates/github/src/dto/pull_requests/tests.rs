@@ -113,6 +113,7 @@ fn maps_pull_request_search_states() {
                         "headRefName": "feature/list",
                         "baseRefName": "main",
                         "headRefOid": "abc123",
+                        "isCrossRepository": true,
                         "createdAt": "2026-05-10T10:00:00Z",
                         "reviewDecision": "REVIEW_REQUIRED",
                         "mergeStateStatus": "CLEAN",
@@ -211,6 +212,8 @@ fn maps_pull_request_search_states() {
         Some(ReviewDecision::ReviewRequired)
     );
     assert_eq!(page.pull_requests[0].merge_state, Some(MergeState::Clean));
+    assert!(page.pull_requests[0].is_cross_repository);
+    assert!(!page.pull_requests[1].is_cross_repository);
     assert_eq!(
         page.pull_requests[0].merge_capabilities.queue_state,
         MergeQueueState::Enabled
@@ -278,6 +281,25 @@ fn maps_merged_pull_request() {
 
     assert_eq!(pull.state, PullRequestState::Merged);
     assert_eq!(pull.author, "ghost");
+}
+
+#[test]
+fn maps_whether_the_head_lives_in_a_fork() {
+    let pull_request = |head_repo: serde_json::Value| {
+        let value = json!({
+            "number": 9,
+            "title": "fork pr",
+            "html_url": "https://github.com/acme/app/pull/9",
+            "state": "open",
+            "head": { "ref": "main", "sha": "abc123", "repo": head_repo },
+            "base": { "ref": "main", "sha": "def456", "repo": { "full_name": "acme/app" } },
+        });
+        pull_request_from_value(RepoId::new("acme", "app"), value).unwrap()
+    };
+
+    assert!(pull_request(json!({ "full_name": "alice/app" })).is_cross_repository);
+    assert!(pull_request(serde_json::Value::Null).is_cross_repository);
+    assert!(!pull_request(json!({ "full_name": "acme/app" })).is_cross_repository);
 }
 
 #[test]

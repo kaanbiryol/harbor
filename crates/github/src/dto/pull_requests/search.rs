@@ -79,6 +79,8 @@ pub(super) struct GraphQlPullRequestSearchNode {
     base_ref_name: Option<String>,
     #[serde(default, rename = "headRefOid")]
     head_ref_oid: Option<String>,
+    #[serde(default, rename = "isCrossRepository")]
+    is_cross_repository: bool,
     stack: Option<GraphQlPullRequestStack>,
     #[serde(rename = "stackEntry")]
     stack_entry: Option<GraphQlPullRequestStackEntry>,
@@ -312,6 +314,7 @@ impl GraphQlPullRequestSearchNode {
             head_ref: required_graphql_field(self.head_ref_name, "headRefName")?,
             base_ref: required_graphql_field(self.base_ref_name, "baseRefName")?,
             head_sha: required_graphql_field(self.head_ref_oid, "headRefOid")?,
+            is_cross_repository: self.is_cross_repository,
             review_decision: self
                 .review_decision
                 .as_deref()

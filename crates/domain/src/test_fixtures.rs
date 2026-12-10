@@ -26,6 +26,7 @@ pub fn pull_request() -> PullRequest {
         head_ref: "feature".to_string(),
         base_ref: "main".to_string(),
         head_sha: "abc123".to_string(),
+        is_cross_repository: false,
         review_decision: None,
         merge_state: Some(MergeState::Clean),
         merge_capabilities: Default::default(),
