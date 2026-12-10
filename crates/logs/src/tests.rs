@@ -4,7 +4,7 @@ use std::{
 };
 
 use chrono::{TimeZone, Utc};
-use harbor_domain::{WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowStatus, WorkflowStep};
+use harbor_domain::{CheckConclusion, CheckStatus, WorkflowJob, WorkflowRun, WorkflowStep};
 
 use super::*;
 
@@ -19,8 +19,8 @@ fn navigation_includes_checks_from_every_workflow_and_expands_only_the_selected_
         workflow_id: Some(9),
         name: "build".to_string(),
         workflow_name: Some("CI".to_string()),
-        status: WorkflowStatus::Completed,
-        conclusion: Some(WorkflowConclusion::Failure),
+        status: CheckStatus::Completed,
+        conclusion: Some(CheckConclusion::Failure),
         head_branch: "feature".to_string(),
         head_sha: "abc123".to_string(),
         event: "pull_request".to_string(),
@@ -38,12 +38,12 @@ fn navigation_includes_checks_from_every_workflow_and_expands_only_the_selected_
     let job = |name: &str| WorkflowJob {
         id: 1,
         name: name.into(),
-        status: WorkflowStatus::Completed,
+        status: CheckStatus::Completed,
         conclusion: None,
         steps: vec![WorkflowStep {
             number: 1,
             name: "Run tests".into(),
-            status: WorkflowStatus::Completed,
+            status: CheckStatus::Completed,
             conclusion: None,
             started_at: None,
             completed_at: None,
@@ -111,36 +111,35 @@ fn measures_and_joins_visible_lines() {
 
 #[test]
 fn selects_first_failed_job_and_step() {
-    let job =
-        |name: &str, conclusion, steps: Vec<(&str, Option<WorkflowConclusion>)>| WorkflowJob {
-            id: 1,
-            name: name.to_string(),
-            status: WorkflowStatus::Completed,
-            conclusion,
-            steps: steps
-                .into_iter()
-                .enumerate()
-                .map(|(index, (name, conclusion))| WorkflowStep {
-                    name: name.to_string(),
-                    number: index as u32 + 1,
-                    status: WorkflowStatus::Completed,
-                    conclusion,
-                    started_at: None,
-                    completed_at: None,
-                })
-                .collect(),
-        };
+    let job = |name: &str, conclusion, steps: Vec<(&str, Option<CheckConclusion>)>| WorkflowJob {
+        id: 1,
+        name: name.to_string(),
+        status: CheckStatus::Completed,
+        conclusion,
+        steps: steps
+            .into_iter()
+            .enumerate()
+            .map(|(index, (name, conclusion))| WorkflowStep {
+                name: name.to_string(),
+                number: index as u32 + 1,
+                status: CheckStatus::Completed,
+                conclusion,
+                started_at: None,
+                completed_at: None,
+            })
+            .collect(),
+    };
     let jobs = [
-        job("lint", Some(WorkflowConclusion::Success), Vec::new()),
+        job("lint", Some(CheckConclusion::Success), Vec::new()),
         job(
             "test",
-            Some(WorkflowConclusion::TimedOut),
+            Some(CheckConclusion::TimedOut),
             vec![
-                ("Checkout", Some(WorkflowConclusion::Success)),
-                ("Run tests", Some(WorkflowConclusion::Failure)),
+                ("Checkout", Some(CheckConclusion::Success)),
+                ("Run tests", Some(CheckConclusion::Failure)),
             ],
         ),
-        job("build", Some(WorkflowConclusion::Failure), Vec::new()),
+        job("build", Some(CheckConclusion::Failure), Vec::new()),
     ];
     assert_eq!(
         first_failed_section(&jobs),
@@ -159,7 +158,7 @@ fn selects_first_failed_job_and_step() {
     assert!(!all_jobs_skipped(&[]));
     assert!(all_jobs_skipped(&[job(
         "deploy",
-        Some(WorkflowConclusion::Skipped),
+        Some(CheckConclusion::Skipped),
         Vec::new()
     )]));
 }
@@ -238,7 +237,7 @@ fn maps_combined_job_output_to_steps_using_timestamps() {
     let jobs = [WorkflowJob {
         id: 1,
         name: "build / test".to_string(),
-        status: WorkflowStatus::Completed,
+        status: CheckStatus::Completed,
         conclusion: None,
         steps: ["Set up job", "Run / tests"]
             .into_iter()
@@ -246,7 +245,7 @@ fn maps_combined_job_output_to_steps_using_timestamps() {
             .map(|(index, name)| WorkflowStep {
                 name: name.to_string(),
                 number: index as u32 + 1,
-                status: WorkflowStatus::Completed,
+                status: CheckStatus::Completed,
                 conclusion: None,
                 started_at: Some(start + chrono::Duration::seconds(index as i64 * 10)),
                 completed_at: Some(start + chrono::Duration::seconds((index as i64 + 1) * 10)),

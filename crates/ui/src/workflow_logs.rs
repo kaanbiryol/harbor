@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{Context, Entity, EventEmitter, IntoElement, Render, Window};
-use harbor_domain::{
-    RepoId, WorkflowJob, WorkflowRun, WorkflowStatus, failed_or_first_workflow_run,
-};
+use harbor_domain::{CheckStatus, RepoId, WorkflowJob, WorkflowRun, failed_or_first_workflow_run};
 use harbor_github::GitHubWorkflowApi;
 use harbor_logs::LogChunk;
 
@@ -148,7 +146,7 @@ impl WorkflowLogView {
 
 fn finished_attempt(runs: &[WorkflowRun], run_id: u64) -> Option<Option<u64>> {
     runs.iter()
-        .find(|run| run.id == run_id && run.status == WorkflowStatus::Completed)
+        .find(|run| run.id == run_id && run.status == CheckStatus::Completed)
         .map(|run| run.run_attempt)
 }
 

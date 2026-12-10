@@ -357,11 +357,8 @@ pub(crate) fn render_inline_error(message: impl Into<SharedString>) -> Div {
         .child(message.into())
 }
 
-pub(crate) fn ci_status_tone(
-    conclusion: Option<impl Into<CheckConclusion>>,
-    status: impl Into<CheckStatus>,
-) -> Tone {
-    match (status.into(), conclusion.map(Into::into)) {
+pub(crate) fn ci_status_tone(conclusion: Option<CheckConclusion>, status: CheckStatus) -> Tone {
+    match (status, conclusion) {
         (CheckStatus::Completed, Some(CheckConclusion::Success)) => Tone::Success,
         (CheckStatus::Completed, Some(CheckConclusion::Skipped | CheckConclusion::Neutral)) => {
             Tone::Neutral
@@ -379,11 +376,8 @@ pub(crate) fn ci_status_tone(
     }
 }
 
-pub(crate) fn ci_status_icon(
-    conclusion: Option<impl Into<CheckConclusion>>,
-    status: impl Into<CheckStatus>,
-) -> Octicon {
-    match (status.into(), conclusion.map(Into::into)) {
+pub(crate) fn ci_status_icon(conclusion: Option<CheckConclusion>, status: CheckStatus) -> Octicon {
+    match (status, conclusion) {
         (CheckStatus::Completed, Some(CheckConclusion::Success)) => Octicon::CheckCircle,
         (CheckStatus::Completed, Some(CheckConclusion::Skipped | CheckConclusion::Neutral)) => {
             Octicon::Skip

@@ -31,9 +31,8 @@ pub use stacks::{
     StackMergeBlocker, StackMergeOutcome, stack_member_status,
 };
 pub use workflows::{
-    Workflow, WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStatus,
-    WorkflowStep, dispatchable_workflow_run, failed_or_first_workflow_run, job_display_name,
-    workflow_outcome_label,
+    Workflow, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStep, dispatchable_workflow_run,
+    failed_or_first_workflow_run, job_display_name, workflow_outcome_label,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -52,7 +52,7 @@ impl ApiCheckRun {
     }
 }
 
-fn map_check_status(status: &str) -> CheckStatus {
+pub(super) fn map_check_status(status: &str) -> CheckStatus {
     match status {
         "completed" => CheckStatus::Completed,
         "in_progress" => CheckStatus::InProgress,
@@ -60,7 +60,7 @@ fn map_check_status(status: &str) -> CheckStatus {
     }
 }
 
-fn map_check_conclusion(conclusion: &str) -> Option<CheckConclusion> {
+pub(super) fn map_check_conclusion(conclusion: &str) -> Option<CheckConclusion> {
     match conclusion {
         "success" => Some(CheckConclusion::Success),
         "failure" | "startup_failure" => Some(CheckConclusion::Failure),

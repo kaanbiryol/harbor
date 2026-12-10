@@ -4,7 +4,7 @@ use crate::gpui_component::{
 };
 use chrono::Duration;
 use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
-use harbor_domain::{RepoId, Workflow, WorkflowRun, WorkflowStatus};
+use harbor_domain::{CheckStatus, RepoId, Workflow, WorkflowRun};
 
 use crate::date_time::{natural_time_label, short_duration_label};
 use crate::icons::Octicon;
@@ -307,7 +307,7 @@ fn repository_run_metadata(run: &WorkflowRun) -> String {
 // logs expire), so a span longer than GitHub's 35-day workflow run limit is not
 // a real duration.
 fn run_duration_label(run: &WorkflowRun) -> Option<String> {
-    if run.status != WorkflowStatus::Completed {
+    if run.status != CheckStatus::Completed {
         return None;
     }
 
@@ -320,7 +320,7 @@ fn run_duration_label(run: &WorkflowRun) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, TimeZone, Utc};
-    use harbor_domain::{WorkflowConclusion, WorkflowRun, WorkflowStatus};
+    use harbor_domain::{CheckConclusion, CheckStatus, WorkflowRun};
 
     use super::{repository_run_metadata, run_duration_label};
 
@@ -334,8 +334,8 @@ mod tests {
             workflow_id: Some(9),
             name: "build".to_string(),
             workflow_name: Some("CI".to_string()),
-            status: WorkflowStatus::Completed,
-            conclusion: Some(WorkflowConclusion::Success),
+            status: CheckStatus::Completed,
+            conclusion: Some(CheckConclusion::Success),
             head_branch: "main".to_string(),
             head_sha: "abc123".to_string(),
             event: "push".to_string(),
@@ -373,7 +373,7 @@ mod tests {
     #[test]
     fn hides_duration_for_unfinished_runs() {
         let mut run = run();
-        run.status = WorkflowStatus::InProgress;
+        run.status = CheckStatus::InProgress;
         assert_eq!(run_duration_label(&run), None);
     }
 }

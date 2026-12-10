@@ -574,8 +574,8 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
     api.push_workflow_jobs(Ok(vec![harbor_domain::WorkflowJob {
         id: 1,
         name: "Skipped".into(),
-        status: harbor_domain::WorkflowStatus::Completed,
-        conclusion: Some(harbor_domain::WorkflowConclusion::Skipped),
+        status: harbor_domain::CheckStatus::Completed,
+        conclusion: Some(harbor_domain::CheckConclusion::Skipped),
         steps: vec![],
     }]));
     let (view_entity, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
@@ -667,13 +667,13 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     api.push_workflow_jobs(Ok(vec![harbor_domain::WorkflowJob {
         id: 1,
         name: "Test".into(),
-        status: harbor_domain::WorkflowStatus::Completed,
-        conclusion: Some(harbor_domain::WorkflowConclusion::Failure),
+        status: harbor_domain::CheckStatus::Completed,
+        conclusion: Some(harbor_domain::CheckConclusion::Failure),
         steps: vec![harbor_domain::WorkflowStep {
             number: 2,
             name: "Run tests".into(),
-            status: harbor_domain::WorkflowStatus::Completed,
-            conclusion: Some(harbor_domain::WorkflowConclusion::Failure),
+            status: harbor_domain::CheckStatus::Completed,
+            conclusion: Some(harbor_domain::CheckConclusion::Failure),
             started_at: None,
             completed_at: None,
         }],
@@ -737,8 +737,8 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
     let job = |id, name: &str| harbor_domain::WorkflowJob {
         id,
         name: name.to_string(),
-        status: harbor_domain::WorkflowStatus::Completed,
-        conclusion: Some(harbor_domain::WorkflowConclusion::Success),
+        status: harbor_domain::CheckStatus::Completed,
+        conclusion: Some(harbor_domain::CheckConclusion::Success),
         steps: Vec::new(),
     };
     api.push_workflow_jobs(Ok(vec![job(1, "PR Title")]));

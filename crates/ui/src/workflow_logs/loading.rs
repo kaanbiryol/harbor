@@ -1,6 +1,6 @@
 use futures::{StreamExt, stream};
 use gpui::{AppContext, Context, ScrollStrategy};
-use harbor_domain::WorkflowStatus;
+use harbor_domain::CheckStatus;
 use harbor_logs::{
     all_jobs_skipped, failed_step_sections, filter_log_lines, first_failed_section,
     joined_log_text, parse_workflow_log, parse_workflow_log_with_jobs, widest_line_position,
@@ -97,7 +97,7 @@ impl WorkflowLogView {
     /// reloads only logs that are not final yet.
     pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         let logs_are_final = self.selected_workflow_run_for_logs().is_some_and(|run| {
-            run.status == WorkflowStatus::Completed
+            run.status == CheckStatus::Completed
                 && self
                     .state
                     .chunk()
@@ -146,7 +146,7 @@ impl WorkflowLogView {
         let run_id = run.id;
         let run_label = run.label().to_string();
         let run_attempt = run.run_attempt;
-        let run_finished = run.status == WorkflowStatus::Completed;
+        let run_finished = run.status == CheckStatus::Completed;
         let github_api = self.github_api.clone();
 
         self.state.set_task(cx.spawn(async move |this, cx| {

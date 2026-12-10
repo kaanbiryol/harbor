@@ -3,7 +3,7 @@ pub(crate) use harbor_domain::test_fixtures::{
 };
 use harbor_domain::{
     CheckConclusion, CheckRun, CheckStatus, DiffFile, FileStatus, FileViewedState, ReactionContent,
-    ReviewComment, ReviewReaction, WorkflowConclusion, WorkflowRun, WorkflowStatus,
+    ReviewComment, ReviewReaction, WorkflowRun,
 };
 
 pub(crate) fn diff_file(path: &str, status: FileStatus) -> DiffFile {
@@ -44,8 +44,8 @@ pub(crate) fn workflow_run() -> WorkflowRun {
         workflow_id: Some(9),
         name: "build".to_string(),
         workflow_name: Some("CI".to_string()),
-        status: WorkflowStatus::Completed,
-        conclusion: Some(WorkflowConclusion::Failure),
+        status: CheckStatus::Completed,
+        conclusion: Some(CheckConclusion::Failure),
         head_branch: "feature".to_string(),
         head_sha: "abc123".to_string(),
         event: "pull_request".to_string(),

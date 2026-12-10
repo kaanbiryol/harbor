@@ -1,11 +1,11 @@
-use harbor_domain::{
-    Workflow, WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStatus,
-    WorkflowStep,
-};
+use harbor_domain::{Workflow, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStep};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::from_json;
+use super::{
+    checks::{map_check_conclusion, map_check_status},
+    from_json,
+};
 use crate::Result;
 
 #[derive(Debug, Deserialize)]
@@ -175,8 +175,8 @@ impl ApiWorkflowRun {
             workflow_id: self.workflow_id,
             name: self.display_title.unwrap_or_else(|| self.name.clone()),
             workflow_name: Some(self.name),
-            status: map_workflow_status(&self.status),
-            conclusion: self.conclusion.as_deref().and_then(map_workflow_conclusion),
+            status: map_check_status(&self.status),
+            conclusion: self.conclusion.as_deref().and_then(map_check_conclusion),
             head_branch: self.head_branch.unwrap_or_default(),
             head_sha: self.head_sha,
             event: self.event,
@@ -197,8 +197,8 @@ impl ApiWorkflowJob {
         WorkflowJob {
             id: self.id,
             name: self.name,
-            status: map_workflow_status(&self.status),
-            conclusion: self.conclusion.as_deref().and_then(map_workflow_conclusion),
+            status: map_check_status(&self.status),
+            conclusion: self.conclusion.as_deref().and_then(map_check_conclusion),
             steps: self
                 .steps
                 .into_iter()
@@ -213,8 +213,8 @@ impl ApiWorkflowStep {
         WorkflowStep {
             name: self.name,
             number: self.number,
-            status: map_workflow_status(&self.status),
-            conclusion: self.conclusion.as_deref().and_then(map_workflow_conclusion),
+            status: map_check_status(&self.status),
+            conclusion: self.conclusion.as_deref().and_then(map_check_conclusion),
             started_at: self.started_at,
             completed_at: self.completed_at,
         }
@@ -232,29 +232,9 @@ fn map_workflow_state(state: &str) -> WorkflowState {
     }
 }
 
-fn map_workflow_status(status: &str) -> WorkflowStatus {
-    match status {
-        "completed" => WorkflowStatus::Completed,
-        "in_progress" => WorkflowStatus::InProgress,
-        _ => WorkflowStatus::Queued,
-    }
-}
-
-fn map_workflow_conclusion(conclusion: &str) -> Option<WorkflowConclusion> {
-    match conclusion {
-        "success" => Some(WorkflowConclusion::Success),
-        "failure" | "startup_failure" => Some(WorkflowConclusion::Failure),
-        "cancelled" => Some(WorkflowConclusion::Cancelled),
-        "skipped" => Some(WorkflowConclusion::Skipped),
-        "timed_out" => Some(WorkflowConclusion::TimedOut),
-        "action_required" => Some(WorkflowConclusion::ActionRequired),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use harbor_domain::{WorkflowConclusion, WorkflowState, WorkflowStatus};
+    use harbor_domain::{CheckConclusion, CheckStatus, WorkflowState};
     use serde_json::json;
 
     use super::{workflow_jobs_from_value, workflow_runs_from_value, workflows_from_value};
@@ -325,10 +305,31 @@ mod tests {
         assert_eq!(workflow_runs[0].name, "run tests");
         assert_eq!(workflow_runs[0].workflow_name.as_deref(), Some("CI"));
         assert_eq!(workflow_runs[0].actor_login.as_deref(), Some("octocat"));
-        assert_eq!(workflow_runs[0].status, WorkflowStatus::Completed);
+        assert_eq!(workflow_runs[0].status, CheckStatus::Completed);
+        assert_eq!(workflow_runs[0].conclusion, Some(CheckConclusion::Failure));
+    }
+
+    #[test]
+    fn maps_a_neutral_workflow_job_like_a_neutral_check() {
+        let value = json!({
+            "total_count": 1,
+            "jobs": [
+                {
+                    "id": 3002,
+                    "name": "lint",
+                    "status": "completed",
+                    "conclusion": "neutral",
+                    "steps": []
+                }
+            ]
+        });
+
+        let jobs = workflow_jobs_from_value(value).unwrap();
+
+        assert_eq!(jobs[0].conclusion, Some(CheckConclusion::Neutral));
         assert_eq!(
-            workflow_runs[0].conclusion,
-            Some(WorkflowConclusion::Failure)
+            harbor_domain::workflow_outcome_label(jobs[0].status, jobs[0].conclusion),
+            "neutral"
         );
     }
 
@@ -368,13 +369,10 @@ mod tests {
 
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0].id, 3001);
-        assert_eq!(jobs[0].status, WorkflowStatus::Completed);
-        assert_eq!(jobs[0].conclusion, Some(WorkflowConclusion::Failure));
+        assert_eq!(jobs[0].status, CheckStatus::Completed);
+        assert_eq!(jobs[0].conclusion, Some(CheckConclusion::Failure));
         assert_eq!(jobs[0].steps.len(), 2);
         assert_eq!(jobs[0].steps[1].name, "unit tests");
-        assert_eq!(
-            jobs[0].steps[1].conclusion,
-            Some(WorkflowConclusion::Failure)
-        );
+        assert_eq!(jobs[0].steps[1].conclusion, Some(CheckConclusion::Failure));
     }
 }

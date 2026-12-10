@@ -36,7 +36,7 @@ pub struct LogChunk {
     /// A rerun's logs replace the ones of the attempt before it.
     #[serde(default)]
     pub run_attempt: Option<u64>,
-    /// Logs loaded after their run finished no longer change.
+    /// Loaded after the run finished and parsed with its jobs, so these logs no longer change.
     #[serde(default)]
     pub run_finished: bool,
     pub job_id: Option<u64>,

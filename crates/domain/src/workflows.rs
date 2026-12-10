@@ -3,46 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{CheckConclusion, CheckStatus};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum WorkflowStatus {
-    Queued,
-    InProgress,
-    Completed,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum WorkflowConclusion {
-    Success,
-    Failure,
-    Cancelled,
-    Skipped,
-    TimedOut,
-    ActionRequired,
-}
-
-impl From<WorkflowStatus> for CheckStatus {
-    fn from(status: WorkflowStatus) -> Self {
-        match status {
-            WorkflowStatus::Queued => Self::Queued,
-            WorkflowStatus::InProgress => Self::InProgress,
-            WorkflowStatus::Completed => Self::Completed,
-        }
-    }
-}
-
-impl From<WorkflowConclusion> for CheckConclusion {
-    fn from(conclusion: WorkflowConclusion) -> Self {
-        match conclusion {
-            WorkflowConclusion::Success => Self::Success,
-            WorkflowConclusion::Failure => Self::Failure,
-            WorkflowConclusion::Cancelled => Self::Cancelled,
-            WorkflowConclusion::Skipped => Self::Skipped,
-            WorkflowConclusion::TimedOut => Self::TimedOut,
-            WorkflowConclusion::ActionRequired => Self::ActionRequired,
-        }
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum WorkflowState {
     Active,
@@ -71,8 +31,8 @@ pub struct WorkflowRun {
     pub workflow_id: Option<u64>,
     pub name: String,
     pub workflow_name: Option<String>,
-    pub status: WorkflowStatus,
-    pub conclusion: Option<WorkflowConclusion>,
+    pub status: CheckStatus,
+    pub conclusion: Option<CheckConclusion>,
     pub head_branch: String,
     pub head_sha: String,
     pub event: String,
@@ -95,12 +55,12 @@ impl WorkflowRun {
         matches!(
             (self.status, self.conclusion),
             (
-                WorkflowStatus::Completed,
+                CheckStatus::Completed,
                 Some(
-                    WorkflowConclusion::Failure
-                        | WorkflowConclusion::Cancelled
-                        | WorkflowConclusion::TimedOut
-                        | WorkflowConclusion::ActionRequired
+                    CheckConclusion::Failure
+                        | CheckConclusion::Cancelled
+                        | CheckConclusion::TimedOut
+                        | CheckConclusion::ActionRequired
                 )
             )
         )
@@ -120,18 +80,19 @@ pub fn dispatchable_workflow_run(runs: &[WorkflowRun]) -> Option<(&WorkflowRun, 
 }
 
 pub fn workflow_outcome_label(
-    status: WorkflowStatus,
-    conclusion: Option<WorkflowConclusion>,
+    status: CheckStatus,
+    conclusion: Option<CheckConclusion>,
 ) -> &'static str {
     match (status, conclusion) {
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Success)) => "passed",
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Skipped)) => "skipped",
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Cancelled)) => "cancelled",
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::TimedOut)) => "timed out",
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::ActionRequired)) => "action required",
-        (WorkflowStatus::Completed, Some(WorkflowConclusion::Failure) | None) => "failed",
-        (WorkflowStatus::InProgress, _) => "running",
-        (WorkflowStatus::Queued, _) => "queued",
+        (CheckStatus::Completed, Some(CheckConclusion::Success)) => "passed",
+        (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => "skipped",
+        (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => "neutral",
+        (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => "cancelled",
+        (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => "timed out",
+        (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => "action required",
+        (CheckStatus::Completed, Some(CheckConclusion::Failure) | None) => "failed",
+        (CheckStatus::InProgress, _) => "running",
+        (CheckStatus::Queued, _) => "queued",
     }
 }
 
@@ -139,8 +100,8 @@ pub fn workflow_outcome_label(
 pub struct WorkflowJob {
     pub id: u64,
     pub name: String,
-    pub status: WorkflowStatus,
-    pub conclusion: Option<WorkflowConclusion>,
+    pub status: CheckStatus,
+    pub conclusion: Option<CheckConclusion>,
     pub steps: Vec<WorkflowStep>,
 }
 
@@ -148,8 +109,8 @@ pub struct WorkflowJob {
 pub struct WorkflowStep {
     pub name: String,
     pub number: u32,
-    pub status: WorkflowStatus,
-    pub conclusion: Option<WorkflowConclusion>,
+    pub status: CheckStatus,
+    pub conclusion: Option<CheckConclusion>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
 }
@@ -196,14 +157,14 @@ mod workflow_run_target_tests {
 
     use super::*;
 
-    fn run(id: u64, workflow_id: Option<u64>, conclusion: WorkflowConclusion) -> WorkflowRun {
+    fn run(id: u64, workflow_id: Option<u64>, conclusion: CheckConclusion) -> WorkflowRun {
         let time = Utc.timestamp_opt(0, 0).single().expect("valid test time");
         WorkflowRun {
             id,
             workflow_id,
             name: format!("run {id}"),
             workflow_name: None,
-            status: WorkflowStatus::Completed,
+            status: CheckStatus::Completed,
             conclusion: Some(conclusion),
             head_branch: "main".into(),
             head_sha: "abc123".into(),
@@ -221,9 +182,9 @@ mod workflow_run_target_tests {
 
     #[test]
     fn rerun_starts_from_the_first_failed_run_or_the_first_run() {
-        let passed = run(1, None, WorkflowConclusion::Success);
-        let cancelled = run(2, None, WorkflowConclusion::Cancelled);
-        let failed = run(3, None, WorkflowConclusion::Failure);
+        let passed = run(1, None, CheckConclusion::Success);
+        let cancelled = run(2, None, CheckConclusion::Cancelled);
+        let failed = run(3, None, CheckConclusion::Failure);
 
         let runs = [passed.clone(), cancelled, failed];
         assert_eq!(
@@ -240,9 +201,9 @@ mod workflow_run_target_tests {
     #[test]
     fn dispatch_targets_the_first_run_with_a_workflow_id() {
         let runs = [
-            run(1, None, WorkflowConclusion::Failure),
-            run(2, Some(20), WorkflowConclusion::Success),
-            run(3, Some(30), WorkflowConclusion::Success),
+            run(1, None, CheckConclusion::Failure),
+            run(2, Some(20), CheckConclusion::Success),
+            run(3, Some(30), CheckConclusion::Success),
         ];
 
         assert_eq!(

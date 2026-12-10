@@ -1,16 +1,16 @@
 use std::{collections::HashMap, sync::Arc};
 
 use harbor_domain::{
-    WorkflowConclusion, WorkflowJob, WorkflowRun, WorkflowStatus, job_display_name,
+    CheckConclusion, CheckStatus, WorkflowJob, WorkflowRun, job_display_name,
     workflow_outcome_label,
 };
 
 // Narrower than `WorkflowRun::failed`: cancelled and action-required steps are stopped, not
 // broken, so failed-step navigation skips them.
-fn is_failure(conclusion: Option<WorkflowConclusion>) -> bool {
+fn is_failure(conclusion: Option<CheckConclusion>) -> bool {
     matches!(
         conclusion,
-        Some(WorkflowConclusion::Failure | WorkflowConclusion::TimedOut)
+        Some(CheckConclusion::Failure | CheckConclusion::TimedOut)
     )
 }
 
@@ -41,7 +41,7 @@ pub fn all_jobs_skipped(jobs: &[WorkflowJob]) -> bool {
     !jobs.is_empty()
         && jobs
             .iter()
-            .all(|job| job.conclusion == Some(WorkflowConclusion::Skipped))
+            .all(|job| job.conclusion == Some(CheckConclusion::Skipped))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,8 +52,8 @@ pub struct LogNavigationRow {
     pub step: Option<String>,
     pub label: String,
     pub detail: String,
-    pub status: WorkflowStatus,
-    pub conclusion: Option<WorkflowConclusion>,
+    pub status: CheckStatus,
+    pub conclusion: Option<CheckConclusion>,
     pub jobs_unavailable: bool,
 }
 

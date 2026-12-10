@@ -336,8 +336,8 @@ async fn check_with_an_unavailable_run_drops_the_shown_run_s_jobs(cx: &mut TestA
     api.push_workflow_jobs(Ok(vec![harbor_domain::WorkflowJob {
         id: 1,
         name: "Test".into(),
-        status: harbor_domain::WorkflowStatus::Completed,
-        conclusion: Some(harbor_domain::WorkflowConclusion::Failure),
+        status: harbor_domain::CheckStatus::Completed,
+        conclusion: Some(harbor_domain::CheckConclusion::Failure),
         steps: Vec::new(),
     }]));
     for _ in 0..3 {

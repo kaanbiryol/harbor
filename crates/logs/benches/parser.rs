@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use harbor_domain::{WorkflowJob, WorkflowStatus, WorkflowStep};
+use harbor_domain::{CheckStatus, WorkflowJob, WorkflowStep};
 use harbor_logs::{parse_workflow_log, parse_workflow_log_with_jobs};
 
 fn main() {
@@ -28,13 +28,13 @@ fn main() {
     let jobs = [WorkflowJob {
         id: 1,
         name: "build".into(),
-        status: WorkflowStatus::Completed,
+        status: CheckStatus::Completed,
         conclusion: None,
         steps: (0..20)
             .map(|index| WorkflowStep {
                 number: index + 1,
                 name: format!("Step {index}"),
-                status: WorkflowStatus::Completed,
+                status: CheckStatus::Completed,
                 conclusion: None,
                 started_at: Some(start + chrono::Duration::seconds(i64::from(index))),
                 completed_at: Some(start + chrono::Duration::seconds(i64::from(index + 1))),
