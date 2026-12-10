@@ -84,9 +84,7 @@ impl PullRequestDetailView {
             if detail.review_decision.is_none() {
                 detail.review_decision = selected.review_decision;
             }
-            if detail.merge_state.is_none() || detail.merge_state == Some(MergeState::Unknown) {
-                detail.merge_state = selected.merge_state;
-            }
+            detail.merge_state = MergeState::latest_known(detail.merge_state, selected.merge_state);
             detail.checks_summary = selected.checks_summary;
             detail.merge_capabilities = selected.merge_capabilities;
             detail.unresolved_threads = selected.unresolved_threads;

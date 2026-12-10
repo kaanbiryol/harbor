@@ -544,7 +544,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
             resolved_thread.path = "src/resolved.rs".to_string();
             resolved_thread.comments[0].id = "comment-resolved".to_string();
             view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_loaded_review_data(
+                detail.selected.reviews.replace_reviews_and_loaded_threads(
                     vec![
                         PullRequestReview {
                             id: "review-1".to_string(),
@@ -574,8 +574,6 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                         updated_at: None,
                     }],
                     vec![unresolved_thread, resolved_thread],
-                    Some("octocat"),
-                    None,
                 );
             });
             view.update_detail(cx, |detail, _| {

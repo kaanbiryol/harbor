@@ -27,11 +27,8 @@ pub(super) fn merge_light_pull_request_rows(previous: &[PullRequest], current: &
         if pull_request.created_at.is_none() {
             pull_request.created_at = previous_pull_request.created_at;
         }
-        if pull_request.merge_state == Some(MergeState::Unknown)
-            || pull_request.merge_state.is_none()
-        {
-            pull_request.merge_state = previous_pull_request.merge_state;
-        }
+        pull_request.merge_state =
+            MergeState::latest_known(pull_request.merge_state, previous_pull_request.merge_state);
     }
 }
 
@@ -150,22 +147,24 @@ mod tests {
     }
 
     #[test]
-    fn enrichment_without_a_merge_state_keeps_the_known_one() {
-        let mut pull_requests = vec![pull_request(7)];
-        pull_requests[0].node_id = "node-7".to_string();
-        pull_requests[0].merge_state = Some(MergeState::Clean);
+    fn enrichment_still_computing_the_merge_state_keeps_the_known_one() {
+        for computing in [None, Some(MergeState::Unknown)] {
+            let mut pull_requests = vec![pull_request(7)];
+            pull_requests[0].node_id = "node-7".to_string();
+            pull_requests[0].merge_state = Some(MergeState::Clean);
 
-        apply_pull_request_enrichments(
-            &mut pull_requests,
-            vec![PullRequestEnrichment {
-                node_id: "node-7".to_string(),
-                review_decision: None,
-                merge_state: None,
-                checks_summary: ChecksSummary::default(),
-                merge_capabilities: PullRequestMergeCapabilities::default(),
-            }],
-        );
+            apply_pull_request_enrichments(
+                &mut pull_requests,
+                vec![PullRequestEnrichment {
+                    node_id: "node-7".to_string(),
+                    review_decision: None,
+                    merge_state: computing,
+                    checks_summary: ChecksSummary::default(),
+                    merge_capabilities: PullRequestMergeCapabilities::default(),
+                }],
+            );
 
-        assert_eq!(pull_requests[0].merge_state, Some(MergeState::Clean));
+            assert_eq!(pull_requests[0].merge_state, Some(MergeState::Clean));
+        }
     }
 }

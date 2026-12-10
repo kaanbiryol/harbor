@@ -150,6 +150,46 @@ async fn failed_review_refresh_keeps_the_threads_already_shown(cx: &mut TestAppC
 }
 
 #[gpui::test]
+async fn partial_refresh_keeps_a_resolve_github_has_not_shown_yet(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(vec![thread.clone()]));
+    api.push_resolve_review_thread(Ok(()));
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Err(github_error("threads failed")));
+    api.push_current_user(Ok("octocat".into()));
+    api.push_reviews(Ok(Vec::new()));
+    api.push_pull_request_comments(Ok(Vec::new()));
+    api.push_review_threads(Ok(vec![thread.clone()]));
+    let (view, cx) = open_detail_view(cx, api);
+    view.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.load_selected_review_data(cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), true, cx);
+    });
+    cx.run_until_parked();
+    // GitHub's thread list still lags behind the resolve.
+    view.update(cx, |detail, cx| detail.load_selected_review_data(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.review_threads()[0].state,
+            ReviewThreadState::Resolved
+        );
+    });
+}
+
+#[gpui::test]
 async fn resolving_collapses_thread_and_failed_reopen_keeps_it_collapsed(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let thread = review_thread(ReviewThreadState::Unresolved);

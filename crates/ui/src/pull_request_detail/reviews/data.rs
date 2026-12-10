@@ -158,14 +158,12 @@ impl ReviewData {
         self.reviews_load = reviews_load;
     }
 
-    pub(crate) fn apply_loaded_review_data(
+    pub(crate) fn apply_loaded_reviews(
         &mut self,
         reviews: Vec<PullRequestReview>,
-        pull_request_comments: Vec<PullRequestComment>,
-        review_threads: Vec<ReviewThread>,
         current_user_login: Option<&str>,
         pending_review_comment_count: Option<usize>,
-    ) -> usize {
+    ) {
         let existing_pending_review = self.pending_review.clone();
         self.pending_review = pending_review_from_reviews(
             &reviews,
@@ -174,8 +172,6 @@ impl ReviewData {
             pending_review_comment_count,
         );
         self.pull_request_reviews = Arc::new(reviews);
-        self.pull_request_comments = Arc::new(pull_request_comments);
-        self.apply_loaded_review_threads(review_threads)
     }
 
     pub(crate) fn replace_pull_request_comments(

@@ -119,6 +119,17 @@ pub enum MergeState {
     Unknown,
 }
 
+impl MergeState {
+    /// GitHub reports `UNKNOWN`, or nothing, while it is still computing the merge state, so
+    /// the last known state is the better answer until it finishes.
+    pub fn latest_known(incoming: Option<Self>, known: Option<Self>) -> Option<Self> {
+        match incoming {
+            None | Some(Self::Unknown) => known.or(incoming),
+            incoming => incoming,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum MergeMethod {
     Merge,
@@ -191,10 +202,8 @@ impl PullRequest {
     }
 
     /// Applies the review and merge fields loaded after the row. Returns whether any changed.
-    /// GitHub leaves the merge state out while it is still computing it, so the last known
-    /// one stays.
     pub fn apply_enrichment(&mut self, enrichment: PullRequestEnrichment) -> bool {
-        let merge_state = enrichment.merge_state.or(self.merge_state);
+        let merge_state = MergeState::latest_known(enrichment.merge_state, self.merge_state);
         let changed = self.review_decision != enrichment.review_decision
             || self.merge_state != merge_state
             || self.checks_summary != enrichment.checks_summary

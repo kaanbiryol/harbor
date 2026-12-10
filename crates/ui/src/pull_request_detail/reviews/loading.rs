@@ -39,30 +39,6 @@ impl ReviewDataLoadTarget {
 }
 
 impl PullRequestDetailView {
-    pub(in crate::pull_request_detail) fn apply_loaded_review_data(
-        &mut self,
-        reviews: Vec<PullRequestReview>,
-        pull_request_comments: Vec<PullRequestComment>,
-        mut review_threads: Vec<ReviewThread>,
-        current_user_login: Option<String>,
-        pending_review_comment_count: Option<usize>,
-        cx: &mut Context<Self>,
-    ) -> usize {
-        self.review_state.settle_overrides(&mut review_threads);
-        let unresolved_count = self.update_overview_review_data(move |review_data| {
-            review_data.apply_loaded_review_data(
-                reviews,
-                pull_request_comments,
-                review_threads,
-                current_user_login.as_deref(),
-                pending_review_comment_count,
-            )
-        });
-
-        self.set_selected_unresolved_thread_count(unresolved_count, cx);
-        unresolved_count
-    }
-
     pub(in crate::pull_request_detail) fn replace_pull_request_comments(
         &mut self,
         pull_request_comments: Vec<PullRequestComment>,
@@ -238,8 +214,6 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.report_cache_error(refresh.cache_error, cx);
-        // A part that failed keeps what is already shown for it; the load still reports
-        // the failure.
         let incomplete_comments = refresh
             .threads
             .as_ref()
@@ -264,87 +238,66 @@ impl PullRequestDetailView {
             }
             None => None,
         };
-        let pull_request_comments = match refresh.comments {
-            Ok(comments) => comments,
+        let has_warnings = review_error.is_some();
+        // A part that failed keeps what is already shown for it; the load still reports
+        // the failure.
+        match refresh.comments {
+            Ok(comments) => self.replace_pull_request_comments(comments),
+            Err(error) => append_review_error(
+                &mut review_error,
+                format!("Failed to load pull request comments: {error}"),
+            ),
+        }
+        let reviews_loaded = match refresh.reviews {
+            Ok(reviews) => {
+                self.update_overview_review_data(|review_data| {
+                    review_data.apply_loaded_reviews(
+                        reviews,
+                        current_user_login.as_deref(),
+                        pending_review_comment_count,
+                    );
+                });
+                true
+            }
             Err(error) => {
                 append_review_error(
                     &mut review_error,
-                    format!("Failed to load pull request comments: {error}"),
+                    format!("Failed to load review history: {error}"),
                 );
-                self.selected.reviews.pull_request_comments().to_vec()
+                false
             }
         };
-
-        match (refresh.reviews, refresh.threads) {
-            (Ok(reviews), Ok(threads)) => {
-                if incomplete_comments {
-                    self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                } else {
-                    self.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
-                }
+        let thread_count = match refresh.threads {
+            Ok(threads) => {
                 let thread_count = threads.len();
-                self.apply_loaded_review_data(
-                    reviews,
-                    pull_request_comments,
-                    threads,
-                    current_user_login,
-                    pending_review_comment_count,
-                    cx,
-                );
-                self.sync_diff_list_items(cx);
-                self.refresh_owned_file_filters(cx);
-                self.set_status(
-                    mode.loaded_review_data_status(
-                        target.pull_request.number,
-                        thread_count,
-                        review_error.is_some(),
-                    ),
-                    cx,
-                );
-            }
-            (Err(reviews_error), Ok(threads)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                let thread_count = threads.len();
-                self.replace_pull_request_comments(pull_request_comments);
                 self.replace_loaded_review_threads(threads, cx);
-                self.sync_diff_list_items(cx);
-                let message = format!("Failed to load review history: {reviews_error}");
-                append_review_error(&mut review_error, message);
-                self.set_status(
-                    mode.loaded_threads_only_status(target.pull_request.number, thread_count),
-                    cx,
-                );
+                Some(thread_count)
             }
-            (Ok(reviews), Err(threads_error)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                let threads = self.selected.reviews.review_threads().to_vec();
-                self.apply_loaded_review_data(
-                    reviews,
-                    pull_request_comments,
-                    threads,
-                    current_user_login,
-                    pending_review_comment_count,
-                    cx,
+            Err(error) => {
+                append_review_error(
+                    &mut review_error,
+                    format!("Failed to load review threads: {error}"),
                 );
-                self.sync_diff_list_items(cx);
-                self.refresh_owned_file_filters(cx);
-                let message = format!("Failed to load review threads: {threads_error}");
-                append_review_error(&mut review_error, message);
-                self.set_status(
-                    mode.loaded_reviews_only_status(target.pull_request.number),
-                    cx,
-                );
+                None
             }
-            (Err(reviews_error), Err(threads_error)) => {
-                self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
-                self.replace_pull_request_comments(pull_request_comments);
-                let message = format!(
-                    "Failed to load review history: {reviews_error}; Failed to load review threads: {threads_error}"
-                );
-                append_review_error(&mut review_error, message);
-                self.set_status(mode.failed_status(target.pull_request.number), cx);
-            }
+        };
+        if reviews_loaded && thread_count.is_some() && !incomplete_comments {
+            self.mark_sync_success(SyncTarget::SelectedPullRequestReviews, cx);
+        } else {
+            self.mark_sync_failure(SyncTarget::SelectedPullRequestReviews, cx);
         }
+        self.sync_diff_list_items(cx);
+        self.refresh_owned_file_filters(cx);
+        let number = target.pull_request.number;
+        let status = match (reviews_loaded, thread_count) {
+            (true, Some(thread_count)) => {
+                mode.loaded_review_data_status(number, thread_count, has_warnings)
+            }
+            (false, Some(thread_count)) => mode.loaded_threads_only_status(number, thread_count),
+            (true, None) => mode.loaded_reviews_only_status(number),
+            (false, None) => mode.failed_status(number),
+        };
+        self.set_status(status, cx);
         if let Some(error) = review_error {
             self.selected.reviews.apply_reviews_failure(error);
         } else {
