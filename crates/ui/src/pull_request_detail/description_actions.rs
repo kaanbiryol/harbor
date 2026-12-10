@@ -14,8 +14,8 @@ impl PullRequestDetailView {
     /// The description edit of the open pull request, if one is open.
     fn open_description_edit(&self) -> Option<&DescriptionEdit> {
         let edit = self.pull_request_editor.description_edit.as_ref()?;
-        let pull_request = self.selected_pull_request()?;
-        (pull_request.reference() == edit.pull_request).then_some(edit)
+        self.is_open_pull_request(&edit.pull_request)
+            .then_some(edit)
     }
 
     pub(crate) fn description_editing(&self) -> bool {

@@ -56,10 +56,7 @@ impl PullRequestDetailView {
                     return Err(blocker);
                 }
 
-                Ok(PullRequestActionRequest::RequestChanges {
-                    pull_request,
-                    body: body.unwrap_or_else(|| DEFAULT_REQUEST_CHANGES_BODY.to_string()),
-                })
+                Ok(PullRequestActionRequest::RequestChanges { pull_request, body })
             }
             PullRequestAction::Merge {
                 method,
@@ -183,7 +180,10 @@ impl PullRequestDetailView {
                     }
                     PullRequestActionRequest::RequestChanges { pull_request, body } => {
                         github_api
-                            .request_pull_request_changes(pull_request, body)
+                            .request_pull_request_changes(
+                                pull_request,
+                                body.as_deref().unwrap_or(DEFAULT_REQUEST_CHANGES_BODY),
+                            )
                             .await
                     }
                     PullRequestActionRequest::Merge {
@@ -287,11 +287,11 @@ impl PullRequestDetailView {
                 window,
                 cx,
             ),
-            // The shortcut sends the default body; only typed text came from the dialog. A change
-            // request names no head, so the open one serves.
-            PullRequestActionRequest::RequestChanges { pull_request, body }
-                if body != DEFAULT_REQUEST_CHANGES_BODY =>
-            {
+            // A change request names no head, so the open one serves.
+            PullRequestActionRequest::RequestChanges {
+                pull_request,
+                body: Some(body),
+            } => {
                 if let Some(opened_for) = self
                     .selected_pull_request_detail_key()
                     .filter(|key| key.pull_request() == pull_request)
@@ -329,11 +329,6 @@ impl PullRequestDetailView {
         self.review_action_comment
             .input
             .update(cx, |input, cx| input.set_value(body, window, cx));
-    }
-
-    fn is_open_pull_request(&self, pull_request: &PullRequestRef) -> bool {
-        self.selected_pull_request()
-            .is_some_and(|open| open.reference() == *pull_request)
     }
 
     pub(crate) fn approve_pr(
@@ -586,7 +581,8 @@ pub(crate) enum PullRequestActionRequest {
     },
     RequestChanges {
         pull_request: PullRequestRef,
-        body: String,
+        /// Text typed in the review dialog; without it GitHub gets the default body.
+        body: Option<String>,
     },
     Merge {
         pull_request: PullRequestRef,

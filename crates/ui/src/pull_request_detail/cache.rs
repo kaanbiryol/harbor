@@ -161,6 +161,15 @@ impl PullRequestDetailView {
             .map(PullRequestDetailCacheKey::for_pull_request)
     }
 
+    /// Whether `pull_request` is the open one, at any head.
+    pub(in crate::pull_request_detail) fn is_open_pull_request(
+        &self,
+        pull_request: &PullRequestRef,
+    ) -> bool {
+        self.selected_pull_request()
+            .is_some_and(|open| open.reference() == *pull_request)
+    }
+
     pub(in crate::pull_request_detail) fn selected_pull_request_matches(
         &self,
         key: &PullRequestDetailCacheKey,

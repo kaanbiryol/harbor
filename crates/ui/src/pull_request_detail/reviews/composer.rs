@@ -1,5 +1,5 @@
 use crate::gpui_component::input::{InputEvent, TextareaState};
-use gpui::{Context, Entity, Window};
+use gpui::{App, Context, Entity, Window};
 use harbor_domain::{ReviewCommentRange, ReviewSide};
 
 use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView};
@@ -174,8 +174,10 @@ impl ReviewComposerState {
         self.mode = ReviewComposerMode::Idle;
     }
 
-    pub(crate) fn is_idle(&self) -> bool {
-        self.mode == ReviewComposerMode::Idle
+    /// Whether a composer whose request failed may reopen: no other composer took its place,
+    /// and `input` still holds what was sent rather than another draft.
+    pub(crate) fn can_reopen(&self, input: &Entity<TextareaState>, sent: &str, cx: &App) -> bool {
+        self.mode == ReviewComposerMode::Idle && input.read(cx).value().trim() == sent.trim()
     }
 
     /// Closes a line selection or inline comment, whose lines belong to the head they were

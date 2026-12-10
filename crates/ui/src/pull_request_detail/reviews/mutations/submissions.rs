@@ -27,6 +27,7 @@ struct ReviewCommentRollback {
     pending_review_before_increment: Option<PendingReviewSession>,
     composer: ReviewComposer,
     line_selection: Option<ReviewLineSelection>,
+    body: String,
 }
 
 impl PullRequestDetailView {
@@ -53,11 +54,8 @@ impl PullRequestDetailView {
             return;
         }
         // Reopen the composer so the user can retry without retyping the comment.
-        if self
-            .review_state
-            .review_composer_state
-            .inline_composer()
-            .is_none()
+        let composer_state = &self.review_state.review_composer_state;
+        if composer_state.can_reopen(&composer_state.comment_input, &rollback.body, cx)
             && let Some(line_selection) = rollback.line_selection
         {
             self.review_state
@@ -187,6 +185,7 @@ impl PullRequestDetailView {
 
         let number = pr.number;
         let range = composer.range.clone();
+        let sent_body = body.clone();
 
         self.spawn_review_mutation(
             detail_key.clone(),
@@ -251,6 +250,7 @@ impl PullRequestDetailView {
                             pending_review_before_increment,
                             composer,
                             line_selection,
+                            body: sent_body,
                         },
                         format!("Failed to submit review comment on PR #{number}: {error}"),
                         cx,

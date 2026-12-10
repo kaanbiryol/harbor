@@ -221,9 +221,7 @@ impl PullRequestDetailView {
                         // The reply names its thread, so it reopens with its draft whatever is
                         // shown now, but never over another composer or another reply's text.
                         let composer = &view.review_state.review_composer_state;
-                        if composer.is_idle()
-                            && composer.thread_reply_input.read(cx).value().trim() == reply_body
-                        {
+                        if composer.can_reopen(&composer.thread_reply_input, &reply_body, cx) {
                             view.review_state
                                 .review_composer_state
                                 .open_thread_reply(thread_id.clone());

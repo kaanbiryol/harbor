@@ -681,6 +681,27 @@ async fn review_comment_failing_after_the_selection_moved_is_reported(cx: &mut T
 }
 
 #[gpui::test]
+async fn failed_review_comment_leaves_a_reply_opened_meanwhile(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_create_pull_request_review_comment(Err(github_error("comment rejected")));
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+        detail.open_review_thread_reply(thread.id.clone(), window, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        let composer = &detail.review_state.review_composer_state;
+        assert_eq!(composer.active_thread_reply(), Some(thread.id.as_str()));
+        assert!(composer.inline_composer().is_none());
+    });
+}
+
+#[gpui::test]
 async fn failed_review_comment_is_removed_and_reopens_the_composer(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
