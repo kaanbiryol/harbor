@@ -217,6 +217,38 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn stored_metadata_older_than_the_row_only_adds_what_rows_leave_out(
+        cx: &mut TestAppContext,
+    ) {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api);
+        let mut stored = pull_request();
+        stored.body = Some("Description".to_string());
+        let mut row = pull_request();
+        row.title = "Refreshed title".to_string();
+        row.body = None;
+        row.updated_at = Some(stored.updated_at.unwrap_or_default() + chrono::TimeDelta::hours(1));
+
+        view.update(cx, |detail, cx| {
+            detail.set_pull_request(Some(row));
+            detail.apply_stored_pull_request_detail(
+                CachedSelectedPullRequestDetail {
+                    metadata: Some(stored),
+                    ..Default::default()
+                },
+                7,
+                cx,
+            );
+
+            let shown = detail
+                .selected_pull_request()
+                .expect("the pull request stays open");
+            assert_eq!(shown.title, "Refreshed title");
+            assert_eq!(shown.body.as_deref(), Some("Description"));
+        });
+    }
+
+    #[gpui::test]
     async fn stored_checks_leave_the_pull_request_summary_alone(cx: &mut TestAppContext) {
         let api = Arc::new(FakeGitHubApi::default());
         let (view, cx) = open_detail_view(cx, api);

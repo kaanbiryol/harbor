@@ -33,16 +33,21 @@ impl AppView {
         let view = cx.entity().clone();
 
         cx.spawn_in(window, async move |_, window| {
-            let Ok(Ok(Some(paths))) = selected_path.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-
+            let result = selected_path.await;
             if let Err(error) = window.update(|_, cx| {
-                view.update(cx, |view, cx| {
-                    view.validate_and_store_local_checkout(repository, path, cx);
+                view.update(cx, |view, cx| match result {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.into_iter().next() {
+                            view.validate_and_store_local_checkout(repository, path, cx);
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    Ok(Err(error)) => {
+                        view.report_error(format!("Could not choose local checkout: {error}"), cx)
+                    }
+                    Err(error) => {
+                        view.report_error(format!("Folder picker was interrupted: {error}"), cx)
+                    }
                 })
             }) {
                 crate::async_updates::log_entity_update_error(

@@ -147,7 +147,6 @@ pub(crate) enum PullRequestDetailEvent {
         pull_request: PullRequestRef,
         patch: PullRequestPatch,
     },
-    /// The open pull request was cached; the workspace keeps it with its inbox snapshot.
     SyncSucceeded(SyncTarget),
     SyncFailed(SyncTarget),
     /// Something changed on GitHub that the inbox rows may not show yet.

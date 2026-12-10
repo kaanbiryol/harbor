@@ -57,11 +57,22 @@ impl SelectedPullRequestLoad {
 }
 
 impl PullRequestDetailView {
+    /// Shows a cached copy of the open pull request, from memory or the store. A row refreshed
+    /// after it is the newer copy and takes only what rows leave out from it.
     pub(in crate::pull_request_detail) fn restore_cached_pull_request_metadata(
         &mut self,
         mut detail: PullRequest,
         cx: &mut Context<Self>,
     ) {
+        if let Some(mut row) = self
+            .selected_pull_request()
+            .filter(|row| row.head_sha == detail.head_sha && row.updated_at > detail.updated_at)
+            .cloned()
+        {
+            row.fill_detail_fields_from(detail);
+            self.set_pull_request(Some(row));
+            return;
+        }
         // A cached detail can predate the inbox's stack membership.
         detail.stack = self
             .selected_pull_request()

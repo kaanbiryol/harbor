@@ -279,20 +279,7 @@ impl PullRequestDetailView {
         snapshot: &PullRequestDetailSnapshot,
         cx: &mut Context<Self>,
     ) {
-        let cached = snapshot.pull_request.clone();
-        match self
-            .selected_pull_request()
-            .filter(|row| row.head_sha == cached.head_sha && row.updated_at > cached.updated_at)
-            .cloned()
-        {
-            // A row refreshed after the snapshot is the newer copy; the snapshot only adds
-            // what rows leave out.
-            Some(mut row) => {
-                row.fill_detail_fields_from(cached);
-                self.set_pull_request(Some(row));
-            }
-            None => self.restore_cached_pull_request_metadata(cached, cx),
-        }
+        self.restore_cached_pull_request_metadata(snapshot.pull_request.clone(), cx);
         self.workflow_log_panel.close();
         self.selected.restore(snapshot);
         self.active_tab = snapshot.active_tab;
