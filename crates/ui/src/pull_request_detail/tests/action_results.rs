@@ -27,8 +27,9 @@ async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mu
             .update(cx, |input, cx| input.set_value("Saved for #7", window, cx));
         detail.save_pull_request_description(window, cx);
 
+        // Starting an edit waits for the save in flight, so #8's editor is opened directly.
         detail.set_pull_request(Some(pull_request_numbered(8)));
-        detail.start_pull_request_description_edit(window, cx);
+        detail.open_description_edit_for_test();
         detail
             .pull_request_editor
             .description_input
@@ -37,7 +38,7 @@ async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mu
     cx.run_until_parked();
 
     view.read_with(cx, |detail, cx| {
-        assert!(detail.selected.description_editing());
+        assert!(detail.description_editing());
         assert_eq!(
             detail
                 .pull_request_editor
@@ -83,7 +84,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
                 .and_then(|pull_request| pull_request.body.as_deref()),
             Some("Updated description")
         );
-        assert!(!detail.selected.description_editing());
+        assert!(!detail.description_editing());
     });
     assert_eq!(
         success_api.calls(),
@@ -116,7 +117,7 @@ async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppCo
     cx.run_until_parked();
 
     failure_view.read_with(cx, |detail, cx| {
-        assert!(detail.selected.description_editing());
+        assert!(detail.description_editing());
         assert_eq!(
             detail
                 .pull_request_editor
@@ -161,7 +162,7 @@ async fn description_draft_survives_a_new_head(cx: &mut TestAppContext) {
                 .map(|pull_request| pull_request.head_sha.as_str()),
             Some("new-head")
         );
-        assert!(detail.selected.description_editing());
+        assert!(detail.description_editing());
         assert_eq!(
             detail
                 .pull_request_editor
@@ -175,6 +176,49 @@ async fn description_draft_survives_a_new_head(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn description_save_finished_after_a_new_head_closes_the_editor(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = api.pending_detail();
+    api.push_update_pull_request_body(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.start_pull_request_description_edit(window, cx);
+        detail
+            .pull_request_editor
+            .description_input
+            .update(cx, |input, cx| input.set_value("Mine", window, cx));
+        detail.save_pull_request_description(window, cx);
+    });
+    cx.run_until_parked();
+
+    let mut pushed = pull_request();
+    pushed.head_sha = "new-head".to_string();
+    api.push_pull_request_detail(Ok(pushed));
+    view.update(cx, |detail, cx| {
+        detail.refresh_selected_pull_request_metadata_only(cx);
+    });
+    cx.run_until_parked();
+    assert!(current.send(Ok(pull_request())).is_ok());
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .map(|pull_request| pull_request.head_sha.as_str()),
+            Some("new-head")
+        );
+        assert!(!detail.description_editing());
+    });
+    assert_eq!(
+        api.mutations(),
+        vec!["update_pull_request_body(\"pr-node\", \"Mine\")"]
+    );
+}
+
+#[gpui::test]
 async fn description_edit_waits_for_a_save_in_flight(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let current = api.pending_detail();
@@ -184,9 +228,9 @@ async fn description_edit_waits_for_a_save_in_flight(cx: &mut TestAppContext) {
         detail.set_pull_request(Some(pull_request()));
         detail.start_pull_request_description_edit(window, cx);
         detail.save_pull_request_description(window, cx);
-        detail.selected.reset();
+        detail.pull_request_editor.description_edit = None;
         detail.start_pull_request_description_edit(window, cx);
-        assert!(!detail.selected.description_editing());
+        assert!(!detail.description_editing());
     });
     drop(current);
 }
@@ -215,9 +259,7 @@ async fn description_save_over_a_newer_github_edit_asks_to_save_again(cx: &mut T
     cx.run_until_parked();
 
     assert!(api.mutations().is_empty());
-    view.read_with(cx, |detail, _| {
-        assert!(detail.selected.description_editing())
-    });
+    view.read_with(cx, |detail, _| assert!(detail.description_editing()));
 
     view.update_in(cx, |detail, window, cx| {
         detail.save_pull_request_description(window, cx);

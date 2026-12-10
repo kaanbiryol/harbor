@@ -281,8 +281,7 @@ impl AppView {
     ) {
         self.change_selection(SelectionChange::Keep(pull_request), cx);
         if reload_detail {
-            self.sync_runtime.clear_selected_pull_request();
-            self.update_detail(cx, |detail, cx| detail.clear_for_new_head(cx));
+            self.clear_selected_pull_request_detail_state(cx);
             self.load_selected_pull_request(cx);
         } else {
             self.cache_current_pull_request_inbox_snapshot(cx);

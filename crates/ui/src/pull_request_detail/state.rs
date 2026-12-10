@@ -1,4 +1,5 @@
 use gpui::{Entity, ListState};
+use harbor_domain::{PullRequest, PullRequestRef};
 
 use crate::{
     gpui_component::input::{InputState, TextareaState},
@@ -16,7 +17,7 @@ pub(crate) use checks::ChecksUiState;
 pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use overview::model as overview_model;
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
-pub(crate) use selected_pull_request::{DescriptionEdit, SelectedPullRequestState};
+pub(crate) use selected_pull_request::SelectedPullRequestState;
 pub(crate) use tasks::{DetailTasks, RepositoryActionsTaskKind, SelectedPullRequestTaskKind};
 
 pub(crate) struct PullRequestEditorState {
@@ -25,6 +26,26 @@ pub(crate) struct PullRequestEditorState {
     pub(crate) assignee_input: Entity<InputState>,
     pub(crate) label_input: Entity<InputState>,
     pub(crate) metadata_options: PullRequestMetadataOptionsState,
+    /// The open description edit. It outlives selection resets, so a new head or a reload of
+    /// its pull request keeps the draft, and shows only while that pull request is open.
+    pub(crate) description_edit: Option<DescriptionEdit>,
+}
+
+/// A description edit of one pull request.
+#[derive(Clone, Debug)]
+pub(crate) struct DescriptionEdit {
+    pub(crate) pull_request: PullRequestRef,
+    /// The GitHub description a save from the editor may replace.
+    pub(crate) base: Option<String>,
+}
+
+impl DescriptionEdit {
+    pub(crate) fn new(pull_request: &PullRequest) -> Self {
+        Self {
+            pull_request: pull_request.reference(),
+            base: pull_request.body.clone(),
+        }
+    }
 }
 
 pub(crate) struct PanelListState {

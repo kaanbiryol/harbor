@@ -18,7 +18,7 @@ impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn overview_description_items(
         &self,
     ) -> OverviewDescriptionItems {
-        if self.selected.description_editing() {
+        if self.description_editing() {
             return OverviewDescriptionItems::Editor;
         }
 

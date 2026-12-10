@@ -53,17 +53,6 @@ impl PullRequestDetailView {
         self.reset_detail_scrolls();
     }
 
-    /// A new head of the open pull request drops what was loaded for the old head. An open
-    /// description edit of that pull request stays: the description does not belong to a head.
-    pub(crate) fn clear_for_new_head(&mut self, cx: &mut Context<Self>) {
-        let description_edit = self.selected.description_edit.take();
-        self.clear_selected_pull_request_detail_state(cx);
-        self.selected.description_edit = description_edit.filter(|edit| {
-            self.selected_pull_request()
-                .is_some_and(|pull_request| pull_request.reference() == edit.pull_request)
-        });
-    }
-
     /// Drops the open pull request and everything loaded for it.
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_pull_request(None);
@@ -80,6 +69,7 @@ impl PullRequestDetailView {
         self.action_runtime = Default::default();
         self.review_state.reset_for_account();
         self.pull_request_editor.metadata_options = Default::default();
+        self.pull_request_editor.description_edit = None;
         self.repository_actions_state.clear();
         self.set_pull_request(None);
         self.clear_selected_pull_request_detail_state(cx);

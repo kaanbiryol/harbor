@@ -255,7 +255,7 @@ impl PullRequestDetailView {
     }
 
     fn reset_selected_pull_request_detail_state(&mut self, number: u64, cx: &mut Context<Self>) {
-        self.clear_for_new_head(cx);
+        self.clear_selected_pull_request_detail_state(cx);
         self.sync_diff_list_items(cx);
         self.set_status(
             format!("Loading PR #{number} details and changed files"),

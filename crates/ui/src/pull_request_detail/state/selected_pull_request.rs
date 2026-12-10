@@ -1,5 +1,3 @@
-use harbor_domain::PullRequestRef;
-
 use super::{ChecksUiState, PullRequestDetailUiState};
 use crate::pull_request_detail::{ReviewData, changed_files::ChangedFilesUiState};
 
@@ -13,18 +11,9 @@ pub(crate) struct SelectedPullRequestState {
     pub(crate) checks: ChecksUiState,
     pub(crate) reviews: ReviewData,
     pub(crate) active_commit_sha: Option<String>,
-    pub(crate) description_edit: Option<DescriptionEdit>,
     pub(crate) merge_bypass_enabled: bool,
     file_index: usize,
     hunk_index: usize,
-}
-
-/// An open description edit of one pull request.
-#[derive(Clone, Debug)]
-pub(crate) struct DescriptionEdit {
-    pub(crate) pull_request: PullRequestRef,
-    /// The GitHub description a save from the editor may replace.
-    pub(crate) base: Option<String>,
 }
 
 /// The sections that are loading or finished.
@@ -47,10 +36,6 @@ pub(crate) struct UnfilledSections {
 }
 
 impl SelectedPullRequestState {
-    pub(crate) fn description_editing(&self) -> bool {
-        self.description_edit.is_some()
-    }
-
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }

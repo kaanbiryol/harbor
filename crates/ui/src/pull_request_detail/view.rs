@@ -302,6 +302,7 @@ impl PullRequestDetailView {
                 assignee_input: pull_request_assignee_input,
                 label_input: pull_request_label_input,
                 metadata_options: Default::default(),
+                description_edit: None,
             },
             action_runtime: ActionRuntimeState::default(),
             header_copy: Default::default(),

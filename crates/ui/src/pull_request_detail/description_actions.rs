@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use gpui::{Context, Window};
+use harbor_domain::PullRequestRef;
 
 use crate::{
     markdown::tasks::set_task_checked,
@@ -10,6 +11,34 @@ use crate::{
 };
 
 impl PullRequestDetailView {
+    /// The description edit of the open pull request, if one is open.
+    fn open_description_edit(&self) -> Option<&DescriptionEdit> {
+        let edit = self.pull_request_editor.description_edit.as_ref()?;
+        let pull_request = self.selected_pull_request()?;
+        (pull_request.reference() == edit.pull_request).then_some(edit)
+    }
+
+    pub(crate) fn description_editing(&self) -> bool {
+        self.open_description_edit().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_description_edit_for_test(&mut self) {
+        self.pull_request_editor.description_edit =
+            self.selected_pull_request().map(DescriptionEdit::new);
+    }
+
+    /// The description edit of `pull_request`, whichever pull request is open now.
+    fn description_edit_of(
+        &mut self,
+        pull_request: &PullRequestRef,
+    ) -> Option<&mut DescriptionEdit> {
+        self.pull_request_editor
+            .description_edit
+            .as_mut()
+            .filter(|edit| &edit.pull_request == pull_request)
+    }
+
     pub(in crate::pull_request_detail) fn start_pull_request_description_edit(
         &mut self,
         window: &mut Window,
@@ -29,13 +58,10 @@ impl PullRequestDetailView {
             self.set_status("The pull request description is already being saved", cx);
             return;
         }
-        let edit = DescriptionEdit {
-            pull_request: pull_request.reference(),
-            base: pull_request.body.clone(),
-        };
+        let edit = DescriptionEdit::new(pull_request);
         let body = edit.base.clone().unwrap_or_default();
 
-        self.selected.description_edit = Some(edit);
+        self.pull_request_editor.description_edit = Some(edit);
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| {
@@ -57,7 +83,7 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.selected.description_edit = None;
+        self.pull_request_editor.description_edit = None;
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -76,12 +102,7 @@ impl PullRequestDetailView {
             .value()
             .trim_end()
             .to_string();
-        let Some(base) = self
-            .selected
-            .description_edit
-            .as_ref()
-            .map(|edit| edit.base.clone())
-        else {
+        let Some(base) = self.open_description_edit().map(|edit| edit.base.clone()) else {
             return;
         };
         self.submit_pull_request_description(body, DescriptionChange::Editor { base }, window, cx);
@@ -213,15 +234,14 @@ impl PullRequestDetailView {
                     Ok::<_, harbor_github::GitHubError>(DescriptionSave::Saved)
                 }
             },
-            move |view, result, is_still_selected, window, cx| {
+            move |view, result, _, window, cx| {
                 view.action_runtime.finish_pull_request_description_action();
                 match result {
                     Ok(DescriptionSave::ChangedOnGitHub(current_body)) => {
                         let editing = matches!(change, DescriptionChange::Editor { .. });
                         view.set_pull_request_body(&detail_key, current_body.clone(), cx);
                         if editing
-                            && is_still_selected
-                            && let Some(edit) = view.selected.description_edit.as_mut()
+                            && let Some(edit) = view.description_edit_of(detail_key.pull_request())
                         {
                             edit.base = current_body;
                         }
@@ -246,9 +266,9 @@ impl PullRequestDetailView {
                                 (!body.is_empty()).then_some(body),
                                 cx,
                             );
-                            // The editor now belongs to whichever pull request is open.
-                            if is_still_selected {
-                                view.selected.description_edit = None;
+                            // The editor may hold another pull request's draft by now.
+                            if view.description_edit_of(detail_key.pull_request()).is_some() {
+                                view.pull_request_editor.description_edit = None;
                                 view.pull_request_editor.description_input.update(
                                     cx,
                                     |input, cx| {
