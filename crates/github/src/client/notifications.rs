@@ -1,3 +1,4 @@
+use chrono::{DateTime, SecondsFormat, Utc};
 use harbor_domain::notifications::{NotificationThread, NotificationThreadAction};
 use serde_json::json;
 
@@ -40,9 +41,17 @@ where
         Ok(())
     }
 
-    pub async fn mark_all_notifications_read(&self) -> Result<()> {
+    /// Marks the notifications updated up to `last_read_at` as read; GitHub would otherwise
+    /// also mark the ones that arrived after the list was loaded.
+    pub async fn mark_all_notifications_read(&self, last_read_at: DateTime<Utc>) -> Result<()> {
         self.transport
-            .rest_put("/notifications", json!({ "read": true }))
+            .rest_put(
+                "/notifications",
+                json!({
+                    "read": true,
+                    "last_read_at": last_read_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+                }),
+            )
             .await?;
         Ok(())
     }

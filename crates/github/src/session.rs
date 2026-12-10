@@ -10,6 +10,7 @@ use crate::{
     RepositoryList, Result, transport::start_oauth_device_flow,
 };
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use harbor_domain::{
     CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
@@ -467,7 +468,7 @@ forward_to_client! {
             thread_id: &str,
             action: NotificationThreadAction,
         ) -> Result<()>;
-        async fn mark_all_notifications_read(&self) -> Result<()>;
+        async fn mark_all_notifications_read(&self, last_read_at: DateTime<Utc>) -> Result<()>;
     }
 }
 

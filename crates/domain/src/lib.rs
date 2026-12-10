@@ -220,11 +220,15 @@ impl PullRequest {
         self.unresolved_threads = known.unresolved_threads;
     }
 
-    /// Inbox rows leave out the description, review requests and thread count, which only
-    /// the detail load fetches. A refreshed row of the open pull request takes them from it.
+    /// Inbox search rows leave out the description, review requests and thread count, and
+    /// the labels unless a filter needs them; the detail load fetches them. A refreshed row of
+    /// the open pull request takes them from it.
     pub fn fill_detail_fields_from(&mut self, detail: PullRequest) {
         if self.body.is_none() {
             self.body = detail.body;
+        }
+        if self.labels.is_empty() {
+            self.labels = detail.labels;
         }
         if self.requested_reviewers.is_empty() {
             self.requested_reviewers = detail.requested_reviewers;

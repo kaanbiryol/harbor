@@ -266,13 +266,14 @@ async fn notification_inbox_actions_update_the_list_and_github(cx: &mut TestAppC
         NotificationReason, NotificationSubject, NotificationThread, NotificationThreadAction,
     };
 
+    let loaded_at = chrono::Utc::now();
     let thread = |id: &str| NotificationThread {
         id: id.to_string(),
         reason: NotificationReason::ReviewRequested,
         repo: harbor_domain::RepoId::new("acme", "api"),
         subject: NotificationSubject::Issue(3),
         title: "Crash on start".to_string(),
-        updated_at: chrono::Utc::now(),
+        updated_at: loaded_at - chrono::TimeDelta::minutes(id.parse().unwrap_or(0)),
         unread: true,
     };
     let api = Arc::new(FakeGitHubApi::default());
@@ -310,7 +311,11 @@ async fn notification_inbox_actions_update_the_list_and_github(cx: &mut TestAppC
             "list_notifications",
             "update_notification_thread:1:MarkDone",
             "update_notification_thread:2:MarkRead",
-            "mark_all_notifications_read",
+            // Only what the list showed: thread 2 is the newest left.
+            &format!(
+                "mark_all_notifications_read:{}",
+                (loaded_at - chrono::TimeDelta::minutes(2)).to_rfc3339()
+            ),
         ]
     );
 }

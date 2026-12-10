@@ -939,7 +939,10 @@ fn lists_and_updates_notification_threads() {
         .unwrap();
     smol::block_on(client.update_notification_thread("9", NotificationThreadAction::Unsubscribe))
         .unwrap();
-    smol::block_on(client.mark_all_notifications_read()).unwrap();
+    let last_read_at = chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+        .unwrap()
+        .to_utc();
+    smol::block_on(client.mark_all_notifications_read(last_read_at)).unwrap();
 
     let gets = transport
         .conditional_gets
@@ -967,4 +970,5 @@ fn lists_and_updates_notification_threads() {
         .lock()
         .expect("puts mutex should not be poisoned");
     assert_eq!(puts[0].0, "/notifications");
+    assert_eq!(puts[0].1["last_read_at"], "2026-01-02T03:04:05Z");
 }

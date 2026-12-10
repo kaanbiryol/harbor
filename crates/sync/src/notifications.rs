@@ -74,7 +74,10 @@ mod tests {
             Ok(())
         }
 
-        async fn mark_all_notifications_read(&self) -> harbor_github::Result<()> {
+        async fn mark_all_notifications_read(
+            &self,
+            _last_read_at: chrono::DateTime<chrono::Utc>,
+        ) -> harbor_github::Result<()> {
             Ok(())
         }
     }

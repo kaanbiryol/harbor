@@ -216,8 +216,14 @@ impl GitHubNotificationApi for FakeGitHubApi {
         Ok(())
     }
 
-    async fn mark_all_notifications_read(&self) -> Result<()> {
-        self.record_call("mark_all_notifications_read");
+    async fn mark_all_notifications_read(
+        &self,
+        last_read_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<()> {
+        self.record_call(&format!(
+            "mark_all_notifications_read:{}",
+            last_read_at.to_rfc3339()
+        ));
         Ok(())
     }
 }

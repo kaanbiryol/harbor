@@ -1010,8 +1010,13 @@ async fn refreshed_inbox_row_keeps_what_only_the_detail_loaded(cx: &mut TestAppC
         avatar_url: None,
     }];
     detail.unresolved_threads = 2;
+    detail.labels = vec![harbor_domain::Label {
+        name: "bug".to_string(),
+        color: Some("d73a4a".to_string()),
+    }];
     let mut refreshed_row = row.clone();
     refreshed_row.review_decision = Some(ReviewDecision::Approved);
+    refreshed_row.labels.clear();
     let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![row]);
 
     view_entity.update(cx, |view, cx| {
@@ -1026,6 +1031,7 @@ async fn refreshed_inbox_row_keeps_what_only_the_detail_loaded(cx: &mut TestAppC
         assert_eq!(shown.body, detail.body);
         assert_eq!(shown.requested_reviewers, detail.requested_reviewers);
         assert_eq!(shown.unresolved_threads, 2);
+        assert_eq!(shown.labels, detail.labels);
         assert_eq!(shown.review_decision, Some(ReviewDecision::Approved));
     });
 }

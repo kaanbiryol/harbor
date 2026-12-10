@@ -91,6 +91,7 @@ fragment HarborPullRequestSearchResults on SearchResultItemConnection {
       assignees(first: 20) {
         nodes {
           login
+          avatarUrl(size: 48)
         }
       }
       labels(first: 20) @include(if: $includeLabels) {

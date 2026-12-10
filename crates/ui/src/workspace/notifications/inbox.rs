@@ -186,6 +186,15 @@ impl NotificationInbox {
     }
 
     pub(crate) fn mark_all_read(&mut self, cx: &mut Context<Self>) {
+        let Some(last_read_at) = self
+            .threads
+            .iter()
+            .flatten()
+            .map(|thread| thread.updated_at)
+            .max()
+        else {
+            return;
+        };
         for thread in self.threads.iter_mut().flatten() {
             thread.unread = false;
         }
@@ -193,7 +202,7 @@ impl NotificationInbox {
 
         let github_api = self.github_api_for_request();
         self.spawn_update(
-            async move { github_api.mark_all_notifications_read().await },
+            async move { github_api.mark_all_notifications_read(last_read_at).await },
             "mark notifications as read",
             cx,
         );
