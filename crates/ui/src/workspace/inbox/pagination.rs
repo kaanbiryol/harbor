@@ -359,6 +359,7 @@ impl AppView {
         self.pull_request_inbox.page_load.succeed();
         let visible = self.visible_pull_request_indices();
         if let Some(first) = visible.first()
+            && !self.is_pull_request_open()
             && self
                 .selected_pull_request_index()
                 .is_none_or(|selected| !visible.contains(&selected))

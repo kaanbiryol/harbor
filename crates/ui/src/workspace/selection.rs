@@ -96,7 +96,8 @@ impl AppView {
         self.update_detail(cx, |detail, cx| detail.load_selected_pull_request(cx));
     }
 
-    /// Whether an opened pull request fills the window instead of the list.
+    /// Whether an opened pull request fills the window instead of the list. Inbox changes (a
+    /// refresh, a failed refresh, a page load) never replace an open pull request.
     pub(in crate::workspace) fn is_pull_request_open(&self) -> bool {
         !self.pull_request_inbox.is_visible() && self.has_selected_pull_request()
     }

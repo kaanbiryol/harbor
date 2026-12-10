@@ -201,7 +201,6 @@ impl PullRequestDetailView {
                 match result {
                     Ok(()) => {
                         if is_still_selected {
-                            view.review_state.clear_review_thread_reply_error();
                             view.set_status(format!("Posted reply on PR #{number}"), cx);
                         }
                     }

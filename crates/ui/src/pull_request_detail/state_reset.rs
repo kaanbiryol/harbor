@@ -1,17 +1,20 @@
-//! Every way the detail view drops state, from the narrowest to the widest:
+//! Every way the detail view drops state:
 //!
 //! 1. `reset_for_inbox_reload` drops loaded detail, reviews, changed-file state and overview
-//!    content, but keeps the reader's place: active commit, diff position, scrolls and the log
-//!    panel.
-//! 2. `reset_selection_scoped_state` drops everything scoped to the selected pull request.
+//!    content while the inbox reloads, but keeps the reader's place: active commit, diff
+//!    position, scrolls and the log panel.
+//! 2. `reset_selection_scoped_state` drops everything scoped to the selected pull request
+//!    except overview content and scrolls, which a cache restore reuses.
 //! 3. `clear_selected_pull_request_detail_state` also drops overview content and scrolls.
 //! 4. `clear` also drops the pull request itself.
 //! 5. `clear_account_content` also drops everything loaded for the signed-in account.
 //!
 //! Drafts that name what they edit survive rungs 1-4: the description edit (its pull request),
 //! a thread reply or comment edit (its thread or comment) and the review dialog (its pull
-//! request and head). They show only next to what they name, and their request results match
-//! by that name rather than by `is_still_selected`. Only `clear_account_content` drops them.
+//! request and head). They show only next to what they name. Description, reply and comment
+//! edit results match by that name rather than by `is_still_selected`, and the review dialog
+//! checks its pull request when submitted. Only `clear_account_content` drops them, though
+//! choosing another file or commit closes the review composer, replies and edits included.
 
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 

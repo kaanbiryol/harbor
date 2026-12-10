@@ -1144,6 +1144,48 @@ async fn failed_refresh_of_an_empty_inbox_keeps_a_pull_request_opened_elsewhere(
 }
 
 #[gpui::test]
+async fn page_loaded_after_opening_a_pull_request_keeps_it_open(cx: &mut TestAppContext) {
+    use harbor_domain::pull_request_filters::PullRequestFilterFacet;
+    use harbor_github::OpenPullRequestSections;
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let first = pull_request();
+    let mut second = first.clone();
+    second.number += 1;
+    api.push_open_pull_request_sections(Ok(OpenPullRequestSections {
+        others: PullRequestPage {
+            pull_requests: vec![first.clone()],
+            total_count: Some(2),
+            next_cursor: Some(PullRequestPageCursor::GraphQl("next".into())),
+        },
+        ..Default::default()
+    }));
+    api.push_pull_request_search_page(Ok(PullRequestPage {
+        pull_requests: vec![second],
+        total_count: Some(2),
+        next_cursor: None,
+    }));
+    enqueue_successful_detail_load(&api, &first);
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+    view.update(cx, |view, cx| {
+        view.set_configured_repository(first.repo.clone(), cx);
+        view.toggle_pull_request_filter(PullRequestFilterFacet::Author, first.author.clone(), cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| {
+        view.load_pull_request_inbox_page(2, cx);
+        view.open_pull_request(0, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(view.is_pull_request_open());
+        assert_eq!(view.selected_pull_request_number(), Some(first.number));
+    });
+}
+
+#[gpui::test]
 async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let mut pull_request = pull_request();

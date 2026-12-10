@@ -230,11 +230,11 @@ impl PullRequestDetailView {
                         view.set_status(format!("Deleted review comment on PR #{}", pr.number), cx);
                         if is_still_selected {
                             view.selected.reviews.remove_review_comment(&comment_id);
-                            view.review_state
-                                .review_composer_state
-                                .take_active_comment_edit_if(|active_id| active_id == comment_id);
                             view.sync_unresolved_thread_count(cx);
                         }
+                        view.review_state
+                            .review_composer_state
+                            .take_active_comment_edit_if(|active_id| active_id == comment_id);
                     }
                     Err(error) => {
                         let message = format!("Failed to delete review comment: {error}");
