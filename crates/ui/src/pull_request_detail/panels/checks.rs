@@ -4,7 +4,7 @@ use std::{collections::HashSet, sync::Arc};
 use crate::gpui_component::{Icon, Sizable, StyledExt};
 use chrono::Duration;
 use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
-use harbor_domain::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary};
+use harbor_domain::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary, check_outcome_label};
 
 use crate::{
     date_time::short_duration_label,
@@ -507,26 +507,9 @@ fn render_check_conclusion(
     status: CheckStatus,
 ) -> impl IntoElement {
     render_check_outcome_label(
-        check_conclusion_label(conclusion, status),
+        sentence_case(check_outcome_label(status, conclusion)),
         ci_status_tone(conclusion, status),
     )
-}
-
-fn check_conclusion_label(
-    conclusion: Option<CheckConclusion>,
-    status: CheckStatus,
-) -> &'static str {
-    match (status, conclusion) {
-        (CheckStatus::Completed, Some(CheckConclusion::Success)) => "Passed",
-        (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => "Skipped",
-        (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => "Neutral",
-        (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => "Cancelled",
-        (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => "Timed out",
-        (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => "Action required",
-        (CheckStatus::Completed, Some(CheckConclusion::Failure) | None) => "Failed",
-        (CheckStatus::InProgress, _) => "Running",
-        (CheckStatus::Queued, _) => "Queued",
-    }
 }
 
 #[cfg(test)]
@@ -597,14 +580,8 @@ mod tests {
             ci_status_icon(Some(CheckConclusion::TimedOut), CheckStatus::Completed),
             Octicon::Alert
         );
-        assert_eq!(
-            ci_status_icon(None::<CheckConclusion>, CheckStatus::InProgress),
-            Octicon::Sync
-        );
-        assert_eq!(
-            ci_status_icon(None::<CheckConclusion>, CheckStatus::Queued),
-            Octicon::Clock
-        );
+        assert_eq!(ci_status_icon(None, CheckStatus::InProgress), Octicon::Sync);
+        assert_eq!(ci_status_icon(None, CheckStatus::Queued), Octicon::Clock);
     }
 
     #[test]

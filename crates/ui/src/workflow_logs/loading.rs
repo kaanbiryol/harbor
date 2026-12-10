@@ -163,6 +163,7 @@ impl WorkflowLogView {
                 })
                 .await;
             let jobs_for_logs = jobs_result.as_ref().cloned().unwrap_or_default();
+            let jobs_loaded = jobs_result.is_ok();
             let all_skipped = jobs_result
                 .as_ref()
                 .is_ok_and(|jobs| all_jobs_skipped(jobs));
@@ -208,13 +209,13 @@ impl WorkflowLogView {
                     Ok(mut chunk) => {
                         chunk.run_attempt = run_attempt;
                         // Logs parsed without their jobs lack step sections, so they load again.
-                        chunk.run_finished = run_finished && !view.state.has_error();
+                        chunk.run_finished = run_finished && jobs_loaded;
                         view.state.apply_log_success(chunk);
                         if !refresh && view.state.selected_section.is_none() {
                             view.state.selected_section = first_failed_section(&view.state.jobs);
                         }
                         view.filter_workflow_logs_with_scroll(!refresh, cx);
-                        if !view.state.has_error() {
+                        if jobs_loaded {
                             view.status = format!("Loaded logs for {run_label}");
                         } else {
                             view.status = format!("Loaded logs for {run_label}, but jobs failed");

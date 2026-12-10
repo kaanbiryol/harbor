@@ -1,8 +1,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use harbor_domain::{
-    CheckConclusion, CheckStatus, WorkflowJob, WorkflowRun, job_display_name,
-    workflow_outcome_label,
+    CheckConclusion, CheckStatus, WorkflowJob, WorkflowRun, check_outcome_label, job_display_name,
 };
 
 // Narrower than `WorkflowRun::failed`: cancelled and action-required steps are stopped, not
@@ -76,7 +75,7 @@ pub fn navigation_rows(
                 Some(Ok(jobs)) => format!(
                     "{} checks · {}",
                     jobs.len(),
-                    workflow_outcome_label(run.status, run.conclusion)
+                    check_outcome_label(run.status, run.conclusion)
                 ),
                 Some(Err(error)) => format!("Checks unavailable: {error}"),
                 None => "Loading checks…".to_string(),
@@ -95,7 +94,7 @@ pub fn navigation_rows(
                 job: Some(job.name.clone()),
                 step: None,
                 label: job_display_name(&job.name).into_owned(),
-                detail: workflow_outcome_label(job.status, job.conclusion).to_string(),
+                detail: check_outcome_label(job.status, job.conclusion).to_string(),
                 status: job.status,
                 conclusion: job.conclusion,
                 jobs_unavailable: false,
@@ -117,7 +116,7 @@ pub fn navigation_rows(
                     label: step.name.clone(),
                     detail: format!(
                         "{}{duration}",
-                        workflow_outcome_label(step.status, step.conclusion)
+                        check_outcome_label(step.status, step.conclusion)
                     ),
                     status: step.status,
                     conclusion: step.conclusion,

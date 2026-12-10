@@ -18,7 +18,10 @@ pub mod stacks;
 pub mod test_fixtures;
 mod workflows;
 
-pub use checks::{CheckConclusion, CheckRun, CheckStatus, ChecksSummary, checks_summary_from_runs};
+pub use checks::{
+    CheckConclusion, CheckRun, CheckStatus, ChecksSummary, check_outcome_label,
+    checks_summary_from_runs,
+};
 pub use diff::{DiffFile, FileStatus, FileViewedState};
 pub use repository::{PullRequestRef, RepoId, Repository};
 pub use reviews::{
@@ -32,7 +35,7 @@ pub use stacks::{
 };
 pub use workflows::{
     Workflow, WorkflowJob, WorkflowRun, WorkflowState, WorkflowStep, dispatchable_workflow_run,
-    failed_or_first_workflow_run, job_display_name, workflow_outcome_label,
+    failed_or_first_workflow_run, job_display_name,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

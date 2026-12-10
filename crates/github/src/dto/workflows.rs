@@ -328,7 +328,7 @@ mod tests {
 
         assert_eq!(jobs[0].conclusion, Some(CheckConclusion::Neutral));
         assert_eq!(
-            harbor_domain::workflow_outcome_label(jobs[0].status, jobs[0].conclusion),
+            harbor_domain::check_outcome_label(jobs[0].status, jobs[0].conclusion),
             "neutral"
         );
     }

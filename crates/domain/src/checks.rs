@@ -53,6 +53,23 @@ pub enum CheckConclusion {
     ActionRequired,
 }
 
+pub fn check_outcome_label(
+    status: CheckStatus,
+    conclusion: Option<CheckConclusion>,
+) -> &'static str {
+    match (status, conclusion) {
+        (CheckStatus::Completed, Some(CheckConclusion::Success)) => "passed",
+        (CheckStatus::Completed, Some(CheckConclusion::Skipped)) => "skipped",
+        (CheckStatus::Completed, Some(CheckConclusion::Neutral)) => "neutral",
+        (CheckStatus::Completed, Some(CheckConclusion::Cancelled)) => "cancelled",
+        (CheckStatus::Completed, Some(CheckConclusion::TimedOut)) => "timed out",
+        (CheckStatus::Completed, Some(CheckConclusion::ActionRequired)) => "action required",
+        (CheckStatus::Completed, Some(CheckConclusion::Failure) | None) => "failed",
+        (CheckStatus::InProgress, _) => "running",
+        (CheckStatus::Queued, _) => "queued",
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CheckRun {
     pub id: Option<u64>,
