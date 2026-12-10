@@ -8,8 +8,8 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    AnyElement, Div, ElementId, IntoElement, RenderOnce, Rgba, SharedString, div, prelude::*, px,
-    rgb,
+    AnyElement, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString, div, prelude::*,
+    px, rgb,
 };
 
 use harbor_domain::{CheckConclusion, CheckStatus, checks::ChecksOutcome};
@@ -411,6 +411,8 @@ pub(crate) fn render_status_indicator(
 
     div()
         .id(id)
+        .role(Role::Image)
+        .aria_label(tooltip)
         .flex_none()
         .h(px(16.))
         .w(px(16.))

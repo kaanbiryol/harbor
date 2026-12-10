@@ -453,6 +453,7 @@ forward_to_client! {
             pull_request_node_id: &str,
             head_sha: &str,
         ) -> Result<()>;
+        async fn dequeue_pull_request(&self, pull_request_node_id: &str) -> Result<()>;
     }
 }
 

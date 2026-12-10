@@ -850,6 +850,23 @@ fn enables_pull_request_merge_when_ready() {
 }
 
 #[test]
+fn dequeues_a_pull_request_by_node_id() {
+    let transport = RecordingTransport::default();
+    *transport.graphql_response.lock().unwrap() = Some(json!({
+        "data": {"dequeuePullRequest": {"mergeQueueEntry": {"id": "queue-entry"}}}
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    smol::block_on(client.dequeue_pull_request("pr-node")).unwrap();
+
+    let calls = transport.graphql_calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    let (query, variables) = &calls[0];
+    assert!(query.contains("dequeuePullRequest(input: $input)"));
+    assert_eq!(*variables, json!({"input": {"id": "pr-node"}}));
+}
+
+#[test]
 fn puts_pull_request_merge_methods() {
     for (method, expected) in [
         (MergeMethod::Merge, "merge"),

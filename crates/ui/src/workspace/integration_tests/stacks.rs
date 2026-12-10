@@ -5,6 +5,7 @@ use harbor_domain::{
     MergeMethod, MergeQueueState, MergeState, PullRequestStack, PullRequestStackMembership,
     StackMergeAction, StackMergeOutcome,
 };
+use harbor_github::{OpenPullRequestSections, PullRequestPage};
 
 use super::{github_error, init_workspace_service_test, init_workspace_with_inbox};
 use crate::{
@@ -168,12 +169,8 @@ async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
         });
         cx.run_until_parked();
         cx.refresh().unwrap();
-        cx.update(|window, _| {
-            assert_eq!(
-                window.find("merge-pull-request-stack").disabled(),
-                Some(true)
-            );
-        });
+        assert!(cx.debug_bounds("pull-request-merge-status").is_some());
+        assert!(cx.debug_bounds("merge-pull-request-stack").is_none());
 
         pending_stack.send(Ok(stack)).unwrap();
         cx.run_until_parked();
@@ -239,6 +236,176 @@ async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
                 should_fail
             );
         });
+    }
+}
+
+#[gpui::test]
+async fn stack_queue_status_appears_in_the_inbox_and_updates_on_refresh(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let stack = Arc::new(stack());
+    let mut standalone = pull_request();
+    standalone.number = 10;
+    let mut rows = stack.pull_requests.clone();
+    rows.push(standalone);
+    api.push_stack_merge(Ok(StackMergeOutcome::Enqueued));
+    api.push_pull_request_detail(Ok(rows[0].clone()));
+    let _stack_refresh = api.pending_stack();
+    let inbox_refresh = api.pending_open_pull_request_sections();
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+        view.update(cx, |view, cx| {
+            view.set_configured_repository(rows[0].repo.clone(), cx);
+            view.set_inbox_rows(rows.clone(), cx);
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.stack = Some(stack);
+                detail.selected.detail.stack_load.succeed();
+            });
+        });
+        view
+    });
+    cx.refresh().unwrap();
+    assert!(cx.debug_bounds("pr-queued-7").is_none());
+    assert!(cx.debug_bounds("pr-queued-8").is_none());
+
+    view.update(cx, |view, cx| {
+        view.pull_request_inbox.set_visible(false);
+        view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Diff);
+    });
+    cx.refresh().unwrap();
+    cx.update(|window, cx| window.click("merge-pull-request-stack", cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.refresh().unwrap();
+    assert!(cx.debug_bounds("pr-queued-7").is_some());
+    assert!(cx.debug_bounds("pr-queued-8").is_some());
+    assert!(cx.debug_bounds("pr-queued-10").is_none());
+
+    for member in &mut rows[..2] {
+        member.merge_capabilities.queue_state = MergeQueueState::Queued;
+    }
+    inbox_refresh
+        .send(Ok(OpenPullRequestSections {
+            others: PullRequestPage {
+                pull_requests: rows.clone(),
+                total_count: Some(rows.len()),
+                next_cursor: None,
+            },
+            ..Default::default()
+        }))
+        .unwrap();
+    cx.run_until_parked();
+    cx.refresh().unwrap();
+    assert!(cx.debug_bounds("pr-queued-7").is_some());
+    assert!(cx.debug_bounds("pr-queued-8").is_some());
+
+    rows[1].merge_capabilities.queue_state = MergeQueueState::Enabled;
+    rows[2].merge_capabilities.queue_state = MergeQueueState::Queued;
+    api.push_open_pull_requests(Ok(rows));
+    cx.simulate_keystrokes("cmd-r");
+    cx.run_until_parked();
+    cx.refresh().unwrap();
+    assert_eq!(api.open_inbox_requests().len(), 2);
+    assert!(cx.debug_bounds("pr-queued-7").is_some());
+    assert!(cx.debug_bounds("pr-queued-8").is_none());
+    assert!(cx.debug_bounds("pr-queued-10").is_some());
+}
+
+#[gpui::test]
+async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext) {
+    for stacked in [false, true] {
+        let api = Arc::new(FakeGitHubApi::default());
+        let mut stack = stack();
+        stack.pull_requests[0].node_id = "bottom-node".into();
+        stack.pull_requests[1].node_id = "top-node".into();
+        for member in &mut stack.pull_requests {
+            member.merge_capabilities.queue_state = MergeQueueState::Queued;
+        }
+        let mut selected = stack.pull_requests[1].clone();
+        let rows = if stacked {
+            vec![selected.clone(), stack.pull_requests[0].clone()]
+        } else {
+            selected.stack = None;
+            vec![selected.clone()]
+        };
+        api.push_dequeue_pull_request(Err(github_error("requires write access")));
+        api.push_dequeue_pull_request(Ok(()));
+        let stack_refresh = stacked.then(|| api.pending_stack());
+        let inbox_refresh = api.pending_open_pull_request_sections();
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+            view.update(cx, |view, cx| {
+                view.set_configured_repository(selected.repo.clone(), cx);
+                view.set_inbox_rows(rows, cx);
+                view.pull_request_inbox.set_visible(false);
+                view.update_detail(cx, |detail, _| {
+                    detail.active_tab = PanelTab::Diff;
+                    if stacked {
+                        detail.selected.detail.stack = Some(Arc::new(stack.clone()));
+                        detail.selected.detail.stack_load.succeed();
+                    }
+                });
+            });
+            view
+        });
+        cx.refresh().unwrap();
+        assert!(cx.debug_bounds("pull-request-merge-status").is_some());
+
+        for should_fail in [true, false] {
+            cx.update(|window, cx| {
+                window.click("pull-request-more-actions", cx);
+                for _ in 0..3 {
+                    window.press("down", cx);
+                }
+                window.press("enter", cx);
+            });
+            cx.run_until_parked();
+            cx.refresh().unwrap();
+            assert_eq!(
+                cx.debug_bounds("pull-request-merge-status").is_some(),
+                should_fail || stacked
+            );
+            if should_fail {
+                view.read_with(cx, |view, _| {
+                    assert!(
+                        view.error_log
+                            .entries()
+                            .any(|entry| entry.message.contains("requires write access"))
+                    );
+                });
+            }
+        }
+
+        let target = if stacked { "bottom-node" } else { "top-node" };
+        assert_eq!(
+            api.mutations(),
+            vec![format!("dequeue_pull_request{target:?}"); 2]
+        );
+        view.read_with(cx, |view, _| {
+            assert!(
+                view.pull_request_inbox
+                    .pull_requests
+                    .iter()
+                    .all(|member| member.merge_capabilities.queue_state != MergeQueueState::Queued)
+            );
+        });
+        assert_eq!(api.open_inbox_requests().len(), 1);
+        if let Some(stack_refresh) = stack_refresh {
+            for member in &mut stack.pull_requests {
+                member.merge_capabilities.queue_state = MergeQueueState::Enabled;
+            }
+            stack_refresh.send(Ok(stack)).unwrap();
+            cx.run_until_parked();
+            cx.refresh().unwrap();
+            cx.update(|window, _| {
+                assert_eq!(
+                    window.find("merge-pull-request-stack").label(),
+                    Some("Queue stack (2 PRs)")
+                );
+            });
+        }
+        drop(inbox_refresh);
     }
 }
 

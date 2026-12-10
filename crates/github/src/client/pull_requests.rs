@@ -15,11 +15,11 @@ use crate::{
 use super::{
     GitHubClient, OpenPullRequestSections, PullRequestListFilter,
     queries::{
-        MARK_FILE_AS_VIEWED_MUTATION, MERGE_PULL_REQUEST_WHEN_READY_MUTATION,
-        OPEN_PULL_REQUEST_SECTIONS_QUERY, PULL_REQUEST_ENRICHMENT_QUERY,
-        PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
-        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
-        UPDATE_PULL_REQUEST_MUTATION,
+        DEQUEUE_PULL_REQUEST_MUTATION, MARK_FILE_AS_VIEWED_MUTATION,
+        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
+        PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
+        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
+        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
     },
 };
 
@@ -552,6 +552,16 @@ where
             )
             .await?;
 
+        Ok(())
+    }
+
+    pub async fn dequeue_pull_request(&self, pull_request_node_id: &str) -> Result<()> {
+        self.transport
+            .graphql(
+                DEQUEUE_PULL_REQUEST_MUTATION,
+                json!({"input": {"id": pull_request_node_id}}),
+            )
+            .await?;
         Ok(())
     }
 }

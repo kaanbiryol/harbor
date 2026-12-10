@@ -18,11 +18,11 @@ mod sync_loop;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-use std::{future::Future, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, future::Future, path::PathBuf, sync::Arc};
 
 use crate::gpui_component::command::CommandState;
 use gpui::{Context, Entity, FocusHandle, SharedString, Subscription, Task};
-use harbor_domain::{PullRequestRef, RepoId};
+use harbor_domain::{MergeQueueState, PullRequest, PullRequestRef, PullRequestState, RepoId};
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
 pub(crate) use harbor_sync::PullRequestInboxMode;
@@ -192,6 +192,53 @@ impl AppView {
             PullRequestDetailEvent::SyncFailed(target) => self.mark_sync_failure(*target),
             PullRequestDetailEvent::InboxStale => self.mark_active_inbox_stale(),
             PullRequestDetailEvent::ReloadInbox => self.reload_pull_request_inbox(cx),
+            PullRequestDetailEvent::StackQueueChanged {
+                repository,
+                stack,
+                queued,
+            } => {
+                let affected_heads = stack
+                    .pull_requests
+                    .iter()
+                    .filter(|member| member.state == PullRequestState::Open)
+                    .map(|member| (member.number, member.head_sha.as_str()))
+                    .collect::<HashMap<_, _>>();
+                let matches_affected_member = |pull_request: &PullRequest| {
+                    &pull_request.repo == repository
+                        && pull_request.state == PullRequestState::Open
+                        && pull_request
+                            .stack
+                            .as_ref()
+                            .is_some_and(|membership| membership.number == stack.number)
+                        && affected_heads.get(&pull_request.number)
+                            == Some(&pull_request.head_sha.as_str())
+                        && (*queued
+                            || pull_request.merge_capabilities.queue_state
+                                == MergeQueueState::Queued)
+                };
+                let queue_state = if *queued {
+                    MergeQueueState::Queued
+                } else {
+                    MergeQueueState::Unknown
+                };
+                for row in self
+                    .pull_request_inbox
+                    .pull_requests
+                    .iter_mut()
+                    .filter(|row| matches_affected_member(row))
+                {
+                    row.merge_capabilities.queue_state = queue_state;
+                }
+                if let Some(mut selected) = self
+                    .selected_pull_request(cx)
+                    .filter(|selected| matches_affected_member(selected))
+                    .cloned()
+                {
+                    selected.merge_capabilities.queue_state = queue_state;
+                    self.update_detail(cx, |detail, _| detail.set_pull_request(Some(selected)));
+                }
+                cx.notify();
+            }
             PullRequestDetailEvent::SelectStackPullRequest(pull_request) => {
                 self.select_stack_pull_request(pull_request.as_ref().clone(), cx);
             }

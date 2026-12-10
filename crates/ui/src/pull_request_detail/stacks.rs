@@ -10,7 +10,8 @@ use harbor_domain::{
 use crate::{
     actions::PullRequestActionKind,
     pull_request_detail::{
-        PullRequestDetailEvent, PullRequestDetailView, SelectedPullRequestTaskKind,
+        PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
+        SelectedPullRequestTaskKind,
     },
 };
 
@@ -233,6 +234,105 @@ impl PullRequestDetailView {
         })
     }
 
+    pub(super) fn merge_queue_removal_target(&self) -> Option<&PullRequest> {
+        let selected = self.selected_pull_request()?;
+        let is_queued = |pull_request: &PullRequest| {
+            pull_request.state == PullRequestState::Open
+                && pull_request.merge_capabilities.queue_state == MergeQueueState::Queued
+        };
+        let target = if let Some(membership) = selected.stack.as_ref() {
+            let stack = self
+                .selected
+                .detail
+                .stack
+                .as_deref()
+                .filter(|stack| stack.number == membership.number)?;
+            if self.selected.detail.stack_merge_outcome != Some(StackMergeOutcome::Enqueued)
+                && !is_queued(selected)
+                && !stack.pull_requests.iter().any(is_queued)
+            {
+                return None;
+            }
+            // Removing the lowest queued member also removes the entries above it.
+            stack
+                .pull_requests
+                .iter()
+                .find(|member| member.state == PullRequestState::Open)?
+        } else {
+            is_queued(selected).then_some(selected)?
+        };
+        (!target.node_id.is_empty()).then_some(target)
+    }
+
+    pub(super) fn remove_from_merge_queue(&mut self, cx: &mut Context<Self>) {
+        if self.action_runtime.pull_request_action_running()
+            || self.selected.detail.stack_load.is_loading()
+        {
+            return;
+        }
+        let Some(target) = self.merge_queue_removal_target() else {
+            return;
+        };
+        let pull_request = target.reference();
+        let node_id = target.node_id.clone();
+        let head_sha = target.head_sha.clone();
+        let stack = self
+            .selected_pull_request()
+            .filter(|selected| selected.stack.is_some())
+            .and(self.selected.detail.stack.clone());
+        let subject = match &stack {
+            Some(stack) => format!("stack #{}", stack.number),
+            None => format!("PR #{}", pull_request.number),
+        };
+        let github_api = self.github_api_for_request();
+        self.action_runtime
+            .start_pull_request_action(PullRequestActionKind::Merge);
+        self.set_status(format!("Removing {subject} from the merge queue…"), cx);
+        self.spawn_in_session(
+            "failed to update merge queue state",
+            async move { github_api.dequeue_pull_request(&node_id).await },
+            move |view, result, cx| {
+                view.action_runtime.finish_pull_request_action();
+                if let Err(error) = result {
+                    view.report_error(
+                        format!("Failed to remove {subject} from the merge queue: {error}"),
+                        cx,
+                    );
+                    return;
+                }
+                if let Some(stack) = stack {
+                    if view.selected_pull_request().is_some_and(|selected| {
+                        selected.repo == pull_request.repo
+                            && selected
+                                .stack
+                                .as_ref()
+                                .is_some_and(|membership| membership.number == stack.number)
+                    }) {
+                        view.selected.detail.stack_merge_outcome = None;
+                        view.selected.detail.stack = None;
+                        view.selected.detail.stack_load.reset();
+                        view.load_selected_pull_request_stack(cx);
+                    }
+                    cx.emit(PullRequestDetailEvent::StackQueueChanged {
+                        repository: pull_request.repo,
+                        stack,
+                        queued: false,
+                    });
+                } else {
+                    view.update_pull_request(
+                        pull_request,
+                        PullRequestPatch::Dequeued { head_sha },
+                        cx,
+                    );
+                }
+                view.reload_pull_request_inbox(cx);
+                view.set_status(format!("Removed {subject} from the merge queue"), cx);
+            },
+            cx,
+        )
+        .detach();
+    }
+
     pub(crate) fn run_stack_merge(&mut self, cx: &mut Context<Self>) {
         if self.action_runtime.pull_request_action_running()
             || !self.selected.detail.stack_load.is_loaded()
@@ -252,6 +352,7 @@ impl PullRequestDetailView {
         };
         let pull_request = top.reference();
         let repository = pull_request.repo.clone();
+        let stack = stack.clone();
         let head_sha = top.head_sha.clone();
         let stack_number = stack.number;
         let action = if stack.uses_merge_queue() {
@@ -293,6 +394,13 @@ impl PullRequestDetailView {
                                 view.selected.detail.stack_load.reset();
                                 view.load_selected_pull_request_stack(cx);
                             }
+                        }
+                        if outcome == StackMergeOutcome::Enqueued {
+                            cx.emit(PullRequestDetailEvent::StackQueueChanged {
+                                repository,
+                                stack,
+                                queued: true,
+                            });
                         }
                         view.reload_pull_request_inbox(cx);
                         view.set_status(

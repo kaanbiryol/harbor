@@ -5,8 +5,9 @@ use gpui::{
     AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px, test::TestWindowExt,
 };
 use harbor_domain::{
-    Label, MergeQueueState, PullRequestComment, PullRequestCommit, PullRequestMetadataOptions,
-    PullRequestPerson, PullRequestReview, PullRequestReviewState, ReviewThreadState,
+    Label, MergeQueueState, MergeState, PullRequestComment, PullRequestCommit,
+    PullRequestMetadataOptions, PullRequestPerson, PullRequestReview, PullRequestReviewState,
+    ReviewDecision, ReviewThreadState,
 };
 
 use crate::actions::PanelTab;
@@ -846,6 +847,83 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
         }),
         "scrolling activity should also move the description"
     );
+}
+
+#[gpui::test]
+async fn overview_merge_checklist_stays_on_one_line_per_row(cx: &mut TestAppContext) {
+    let (_view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| {
+            let mut view =
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
+            let mut pull_request = pull_request();
+            pull_request.merge_state = Some(MergeState::Behind);
+            pull_request.review_decision = Some(ReviewDecision::ChangesRequested);
+            pull_request.checks_summary.pending = 2;
+            pull_request.checks_summary.total = 3;
+            pull_request.unresolved_threads = 5;
+            pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
+            pull_request.base_ref = format!("release/{}", "long-branch-name-".repeat(8));
+            view.set_inbox_rows(vec![pull_request], cx);
+            view.pull_request_inbox.set_visible(false);
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+                detail.selected.detail.commits_load.succeed();
+                detail.selected.reviews.apply_reviews_success();
+                detail.active_tab = PanelTab::Overview;
+            });
+            view
+        })
+    });
+
+    cx.refresh().expect("merge checklist should render");
+    for (selector, label_selector, value_selector) in [
+        (
+            "pull-request-review-readiness-row",
+            "pull-request-review-readiness-row-label",
+            "pull-request-review-readiness-row-value",
+        ),
+        (
+            "pull-request-checks-summary-row",
+            "pull-request-checks-summary-row-label",
+            "pull-request-checks-summary-row-value",
+        ),
+        (
+            "pull-request-conflicts-summary-row",
+            "pull-request-conflicts-summary-row-label",
+            "pull-request-conflicts-summary-row-value",
+        ),
+        (
+            "pull-request-unresolved-conversations-row",
+            "pull-request-unresolved-conversations-row-label",
+            "pull-request-unresolved-conversations-row-value",
+        ),
+        (
+            "pull-request-merge-readiness-row",
+            "pull-request-merge-readiness-row-label",
+            "pull-request-merge-readiness-row-value",
+        ),
+        (
+            "pull-request-merge-queue-summary-row",
+            "pull-request-merge-queue-summary-row-label",
+            "pull-request-merge-queue-summary-row-value",
+        ),
+    ] {
+        let row = cx.debug_bounds(selector).expect(selector);
+        let label = cx.debug_bounds(label_selector).expect(label_selector);
+        let value = cx.debug_bounds(value_selector).expect(value_selector);
+        assert!(label.size.width > px(0.0), "{selector} label is hidden");
+        assert!(value.size.width > px(0.0), "{selector} value is hidden");
+        assert!(label.right() < value.left(), "{selector} text overlaps");
+        assert!(value.right() <= row.right(), "{selector} value overflows");
+        assert!(
+            label.size.height <= row.size.height,
+            "{selector} label wraps"
+        );
+        assert_eq!(
+            value.size.height, label.size.height,
+            "{selector} value wraps"
+        );
+    }
 }
 
 #[gpui::test]

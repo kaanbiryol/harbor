@@ -6,8 +6,8 @@ use gpui::{
     UniformListScrollHandle, Window, px,
 };
 use harbor_domain::{
-    ChecksSummary, Label, PullRequest, PullRequestPerson, PullRequestRef, RepoId,
-    checks::CheckRunFilter, preferences::AppPreferences,
+    ChecksSummary, Label, MergeQueueState, PullRequest, PullRequestPerson, PullRequestRef,
+    PullRequestStack, RepoId, checks::CheckRunFilter, preferences::AppPreferences,
 };
 use harbor_github::GitHubApi;
 use harbor_storage::AccountCache;
@@ -101,6 +101,9 @@ pub(crate) enum PullRequestPatch {
     Body(Option<String>),
     ChecksSummary(ChecksSummary),
     UnresolvedThreads(usize),
+    Dequeued {
+        head_sha: String,
+    },
     AddMetadata {
         field: PullRequestMetadataField,
         value: String,
@@ -114,6 +117,13 @@ impl PullRequestPatch {
             Self::Body(body) => pull_request.body = body.clone(),
             Self::ChecksSummary(summary) => pull_request.checks_summary = *summary,
             Self::UnresolvedThreads(count) => pull_request.unresolved_threads = *count,
+            Self::Dequeued { head_sha } => {
+                if pull_request.head_sha == *head_sha
+                    && pull_request.merge_capabilities.queue_state == MergeQueueState::Queued
+                {
+                    pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
+                }
+            }
             Self::AddMetadata { field, value } => match field {
                 PullRequestMetadataField::Reviewer => {
                     pull_request.requested_reviewers.push(PullRequestPerson {
@@ -153,6 +163,11 @@ pub(crate) enum PullRequestDetailEvent {
     /// Something changed on GitHub that the inbox rows may not show yet.
     InboxStale,
     ReloadInbox,
+    StackQueueChanged {
+        repository: RepoId,
+        stack: Arc<PullRequestStack>,
+        queued: bool,
+    },
     /// Open a member of the pull request's stack, keeping the stack popover open.
     SelectStackPullRequest(Box<PullRequest>),
     /// Open a link, as an inbox row when it is a loaded pull request.

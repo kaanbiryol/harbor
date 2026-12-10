@@ -2,7 +2,7 @@ use crate::gpui_component::{
     ActiveTheme, Disableable, Icon, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     clipboard::Clipboard,
-    menu::DropdownMenu,
+    menu::{DropdownMenu, PopupMenuItem},
     tooltip::Tooltip,
 };
 use std::time::Duration;
@@ -229,6 +229,17 @@ impl PullRequestDetailView {
         } else {
             self.render_stack_merge_control(overview_loading, cx)
         };
+        let queue_removal = self.merge_queue_removal_target().and_then(|_| {
+            let detail_key = self.selected_pull_request_detail_key()?;
+            let label = if pr.stack.is_some() {
+                "Remove stack from queue"
+            } else {
+                "Remove from queue"
+            };
+            Some((detail_key, label, cx.entity().downgrade()))
+        });
+        let queue_removal_disabled =
+            pull_request_action_running || self.selected.detail.stack_load.is_loading();
         div()
             .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
@@ -307,6 +318,24 @@ impl PullRequestDetailView {
                                     overview_loading || pull_request_action_running,
                                 );
                             }
+                        }
+
+                        if let Some((detail_key, label, view)) = queue_removal.clone() {
+                            menu = menu.separator().item(
+                                PopupMenuItem::new(label)
+                                    .disabled(queue_removal_disabled)
+                                    .on_click(move |_, _, cx| {
+                                        view.update_or_log(
+                                            cx,
+                                            "failed to remove from merge queue",
+                                            |view, cx| {
+                                                if view.selected_pull_request_matches(&detail_key) {
+                                                    view.remove_from_merge_queue(cx);
+                                                }
+                                            },
+                                        );
+                                    }),
+                            );
                         }
 
                         menu.separator()

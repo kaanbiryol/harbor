@@ -54,6 +54,14 @@ impl PullRequestDetailView {
         }
 
         let detail = &self.selected.detail;
+        if !detail.stack_load.is_finished() {
+            return render_merge_status(
+                "Checking stack status…",
+                Octicon::Clock,
+                "Loading the stack's merge requirements from GitHub".into(),
+            )
+            .into_any_element();
+        }
         let action_running = self.action_runtime.pull_request_action_running();
         let merge_running =
             self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Merge);
@@ -77,8 +85,6 @@ impl PullRequestDetailView {
         let blocked = blocker.is_some() || detail.stack_load.error().is_some();
         let tooltip = if let Some(error) = detail.stack_load.error() {
             format!("Couldn't load the stack. Open the stack to retry. {error}")
-        } else if !detail.stack_load.is_loaded() {
-            "Checking stack merge status…".into()
         } else if overview_loading {
             "Loading overview…".into()
         } else {
@@ -92,9 +98,7 @@ impl PullRequestDetailView {
             .when(blocked && !action_running, |button| {
                 button.icon(Octicon::Alert)
             })
-            .disabled(
-                overview_loading || action_running || !detail.stack_load.is_loaded() || blocked,
-            )
+            .disabled(overview_loading || action_running || blocked)
             .loading(merge_running)
             .tooltip(tooltip)
             .on_click(cx.listener(|view, _, _, cx| view.run_stack_merge(cx)))

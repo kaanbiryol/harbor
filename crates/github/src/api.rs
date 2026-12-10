@@ -236,6 +236,7 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
         pull_request_node_id: &str,
         head_sha: &str,
     ) -> Result<()>;
+    async fn dequeue_pull_request(&self, pull_request_node_id: &str) -> Result<()>;
 }
 
 #[async_trait]
