@@ -339,6 +339,20 @@ impl PullRequestDetailView {
         self.pull_request = pull_request;
     }
 
+    /// Takes a refreshed inbox row for the open pull request without losing what only the
+    /// detail load fetched.
+    pub(crate) fn keep_pull_request(&mut self, pull_request: Option<PullRequest>) {
+        let current = self.pull_request.take();
+        self.pull_request = pull_request.map(|mut row| {
+            if let Some(current) = current.filter(|current| {
+                current.reference() == row.reference() && current.head_sha == row.head_sha
+            }) {
+                row.fill_detail_fields_from(current);
+            }
+            row
+        });
+    }
+
     pub(crate) fn active_tab(&self) -> PanelTab {
         self.active_tab
     }

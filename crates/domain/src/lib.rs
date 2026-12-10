@@ -201,6 +201,23 @@ impl PullRequest {
         self.repo.pull_request(self.number)
     }
 
+    /// Inbox rows leave out the description, review requests and thread count, which only
+    /// the detail load fetches. A refreshed row of the open pull request takes them from it.
+    pub fn fill_detail_fields_from(&mut self, detail: PullRequest) {
+        if self.body.is_none() {
+            self.body = detail.body;
+        }
+        if self.requested_reviewers.is_empty() {
+            self.requested_reviewers = detail.requested_reviewers;
+        }
+        if self.requested_teams.is_empty() {
+            self.requested_teams = detail.requested_teams;
+        }
+        if self.unresolved_threads == 0 {
+            self.unresolved_threads = detail.unresolved_threads;
+        }
+    }
+
     /// Applies the review and merge fields loaded after the row. Returns whether any changed.
     pub fn apply_enrichment(&mut self, enrichment: PullRequestEnrichment) -> bool {
         let merge_state = MergeState::latest_known(enrichment.merge_state, self.merge_state);

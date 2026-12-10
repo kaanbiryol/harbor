@@ -8,6 +8,8 @@ pub(crate) struct WorkflowLogState {
     pub(crate) navigation_jobs: HashMap<u64, Result<Arc<Vec<WorkflowJob>>, String>>,
     pub(crate) navigation_task: Option<Task<()>>,
     chunk: Option<Arc<LogChunk>>,
+    /// The run id and attempt whose logs loaded after the run finished.
+    pub(crate) final_logs_run: Option<(u64, Option<u64>)>,
     pub(crate) selected_run: Option<u64>,
     pub(crate) selected_section: Option<(String, Option<String>)>,
     pub(crate) visible_lines: Arc<Vec<usize>>,
@@ -31,6 +33,7 @@ impl WorkflowLogState {
             navigation_jobs: HashMap::new(),
             navigation_task: None,
             chunk: None,
+            final_logs_run: None,
             selected_run: None,
             selected_section: None,
             visible_lines: Arc::new(Vec::new()),
@@ -51,11 +54,6 @@ impl WorkflowLogState {
 
     pub(crate) fn chunk(&self) -> Option<&LogChunk> {
         self.chunk.as_deref()
-    }
-
-    pub(crate) fn clear_navigation(&mut self) {
-        self.navigation_task = None;
-        self.navigation_jobs.clear();
     }
 
     pub(crate) fn restore_chunk(&mut self, chunk: Option<Arc<LogChunk>>) {

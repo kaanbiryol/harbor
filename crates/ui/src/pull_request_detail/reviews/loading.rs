@@ -98,6 +98,14 @@ impl PullRequestDetailView {
         );
     }
 
+    /// A submitted review changes the timeline, the review requests and the review decision,
+    /// which come from the reviews, the pull request and its inbox row.
+    pub(in crate::pull_request_detail) fn reload_after_review(&mut self, cx: &mut Context<Self>) {
+        self.load_selected_review_data(cx);
+        self.refresh_selected_pull_request_metadata_only(cx);
+        self.reload_pull_request_inbox(cx);
+    }
+
     pub(in crate::pull_request_detail) fn load_selected_review_data(
         &mut self,
         cx: &mut Context<Self>,

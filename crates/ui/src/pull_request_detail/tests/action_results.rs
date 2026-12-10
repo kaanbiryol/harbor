@@ -6,7 +6,9 @@ use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabil
 use crate::{
     actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
     test_fixtures::{pull_request, pull_request_numbered, workflow_run},
-    test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
+    test_support::{
+        DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
+    },
 };
 
 #[gpui::test]
@@ -370,8 +372,9 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
     success_view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
     });
-    // The approval shows in the reviewer list only once reviews reload.
-    assert_eq!(
+    // The approval shows in the timeline and reviewer list only once reviews and the pull
+    // request reload.
+    assert_calls_unordered(
         success_api.calls(),
         vec![
             "approve_pull_request",
@@ -379,7 +382,8 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
             "list_pull_request_reviews",
             "list_pull_request_comments",
             "list_review_threads",
-        ]
+            "get_pull_request",
+        ],
     );
     assert_eq!(
         success_api.mutations(),

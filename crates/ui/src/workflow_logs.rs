@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use gpui::{Context, Entity, EventEmitter, IntoElement, Render, Window};
-use harbor_domain::{RepoId, WorkflowJob, WorkflowRun, failed_or_first_workflow_run};
+use harbor_domain::{
+    RepoId, WorkflowJob, WorkflowRun, WorkflowStatus, failed_or_first_workflow_run,
+};
 use harbor_github::GitHubWorkflowApi;
 use harbor_logs::LogChunk;
 
@@ -65,7 +67,14 @@ impl WorkflowLogView {
         if Arc::ptr_eq(&self.runs, &runs) {
             return;
         }
-        self.state.clear_navigation();
+        // The jobs of a run that had finished and was not run again do not change.
+        let previous_runs = &self.runs;
+        self.state.navigation_task = None;
+        self.state.navigation_jobs.retain(|run_id, jobs| {
+            jobs.is_ok()
+                && finished_attempt(previous_runs, *run_id)
+                    .is_some_and(|attempt| finished_attempt(&runs, *run_id) == Some(attempt))
+        });
         if self
             .state
             .selected_run
@@ -117,6 +126,12 @@ impl WorkflowLogView {
             error,
         });
     }
+}
+
+fn finished_attempt(runs: &[WorkflowRun], run_id: u64) -> Option<Option<u64>> {
+    runs.iter()
+        .find(|run| run.id == run_id && run.status == WorkflowStatus::Completed)
+        .map(|run| run.run_attempt)
 }
 
 impl Render for WorkflowLogView {

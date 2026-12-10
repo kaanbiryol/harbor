@@ -210,18 +210,17 @@ impl PullRequestDetailView {
                     {
                         view.selected.merge_bypass_enabled = false;
                     }
-                    // A comment or review changes the timeline and the reviewer list.
-                    if is_still_selected
-                        && matches!(
-                            &request,
-                            PullRequestActionRequest::Comment { .. }
-                                | PullRequestActionRequest::Approve { .. }
-                                | PullRequestActionRequest::RequestChanges { .. }
-                        )
-                    {
-                        view.load_selected_review_data(cx);
-                    } else {
-                        view.reload_pull_request_inbox(cx);
+                    match &request {
+                        PullRequestActionRequest::Comment { .. } if is_still_selected => {
+                            view.load_selected_review_data(cx);
+                        }
+                        PullRequestActionRequest::Approve { .. }
+                        | PullRequestActionRequest::RequestChanges { .. }
+                            if is_still_selected =>
+                        {
+                            view.reload_after_review(cx);
+                        }
+                        _ => view.reload_pull_request_inbox(cx),
                     }
                     view.set_status(status, cx);
                 }

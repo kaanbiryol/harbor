@@ -72,10 +72,9 @@ impl PullRequestDetailView {
         self.select_panel_tab(PanelTab::Logs, cx);
     }
 
-    pub(crate) fn load_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
-        self.active_tab = PanelTab::Logs;
+    pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         if let Some(logs) = self.ensure_workflow_log_view(cx) {
-            logs.update(cx, |logs, cx| logs.load_selected_workflow_logs(cx));
+            logs.update(cx, |logs, cx| logs.refresh_selected_workflow_logs(cx));
         }
     }
 

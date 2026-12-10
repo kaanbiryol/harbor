@@ -1,5 +1,6 @@
 use futures::{StreamExt, stream};
 use gpui::{AppContext, Context, ScrollStrategy};
+use harbor_domain::WorkflowStatus;
 use harbor_logs::{
     all_jobs_skipped, failed_step_sections, filter_log_lines, first_failed_section,
     joined_log_text, parse_workflow_log, parse_workflow_log_with_jobs, widest_line_position,
@@ -93,6 +94,23 @@ impl WorkflowLogView {
         }));
     }
 
+    /// A finished run's logs do not change unless it is run again, so a refresh of the runs
+    /// reloads only logs that are not final yet.
+    pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
+        let logs_are_final = self.selected_workflow_run_for_logs().is_some_and(|run| {
+            run.status == WorkflowStatus::Completed
+                && self.state.final_logs_run == Some((run.id, run.run_attempt))
+                && self
+                    .state
+                    .chunk()
+                    .is_some_and(|chunk| chunk.run_id == run.id)
+                && !self.state.has_error()
+        });
+        if !logs_are_final {
+            self.load_selected_workflow_logs(cx);
+        }
+    }
+
     pub(crate) fn load_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         let repo = self.repository.clone();
         let Some(run) = self.selected_workflow_run_for_logs().cloned() else {
@@ -130,6 +148,8 @@ impl WorkflowLogView {
         cx.notify();
         let run_id = run.id;
         let run_label = run.label().to_string();
+        let final_logs_run =
+            (run.status == WorkflowStatus::Completed).then_some((run.id, run.run_attempt));
         let github_api = self.github_api.clone();
 
         self.state.set_task(cx.spawn(async move |this, cx| {
@@ -190,6 +210,7 @@ impl WorkflowLogView {
                 match log_result {
                     Ok(chunk) => {
                         view.state.apply_log_success(chunk);
+                        view.state.final_logs_run = final_logs_run;
                         if !refresh && view.state.selected_section.is_none() {
                             view.state.selected_section = first_failed_section(&view.jobs);
                         }

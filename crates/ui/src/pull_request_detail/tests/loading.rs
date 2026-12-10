@@ -39,6 +39,36 @@ async fn failed_checks_refresh_keeps_the_checks_already_shown(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+async fn scheduled_sync_keeps_a_finished_run_s_logs(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut other_run = workflow_run();
+    other_run.id = 43;
+    for _ in 0..2 {
+        api.push_workflow_runs(Ok(vec![workflow_run(), other_run.clone()]));
+    }
+    api.push_workflow_jobs(Ok(Vec::new()));
+    api.push_workflow_logs(Ok("log line".to_string()));
+    api.push_workflow_jobs(Ok(Vec::new()));
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |detail, cx| {
+        detail.run_scheduled_panel_sync(SyncTarget::SelectedPullRequestWorkflows, cx);
+    });
+    cx.run_until_parked();
+
+    let calls = api.calls();
+    let count = |name: &str| calls.iter().filter(|call| *call == name).count();
+    assert_eq!(count("list_workflow_runs_for_head"), 2);
+    assert_eq!(count("workflow_run_log"), 1);
+    assert_eq!(count("list_workflow_jobs_for_run"), 2);
+}
+
+#[gpui::test]
 async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();

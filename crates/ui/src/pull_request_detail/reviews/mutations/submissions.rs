@@ -354,7 +354,7 @@ impl PullRequestDetailView {
                             cx,
                         );
                         if is_still_selected {
-                            view.load_selected_review_data(cx);
+                            view.reload_after_review(cx);
                         } else {
                             view.reload_pull_request_inbox(cx);
                         }

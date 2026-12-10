@@ -126,7 +126,7 @@ impl PullRequestDetailView {
                                 || view.workflow_log_panel.pending_check.is_some())
                         {
                             if view.workflow_log_panel.pending_check.is_none() {
-                                view.load_selected_workflow_logs(cx);
+                                view.refresh_selected_workflow_logs(cx);
                             }
                             view.load_workflow_log_navigation(cx);
                         }

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use gpui::TestAppContext;
 use harbor_domain::{
-    CheckConclusion, CheckStatus, ChecksSummary, MergeState, ReviewDecision, ReviewThreadState,
-    checks::CheckRunFilter,
+    CheckConclusion, CheckStatus, ChecksSummary, MergeState, PullRequestPerson, ReviewDecision,
+    ReviewThreadState, checks::CheckRunFilter,
 };
 use harbor_logs::parse_workflow_log;
 
@@ -11,7 +11,7 @@ use crate::{
     actions::PanelTab,
     diff::parse_files,
     test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
-    workspace::test_support::FakeGitHubApi,
+    workspace::{SelectionChange, test_support::FakeGitHubApi},
 };
 
 use super::{init_workspace_service_test, init_workspace_with_inbox};
@@ -587,7 +587,7 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, cx| {
-            detail.load_selected_workflow_logs(cx);
+            detail.refresh_selected_workflow_logs(cx);
         });
     });
     cx.run_until_parked();
@@ -648,7 +648,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, cx| {
-            detail.load_selected_workflow_logs(cx);
+            detail.refresh_selected_workflow_logs(cx);
         });
     });
     cx.run_until_parked();
@@ -690,7 +690,7 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, cx| {
-            detail.load_selected_workflow_logs(cx);
+            detail.refresh_selected_workflow_logs(cx);
         });
     });
     cx.run_until_parked();
@@ -752,7 +752,7 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
                 .replace_workflow_runs(vec![title_run, build_run]);
         });
         view.update_detail(cx, |detail, cx| {
-            detail.load_selected_workflow_logs(cx);
+            detail.refresh_selected_workflow_logs(cx);
         });
     });
     cx.run_until_parked();
@@ -1000,6 +1000,37 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
 }
 
 #[gpui::test]
+async fn refreshed_inbox_row_keeps_what_only_the_detail_loaded(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let row = pull_request();
+    let mut detail = row.clone();
+    detail.body = Some("Full description".to_string());
+    detail.requested_reviewers = vec![PullRequestPerson {
+        login: "octocat".to_string(),
+        avatar_url: None,
+    }];
+    detail.unresolved_threads = 2;
+    let mut refreshed_row = row.clone();
+    refreshed_row.review_decision = Some(ReviewDecision::Approved);
+    let (view_entity, cx) = init_workspace_with_inbox(cx, api, vec![row]);
+
+    view_entity.update(cx, |view, cx| {
+        view.update_detail(cx, |view_detail, _| {
+            view_detail.set_pull_request(Some(detail.clone()));
+        });
+        view.change_selection(SelectionChange::Keep(Some(refreshed_row)), cx);
+
+        let shown = view
+            .selected_pull_request(cx)
+            .expect("the pull request stays open");
+        assert_eq!(shown.body, detail.body);
+        assert_eq!(shown.requested_reviewers, detail.requested_reviewers);
+        assert_eq!(shown.unresolved_threads, 2);
+        assert_eq!(shown.review_decision, Some(ReviewDecision::Approved));
+    });
+}
+
+#[gpui::test]
 async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_files(Ok(vec![patched_diff_file()]));
@@ -1044,7 +1075,7 @@ async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) 
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, cx| {
-            detail.load_selected_workflow_logs(cx);
+            detail.refresh_selected_workflow_logs(cx);
         });
     });
     cx.run_until_parked();
