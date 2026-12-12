@@ -24,5 +24,5 @@ pub(crate) use harbor_domain::reviews::{
     review_reaction, rollback_pending_review_comment_count, set_review_comment_reaction_state,
     unresolved_review_thread_count,
 };
-pub(in crate::pull_request_detail) use loading::{ReviewDataLoadMode, ReviewDataLoadTarget};
+pub(in crate::pull_request_detail) use loading::ReviewDataLoadMode;
 pub(crate) use state::ReviewRuntimeState;

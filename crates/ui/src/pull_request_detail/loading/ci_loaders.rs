@@ -7,8 +7,8 @@ use harbor_sync::{
 use crate::{
     actions::PanelTab,
     pull_request_detail::{
-        PullRequestDetailView, PullRequestPatch, SelectedPullRequestTaskKind,
-        loading::SelectedPullRequestLoad,
+        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
+        SelectedPullRequestTaskKind,
     },
 };
 
@@ -28,21 +28,21 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let Some(load) = self
+        let Some(detail_key) = self
             .selected_pull_request()
-            .map(SelectedPullRequestLoad::from_pull_request)
+            .map(PullRequestDetailCacheKey::for_pull_request)
         else {
             return;
         };
         self.selected.detail.checks_load.reset();
         self.selected.detail.workflows_load.reset();
-        self.spawn_pull_request_checks_loader(load.clone(), cx);
-        self.spawn_pull_request_workflows_loader(load, cx);
+        self.spawn_pull_request_checks_loader(detail_key.clone(), cx);
+        self.spawn_pull_request_workflows_loader(detail_key, cx);
     }
 
     pub(in crate::pull_request_detail) fn spawn_pull_request_checks_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         if !self.selected.detail.checks_load.should_load() {
@@ -52,11 +52,8 @@ impl PullRequestDetailView {
         self.selected.detail.checks_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let detail_key = load.detail_key();
-        let SelectedPullRequestLoad {
-            pull_request,
-            head_sha,
-        } = load;
+        let pull_request = detail_key.pull_request().clone();
+        let head_sha = detail_key.head_sha().to_string();
         let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Checks,
@@ -96,7 +93,7 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn spawn_pull_request_workflows_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         if !self.selected.detail.workflows_load.should_load() {
@@ -106,11 +103,8 @@ impl PullRequestDetailView {
         self.selected.detail.workflows_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let detail_key = load.detail_key();
-        let SelectedPullRequestLoad {
-            pull_request,
-            head_sha,
-        } = load;
+        let pull_request = detail_key.pull_request().clone();
+        let head_sha = detail_key.head_sha().to_string();
         let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Workflows,

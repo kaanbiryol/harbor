@@ -45,6 +45,10 @@ impl PullRequestDetailCacheKey {
         &self.pull_request
     }
 
+    pub(crate) fn head_sha(&self) -> &str {
+        &self.head_sha
+    }
+
     fn matches(&self, pull_request: &PullRequest) -> bool {
         self.pull_request.number == pull_request.number
             && self.pull_request.repo == pull_request.repo

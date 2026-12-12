@@ -6,7 +6,6 @@ use crate::{
     labels::count_label,
     pull_request_detail::{
         PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
-        loading::SelectedPullRequestLoad,
     },
 };
 
@@ -87,7 +86,7 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn spawn_pull_request_commits_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         if !self.selected.detail.commits_load.should_load() {
@@ -96,8 +95,7 @@ impl PullRequestDetailView {
 
         self.selected.detail.commits_load.start();
         let github_api = self.github_api_for_request();
-        let detail_key = load.detail_key();
-        let pull_request = load.pull_request;
+        let pull_request = detail_key.pull_request().clone();
         let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Commits,

@@ -4,15 +4,14 @@ mod commit_loaders;
 mod content_loaders;
 
 use gpui::Context;
-use harbor_domain::{PullRequest, PullRequestRef};
+use harbor_domain::PullRequest;
 use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
     pull_request_detail::{
         PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
-        SelectedPullRequestTaskKind,
-        reviews::{ReviewDataLoadMode, ReviewDataLoadTarget},
+        SelectedPullRequestTaskKind, reviews::ReviewDataLoadMode,
     },
 };
 
@@ -35,25 +34,6 @@ impl PullRequestDetailFetchPolicy {
 enum PullRequestDetailLoadScope {
     ActivePanel,
     Full,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct SelectedPullRequestLoad {
-    pub(super) pull_request: PullRequestRef,
-    pub(super) head_sha: String,
-}
-
-impl SelectedPullRequestLoad {
-    fn from_pull_request(pull_request: &PullRequest) -> Self {
-        Self {
-            pull_request: pull_request.reference(),
-            head_sha: pull_request.head_sha.clone(),
-        }
-    }
-
-    pub(super) fn detail_key(&self) -> PullRequestDetailCacheKey {
-        PullRequestDetailCacheKey::new(self.pull_request.clone(), self.head_sha.clone())
-    }
 }
 
 impl PullRequestDetailView {
@@ -108,11 +88,11 @@ impl PullRequestDetailView {
             .selected_pull_request()
             .is_some_and(|selected| selected.head_sha != detail.head_sha);
         let started = self.selected.started_sections();
-        let load = SelectedPullRequestLoad::from_pull_request(&detail);
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&detail);
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
         if head_changed {
-            self.reset_selected_pull_request_detail_state(load.pull_request.number, cx);
+            self.reset_selected_pull_request_detail_state(detail_key.pull_request().number, cx);
         }
         self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
@@ -121,16 +101,16 @@ impl PullRequestDetailView {
         if head_changed {
             self.load_active_panel_data_if_needed(cx);
             if started.checks {
-                self.spawn_pull_request_checks_loader(load.clone(), cx);
+                self.spawn_pull_request_checks_loader(detail_key.clone(), cx);
             }
             if started.commits {
-                self.spawn_pull_request_commits_loader(load.clone(), cx);
+                self.spawn_pull_request_commits_loader(detail_key.clone(), cx);
             }
             if started.workflows {
-                self.spawn_pull_request_workflows_loader(load.clone(), cx);
+                self.spawn_pull_request_workflows_loader(detail_key.clone(), cx);
             }
             if started.reviews && self.selected.reviews.should_load_reviews() {
-                self.spawn_selected_review_data_loader(load, ReviewDataLoadMode::Initial, cx);
+                self.spawn_review_data_loader(detail_key, ReviewDataLoadMode::Initial, cx);
             }
         }
     }
@@ -144,15 +124,15 @@ impl PullRequestDetailView {
     }
 
     pub(crate) fn refresh_selected_pull_request_metadata_only(&mut self, cx: &mut Context<Self>) {
-        let Some(load) = self
+        let Some(detail_key) = self
             .selected_pull_request()
-            .map(SelectedPullRequestLoad::from_pull_request)
+            .map(PullRequestDetailCacheKey::for_pull_request)
         else {
             return;
         };
 
         self.selected.detail.details_load.reset();
-        self.spawn_pull_request_metadata_loader(load, cx);
+        self.spawn_pull_request_metadata_loader(detail_key, cx);
     }
 
     fn load_selected_pull_request_with_policy(
@@ -160,9 +140,9 @@ impl PullRequestDetailView {
         fetch_policy: PullRequestDetailFetchPolicy,
         cx: &mut Context<Self>,
     ) {
-        let Some(load) = self
+        let Some(detail_key) = self
             .selected_pull_request()
-            .map(SelectedPullRequestLoad::from_pull_request)
+            .map(PullRequestDetailCacheKey::for_pull_request)
         else {
             return;
         };
@@ -173,21 +153,21 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.reset_selected_pull_request_detail_state(load.pull_request.number, cx);
+        self.reset_selected_pull_request_detail_state(detail_key.pull_request().number, cx);
         if fetch_policy == PullRequestDetailFetchPolicy::PreferCache {
-            self.spawn_cached_selected_pull_request_detail_loader(load.clone(), cx);
+            self.spawn_cached_selected_pull_request_detail_loader(detail_key.clone(), cx);
         }
 
-        self.spawn_pull_request_metadata_loader(load.clone(), cx);
-        self.spawn_pull_request_files_loader(load.clone(), cx);
+        self.spawn_pull_request_metadata_loader(detail_key.clone(), cx);
+        self.spawn_pull_request_files_loader(detail_key.clone(), cx);
 
         match fetch_policy.load_scope() {
             PullRequestDetailLoadScope::ActivePanel => self.load_active_panel_data_if_needed(cx),
             PullRequestDetailLoadScope::Full => {
-                self.spawn_pull_request_checks_loader(load.clone(), cx);
-                self.spawn_pull_request_commits_loader(load.clone(), cx);
-                self.spawn_pull_request_workflows_loader(load.clone(), cx);
-                self.spawn_selected_review_data_loader(load, ReviewDataLoadMode::Initial, cx);
+                self.spawn_pull_request_checks_loader(detail_key.clone(), cx);
+                self.spawn_pull_request_commits_loader(detail_key.clone(), cx);
+                self.spawn_pull_request_workflows_loader(detail_key.clone(), cx);
+                self.spawn_review_data_loader(detail_key, ReviewDataLoadMode::Initial, cx);
             }
         }
     }
@@ -200,25 +180,25 @@ impl PullRequestDetailView {
             self.load_repository_actions_if_needed(cx);
         }
 
-        let Some(load) = self
+        let Some(detail_key) = self
             .selected_pull_request()
-            .map(SelectedPullRequestLoad::from_pull_request)
+            .map(PullRequestDetailCacheKey::for_pull_request)
         else {
             return;
         };
 
         if self.selected.detail.details_load.should_load() {
-            self.spawn_pull_request_metadata_loader(load.clone(), cx);
+            self.spawn_pull_request_metadata_loader(detail_key.clone(), cx);
         }
         if self.selected.detail.files_load.should_load() {
-            self.spawn_pull_request_files_loader(load.clone(), cx);
+            self.spawn_pull_request_files_loader(detail_key.clone(), cx);
         }
 
         match self.active_tab {
             PanelTab::Overview | PanelTab::Diff => {
                 if self.selected.reviews.should_load_reviews() {
-                    self.spawn_selected_review_data_loader(
-                        load.clone(),
+                    self.spawn_review_data_loader(
+                        detail_key.clone(),
                         ReviewDataLoadMode::Initial,
                         cx,
                     );
@@ -226,27 +206,27 @@ impl PullRequestDetailView {
                 if self.active_tab == PanelTab::Overview
                     && self.selected.detail.commits_load.should_load()
                 {
-                    self.spawn_pull_request_commits_loader(load, cx);
+                    self.spawn_pull_request_commits_loader(detail_key, cx);
                 }
             }
             PanelTab::Checks => {
                 if self.selected.detail.checks_load.should_load() {
-                    self.spawn_pull_request_checks_loader(load, cx);
+                    self.spawn_pull_request_checks_loader(detail_key, cx);
                 }
             }
             PanelTab::Commits => {
                 if self.selected.detail.commits_load.should_load() {
-                    self.spawn_pull_request_commits_loader(load, cx);
+                    self.spawn_pull_request_commits_loader(detail_key, cx);
                 }
             }
             PanelTab::Actions => {
                 if self.selected.detail.workflows_load.should_load() {
-                    self.spawn_pull_request_workflows_loader(load, cx);
+                    self.spawn_pull_request_workflows_loader(detail_key, cx);
                 }
             }
             PanelTab::Logs => {
                 if self.selected.detail.workflows_load.should_load() {
-                    self.spawn_pull_request_workflows_loader(load, cx);
+                    self.spawn_pull_request_workflows_loader(detail_key, cx);
                 } else {
                     self.load_workflow_log_navigation(cx);
                 }
@@ -259,20 +239,6 @@ impl PullRequestDetailView {
         self.sync_diff_list_items(cx);
         self.set_status(
             format!("Loading PR #{number} details and changed files"),
-            cx,
-        );
-    }
-
-    fn spawn_selected_review_data_loader(
-        &mut self,
-        load: SelectedPullRequestLoad,
-        mode: ReviewDataLoadMode,
-        cx: &mut Context<Self>,
-    ) {
-        let review_data_generation = self.review_state.next_review_data_generation();
-        self.spawn_review_data_loader(
-            ReviewDataLoadTarget::new(load.pull_request, load.head_sha, review_data_generation),
-            mode,
             cx,
         );
     }

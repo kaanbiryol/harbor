@@ -9,7 +9,7 @@ use crate::{
     async_updates::SessionUpdateExt,
     diff::{ParsedDiff, parse_files},
     pull_request_detail::{
-        PullRequestDetailView, SelectedPullRequestTaskKind, loading::SelectedPullRequestLoad,
+        PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
     },
 };
 
@@ -29,18 +29,17 @@ struct CachedSelectedPullRequestDetail {
 impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn spawn_cached_selected_pull_request_detail_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         let Some(store) = self.cache_store() else {
             return;
         };
 
-        let detail_key = load.detail_key();
         let highlight_theme = cx.theme().highlight_theme.clone();
         let task = cx.background_spawn({
-            let pull_request = load.pull_request.clone();
-            let head_sha = load.head_sha.clone();
+            let pull_request = detail_key.pull_request().clone();
+            let head_sha = detail_key.head_sha().to_string();
             async move {
                 let cached =
                     harbor_sync::load_cached_pull_request_detail(&store, &pull_request, &head_sha)
@@ -83,11 +82,8 @@ impl PullRequestDetailView {
                                     return None;
                                 }
                             };
-                            view.apply_stored_pull_request_detail(
-                                cached,
-                                load.pull_request.number,
-                                cx,
-                            )
+                            let number = update_detail_key.pull_request().number;
+                            view.apply_stored_pull_request_detail(cached, number, cx)
                         },
                     )
                     .flatten();

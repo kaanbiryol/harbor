@@ -9,7 +9,6 @@ use crate::{
     diff::{ParsedDiff, parse_files},
     pull_request_detail::{
         PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
-        loading::SelectedPullRequestLoad,
     },
 };
 
@@ -18,7 +17,7 @@ type PullRequestFilesResult = harbor_github::Result<(Vec<DiffFile>, Vec<Option<P
 impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn spawn_pull_request_metadata_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         if !self.selected.detail.details_load.should_load() {
@@ -28,8 +27,7 @@ impl PullRequestDetailView {
         self.selected.detail.details_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let detail_key = load.detail_key();
-        let pull_request = load.pull_request;
+        let pull_request = detail_key.pull_request().clone();
         let number = pull_request.number;
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Metadata,
@@ -59,7 +57,7 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn spawn_pull_request_files_loader(
         &mut self,
-        load: SelectedPullRequestLoad,
+        detail_key: PullRequestDetailCacheKey,
         cx: &mut Context<Self>,
     ) {
         if !self.selected.detail.files_load.should_load() {
@@ -69,9 +67,8 @@ impl PullRequestDetailView {
         self.selected.detail.files_load.start();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
-        let detail_key = load.detail_key();
-        let pull_request = load.pull_request;
-        let head_sha = load.head_sha;
+        let pull_request = detail_key.pull_request().clone();
+        let head_sha = detail_key.head_sha().to_string();
         let number = pull_request.number;
         self.spawn_diff_files_load(
             detail_key,

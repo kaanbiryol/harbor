@@ -3,7 +3,7 @@ use futures::{
     channel::mpsc::{UnboundedReceiver, unbounded},
 };
 use gpui::Context;
-use harbor_domain::{PullRequestComment, PullRequestRef, PullRequestReview, ReviewThread};
+use harbor_domain::{PullRequestComment, PullRequestReview, ReviewThread};
 use harbor_sync::{
     PullRequestReviewRefresh, PullRequestReviewRefreshRequest, SyncTarget,
     refresh_pull_request_reviews,
@@ -13,29 +13,11 @@ use crate::pull_request_detail::{
     PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch, SelectedPullRequestTaskKind,
 };
 
+/// One review data load; a newer load's generation retires it.
 #[derive(Clone, Debug)]
-pub(in crate::pull_request_detail) struct ReviewDataLoadTarget {
-    pull_request: PullRequestRef,
-    head_sha: String,
+struct ReviewDataLoadTarget {
+    detail_key: PullRequestDetailCacheKey,
     generation: u64,
-}
-
-impl ReviewDataLoadTarget {
-    pub(in crate::pull_request_detail) fn new(
-        pull_request: PullRequestRef,
-        head_sha: impl Into<String>,
-        generation: u64,
-    ) -> Self {
-        Self {
-            pull_request,
-            head_sha: head_sha.into(),
-            generation,
-        }
-    }
-
-    fn detail_key(&self) -> PullRequestDetailCacheKey {
-        PullRequestDetailCacheKey::new(self.pull_request.clone(), self.head_sha.clone())
-    }
 }
 
 impl PullRequestDetailView {
@@ -110,39 +92,41 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let Some(pull_request) = self.selected_pull_request().cloned() else {
+        let Some(detail_key) = self
+            .selected_pull_request()
+            .map(PullRequestDetailCacheKey::for_pull_request)
+        else {
             return;
         };
         self.mark_active_inbox_stale(cx);
-        let number = pull_request.number;
-
-        self.selected.reviews.start_reviews_load();
-        self.set_status(format!("Refreshing review data for PR #{number}"), cx);
-
-        let review_data_generation = self.review_state.next_review_data_generation();
-        let target = ReviewDataLoadTarget::new(
-            pull_request.reference(),
-            pull_request.head_sha,
-            review_data_generation,
+        self.set_status(
+            format!(
+                "Refreshing review data for PR #{}",
+                detail_key.pull_request().number
+            ),
+            cx,
         );
-
-        self.spawn_review_data_loader(target, ReviewDataLoadMode::Refresh, cx);
+        self.spawn_review_data_loader(detail_key, ReviewDataLoadMode::Refresh, cx);
     }
 
     pub(in crate::pull_request_detail) fn spawn_review_data_loader(
         &mut self,
-        target: ReviewDataLoadTarget,
+        detail_key: PullRequestDetailCacheKey,
         mode: ReviewDataLoadMode,
         cx: &mut Context<Self>,
     ) {
+        let target = ReviewDataLoadTarget {
+            detail_key,
+            generation: self.review_state.next_review_data_generation(),
+        };
         self.selected.reviews.start_reviews_load();
         let cached_current_user_login = self.context.login.clone();
         let existing_pending_review = self.selected.reviews.pending_review_cloned();
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         tracing::info!(
-            repository = %target.pull_request.repo.full_name(),
-            pull_request = target.pull_request.number,
+            repository = %target.detail_key.pull_request().repo.full_name(),
+            pull_request = target.detail_key.pull_request().number,
             mode = ?mode,
             "github graphql source: selected pull request review threads"
         );
@@ -160,8 +144,8 @@ impl PullRequestDetailView {
                     github_api.as_ref(),
                     PullRequestReviewRefreshRequest {
                         store: store.as_ref(),
-                        pull_request: &target.pull_request,
-                        head_sha: &target.head_sha,
+                        pull_request: target.detail_key.pull_request(),
+                        head_sha: target.detail_key.head_sha(),
                         cached_current_user: cached_current_user_login,
                         existing_pending_review: existing_pending_review.as_ref(),
                         on_thread_page: &on_thread_page,
@@ -172,7 +156,7 @@ impl PullRequestDetailView {
         };
         self.spawn_selected_pull_request_load(
             SelectedPullRequestTaskKind::Reviews,
-            target.detail_key(),
+            target.detail_key.clone(),
             mode.update_error_log_message(),
             load,
             move |view, refresh, cx| {
@@ -190,7 +174,6 @@ impl PullRequestDetailView {
         mut thread_pages: UnboundedReceiver<Vec<ReviewThread>>,
         cx: &mut Context<Self>,
     ) {
-        let detail_key = target.detail_key();
         cx.spawn(async move |this, cx| {
             while let Some(threads) = thread_pages.next().await {
                 let update = this.update(cx, |view, cx| {
@@ -198,7 +181,7 @@ impl PullRequestDetailView {
                     // set of threads for a partial one.
                     if view.review_state.review_data_generation() == target.generation
                         && view.selected.reviews.reviews_loading()
-                        && view.selected_pull_request_matches(&detail_key)
+                        && view.selected_pull_request_matches(&target.detail_key)
                         && threads.len() > view.selected.reviews.review_threads().len()
                     {
                         view.replace_loaded_review_threads(threads, cx);
@@ -295,7 +278,7 @@ impl PullRequestDetailView {
         }
         self.sync_diff_list_items(cx);
         self.refresh_owned_file_filters(cx);
-        let number = target.pull_request.number;
+        let number = target.detail_key.pull_request().number;
         let status = match (reviews_loaded, thread_count) {
             (true, Some(thread_count)) => {
                 mode.loaded_review_data_status(number, thread_count, review_error.is_some())
