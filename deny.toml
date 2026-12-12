@@ -8,6 +8,12 @@ all-features = true
 [advisories]
 # Unmaintained crates deep in the GPUI tree are not ours to replace; flag our direct ones.
 unmaintained = "workspace"
+ignore = [
+    # Affects opening a database a less trusted party wrote; sqlx 0.9 caps libsqlite3-sys
+    # below the fixed 0.39.
+    { id = "RUSTSEC-2026-0459", reason = "Harbor opens only its own cache database" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono stays in the tree through gpui-kit" },
+]
 
 [licenses]
 allow = [
@@ -23,7 +29,6 @@ allow = [
     "MIT",
     "MIT-0",
     "MPL-2.0",
-    "NCSA",
     "Unicode-3.0",
     "Unlicense",
     "Zlib",
