@@ -72,7 +72,7 @@ impl PullRequestDetailView {
         self.review_state.reset_for_account();
         self.pull_request_editor.metadata_options = Default::default();
         self.pull_request_editor.description_edit = None;
-        self.review_action_comment.target = None;
+        self.dismiss_review_action_comment_dialog(cx);
         self.repository_actions_state.clear();
         self.set_pull_request(None);
         self.clear_selected_pull_request_detail_state(cx);

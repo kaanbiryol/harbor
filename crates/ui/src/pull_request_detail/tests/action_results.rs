@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::gpui_component::input::InputEvent;
+use crate::gpui_component::{WindowExt, input::InputEvent};
 use gpui::TestAppContext;
 use harbor_domain::{
     MergeQueueState, PullRequestComment, PullRequestMergeCapabilities, PullRequestState,
@@ -8,7 +8,7 @@ use harbor_domain::{
 
 use crate::{
     actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
-    pull_request_detail::ReviewActionCommentTarget,
+    pull_request_detail::{PullRequestDetailCacheKey, ReviewActionCommentTarget},
     test_fixtures::{pull_request, pull_request_numbered, workflow_run},
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
@@ -606,6 +606,43 @@ async fn failed_change_request_reopens_its_dialog_with_its_text(cx: &mut TestApp
             detail.review_action_comment.input.read(cx).value().as_ref(),
             "Add a test"
         );
+    });
+}
+
+#[gpui::test]
+async fn clearing_the_account_closes_an_open_review_dialog(cx: &mut TestAppContext) {
+    let (view, cx) = open_detail_view(cx, Arc::new(FakeGitHubApi::default()));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+
+    // A background 401 clears the account with no window at hand.
+    view.update(cx, |detail, cx| detail.clear_account_content(cx));
+    cx.run_until_parked();
+
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+}
+
+#[gpui::test]
+async fn failed_approval_does_not_reopen_over_another_dialog(cx: &mut TestAppContext) {
+    let (view, cx) = open_detail_view(cx, Arc::new(FakeGitHubApi::default()));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        // Settings opened while the approval was in flight.
+        window.open_dialog(cx, |dialog, _, _| dialog);
+        detail.reopen_review_action_comment_dialog(
+            ReviewActionCommentTarget::Approve,
+            PullRequestDetailCacheKey::for_pull_request(&pull_request()),
+            "Looks good".to_string(),
+            window,
+            cx,
+        );
+        assert_eq!(detail.review_action_comment.target, None);
     });
 }
 

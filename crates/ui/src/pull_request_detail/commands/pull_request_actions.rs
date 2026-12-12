@@ -1,4 +1,4 @@
-use crate::gpui_component::WindowExt;
+use crate::gpui_component::{Root, WindowExt};
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
 use harbor_domain::{
@@ -375,8 +375,8 @@ impl PullRequestDetailView {
     }
 
     /// Reopens the review dialog with text that failed to post, for the pull request and head
-    /// it named, while that pull request is open and the detail view shows no overlay or
-    /// review dialog.
+    /// it named, while that pull request is open and no popover of the detail view or dialog
+    /// is open. Like any review dialog, it closes the workspace's popovers.
     pub(in crate::pull_request_detail) fn reopen_review_action_comment_dialog(
         &mut self,
         target: ReviewActionCommentTarget,
@@ -385,7 +385,10 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.has_transient_ui() || !self.is_open_pull_request(opened_for.pull_request()) {
+        if self.has_transient_ui()
+            || window.has_active_dialog(cx)
+            || !self.is_open_pull_request(opened_for.pull_request())
+        {
             return;
         }
         self.open_review_action_comment_dialog(target, window, cx);
@@ -447,6 +450,7 @@ impl PullRequestDetailView {
             return;
         };
         self.close_transient_ui(cx);
+        self.close_workspace_transient_ui(cx);
         self.review_action_comment.target = Some(target);
         self.review_action_comment.pull_request = Some(pull_request);
         self.review_action_comment.input.update(cx, |input, cx| {
@@ -466,6 +470,30 @@ impl PullRequestDetailView {
     ) {
         self.review_action_comment.target = None;
         self.set_status("Closed comment dialog".to_string(), cx);
+    }
+
+    /// Closes the review dialog where no `Window` is at hand, such as a background sign-out.
+    /// The dialog lives in the window's dialog layer, so clearing its state alone would leave
+    /// an empty dialog on screen. Nothing can open above the modal dialog, so it is the top one.
+    pub(in crate::pull_request_detail) fn dismiss_review_action_comment_dialog(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        if self.review_action_comment.target.take().is_none() {
+            return;
+        }
+        let window = self.review_action_comment.window;
+        // Deferred because the window is leased while one of its handlers runs.
+        cx.defer(move |cx| {
+            let closed = window.update(cx, |_, window, cx| {
+                if window.root::<Root>().flatten().is_some() {
+                    window.close_dialog(cx);
+                }
+            });
+            if let Err(error) = closed {
+                tracing::debug!(%error, "review dialog window closed before its dialog");
+            }
+        });
     }
 
     pub(in crate::pull_request_detail) fn submit_review_action_comment_dialog(

@@ -313,6 +313,7 @@ impl PullRequestDetailView {
                 pull_request: None,
                 target: None,
                 input: review_action_comment_input,
+                window: window.window_handle(),
             },
             overview_comment_input,
             overview_comment_owner: DraftOwner::default(),

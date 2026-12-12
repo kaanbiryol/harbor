@@ -9,7 +9,9 @@ use crate::workspace::inbox::{inbox_mode_empty_message, inbox_mode_label};
 use crate::{
     actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::{pull_request, review_thread},
-    workspace::test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
+    workspace::test_support::{
+        FakeGitHubApi, init_test_theme, init_workspace_with_inbox, open_workspace_window,
+    },
 };
 use gpui::{AppContext, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 use harbor_domain::{ReviewThreadState, pull_request_signals::PullRequestInboxGroup};
@@ -670,6 +672,28 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
         );
     });
     assert!(cx.debug_bounds("logs-loading").is_none());
+}
+
+#[gpui::test]
+async fn opening_the_review_dialog_closes_workspace_popovers(cx: &mut TestAppContext) {
+    let (view, cx) =
+        init_workspace_with_inbox(cx, Arc::new(FakeGitHubApi::default()), vec![pull_request()]);
+    view.update(cx, |view, cx| view.open_overlay(Overlay::InboxFilters, cx));
+
+    cx.update(|window, cx| {
+        let detail = view.read(cx).detail.clone();
+        detail.update(cx, |detail, cx| {
+            detail.open_approve_comment_dialog(
+                &crate::actions::OpenApproveCommentDialog,
+                window,
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+
+    assert!(!view.read_with(cx, |view, _| view.is_overlay_open(Overlay::InboxFilters)));
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 #[gpui::test]

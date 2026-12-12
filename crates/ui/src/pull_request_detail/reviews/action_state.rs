@@ -1,4 +1,4 @@
-use gpui::Entity;
+use gpui::{AnyWindowHandle, Entity};
 use harbor_domain::ReactionContent;
 
 use crate::gpui_component::input::TextareaState;
@@ -299,4 +299,6 @@ pub(crate) struct ReviewActionCommentDialogState {
     /// so its submit checks this against what is open.
     pub(crate) pull_request: Option<PullRequestDetailCacheKey>,
     pub(crate) input: Entity<TextareaState>,
+    /// The window whose dialog layer shows the dialog, for closing it without a `Window`.
+    pub(crate) window: AnyWindowHandle,
 }
