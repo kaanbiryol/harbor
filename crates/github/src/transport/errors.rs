@@ -215,20 +215,22 @@ pub(super) fn map_failed_status(stdout: &[u8], stderr: &[u8]) -> GitHubError {
     let metadata = parse_response_metadata(stdout);
     let message = failure_message(stdout, stderr);
     let lower_message = message.to_lowercase();
+    let status = metadata
+        .status_code
+        .or_else(|| http_status_in_message(&message));
 
+    // A 401 means gh's own token was revoked or expired.
     if lower_message.contains("not logged")
         || lower_message.contains("authentication")
         || lower_message.contains("gh auth login")
+        || status == Some(StatusCode::UNAUTHORIZED.as_u16())
     {
         GitHubError::UnauthenticatedCli
     } else if let Some(error) = rate_limit_failure(&message, metadata.rate_limit) {
         error
     } else if message.is_empty() {
         GitHubError::Transport("gh command exited with a non-zero status".to_string())
-    } else if let Some(status) = metadata
-        .status_code
-        .or_else(|| http_status_in_message(&message))
-    {
+    } else if let Some(status) = status {
         GitHubError::Http { status, message }
     } else {
         GitHubError::Transport(message)

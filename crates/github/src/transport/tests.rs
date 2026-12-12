@@ -288,6 +288,22 @@ fn gh_auth_status_distinguishes_connection_failures_from_missing_auth() {
 }
 
 #[test]
+fn maps_a_gh_401_to_unauthenticated_cli() {
+    for (stdout, stderr) in [
+        (
+            b"HTTP/2 401\r\n\r\n{\"message\":\"Bad credentials\"}".as_slice(),
+            b"gh: Bad credentials (HTTP 401)".as_slice(),
+        ),
+        (b"".as_slice(), b"gh: Bad credentials (HTTP 401)".as_slice()),
+    ] {
+        assert!(matches!(
+            map_failed_status(stdout, stderr),
+            GitHubError::UnauthenticatedCli
+        ));
+    }
+}
+
+#[test]
 fn maps_gh_failures_to_http_status() {
     let from_headers = map_failed_status(b"HTTP/2 410\r\n\r\n", b"gh: Gone");
     assert!(matches!(
