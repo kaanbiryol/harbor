@@ -1,4 +1,45 @@
-use gpui::{Rgba, rgb};
+use std::borrow::Cow;
+
+use gpui::{App, Rgba, px, rgb};
+
+use crate::gpui_component::{Theme, ThemeMode};
+
+const BUNDLED_FONTS: [&[u8]; 8] = [
+    include_bytes!("../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf"),
+    include_bytes!("../assets/fonts/ibm-plex-sans/IBMPlexSans-Italic.ttf"),
+    include_bytes!("../assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBoldItalic.ttf"),
+    include_bytes!("../assets/fonts/lilex/Lilex-Regular.ttf"),
+    include_bytes!("../assets/fonts/lilex/Lilex-Italic.ttf"),
+    include_bytes!("../assets/fonts/lilex/Lilex-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/lilex/Lilex-SemiBoldItalic.ttf"),
+];
+
+/// Installs the bundled fonts and sets the gpui-component theme to Harbor's look.
+pub fn install_theme(cx: &mut App) -> gpui::Result<()> {
+    cx.text_system()
+        .add_fonts(BUNDLED_FONTS.into_iter().map(Cow::Borrowed).collect())?;
+    Theme::change(ThemeMode::Dark, None, cx);
+    let theme = Theme::global_mut(cx);
+    theme.font_family = font::UI.into();
+    theme.mono_font_family = font::MONO.into();
+    // One step above the 16px default; `layout::scaled` sizes follow it.
+    theme.font_size = px(17.);
+    theme.radius = px(6.);
+    theme.radius_lg = px(8.);
+    // The default dark overlay is too faint to separate dialogs from the app behind them.
+    theme.overlay = gpui::hsla(0., 0., 0., 0.55);
+    // A 1px accent border on focus instead of the default double ring, which reads as heavy.
+    theme.focus_ring = false;
+    theme.ring = color::accent().into();
+    // Match the stock window and divider colors to the app palette.
+    theme.background = color::app_background().into();
+    theme.border = color::border().into();
+    // The stock selected-row color is a saturated blue; keep selection the neutral gray used
+    // everywhere else.
+    theme.list_active = color::row_selected().into();
+    Ok(())
+}
 
 pub(crate) mod font {
     pub(crate) const UI: &str = "IBM Plex Sans";

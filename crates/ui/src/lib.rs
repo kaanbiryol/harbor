@@ -25,6 +25,7 @@ mod widgets;
 mod workspace;
 
 pub use actions::{bind_keys, set_app_menus};
+pub use visual::install_theme;
 pub use workspace::{AppView, DockBadge, GitHubAuthSource};
 
 mod workflow_logs;

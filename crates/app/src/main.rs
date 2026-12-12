@@ -2,16 +2,15 @@ extern crate gpui_kit as gpui;
 
 mod app_icon;
 mod assets;
-mod fonts;
 
 use assets::Assets;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
-use gpui_component::{Root, Theme, ThemeMode, TitleBar};
+use gpui_component::{Root, TitleBar};
 use gpui_kit::component as gpui_component;
 use gpui_reqwest_client as reqwest_client;
 use harbor_github::GitHubSession;
 use harbor_storage::{SqliteStore, StorageConfig};
-use harbor_ui::{AppView, bind_keys, set_app_menus};
+use harbor_ui::{AppView, bind_keys, install_theme, set_app_menus};
 use std::sync::Arc;
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -27,26 +26,7 @@ fn main() {
             .expect("failed to initialize GPUI HTTP client");
         cx.set_http_client(Arc::new(http_client));
         gpui_component::init(cx);
-        fonts::install(cx).expect("failed to install bundled fonts");
-        Theme::change(ThemeMode::Dark, None, cx);
-        let theme = Theme::global_mut(cx);
-        theme.font_family = "IBM Plex Sans".into();
-        theme.mono_font_family = "Lilex".into();
-        // One step above the 16px default; `ui::visual::layout::scaled` sizes follow it.
-        theme.font_size = px(17.);
-        theme.radius = px(6.);
-        theme.radius_lg = px(8.);
-        // The default dark overlay is too faint to separate dialogs from the app behind them.
-        theme.overlay = gpui::hsla(0., 0., 0., 0.55);
-        // A 1px accent border on focus instead of the default double ring, which reads as heavy.
-        theme.focus_ring = false;
-        theme.ring = gpui::rgb(0x8f95f9).into();
-        // Match the stock window and divider colors to the app palette in `ui::visual`.
-        theme.background = gpui::rgb(0x0e0f11).into();
-        theme.border = gpui::rgb(0x1f2125).into();
-        // The stock selected-row color is a saturated blue; keep selection the neutral gray
-        // `ui::visual::color::row_selected` uses everywhere else.
-        theme.list_active = gpui::rgb(0x1c1d21).into();
+        install_theme(cx).expect("failed to install bundled fonts");
         bind_keys(cx);
         set_app_menus(cx);
 
