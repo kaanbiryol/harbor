@@ -15,6 +15,7 @@ pub mod repository_switcher;
 pub mod reviews;
 pub mod stacks;
 #[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used, reason = "fixtures only build test data")]
 pub mod test_fixtures;
 mod workflows;
 

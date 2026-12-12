@@ -310,7 +310,7 @@ impl WorkflowLogView {
                 .await;
             this.update(cx, |view, cx| {
                 let state = &mut view.state;
-                state.visible_lines = std::sync::Arc::new(indices);
+                state.visible_lines = Arc::new(indices);
                 state.widest_line = widest_line;
                 state.is_filtering = false;
                 if reset_scroll {

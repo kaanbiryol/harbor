@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "benchmark setup")]
+
 use std::time::Instant;
 
 use harbor_domain::{CheckStatus, WorkflowJob, WorkflowStep};

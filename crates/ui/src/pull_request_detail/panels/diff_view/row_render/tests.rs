@@ -67,7 +67,7 @@ struct DiffLineHarness {
 
 impl Render for DiffLineHarness {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let mono_font_family = gpui::SharedString::from("monospace");
+        let mono_font_family = SharedString::from("monospace");
         let line = DiffLine {
             kind: DiffLineKind::Added,
             old_line: None,

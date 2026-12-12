@@ -26,7 +26,7 @@ pub(crate) struct ReviewLineSelection {
 fn review_composer_from_selection(
     anchor: &ReviewLineTarget,
     current: &ReviewLineTarget,
-) -> std::result::Result<ReviewComposer, String> {
+) -> Result<ReviewComposer, String> {
     let range = review_range_from_targets(anchor, current)?;
     let anchor = if anchor.line_index >= current.line_index {
         anchor.clone()
@@ -40,7 +40,7 @@ fn review_composer_from_selection(
 pub(crate) fn review_range_from_targets(
     anchor: &ReviewLineTarget,
     current: &ReviewLineTarget,
-) -> std::result::Result<ReviewCommentRange, String> {
+) -> Result<ReviewCommentRange, String> {
     if anchor.hunk_index != current.hunk_index {
         return Err("Review comments can only span one contiguous diff section".to_string());
     }

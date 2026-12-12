@@ -116,7 +116,7 @@ impl PullRequestDetailView {
         }
         self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
-        self.mark_sync_success(harbor_sync::SyncTarget::SelectedPullRequestMetadata, cx);
+        self.mark_sync_success(SyncTarget::SelectedPullRequestMetadata, cx);
 
         if head_changed {
             self.load_active_panel_data_if_needed(cx);

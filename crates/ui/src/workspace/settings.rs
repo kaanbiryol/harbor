@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn rapid_preference_changes_persist_the_latest_value(cx: &mut gpui::TestAppContext) {
+    async fn rapid_preference_changes_persist_the_latest_value(cx: &mut TestAppContext) {
         use harbor_storage::{SqliteStore, StorageConfig};
         // SQLite wakes futures from threads outside GPUI's test dispatcher.
         cx.executor().allow_parking();

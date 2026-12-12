@@ -31,3 +31,6 @@ gpui_apple.workspace = true
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 harbor-domain = { path = "../domain", features = ["test-support"] }
+
+[lints]
+workspace = true

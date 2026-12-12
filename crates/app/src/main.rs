@@ -15,6 +15,7 @@ use harbor_ui::{AppView, bind_keys, set_app_menus};
 use std::sync::Arc;
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
+#[allow(clippy::expect_used, reason = "the app cannot start without these")]
 fn main() {
     install_rustls_provider();
     init_logging();

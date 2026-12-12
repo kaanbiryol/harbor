@@ -129,7 +129,7 @@ pub enum PullRequestInboxRefresh {
 pub async fn refresh_pull_request_inbox<S>(
     source: &S,
     request: PullRequestInboxRefreshRequest<'_>,
-) -> std::result::Result<PullRequestInboxRefresh, GitHubError>
+) -> Result<PullRequestInboxRefresh, GitHubError>
 where
     S: PullRequestInboxSource + ?Sized,
 {

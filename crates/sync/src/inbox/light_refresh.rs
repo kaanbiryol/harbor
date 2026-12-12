@@ -21,7 +21,7 @@ pub(super) async fn refresh_light_pull_request_inbox<S>(
     mode: PullRequestInboxMode,
     page_cursor: Option<PullRequestPageCursor>,
     previous_pull_requests: &[PullRequest],
-) -> std::result::Result<PullRequestInboxRefresh, GitHubError>
+) -> Result<PullRequestInboxRefresh, GitHubError>
 where
     S: PullRequestInboxSource + ?Sized,
 {

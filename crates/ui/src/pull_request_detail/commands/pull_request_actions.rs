@@ -25,7 +25,7 @@ impl PullRequestDetailView {
     pub(crate) fn pull_request_action_request(
         &self,
         action: PullRequestAction,
-    ) -> std::result::Result<PullRequestActionRequest, String> {
+    ) -> Result<PullRequestActionRequest, String> {
         let Some(pr) = self.selected_pull_request() else {
             return Err("Select a pull request before running a pull request action".into());
         };

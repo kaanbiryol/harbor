@@ -17,6 +17,15 @@ license = "MIT"
 publish = false
 rust-version = "1.100"
 
+[workspace.lints.rust]
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+expect_used = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
 [workspace.dependencies]
 async-trait = "0.1"
 bytes = "1"

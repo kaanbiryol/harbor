@@ -1,0 +1,42 @@
+# Dependency policy, checked in CI with `cargo deny --locked check`.
+
+[graph]
+# Harbor ships for Apple silicon Macs only.
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+[advisories]
+# Unmaintained crates deep in the GPUI tree are not ours to replace; flag our direct ones.
+unmaintained = "workspace"
+
+[licenses]
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "NCSA",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/longbridge/gpui-kit"]

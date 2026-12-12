@@ -110,7 +110,7 @@ pub(crate) fn render_time_metadata(
     created_at: DateTime<Utc>,
     updated_at: Option<DateTime<Utc>>,
     text_color: Rgba,
-) -> gpui::Stateful<gpui::Div> {
+) -> Stateful<Div> {
     let tooltip = full_time_label_with_edit(created_at, updated_at);
     div()
         .id(id)

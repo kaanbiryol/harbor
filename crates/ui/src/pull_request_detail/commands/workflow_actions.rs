@@ -10,7 +10,7 @@ impl PullRequestDetailView {
     pub(in crate::pull_request_detail) fn workflow_action_request(
         &self,
         action: WorkflowAction,
-    ) -> std::result::Result<WorkflowActionRequest, String> {
+    ) -> Result<WorkflowActionRequest, String> {
         let Some(pr) = self.selected_pull_request() else {
             return Err("Select a pull request before running a workflow action".into());
         };

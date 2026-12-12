@@ -144,7 +144,7 @@ impl AppView {
         }));
     }
 
-    fn configure_github_cli_auth(&self) -> std::result::Result<(), String> {
+    fn configure_github_cli_auth(&self) -> Result<(), String> {
         self.github_api
             .configure_gh_cli()
             .map_err(|error| error.to_string())

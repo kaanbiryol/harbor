@@ -19,7 +19,7 @@ build, but they are not tested or supported yet.
 ## Requirements
 
 - An Apple silicon Mac running macOS 14 Sonoma or later
-- Rust `1.100` or newer
+- Rust `1.100.0`, pinned in `rust-toolchain.toml` (rustup installs it on first build)
 - A working Xcode toolchain for GPUI
 - GitHub CLI, if you want to authenticate through `gh`
 
@@ -130,7 +130,9 @@ script/test --workspace --all-features
 script/clippy --workspace --all-features -- -D warnings
 ```
 
-The same checks run in CI. To run formatting in check mode:
+CI runs the same checks with `--locked`, also checks the reduced-language build
+(`script/check --workspace`), and checks dependencies against `deny.toml` with
+`cargo deny check`. To run formatting in check mode:
 
 ```bash
 script/fmt -- --check

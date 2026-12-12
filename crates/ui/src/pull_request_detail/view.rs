@@ -512,7 +512,7 @@ impl PullRequestDetailView {
     }
 
     pub(in crate::pull_request_detail) fn github_api_for_request(&self) -> Arc<dyn GitHubApi> {
-        crate::async_updates::github_api_for_request(&self.github_api)
+        async_updates::github_api_for_request(&self.github_api)
     }
 
     pub(in crate::pull_request_detail) fn cache_store(&self) -> Option<AccountCache> {

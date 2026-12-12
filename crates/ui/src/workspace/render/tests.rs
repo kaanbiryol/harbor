@@ -351,7 +351,7 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
     let _keyboard_detail = api.pending_detail();
     let _blocker_detail = api.pending_detail();
     let (entity, cx) = open_workspace_window(cx, |window, cx| {
-        crate::bind_keys(cx);
+        bind_keys(cx);
         let view = cx.new(|cx| AppView::new_with_github_api(api, window, cx));
         view.update(cx, |view, cx| {
             let members = (1..=100)
@@ -540,7 +540,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::TestAppContext) {
+async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppContext) {
     use crate::{
         actions::{CloseSettings, OpenSettings, PanelTab},
         pull_request_detail::panels::diff_line_height,
@@ -602,16 +602,13 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
                 .horizontal_scroll
                 .max_offset()
                 .x
-                > gpui::px(0.0)
+                > px(0.0)
         )
     });
     for horizontal_delta in [0.0, -8.0] {
         cx.simulate_event(gpui::ScrollEvent {
             position: viewport.center(),
-            delta: gpui::ScrollDelta::Pixels(gpui::point(
-                gpui::px(horizontal_delta),
-                gpui::px(-120.0),
-            )),
+            delta: gpui::ScrollDelta::Pixels(point(px(horizontal_delta), px(-120.0))),
             touch_phase: gpui::TouchPhase::Started,
             ..Default::default()
         });
@@ -632,14 +629,14 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
                     .horizontal_scroll
                     .offset()
                     .x,
-                gpui::px(0.0)
+                px(0.0)
             );
         });
     }
 
     cx.simulate_event(gpui::ScrollEvent {
         position: viewport.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(-200.0), gpui::px(0.0))),
+        delta: gpui::ScrollDelta::Pixels(point(px(-200.0), px(0.0))),
         touch_phase: gpui::TouchPhase::Started,
         ..Default::default()
     });
@@ -652,14 +649,14 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
                 .horizontal_scroll
                 .offset()
                 .x
-                < gpui::px(0.0)
+                < px(0.0)
         )
     });
     view.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail.diff_list_state.scroll_to(gpui::ListOffset {
                 item_ix: 500,
-                offset_in_item: gpui::px(0.0),
+                offset_in_item: px(0.0),
             });
         });
         cx.notify();
@@ -687,7 +684,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
     cx.refresh().expect("render settings");
     let wrap_switch = cx.update(|window, _| window.find("settings-wrap-diff-lines"));
     assert_eq!(wrap_switch.checked(), Some(false));
-    cx.simulate_click(wrap_switch.bounds().center(), gpui::Modifiers::none());
+    cx.simulate_click(wrap_switch.bounds().center(), Modifiers::none());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.close_settings(&CloseSettings, window, cx)
@@ -711,7 +708,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
                 .horizontal_scroll
                 .offset()
                 .x,
-            gpui::px(0.0)
+            px(0.0)
         );
         assert_eq!(
             view.detail
@@ -720,7 +717,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut gpui::Te
                 .horizontal_scroll
                 .max_offset()
                 .x,
-            gpui::px(0.0)
+            px(0.0)
         );
         let line = view
             .detail

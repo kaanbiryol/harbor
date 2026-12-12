@@ -21,3 +21,6 @@ harness = false
 [[bench]]
 name = "large_pull_request"
 harness = false
+
+[lints]
+workspace = true

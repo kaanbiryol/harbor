@@ -17,3 +17,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 harbor-domain = { path = "../domain", features = ["test-support"] }
+
+[lints]
+workspace = true

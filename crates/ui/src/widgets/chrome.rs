@@ -290,7 +290,7 @@ pub(crate) fn render_diff_stats(additions: u32, deletions: u32) -> Div {
         )
 }
 
-fn diff_stat_color(count: u32, active_color: gpui::Rgba) -> gpui::Rgba {
+fn diff_stat_color(count: u32, active_color: Rgba) -> Rgba {
     if count == 0 {
         color::text_muted()
     } else {

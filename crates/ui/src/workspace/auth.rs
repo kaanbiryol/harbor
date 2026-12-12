@@ -394,7 +394,7 @@ impl AppView {
 
 pub(super) async fn load_saved_github_auth_source(
     store: Option<SqliteStore>,
-) -> std::result::Result<Option<GitHubAuthSource>, String> {
+) -> Result<Option<GitHubAuthSource>, String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
     store
         .load_github_auth_source()
@@ -405,7 +405,7 @@ pub(super) async fn load_saved_github_auth_source(
 pub(super) async fn save_github_auth_source(
     store: Option<SqliteStore>,
     source: GitHubAuthSource,
-) -> std::result::Result<(), String> {
+) -> Result<(), String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
     store
         .save_github_auth_source(source)
@@ -413,9 +413,7 @@ pub(super) async fn save_github_auth_source(
         .map_err(|error| error.to_string())
 }
 
-async fn delete_saved_github_auth_source(
-    store: Option<SqliteStore>,
-) -> std::result::Result<(), String> {
+async fn delete_saved_github_auth_source(store: Option<SqliteStore>) -> Result<(), String> {
     let store = store.ok_or_else(|| "storage was not initialized".to_string())?;
     store
         .delete_github_auth_source()
