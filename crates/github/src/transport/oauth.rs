@@ -20,22 +20,44 @@ impl GitHubDeviceFlow {
         &self.codes.verification_uri
     }
 
+    /// Polls until the user approves the device code. Dropping the returned future stops
+    /// polling, so a replaced sign-in never redeems its abandoned code.
     pub(crate) async fn poll_for_token(self) -> Result<String> {
-        smol::unblock(move || {
-            let runtime = oauth_runtime()?;
-            runtime.block_on(async move {
-                let client_id = SecretString::from(self.client_id);
-                let crab = oauth_device_crab()?;
-                let auth = self
-                    .codes
-                    .poll_until_available(&crab, &client_id)
-                    .await
-                    .map_err(map_octocrab_error)?;
+        let runtime = oauth_runtime()?;
+        let handle = runtime.spawn(async move {
+            let client_id = SecretString::from(self.client_id);
+            let crab = oauth_device_crab()?;
+            let auth = self
+                .codes
+                .poll_until_available(&crab, &client_id)
+                .await
+                .map_err(map_octocrab_error)?;
 
-                Ok(auth.access_token.expose_secret().to_string())
-            })
-        })
-        .await
+            Ok(auth.access_token.expose_secret().to_string())
+        });
+        let mut poll = DevicePoll {
+            runtime: Some(runtime),
+            handle,
+        };
+        (&mut poll.handle)
+            .await
+            .map_err(|error| GitHubError::Transport(error.to_string()))?
+    }
+}
+
+/// A device code poll and the runtime it runs on, stopped when dropped.
+struct DevicePoll {
+    runtime: Option<tokio::runtime::Runtime>,
+    handle: tokio::task::JoinHandle<Result<String>>,
+}
+
+impl Drop for DevicePoll {
+    fn drop(&mut self) {
+        self.handle.abort();
+        // The poll may be dropped on the UI thread, which must not wait for the runtime.
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
     }
 }
 
@@ -72,4 +94,31 @@ fn oauth_device_crab() -> Result<Octocrab> {
         .add_header(header::ACCEPT, "application/json".to_string())
         .build()
         .map_err(map_octocrab_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn dropping_a_device_poll_stops_it() {
+        let runtime = oauth_runtime().expect("build runtime");
+        let (poll_alive, poll_stopped) = mpsc::channel::<()>();
+        let handle = runtime.spawn(async move {
+            let _poll_alive = poll_alive;
+            std::future::pending::<Result<String>>().await
+        });
+        drop(DevicePoll {
+            runtime: Some(runtime),
+            handle,
+        });
+
+        // The channel disconnects once the poll's future is dropped.
+        assert_eq!(
+            poll_stopped.recv_timeout(Duration::from_secs(5)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+    }
 }
