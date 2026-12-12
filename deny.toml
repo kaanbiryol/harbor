@@ -35,6 +35,11 @@ allow = [
 ]
 confidence-threshold = 0.9
 
+[[licenses.clarify]]
+crate = "tree-sitter-graphql"
+expression = "MIT"
+license-files = [{ path = "LICENSE", hash = 0xda88ff2a }]
+
 [licenses.private]
 ignore = true
 
