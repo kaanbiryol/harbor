@@ -26,8 +26,8 @@ use super::{
     render::{DetailRegions, HeaderCopyFeedback},
     repository_actions::RepositoryActionsUiState,
     state::{
-        ActionRuntimeState, DetailTasks, OverviewUiState, PanelListState, PullRequestEditorState,
-        SelectedPullRequestState,
+        ActionRuntimeState, DetailTasks, DraftOwner, OverviewUiState, PanelListState,
+        PullRequestEditorState, SelectedPullRequestState,
     },
     workflow_logs::WorkflowLogPanelState,
 };
@@ -62,6 +62,7 @@ pub(crate) struct PullRequestDetailView {
     pub(crate) active_tab: PanelTab,
     pub(crate) review_action_comment: ReviewActionCommentDialogState,
     pub(super) overview_comment_input: gpui::Entity<TextareaState>,
+    pub(super) overview_comment_owner: DraftOwner,
     pub(super) pull_request_editor: PullRequestEditorState,
     pub(crate) action_runtime: ActionRuntimeState,
     pub(crate) header_copy: HeaderCopyFeedback,
@@ -297,6 +298,7 @@ impl PullRequestDetailView {
                 input: review_action_comment_input,
             },
             overview_comment_input,
+            overview_comment_owner: DraftOwner::default(),
             pull_request_editor: PullRequestEditorState {
                 description_input: pull_request_description_input,
                 reviewer_input: pull_request_reviewer_input,

@@ -89,6 +89,7 @@ impl PullRequestDetailView {
     ) {
         self.overview_comment_input
             .update(cx, |input, cx| input.set_value("", window, cx));
+        self.overview_comment_owner.clear();
     }
 
     pub(super) fn reset_detail_scrolls(&mut self) {

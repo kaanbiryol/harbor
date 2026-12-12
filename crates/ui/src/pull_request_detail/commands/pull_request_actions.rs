@@ -2,7 +2,7 @@ use crate::gpui_component::WindowExt;
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
 use harbor_domain::{
-    MergeMethod, PullRequestRef,
+    MergeMethod, PullRequest, PullRequestRef,
     pull_request_signals::{
         MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
         review_action_blocker,
@@ -277,6 +277,8 @@ impl PullRequestDetailView {
                     self.overview_comment_input.update(cx, |input, cx| {
                         input.set_value(body.clone(), window, cx);
                     });
+                    self.overview_comment_owner
+                        .edited(body, Some(pull_request.clone()));
                 }
             }
             PullRequestActionRequest::Approve {
@@ -480,6 +482,21 @@ impl PullRequestDetailView {
         // The action would be refused, so keep the text for a retry.
         if self.action_runtime.pull_request_action_running() {
             self.set_status("A pull request action is already running".to_string(), cx);
+            return;
+        }
+        if let Some(open) = self.selected_pull_request().map(PullRequest::reference)
+            && let Err(typed_on) = self.overview_comment_owner.claim(&open)
+        {
+            self.set_status(
+                format!(
+                    "This comment was written on {}#{}. Post again to comment on {}#{}.",
+                    typed_on.repo.full_name(),
+                    typed_on.number,
+                    open.repo.full_name(),
+                    open.number
+                ),
+                cx,
+            );
             return;
         }
 

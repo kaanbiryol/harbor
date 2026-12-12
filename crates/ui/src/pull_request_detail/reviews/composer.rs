@@ -1,8 +1,11 @@
 use crate::gpui_component::input::{InputEvent, TextareaState};
 use gpui::{App, Context, Entity, Window};
-use harbor_domain::{ReviewCommentRange, ReviewSide};
+use harbor_domain::{PullRequest, ReviewCommentRange, ReviewSide};
 
-use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView};
+use crate::{
+    actions::PanelTab,
+    pull_request_detail::{DraftOwner, PullRequestDetailView},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewLineTarget {
@@ -90,6 +93,7 @@ pub(crate) struct ReviewComposerState {
     pub(crate) thread_reply_input: Entity<TextareaState>,
     pub(crate) comment_edit_input: Entity<TextareaState>,
     pub(crate) pending_review_body_input: Entity<TextareaState>,
+    pub(crate) pending_review_body_owner: DraftOwner,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -123,6 +127,7 @@ impl ReviewComposerState {
             thread_reply_input,
             comment_edit_input,
             pending_review_body_input,
+            pending_review_body_owner: DraftOwner::default(),
         }
     }
 
@@ -338,12 +343,25 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn on_review_input_event(
         &mut self,
-        _: &Entity<TextareaState>,
+        input: &Entity<TextareaState>,
         event: &InputEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if matches!(event, InputEvent::Change) {
+            if *input
+                == self
+                    .review_state
+                    .review_composer_state
+                    .pending_review_body_input
+            {
+                let open = self.selected_pull_request().map(PullRequest::reference);
+                let text = input.read(cx).value();
+                self.review_state
+                    .review_composer_state
+                    .pending_review_body_owner
+                    .edited(&text, open);
+            }
             cx.notify();
         }
     }
@@ -380,6 +398,11 @@ impl PullRequestDetailView {
         ) {
             self.submit_overview_comment(window, cx);
         } else {
+            if matches!(event, InputEvent::Change) {
+                let open = self.selected_pull_request().map(PullRequest::reference);
+                let text = input.read(cx).value();
+                self.overview_comment_owner.edited(&text, open);
+            }
             self.on_review_input_event(input, event, window, cx);
         }
     }

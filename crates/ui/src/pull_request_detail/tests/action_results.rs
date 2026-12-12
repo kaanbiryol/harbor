@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::gpui_component::input::InputEvent;
 use gpui::TestAppContext;
 use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabilities};
 
@@ -447,6 +448,41 @@ async fn comment_refused_while_an_action_runs_keeps_its_text(cx: &mut TestAppCon
         );
     });
     assert!(api.mutations().is_empty());
+}
+
+#[gpui::test]
+async fn comment_typed_on_another_pull_request_asks_before_posting(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_create_pull_request_comment(Ok(()));
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.overview_comment_input.update(cx, |input, cx| {
+            input.set_value("Ship it", window, cx);
+            cx.emit(InputEvent::Change);
+        });
+    });
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request_numbered(8)));
+        detail.submit_overview_comment(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    view.read_with(cx, |detail, cx| {
+        assert_eq!(detail.overview_comment_input.read(cx).value(), "Ship it");
+    });
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.submit_overview_comment(window, cx)
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.mutations(),
+        vec![r#"create_pull_request_comment(8, "Ship it")"#]
+    );
 }
 
 #[gpui::test]

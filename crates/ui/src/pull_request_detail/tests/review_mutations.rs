@@ -9,7 +9,7 @@ use harbor_domain::{
 
 use crate::{
     actions::{PullRequestAction, WorkflowAction},
-    gpui_component::input::TextareaState,
+    gpui_component::input::{InputEvent, TextareaState},
     pull_request_detail::{
         PendingReviewSession, PullRequestDetailView, ReviewActionCommentTarget,
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection, ReviewLineTarget,
@@ -902,6 +902,36 @@ fn submit_pending_review(
             cx,
         );
     });
+}
+
+#[gpui::test]
+async fn review_summary_typed_on_another_pull_request_asks_before_submitting(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_submit_pull_request_review(Ok(()));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .review_state
+            .review_composer_state
+            .pending_review_body_input
+            .update(cx, |input, cx| {
+                input.set_value("Summary", window, cx);
+                cx.emit(InputEvent::Change);
+            });
+    });
+    view.update(cx, |detail, _| {
+        detail.set_pull_request(Some(pull_request_in_another_repository()));
+    });
+    submit_pending_review(&view, pending_review(1), "Summary", cx);
+    cx.run_until_parked();
+    assert!(!called(&api, "submit_pull_request_review"));
+
+    submit_pending_review(&view, pending_review(1), "Summary", cx);
+    cx.run_until_parked();
+    assert!(called(&api, "submit_pull_request_review"));
 }
 
 #[gpui::test]

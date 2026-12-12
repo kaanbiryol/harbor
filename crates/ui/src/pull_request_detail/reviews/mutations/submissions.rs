@@ -307,6 +307,27 @@ impl PullRequestDetailView {
             self.reject_pending_review("Add a review summary or at least one pending comment", cx);
             return;
         }
+        let open = pr.reference();
+        if dialog_text.is_none()
+            && !body.trim().is_empty()
+            && let Err(typed_on) = self
+                .review_state
+                .review_composer_state
+                .pending_review_body_owner
+                .claim(&open)
+        {
+            self.reject_pending_review(
+                format!(
+                    "This review summary was written on {}#{}. Submit again to submit it on {}#{}.",
+                    typed_on.repo.full_name(),
+                    typed_on.number,
+                    open.repo.full_name(),
+                    open.number
+                ),
+                cx,
+            );
+            return;
+        }
 
         let body = match event {
             SubmitPullRequestReviewEvent::RequestChanges if body.trim().is_empty() => {
@@ -352,6 +373,10 @@ impl PullRequestDetailView {
                                 .update(cx, |input, cx| {
                                     input.set_value("", window, cx);
                                 });
+                            view.review_state
+                                .review_composer_state
+                                .pending_review_body_owner
+                                .clear();
                         }
                         view.set_status(
                             format!("Submitted pending review on PR #{}", pr.number),
