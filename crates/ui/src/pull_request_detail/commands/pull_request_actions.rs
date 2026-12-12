@@ -125,7 +125,7 @@ impl PullRequestDetailView {
                 }
 
                 Ok(PullRequestActionRequest::MergeWhenReady {
-                    number: pr.number,
+                    pull_request,
                     pull_request_node_id: pr.node_id.clone(),
                     head_sha: pr.head_sha.clone(),
                 })
@@ -281,6 +281,22 @@ impl PullRequestDetailView {
                             view.selected.detail.stack_load.reset();
                             view.load_selected_pull_request_stack(cx);
                         }
+                    }
+                    // Auto-merge state comes only with inbox and search rows, so a pull
+                    // request opened from elsewhere would still offer to merge when ready.
+                    if let PullRequestActionRequest::MergeWhenReady {
+                        pull_request,
+                        head_sha,
+                        ..
+                    } = &request
+                    {
+                        view.update_pull_request(
+                            pull_request.clone(),
+                            PullRequestPatch::AutoMergeEnabled {
+                                head_sha: head_sha.clone(),
+                            },
+                            cx,
+                        );
                     }
                     if is_still_selected
                         && matches!(
@@ -700,7 +716,7 @@ pub(crate) enum PullRequestActionRequest {
         method: MergeMethod,
     },
     MergeWhenReady {
-        number: u64,
+        pull_request: PullRequestRef,
         pull_request_node_id: String,
         head_sha: String,
     },
@@ -722,8 +738,8 @@ impl PullRequestActionRequest {
             | Self::Comment { pull_request, .. }
             | Self::Approve { pull_request, .. }
             | Self::RequestChanges { pull_request, .. }
-            | Self::Merge { pull_request, .. } => pull_request.number,
-            Self::MergeWhenReady { number, .. } => *number,
+            | Self::Merge { pull_request, .. }
+            | Self::MergeWhenReady { pull_request, .. } => pull_request.number,
         }
     }
 

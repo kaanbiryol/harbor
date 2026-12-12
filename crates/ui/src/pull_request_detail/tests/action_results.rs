@@ -921,6 +921,12 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
     view.read_with(cx, |detail, _| {
         assert!(!detail.action_runtime.pull_request_action_running());
         assert_eq!(reports.status(), "PR #7 will merge when ready");
+        // Only inbox rows reload with auto-merge state, so the open pull request shows it itself.
+        assert!(
+            detail
+                .selected_pull_request()
+                .is_some_and(|pull_request| pull_request.merge_capabilities.auto_merge_enabled)
+        );
     });
     assert_eq!(api.calls(), vec!["merge_pull_request_when_ready"]);
     assert_eq!(

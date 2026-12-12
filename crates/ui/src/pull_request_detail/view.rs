@@ -106,6 +106,9 @@ pub(crate) enum PullRequestPatch {
     Dequeued {
         head_sha: String,
     },
+    AutoMergeEnabled {
+        head_sha: String,
+    },
     AddMetadata {
         field: PullRequestMetadataField,
         value: String,
@@ -125,6 +128,11 @@ impl PullRequestPatch {
                     && pull_request.merge_capabilities.queue_state == MergeQueueState::Queued
                 {
                     pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
+                }
+            }
+            Self::AutoMergeEnabled { head_sha } => {
+                if pull_request.head_sha == *head_sha {
+                    pull_request.merge_capabilities.auto_merge_enabled = true;
                 }
             }
             Self::AddMetadata { field, value } => match field {
