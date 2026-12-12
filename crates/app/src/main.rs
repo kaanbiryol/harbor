@@ -89,11 +89,16 @@ fn install_rustls_provider() {
     drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
 }
 
+/// `HARBOR_LOG` replaces the default levels, e.g. `HARBOR_LOG=warn,harbor_github=debug` to trace
+/// each GitHub request.
 fn init_logging() {
-    let filter = Targets::new()
-        .with_default(tracing::Level::WARN)
-        .with_target("harbor_github", tracing::Level::INFO)
-        .with_target("harbor_ui", tracing::Level::INFO);
+    let filter = match std::env::var("HARBOR_LOG") {
+        Ok(directives) => directives.parse::<Targets>().unwrap_or_else(|error| {
+            eprintln!("ignoring HARBOR_LOG: {error}");
+            default_log_targets()
+        }),
+        Err(_) => default_log_targets(),
+    };
 
     if let Err(error) = tracing_subscriber::registry()
         .with(tracing_subscriber::fmt::layer().with_target(true))
@@ -102,4 +107,11 @@ fn init_logging() {
     {
         eprintln!("failed to initialize logging: {error}");
     }
+}
+
+fn default_log_targets() -> Targets {
+    Targets::new()
+        .with_default(tracing::Level::WARN)
+        .with_target("harbor_github", tracing::Level::INFO)
+        .with_target("harbor_ui", tracing::Level::INFO)
 }

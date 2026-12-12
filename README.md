@@ -122,6 +122,10 @@ For full variable inspection in a debugger, set `CARGO_PROFILE_DEV_DEBUG=full`
 affected artifacts. GPUI's existing optimization settings are retained for smooth
 development builds.
 
+Logging goes to stderr. Set `HARBOR_LOG` to change levels, for example
+`HARBOR_LOG=warn,harbor_github=debug` to trace each GitHub request with its
+operation, status, duration and retry.
+
 Run the full checks before handing off changes:
 
 ```bash

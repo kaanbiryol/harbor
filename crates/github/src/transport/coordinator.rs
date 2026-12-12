@@ -126,6 +126,19 @@ impl Drop for CancelOnDrop {
     }
 }
 
+/// Groups a request's own events and octocrab's under its operation, for `HARBOR_LOG` traces.
+fn request_span(request: &GitHubRequest) -> tracing::Span {
+    tracing::debug_span!(
+        "github_request",
+        operation = %request.operation_name,
+        kind = ?request.kind
+    )
+}
+
+fn log_request_failure(error: &GitHubError) {
+    tracing::debug!(%error, "github request failed");
+}
+
 fn cancelled_error() -> GitHubError {
     GitHubError::Transport(REQUEST_CANCELLED.to_string())
 }
@@ -331,6 +344,7 @@ impl RequestCoordinator {
     where
         F: Fn() -> OctocrabRequestFuture + Send + 'static,
     {
+        let _span = request_span(&request).entered();
         let _request_guard = self.acquire(request.kind, cancelled)?;
         let started_at = Instant::now();
         // octocrab sets no deadline, and its read timeout keeps counting while a pooled
@@ -345,14 +359,22 @@ impl RequestCoordinator {
                     ))
                 })
         };
-        let mut response = send_before_deadline()?;
+        let mut retried = false;
+        let mut response = send_before_deadline().inspect_err(log_request_failure)?;
         // octocrab's own retries are off because they would resend mutations, so reads get
         // their one retry here.
         if request.kind == GitHubRequestKind::Read && is_transient_failure(&response) {
             thread::sleep(READ_RETRY_DELAY);
-            response = send_before_deadline()?;
+            retried = true;
+            response = send_before_deadline().inspect_err(log_request_failure)?;
         }
-        let response = response?;
+        let response = response.inspect_err(log_request_failure)?;
+        tracing::debug!(
+            status = response.status.as_u16(),
+            elapsed_ms = started_at.elapsed().as_millis(),
+            retried,
+            "github request finished"
+        );
         let metadata = response_metadata_from_headers(response.status, &response.headers);
         let graphql_cost = (request.family == GitHubApiFamily::GraphQl)
             .then(|| {
@@ -380,9 +402,16 @@ impl RequestCoordinator {
         input: Option<String>,
         cancelled: &AtomicBool,
     ) -> Result<Value> {
+        let _span = request_span(&request).entered();
         let _request_guard = self.acquire(request.kind, cancelled)?;
         let started_at = Instant::now();
-        let output = run_gh_command(args, input, REQUEST_TIMEOUT)?;
+        let output =
+            run_gh_command(args, input, REQUEST_TIMEOUT).inspect_err(log_request_failure)?;
+        tracing::debug!(
+            exit_code = output.status.code(),
+            elapsed_ms = started_at.elapsed().as_millis(),
+            "github request finished"
+        );
 
         self.json_from_gh_output(request, &output, started_at.elapsed())
     }
