@@ -25,19 +25,15 @@ impl PullRequestDetailView {
         let view = cx.entity().clone();
         window.open_dialog(cx, move |dialog, _, cx| {
             let state = view.read(cx);
-            let Some(target) = state.review_action_comment.target else {
+            let Some(open) = &state.review_action_comment.open else {
                 return dialog;
             };
-            let title = match &state.review_action_comment.pull_request {
-                Some(pull_request) => {
-                    format!(
-                        "{} · #{}",
-                        target.title(),
-                        pull_request.pull_request().number
-                    )
-                }
-                None => target.title().to_string(),
-            };
+            let target = open.target;
+            let title = format!(
+                "{} · #{}",
+                target.title(),
+                open.pull_request.pull_request().number
+            );
             let icon = match target {
                 ReviewActionCommentTarget::Approve => {
                     Icon::new(Octicon::Check).text_color(color::success())

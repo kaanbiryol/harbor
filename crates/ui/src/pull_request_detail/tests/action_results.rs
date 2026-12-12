@@ -573,7 +573,7 @@ async fn failed_approval_reopens_its_dialog_with_its_text(cx: &mut TestAppContex
 
     view.read_with(cx, |detail, cx| {
         assert_eq!(
-            detail.review_action_comment.target,
+            detail.review_action_comment.target(),
             Some(ReviewActionCommentTarget::Approve)
         );
         assert_eq!(
@@ -610,7 +610,7 @@ async fn refused_change_request_keeps_its_dialog_and_text(cx: &mut TestAppContex
     assert!(api.mutations().is_empty());
     view.read_with(cx, |detail, cx| {
         assert_eq!(
-            detail.review_action_comment.target,
+            detail.review_action_comment.target(),
             Some(ReviewActionCommentTarget::RequestChanges)
         );
         assert_eq!(
@@ -643,7 +643,7 @@ async fn failed_change_request_reopens_its_dialog_with_its_text(cx: &mut TestApp
 
     view.read_with(cx, |detail, cx| {
         assert_eq!(
-            detail.review_action_comment.target,
+            detail.review_action_comment.target(),
             Some(ReviewActionCommentTarget::RequestChanges)
         );
         assert_eq!(
@@ -686,7 +686,7 @@ async fn failed_approval_does_not_reopen_over_another_dialog(cx: &mut TestAppCon
             window,
             cx,
         );
-        assert_eq!(detail.review_action_comment.target, None);
+        assert_eq!(detail.review_action_comment.target(), None);
     });
 }
 

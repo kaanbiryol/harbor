@@ -992,7 +992,7 @@ async fn failed_pending_approval_reopens_its_dialog_with_its_text(cx: &mut TestA
 
     view.read_with(cx, |detail, cx| {
         assert_eq!(
-            detail.review_action_comment.target,
+            detail.review_action_comment.target(),
             Some(ReviewActionCommentTarget::Approve)
         );
         assert_eq!(

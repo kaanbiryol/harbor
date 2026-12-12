@@ -294,11 +294,23 @@ impl ReviewActionCommentTarget {
 }
 
 pub(crate) struct ReviewActionCommentDialogState {
-    pub(crate) target: Option<ReviewActionCommentTarget>,
-    /// The pull request and head the dialog was opened for. Selection resets keep the dialog,
-    /// so its submit checks this against what is open.
-    pub(crate) pull_request: Option<PullRequestDetailCacheKey>,
+    pub(crate) open: Option<OpenReviewActionCommentDialog>,
     pub(crate) input: Entity<TextareaState>,
     /// The window whose dialog layer shows the dialog, for closing it without a `Window`.
     pub(crate) window: AnyWindowHandle,
+}
+
+#[cfg(test)]
+impl ReviewActionCommentDialogState {
+    pub(crate) fn target(&self) -> Option<ReviewActionCommentTarget> {
+        self.open.as_ref().map(|open| open.target)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct OpenReviewActionCommentDialog {
+    pub(crate) target: ReviewActionCommentTarget,
+    /// The pull request and head the dialog was opened for. Selection resets keep the dialog,
+    /// so its submit checks this against what is open.
+    pub(crate) pull_request: PullRequestDetailCacheKey,
 }

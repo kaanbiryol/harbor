@@ -17,8 +17,8 @@ use crate::{
         ToggleMergeRequirementsBypass,
     },
     pull_request_detail::{
-        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
-        ReviewActionCommentTarget,
+        OpenReviewActionCommentDialog, PullRequestDetailCacheKey, PullRequestDetailView,
+        PullRequestPatch, ReviewActionCommentTarget,
     },
 };
 
@@ -409,7 +409,9 @@ impl PullRequestDetailView {
         }
         self.open_review_action_comment_dialog(target, window, cx);
         // A retry over commits pushed meanwhile then asks first, as the failed approval would.
-        self.review_action_comment.pull_request = Some(opened_for);
+        if let Some(open) = self.review_action_comment.open.as_mut() {
+            open.pull_request = opened_for;
+        }
         self.review_action_comment
             .input
             .update(cx, |input, cx| input.set_value(body, window, cx));
@@ -467,8 +469,10 @@ impl PullRequestDetailView {
         };
         self.close_transient_ui(cx);
         self.close_workspace_transient_ui(cx);
-        self.review_action_comment.target = Some(target);
-        self.review_action_comment.pull_request = Some(pull_request);
+        self.review_action_comment.open = Some(OpenReviewActionCommentDialog {
+            target,
+            pull_request,
+        });
         self.review_action_comment.input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.set_placeholder(target.placeholder(), window, cx);
@@ -484,7 +488,7 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        self.review_action_comment.target = None;
+        self.review_action_comment.open = None;
         self.set_status("Closed comment dialog".to_string(), cx);
     }
 
@@ -495,7 +499,7 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if self.review_action_comment.target.take().is_none() {
+        if self.review_action_comment.open.take().is_none() {
             return;
         }
         let window = self.review_action_comment.window;
@@ -517,16 +521,17 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some(target), Some(opened_for)) = (
-            self.review_action_comment.target,
-            self.review_action_comment.pull_request.clone(),
-        ) else {
+        let Some(OpenReviewActionCommentDialog {
+            target,
+            pull_request: opened_for,
+        }) = self.review_action_comment.open.clone()
+        else {
             self.set_status("No review action comment to submit".to_string(), cx);
             return;
         };
         let number = opened_for.pull_request().number;
         if !self.is_open_pull_request(opened_for.pull_request()) {
-            self.review_action_comment.target = None;
+            self.review_action_comment.open = None;
             window.close_dialog(cx);
             self.report_error(
                 format!("Did not submit: PR #{number} is no longer open"),
@@ -538,7 +543,12 @@ impl PullRequestDetailView {
         if target == ReviewActionCommentTarget::Approve
             && !self.selected_pull_request_matches(&opened_for)
         {
-            self.review_action_comment.pull_request = self.selected_pull_request_detail_key();
+            if let (Some(current), Some(open)) = (
+                self.selected_pull_request_detail_key(),
+                self.review_action_comment.open.as_mut(),
+            ) {
+                open.pull_request = current;
+            }
             self.report_error(
                 format!(
                     "Did not approve: PR #{number} has new commits since you opened this dialog. Approve again to approve them."
@@ -570,7 +580,7 @@ impl PullRequestDetailView {
 
         // A refused action keeps the dialog and its text for a retry.
         if self.run_pull_request_action(action, window, cx) {
-            self.review_action_comment.target = None;
+            self.review_action_comment.open = None;
             self.review_action_comment.input.update(cx, |input, cx| {
                 input.set_value("", window, cx);
             });

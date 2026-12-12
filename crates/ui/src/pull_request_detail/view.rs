@@ -318,8 +318,7 @@ impl PullRequestDetailView {
             pull_request: None,
             active_tab: PanelTab::Overview,
             review_action_comment: ReviewActionCommentDialogState {
-                pull_request: None,
-                target: None,
+                open: None,
                 input: review_action_comment_input,
                 window: window.window_handle(),
             },
@@ -670,13 +669,13 @@ impl PullRequestDetailView {
     }
 
     pub(crate) fn has_transient_ui(&self) -> bool {
-        self.overlay.is_some() || self.review_action_comment.target.is_some()
+        self.overlay.is_some() || self.review_action_comment.open.is_some()
     }
 
     pub(crate) fn close_transient_ui(&mut self, cx: &mut Context<Self>) {
         if self.has_transient_ui() {
             self.overlay = None;
-            self.review_action_comment.target = None;
+            self.review_action_comment.open = None;
             cx.notify();
         }
     }

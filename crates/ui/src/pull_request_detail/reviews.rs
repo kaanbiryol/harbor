@@ -7,8 +7,8 @@ mod overview;
 mod state;
 
 pub(crate) use action_state::{
-    ReviewActionCommentDialogState, ReviewActionCommentTarget, ReviewCommentSubmission,
-    ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+    OpenReviewActionCommentDialog, ReviewActionCommentDialogState, ReviewActionCommentTarget,
+    ReviewCommentSubmission, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
 };
 pub(crate) use composer::{
     ReviewComposer, ReviewComposerState, ReviewLineSelection, ReviewLineTarget,
