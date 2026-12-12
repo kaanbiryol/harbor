@@ -116,6 +116,20 @@ pub fn create_or_update_pr_worktree_in(
         }
     }
 
+    // A failed checkout must put the ref back: left on the new head, it would no longer
+    // contain the worktree's head, and every later update would refuse that head as
+    // unreferenced commits. A missing ref has nothing to restore.
+    let previous_target = worktree_path
+        .exists()
+        .then(|| {
+            git_stdout(
+                &local_repository.repo_path,
+                ["rev-parse", "--verify", "--quiet", &reference],
+            )
+            .ok()
+        })
+        .flatten();
+
     // Forced, since a rebased or amended pull request no longer fast-forwards the local ref.
     git_stdout(
         &local_repository.repo_path,
@@ -127,14 +141,15 @@ pub fn create_or_update_pr_worktree_in(
     )?;
 
     if worktree_path.exists() {
-        git_stdout(
-            &worktree_path,
-            [
-                OsString::from("checkout"),
-                OsString::from("--detach"),
-                OsString::from(reference),
-            ],
-        )?;
+        if let Err(error) = git_stdout(&worktree_path, ["checkout", "--detach", &reference]) {
+            if let Some(previous_target) = previous_target {
+                git_stdout(
+                    &local_repository.repo_path,
+                    ["update-ref", &reference, previous_target.trim()],
+                )?;
+            }
+            return Err(error);
+        }
     } else {
         let Some(parent) = worktree_path.parent() else {
             return Err(GitError::MissingWorktreeParent(worktree_path));
@@ -439,6 +454,36 @@ mod tests {
         let amended_sha = fixture.amend_and_publish_pull_request("amended\n");
         create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
             .expect("update force-pushed pull request worktree");
+        assert_eq!(
+            git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("worktree head"),
+            amended_sha
+        );
+
+        fixture.cleanup();
+    }
+
+    #[test]
+    fn a_failed_checkout_leaves_the_worktree_updatable() {
+        let fixture = LocalGitFixture::new("failed-checkout-worktree");
+        fixture.commit_and_publish_pull_request("first\n");
+        let worktree = create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect("create pull request worktree");
+        let amended_sha = fixture.amend_and_publish_pull_request("amended\n");
+
+        // Another git process holding the worktree's index makes the checkout fail.
+        let git_directory = git_stdout(
+            &worktree,
+            ["rev-parse", "--path-format=absolute", "--git-dir"],
+        )
+        .expect("worktree git directory");
+        let index_lock = PathBuf::from(git_directory.trim()).join("index.lock");
+        std::fs::write(&index_lock, "").expect("lock the worktree index");
+        create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect_err("checkout fails while the index is locked");
+        std::fs::remove_file(&index_lock).expect("unlock the worktree index");
+
+        create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None)
+            .expect("update the worktree once the index is free");
         assert_eq!(
             git_stdout(&worktree, ["rev-parse", "HEAD"]).expect("worktree head"),
             amended_sha
