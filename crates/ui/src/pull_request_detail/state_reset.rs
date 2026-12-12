@@ -22,7 +22,7 @@ use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, view::
 use crate::actions::PanelTab;
 
 impl PullRequestDetailView {
-    /// Drops loaded detail and errors while the inbox reloads from scratch.
+    /// Drops loaded detail and errors while another inbox loads from scratch.
     pub(crate) fn reset_for_inbox_reload(&mut self, cx: &mut Context<Self>) {
         // The cancelled loads would otherwise stay marked in flight and stop their syncs.
         cx.emit(PullRequestDetailEvent::SelectionReset);

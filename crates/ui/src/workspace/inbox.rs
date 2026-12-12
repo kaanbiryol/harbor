@@ -286,7 +286,8 @@ impl AppView {
         }
         self.pull_request_inbox.start_loading();
 
-        if refresh_intent.resets_detail_state() {
+        // The same inbox keeps its selection, so its loaded detail stays with it.
+        if refresh_intent.resets_detail_state() && !same_inbox {
             self.update_detail(cx, |detail, cx| detail.reset_for_inbox_reload(cx));
         }
 
