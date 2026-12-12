@@ -32,6 +32,7 @@ bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 futures-lite = "2"
 futures = "0.3"
+globset = "0.4"
 gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "05da4d38476cf4431a628625086639ff63f8b859", features = [
     "tree-sitter-bash",
     "tree-sitter-javascript",

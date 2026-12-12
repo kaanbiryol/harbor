@@ -4,6 +4,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use globset::{GlobBuilder, GlobMatcher};
+
 use crate::{GitError, Result};
 
 /// Returns the subset of `paths` whose last matching CODEOWNERS rule names `current_user_login`
@@ -31,7 +33,7 @@ pub fn codeowners_owned_paths<'a>(
             rules
                 .iter()
                 .rev()
-                .find(|rule| codeowners_pattern_matches_path(&rule.pattern, path))
+                .find(|rule| rule.pattern.matches(path))
                 .is_some_and(|rule| rule.owned_by_current_user)
         })
         .map(str::to_string)
@@ -48,10 +50,59 @@ fn codeowners_path(repository_path: &Path) -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 struct CodeownersRule {
-    pattern: String,
+    pattern: CodeownersPattern,
     owned_by_current_user: bool,
+}
+
+/// A CODEOWNERS path pattern, matched the way GitHub documents it.
+#[derive(Clone, Debug)]
+struct CodeownersPattern {
+    glob: GlobMatcher,
+    /// `docs/` names a directory, so it matches what is under it but not a file named `docs`.
+    directory_only: bool,
+    /// Unlike gitignore, GitHub's `docs/*` owns the files directly in `docs`, not nested ones.
+    direct_children_only: bool,
+}
+
+impl CodeownersPattern {
+    fn parse(pattern: &str) -> Option<Self> {
+        let directory_only = pattern.ends_with('/');
+        let pattern = pattern.trim_end_matches('/');
+        // A slash anywhere but at the end anchors the pattern to the repository root.
+        let anchored = pattern.contains('/');
+        let direct_children_only = pattern.ends_with("/*");
+        let pattern = pattern.trim_start_matches('/');
+        if pattern.is_empty() {
+            return None;
+        }
+        let glob = if anchored {
+            pattern.to_string()
+        } else {
+            format!("**/{pattern}")
+        };
+        let glob = GlobBuilder::new(&glob)
+            .literal_separator(true)
+            .build()
+            .ok()?
+            .compile_matcher();
+        Some(Self {
+            glob,
+            directory_only,
+            direct_children_only,
+        })
+    }
+
+    /// A pattern that matches a directory owns everything under it.
+    fn matches(&self, path: &str) -> bool {
+        if self.direct_children_only {
+            return self.glob.is_match(path);
+        }
+        let mut parent_directories = path.match_indices('/').map(|(index, _)| &path[..index]);
+        (!self.directory_only && self.glob.is_match(path))
+            || parent_directories.any(|directory| self.glob.is_match(directory))
+    }
 }
 
 fn parse_codeowners_rules(contents: &str, current_user_login: &str) -> Vec<CodeownersRule> {
@@ -61,19 +112,16 @@ fn parse_codeowners_rules(contents: &str, current_user_login: &str) -> Vec<Codeo
         .collect()
 }
 
+/// Skips comments, blank lines and patterns that are not valid globs, as GitHub does.
 fn parse_codeowners_rule(line: &str, current_user_login: &str) -> Option<CodeownersRule> {
     let line = line.split('#').next().unwrap_or_default().trim();
-    if line.is_empty() {
-        return None;
-    }
-
     let mut parts = line.split_whitespace();
-    let pattern = parts.next()?.trim();
+    let pattern = CodeownersPattern::parse(parts.next()?)?;
     let owned_by_current_user =
         parts.any(|owner| codeowner_matches_user(owner, current_user_login));
 
     Some(CodeownersRule {
-        pattern: pattern.to_string(),
+        pattern,
         owned_by_current_user,
     })
 }
@@ -86,62 +134,6 @@ fn codeowner_matches_user(owner: &str, current_user_login: &str) -> bool {
             .next()
             .map(|segment| segment == current_user_login)
             .unwrap_or(false)
-}
-
-fn codeowners_pattern_matches_path(pattern: &str, path: &str) -> bool {
-    let normalized_pattern = pattern.trim().trim_start_matches('/');
-    if normalized_pattern.is_empty() {
-        return false;
-    }
-
-    if let Some(directory_pattern) = normalized_pattern.strip_suffix('/') {
-        return path == directory_pattern || path.starts_with(&format!("{directory_pattern}/"));
-    }
-
-    if !normalized_pattern.contains('/') {
-        return wildcard_matches(normalized_pattern, file_name(path))
-            || path
-                .split('/')
-                .any(|segment| wildcard_matches(normalized_pattern, segment));
-    }
-
-    wildcard_matches(normalized_pattern, path)
-        || path == normalized_pattern
-        || path.starts_with(&format!("{normalized_pattern}/"))
-}
-
-fn wildcard_matches(pattern: &str, value: &str) -> bool {
-    wildcard_matches_bytes(pattern.as_bytes(), value.as_bytes())
-}
-
-fn wildcard_matches_bytes(pattern: &[u8], value: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => value.is_empty(),
-        Some((b'*', remaining_pattern)) => {
-            wildcard_matches_bytes(remaining_pattern, value)
-                || value
-                    .split_first()
-                    .map(|(_, remaining_value)| wildcard_matches_bytes(pattern, remaining_value))
-                    .unwrap_or(false)
-        }
-        Some((b'?', remaining_pattern)) => value
-            .split_first()
-            .map(|(_, remaining_value)| wildcard_matches_bytes(remaining_pattern, remaining_value))
-            .unwrap_or(false),
-        Some((expected, remaining_pattern)) => value
-            .split_first()
-            .map(|(actual, remaining_value)| {
-                expected == actual && wildcard_matches_bytes(remaining_pattern, remaining_value)
-            })
-            .unwrap_or(false),
-    }
-}
-
-fn file_name(path: &str) -> &str {
-    path.rsplit('/')
-        .next()
-        .filter(|segment| !segment.is_empty())
-        .unwrap_or(path)
 }
 
 #[cfg(test)]
@@ -159,33 +151,60 @@ mod tests {
             "octocat",
         );
 
-        assert_eq!(
-            rules,
-            vec![
-                CodeownersRule {
-                    pattern: "*.rs".to_string(),
-                    owned_by_current_user: true,
-                },
-                CodeownersRule {
-                    pattern: "docs/".to_string(),
-                    owned_by_current_user: false,
-                },
-            ]
-        );
+        let ownership: Vec<bool> = rules
+            .iter()
+            .map(|rule| rule.owned_by_current_user)
+            .collect();
+        assert_eq!(ownership, vec![true, false]);
+        assert!(rules[0].pattern.matches("src/lib.rs"));
+        assert!(rules[1].pattern.matches("docs/guide.md"));
     }
 
     #[test]
     fn matches_codeowners_patterns_against_paths() {
-        assert!(codeowners_pattern_matches_path(
-            "*.rs",
-            "crates/ui/src/lib.rs"
-        ));
-        assert!(codeowners_pattern_matches_path("docs/", "docs/guide.md"));
-        assert!(codeowners_pattern_matches_path(
-            "crates/ui",
-            "crates/ui/src/lib.rs"
-        ));
-        assert!(!codeowners_pattern_matches_path("docs/", "src/docs.rs"));
+        assert!(matches("*.rs", "crates/ui/src/lib.rs"));
+        assert!(matches("docs/", "docs/guide.md"));
+        assert!(matches("crates/ui", "crates/ui/src/lib.rs"));
+        assert!(!matches("docs/", "src/docs.rs"));
+    }
+
+    #[test]
+    fn crafted_patterns_match_in_linear_time() {
+        let file_name = format!("{}.b", "a".repeat(64));
+        assert!(!matches(&"*a".repeat(32), &file_name));
+    }
+
+    fn matches(pattern: &str, path: &str) -> bool {
+        CodeownersPattern::parse(pattern).is_some_and(|pattern| pattern.matches(path))
+    }
+
+    // The examples from GitHub's CODEOWNERS documentation.
+    #[test]
+    fn matches_like_github() {
+        let cases = [
+            ("*", "README.md", true),
+            ("*", "src/lib.rs", true),
+            ("*.js", "src/app.js", true),
+            ("*.js", "src/app.jsx", false),
+            ("/build/logs/", "build/logs/run.txt", true),
+            ("/build/logs/", "build/logs/nested/run.txt", true),
+            ("/build/logs/", "src/build/logs/run.txt", false),
+            ("docs/*", "docs/getting-started.md", true),
+            ("docs/*", "docs/build-app/troubleshooting.md", false),
+            ("apps/", "apps/main.rs", true),
+            ("apps/", "src/apps/main.rs", true),
+            ("apps/", "apps", false),
+            ("/docs/", "docs/guide.md", true),
+            ("/docs/", "src/docs/guide.md", false),
+            ("**/logs", "logs/run.txt", true),
+            ("**/logs", "deeply/nested/logs/run.txt", true),
+            ("/apps/github", "apps/github/main.rs", true),
+            ("/apps/github", "apps/githubber.rs", false),
+            ("src/*.rs", "src/nested/lib.rs", false),
+        ];
+        for (pattern, path, expected) in cases {
+            assert_eq!(matches(pattern, path), expected, "{pattern} against {path}");
+        }
     }
 
     #[test]
