@@ -31,6 +31,46 @@ impl Default for AppPreferences {
 }
 
 impl AppPreferences {
+    /// Takes over `self` what was changed from `base` to `edited`, field by field, so settings
+    /// changed before the stored ones loaded keep both.
+    pub fn with_changes(mut self, base: &Self, edited: &Self) -> Self {
+        // Destructured so that a new field cannot be left out.
+        let Self {
+            notifications,
+            focused_refresh,
+            background_refresh,
+            code_font_size,
+            wrap_diff_lines,
+            worktree_directory,
+            inbox_layouts,
+        } = edited;
+        if *notifications != base.notifications {
+            self.notifications = notifications.clone();
+        }
+        if *focused_refresh != base.focused_refresh {
+            self.focused_refresh = *focused_refresh;
+        }
+        if *background_refresh != base.background_refresh {
+            self.background_refresh = *background_refresh;
+        }
+        if *code_font_size != base.code_font_size {
+            self.code_font_size = *code_font_size;
+        }
+        if *wrap_diff_lines != base.wrap_diff_lines {
+            self.wrap_diff_lines = *wrap_diff_lines;
+        }
+        if *worktree_directory != base.worktree_directory {
+            self.worktree_directory = worktree_directory.clone();
+        }
+        for (repository, layout) in inbox_layouts {
+            if base.inbox_layouts.get(repository) != Some(layout) {
+                self.inbox_layouts
+                    .insert(repository.clone(), layout.clone());
+            }
+        }
+        self
+    }
+
     pub fn inbox_layout(&self, repository: &RepoId) -> InboxLayout {
         if self.inbox_layouts.is_empty() {
             return InboxLayout::default();
@@ -278,6 +318,24 @@ impl RefreshInterval {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_made_before_loading_keep_the_stored_preferences() {
+        let base = AppPreferences::default();
+        let edited = AppPreferences {
+            wrap_diff_lines: false,
+            ..base.clone()
+        };
+        let stored = AppPreferences {
+            code_font_size: 18.0,
+            ..AppPreferences::default()
+        };
+
+        let merged = stored.with_changes(&base, &edited);
+
+        assert!(!merged.wrap_diff_lines);
+        assert_eq!(merged.code_font_size, 18.0);
+    }
 
     #[test]
     fn normalizes_invalid_display_and_directory_preferences() {

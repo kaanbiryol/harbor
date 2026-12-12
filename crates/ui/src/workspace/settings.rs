@@ -181,18 +181,24 @@ impl AppView {
             return;
         };
         self.preferences.loading = true;
-        let revision = self.preferences.revision;
         let task = cx.background_spawn(async move { store.load_preferences().await });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             if let Err(error) = this.update(cx, |view, cx| {
                 view.preferences.loading = false;
                 match result {
-                    Ok(preferences) if revision == 0 && view.preferences.revision == revision => {
+                    Ok(stored) => {
+                        // Settings changed before storage was ready are kept on top of the
+                        // stored ones, instead of replacing them all.
+                        let edited_before_loading = view.preferences.revision != 0;
+                        let preferences = stored
+                            .with_changes(&AppPreferences::default(), &view.preferences.value);
                         let previous = std::mem::replace(&mut view.preferences.value, preferences);
                         view.apply_preferences(&previous, cx);
+                        if edited_before_loading {
+                            view.save_preferences(cx);
+                        }
                     }
-                    Ok(_) => view.save_preferences(cx),
                     Err(error) => {
                         view.preferences.error = Some(format!("Could not load settings: {error}"))
                     }
