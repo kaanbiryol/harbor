@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use chrono::{DateTime, Utc};
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, preferences::InboxSections};
@@ -16,7 +18,7 @@ struct InboxRefreshContext {
     key: PullRequestInboxCacheKey,
     sections: InboxSections,
     tracks_sync: bool,
-    previous_pull_requests: Vec<PullRequest>,
+    previous_pull_requests: Arc<[PullRequest]>,
     /// When the rows being replaced were loaded, which decides what counts as new.
     previous_checked_at: Option<DateTime<Utc>>,
 }
@@ -51,7 +53,8 @@ impl AppView {
         }
         let github_api = self.github_api_for_request();
         let store = tracks_sync.then(|| self.cache_store()).flatten();
-        let previous_pull_requests = self.pull_request_inbox.pull_requests.clone();
+        let previous_pull_requests: Arc<[PullRequest]> =
+            self.pull_request_inbox.pull_requests.as_slice().into();
         let filter_query = key.filter_query.clone();
 
         let task = self.spawn_in_session(

@@ -83,19 +83,15 @@ fn render_notification_panel(
     let popover = cx.entity();
     let inbox = view.read(cx);
     let show_all = inbox.show_all;
-    let threads = inbox.threads.clone();
-    let has_unread = threads.iter().flatten().any(|thread| thread.unread);
+    let threads = inbox.threads.as_deref();
+    let has_unread = threads.into_iter().flatten().any(|thread| thread.unread);
     let visible = threads
-        .as_ref()
-        .map(|threads| {
-            threads
-                .iter()
-                .filter(|thread| show_all || thread.unread)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    let empty_message = match (&threads, show_all) {
+        .into_iter()
+        .flatten()
+        .filter(|thread| show_all || thread.unread)
+        .map(|thread| render_thread_row(thread, view, &popover))
+        .collect::<Vec<_>>();
+    let empty_message = match (threads, show_all) {
         (None, _) => "Loading notifications…",
         (Some(_), false) => "You're all caught up",
         (Some(_), true) => "No notifications",
@@ -168,11 +164,7 @@ fn render_notification_panel(
                             .child(empty_message),
                     )
                 })
-                .children(
-                    visible
-                        .into_iter()
-                        .map(|thread| render_thread_row(thread, view, &popover)),
-                ),
+                .children(visible),
         )
 }
 
@@ -195,7 +187,7 @@ fn filter_button(
 }
 
 fn render_thread_row(
-    thread: NotificationThread,
+    thread: &NotificationThread,
     view: &Entity<NotificationInbox>,
     popover: &Entity<PopoverState>,
 ) -> impl IntoElement {
