@@ -914,6 +914,53 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
     );
 }
 
+// Inline code renders without its backticks, so `[ ]` shows a checkbox that is no task in
+// the description text.
+#[gpui::test]
+async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
+    cx: &mut TestAppContext,
+) {
+    let body = "- `[ ]` marks an open item\n- [ ] Ship it";
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
+        let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+        view.update(cx, |view, cx| {
+            let mut pull_request = pull_request();
+            pull_request.body = Some(body.to_string());
+            view.set_inbox_rows(vec![pull_request], cx);
+            view.pull_request_inbox.set_visible(false);
+            view.update_detail(cx, |detail, _| {
+                detail.selected.detail.apply_details_success();
+                detail.selected.detail.commits_load.succeed();
+                detail.selected.reviews.apply_reviews_success();
+                detail.active_tab = PanelTab::Overview;
+            });
+            cx.notify();
+        });
+        view
+    });
+    cx.refresh().expect("test window should refresh");
+    cx.run_until_parked();
+
+    view_entity.update_in(cx, |view, window, cx| {
+        view.update_detail(cx, |detail, cx| {
+            detail.toggle_pull_request_description_task(0, 2..5, true, window, cx);
+        });
+    });
+    cx.run_until_parked();
+
+    assert!(api.calls().is_empty(), "{:?}", api.calls());
+    view_entity.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .selected_pull_request()
+                .and_then(|pull_request| pull_request.body.as_deref()),
+            Some(body)
+        );
+    });
+}
+
 #[gpui::test]
 async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_edits(
     cx: &mut TestAppContext,

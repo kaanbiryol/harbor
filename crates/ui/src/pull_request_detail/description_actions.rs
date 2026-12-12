@@ -4,7 +4,7 @@ use gpui::{Context, Window};
 use harbor_domain::PullRequestRef;
 
 use crate::{
-    markdown::tasks::set_task_checked,
+    markdown::tasks::{set_task_checked, task_count},
     pull_request_detail::{
         DescriptionEdit, PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
     },
@@ -130,6 +130,18 @@ impl PullRequestDetailView {
         };
         let detail_key = PullRequestDetailCacheKey::for_pull_request(pull_request);
         let previous_body = pull_request.body.clone();
+        // Tasks are counted on the rendered description but set in its text. Rendering drops
+        // inline code backticks and repeats footnotes, so a count that differs would set
+        // another task than the one clicked.
+        if self.overview_state.description_task_total()
+            != task_count(previous_body.as_deref().unwrap_or_default())
+        {
+            self.report_error(
+                "This description's checkboxes do not match its text; edit the description to change them",
+                cx,
+            );
+            return;
+        }
         let Some(body) = self
             .overview_state
             .description_task_index(block_index, marker_range)

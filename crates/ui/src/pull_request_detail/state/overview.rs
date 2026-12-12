@@ -255,6 +255,14 @@ impl OverviewUiState {
 
     /// The description-wide index of the task whose marker is at
     /// `marker_range` in block `block_index`.
+    pub(crate) fn description_task_total(&self) -> usize {
+        self.content
+            .description_blocks
+            .iter()
+            .map(|block| task_count(&block.source))
+            .sum()
+    }
+
     pub(crate) fn description_task_index(
         &self,
         block_index: usize,
