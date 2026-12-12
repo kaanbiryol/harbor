@@ -365,6 +365,10 @@ impl RequestCoordinator {
         // their one retry here.
         if request.kind == GitHubRequestKind::Read && is_transient_failure(&response) {
             thread::sleep(READ_RETRY_DELAY);
+            // Nobody waits for a retry whose caller went away.
+            if cancelled.load(Ordering::SeqCst) {
+                return Err(cancelled_error());
+            }
             retried = true;
             response = send_before_deadline().inspect_err(log_request_failure)?;
         }
@@ -835,6 +839,35 @@ mod tests {
             assert_eq!(state.active_requests, 0);
             assert!(!state.mutation_active);
         }
+    }
+
+    #[test]
+    fn read_dropped_during_a_failed_attempt_is_not_retried() {
+        let coordinator = RequestCoordinator::default();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let sends = Arc::new(AtomicUsize::new(0));
+
+        let result = coordinator.run_octocrab_response(
+            current_thread_runtime(),
+            GitHubRequest::rest(GitHubRequestKind::Read, "GET", "/flaky"),
+            Duration::from_secs(5),
+            &cancelled,
+            {
+                let cancelled = cancelled.clone();
+                let sends = sends.clone();
+                move || {
+                    sends.fetch_add(1, Ordering::SeqCst);
+                    // The caller goes away while the first attempt fails.
+                    cancelled.store(true, Ordering::SeqCst);
+                    Box::pin(std::future::ready(Err(GitHubError::Transport(
+                        "connection reset".to_string(),
+                    ))))
+                }
+            },
+        );
+
+        assert!(matches!(result, Err(error) if is_cancelled_error(&error)));
+        assert_eq!(sends.load(Ordering::SeqCst), 1);
     }
 
     #[test]
