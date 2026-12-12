@@ -1,12 +1,13 @@
 use crate::gpui_component::{
-    Disableable, Icon, Sizable,
+    Disableable, Icon, Root, Sizable, WindowExt,
     button::{Button, ButtonVariants},
     input::{Textarea, TextareaState},
     popover::{Popover, PopoverState},
     spinner::Spinner,
 };
 use gpui::{
-    Anchor, AnyElement, App, ClipboardItem, Div, Entity, IntoElement, Window, div, prelude::*,
+    Anchor, AnyElement, App, ClipboardItem, Context, Div, Entity, IntoElement, Window, div,
+    prelude::*, px,
 };
 use harbor_domain::ReviewComment;
 
@@ -18,6 +19,7 @@ use crate::widgets::render_inline_error;
 use crate::{
     dropdown::dropdown_menu_surface,
     icons::Octicon,
+    palette::{palette_dialog, render_palette_hints, render_palette_title},
     people::render_time_metadata,
     pull_request_detail::{
         PullRequestDetailView, ReviewCommentUiError, review_comment_pending_sync,
@@ -283,9 +285,13 @@ fn render_review_comment_actions_menu(state: ReviewCommentActionsMenuState) -> i
                                 "Delete",
                                 action_running,
                                 &popover,
-                                move |_, cx| {
+                                move |window, cx| {
                                     view_entity.update(cx, |view, cx| {
-                                        view.delete_review_comment(deleted_comment_id.clone(), cx);
+                                        view.confirm_delete_review_comment(
+                                            deleted_comment_id.clone(),
+                                            window,
+                                            cx,
+                                        );
                                     });
                                 },
                             )
@@ -296,6 +302,72 @@ fn render_review_comment_actions_menu(state: ReviewCommentActionsMenuState) -> i
                     }),
             )
         })
+}
+
+impl PullRequestDetailView {
+    /// Deleting cannot be undone, so it asks first.
+    pub(in crate::pull_request_detail) fn confirm_delete_review_comment(
+        &mut self,
+        comment_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if window.root::<Root>().flatten().is_none() {
+            return;
+        }
+        let view = cx.entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let delete = {
+                let view = view.clone();
+                let comment_id = comment_id.clone();
+                move |cx: &mut App| {
+                    view.update(cx, |view, cx| {
+                        view.delete_review_comment(comment_id.clone(), cx);
+                    });
+                }
+            };
+            palette_dialog(dialog, 420.)
+                .on_ok({
+                    let delete = delete.clone();
+                    move |_, _, cx| {
+                        delete(cx);
+                        true
+                    }
+                })
+                .child(render_palette_title(
+                    Icon::new(Octicon::Trash).text_color(color::danger()),
+                    "Delete this comment?",
+                ))
+                .child(
+                    render_palette_hints(&[("↵", "Delete"), ("Esc", "Cancel")])
+                        .h(px(44.))
+                        .child(
+                            div()
+                                .ml_auto()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    Button::new("cancel-delete-comment")
+                                        .label("Cancel")
+                                        .small()
+                                        .ghost()
+                                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                                )
+                                .child(
+                                    Button::new("confirm-delete-comment")
+                                        .label("Delete")
+                                        .small()
+                                        .danger()
+                                        .on_click(move |_, window, cx| {
+                                            window.close_dialog(cx);
+                                            delete(cx);
+                                        }),
+                                ),
+                        ),
+                )
+        });
+    }
 }
 
 /// One row of the menu. Running its action also closes the menu.

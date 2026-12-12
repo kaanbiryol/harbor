@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::gpui_component::WindowExt;
 use gpui::{App, Entity, TestAppContext, VisualTestContext, Window};
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequestMergeCapabilities, ReviewComment,
@@ -576,6 +577,32 @@ async fn deleting_the_only_comment_removes_its_thread(cx: &mut TestAppContext) {
             Some(0)
         );
     });
+    assert_eq!(
+        api.mutations(),
+        vec!["delete_review_comment(\"comment-1\",)"]
+    );
+}
+
+#[gpui::test]
+async fn deleting_a_review_comment_asks_first(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_delete = true;
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread]);
+    api.push_delete_review_comment(Ok(()));
+    enqueue_review_data(&api, Vec::new());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.confirm_delete_review_comment(comment_id, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(api.mutations().is_empty());
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
     assert_eq!(
         api.mutations(),
         vec!["delete_review_comment(\"comment-1\",)"]
