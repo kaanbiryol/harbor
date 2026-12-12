@@ -1192,6 +1192,7 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
         success_api.mutations(),
         vec!["merge_pull_request(7, \"abc123\", Squash)"]
     );
+    assert_eq!(reports.inbox_requests(), vec!["reload"]);
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_merge_pull_request(Err(github_error("merge rejected")));
@@ -1219,6 +1220,7 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
             .iter()
             .any(|message| message.contains("merge rejected"))
     );
+    assert!(reports.inbox_requests().is_empty());
 }
 
 #[gpui::test]

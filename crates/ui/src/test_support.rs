@@ -37,9 +37,17 @@ pub(crate) fn open_detail_view(
     (view_entity.expect("detail view should be created"), cx)
 }
 
-/// The statuses and errors a detail view reported, which the workspace would show.
+/// The statuses, errors and inbox requests a detail view reported, which the workspace would
+/// act on.
 #[derive(Clone, Default)]
-pub(crate) struct DetailReports(Rc<RefCell<(String, Vec<String>)>>);
+pub(crate) struct DetailReports(Rc<RefCell<RecordedReports>>);
+
+#[derive(Default)]
+struct RecordedReports {
+    status: String,
+    errors: Vec<String>,
+    inbox_requests: Vec<&'static str>,
+}
 
 impl DetailReports {
     pub(crate) fn record(view: &Entity<PullRequestDetailView>, cx: &mut VisualTestContext) -> Self {
@@ -50,10 +58,14 @@ impl DetailReports {
                 move |_, event, _| {
                     let mut reports = reports.0.borrow_mut();
                     match event {
-                        PullRequestDetailEvent::Status(status) => reports.0 = status.clone(),
+                        PullRequestDetailEvent::Status(status) => reports.status = status.clone(),
                         PullRequestDetailEvent::Error(message) => {
-                            reports.0 = message.clone();
-                            reports.1.push(message.clone());
+                            reports.status = message.clone();
+                            reports.errors.push(message.clone());
+                        }
+                        PullRequestDetailEvent::InboxStale => reports.inbox_requests.push("stale"),
+                        PullRequestDetailEvent::ReloadInbox => {
+                            reports.inbox_requests.push("reload");
                         }
                         _ => {}
                     }
@@ -66,11 +78,17 @@ impl DetailReports {
 
     /// The latest status or error, as the workspace status bar would show it.
     pub(crate) fn status(&self) -> String {
-        self.0.borrow().0.clone()
+        self.0.borrow().status.clone()
     }
 
     pub(crate) fn errors(&self) -> Vec<String> {
-        self.0.borrow().1.clone()
+        self.0.borrow().errors.clone()
+    }
+
+    /// What the inbox was asked to do, in order: `"stale"` to reload when next shown, and
+    /// `"reload"` to reload now.
+    pub(crate) fn inbox_requests(&self) -> Vec<&'static str> {
+        self.0.borrow().inbox_requests.clone()
     }
 }
 

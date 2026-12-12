@@ -770,7 +770,8 @@ async fn pull_request_comment_action_posts_and_refreshes_review_data(cx: &mut Te
     assert_eq!(
         api.mutations(),
         vec!["create_pull_request_comment(7, \"Looks ready to me.\")"]
-    );
+    ); // The comment changes the inbox row's activity, which the next inbox visit shows.
+    assert_eq!(reports.inbox_requests(), vec!["stale"]);
 }
 
 #[gpui::test]
@@ -863,6 +864,8 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
         success_api.mutations(),
         vec!["approve_pull_request(7, \"abc123\", None)"]
     );
+    // The review decision shows in the inbox row.
+    assert_eq!(reports.inbox_requests(), vec!["stale", "reload"]);
 
     let failure_api = Arc::new(FakeGitHubApi::default());
     failure_api.push_approve_pull_request(Err(github_error("approval failed")));
@@ -892,6 +895,7 @@ async fn pull_request_action_reports_success_and_failure_from_service(cx: &mut T
                 .any(|message| message.contains("approval failed"))
         );
     });
+    assert!(reports.inbox_requests().is_empty());
 }
 
 #[gpui::test]
@@ -923,4 +927,5 @@ async fn merge_when_ready_uses_merge_queue_action(cx: &mut TestAppContext) {
         api.mutations(),
         vec!["merge_pull_request_when_ready(\"pr-node\", \"abc123\")"]
     );
+    assert_eq!(reports.inbox_requests(), vec!["reload"]);
 }
