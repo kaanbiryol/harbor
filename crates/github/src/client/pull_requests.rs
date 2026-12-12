@@ -15,11 +15,12 @@ use crate::{
 use super::{
     GitHubClient, OpenPullRequestSections, PullRequestListFilter,
     queries::{
-        MARK_FILE_AS_VIEWED_MUTATION, MERGE_PULL_REQUEST_WHEN_READY_MUTATION,
-        OPEN_PULL_REQUEST_SECTIONS_QUERY, PULL_REQUEST_ENRICHMENT_QUERY,
-        PULL_REQUEST_FILE_VIEWED_STATES_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
-        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
-        UPDATE_PULL_REQUEST_MUTATION,
+        CONVERT_PULL_REQUEST_TO_DRAFT_MUTATION, DEQUEUE_PULL_REQUEST_MUTATION,
+        MARK_FILE_AS_VIEWED_MUTATION, MARK_PULL_REQUEST_READY_FOR_REVIEW_MUTATION,
+        MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
+        PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
+        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
+        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
     },
 };
 
@@ -565,6 +566,51 @@ where
             )
             .await?;
 
+        Ok(())
+    }
+
+    pub async fn dequeue_pull_request(&self, pull_request_node_id: &str) -> Result<()> {
+        self.transport
+            .graphql(
+                DEQUEUE_PULL_REQUEST_MUTATION,
+                json!({"input": {"id": pull_request_node_id}}),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_pull_request_draft(
+        &self,
+        pull_request_node_id: &str,
+        is_draft: bool,
+    ) -> Result<()> {
+        let (mutation, draft_path) = if is_draft {
+            (
+                CONVERT_PULL_REQUEST_TO_DRAFT_MUTATION,
+                "/data/convertPullRequestToDraft/pullRequest/isDraft",
+            )
+        } else {
+            (
+                MARK_PULL_REQUEST_READY_FOR_REVIEW_MUTATION,
+                "/data/markPullRequestReadyForReview/pullRequest/isDraft",
+            )
+        };
+        let response = self
+            .transport
+            .graphql(
+                mutation,
+                json!({"input": {"pullRequestId": pull_request_node_id}}),
+            )
+            .await?;
+        if response
+            .pointer(draft_path)
+            .and_then(serde_json::Value::as_bool)
+            != Some(is_draft)
+        {
+            return Err(GitHubError::Mapping(
+                "GitHub did not confirm the pull request's draft status changed".into(),
+            ));
+        }
         Ok(())
     }
 }

@@ -397,7 +397,7 @@ pub fn pull_request_row_signal(pr: &PullRequest) -> Option<PullRequestRowSignal>
 }
 
 pub fn pull_request_merge_queue_status(pr: &PullRequest) -> Option<PullRequestMergeQueueStatus> {
-    if pr.state != PullRequestState::Open {
+    if pr.state != PullRequestState::Open || pr.is_draft {
         return None;
     }
 

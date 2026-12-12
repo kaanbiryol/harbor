@@ -1,5 +1,5 @@
-use crate::gpui_component::{Icon, StyledExt};
-use gpui::{AnyElement, Context, Div, Stateful, div, prelude::*, px};
+use crate::gpui_component::{Icon, StyledExt, tooltip::Tooltip};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, div, prelude::*, px};
 use harbor_domain::{
     MergeState, PullRequest, ReviewDecision,
     checks::ChecksOutcome,
@@ -167,10 +167,11 @@ enum ChecklistTarget {
 pub(super) fn render_summary_row(
     id: &'static str,
     label: &'static str,
-    value: impl Into<String>,
+    value: impl Into<SharedString>,
     tone: Tone,
 ) -> Stateful<Div> {
     let met = tone == Tone::Success;
+    let value = value.into();
     div()
         .id(id)
         .debug_selector(move || id.to_string())
@@ -182,8 +183,9 @@ pub(super) fn render_summary_row(
         // Met requirements fade back so the ones blocking the merge stand out.
         .child(
             div()
-                .flex_1()
-                .min_w_0()
+                .debug_selector(move || format!("{id}-label"))
+                .flex_none()
+                .whitespace_nowrap()
                 .text_sm()
                 .text_color(if met {
                     color::text_muted()
@@ -194,12 +196,18 @@ pub(super) fn render_summary_row(
         )
         .child(
             div()
+                .id("value")
+                .debug_selector(move || format!("{id}-value"))
+                .ml_auto()
+                .min_w_0()
+                .truncate()
                 .text_sm()
                 .text_color(match tone {
                     Tone::Warning | Tone::Danger => tone_colors(tone).text,
                     _ => color::text_muted(),
                 })
-                .child(value.into()),
+                .child(value.clone())
+                .tooltip(move |window, cx| Tooltip::new(value.clone()).build(window, cx)),
         )
 }
 

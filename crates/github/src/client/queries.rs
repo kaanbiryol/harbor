@@ -405,6 +405,30 @@ mutation HarborMergePullRequestWhenReady($input: EnablePullRequestAutoMergeInput
 }
 "#;
 
+pub(super) const DEQUEUE_PULL_REQUEST_MUTATION: &str = r#"
+mutation HarborDequeuePullRequest($input: DequeuePullRequestInput!) {
+  dequeuePullRequest(input: $input) {
+    mergeQueueEntry { id }
+  }
+}
+"#;
+
+pub(super) const MARK_PULL_REQUEST_READY_FOR_REVIEW_MUTATION: &str = r#"
+mutation HarborMarkPullRequestReadyForReview($input: MarkPullRequestReadyForReviewInput!) {
+  markPullRequestReadyForReview(input: $input) {
+    pullRequest { isDraft }
+  }
+}
+"#;
+
+pub(super) const CONVERT_PULL_REQUEST_TO_DRAFT_MUTATION: &str = r#"
+mutation HarborConvertPullRequestToDraft($input: ConvertPullRequestToDraftInput!) {
+  convertPullRequestToDraft(input: $input) {
+    pullRequest { isDraft }
+  }
+}
+"#;
+
 pub(super) const ADD_PULL_REQUEST_REVIEW_MUTATION: &str = r#"
 mutation HarborAddPullRequestReview($input: AddPullRequestReviewInput!) {
   addPullRequestReview(input: $input) {

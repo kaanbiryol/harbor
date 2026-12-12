@@ -76,6 +76,9 @@ fn queue_status_remains_available_without_adding_row_signals() {
     );
     assert_eq!(pull_request_row_signal(&pr), None);
 
+    pr.is_draft = true;
+    assert_eq!(pull_request_merge_queue_status(&pr), None);
+    pr.is_draft = false;
     pr.state = PullRequestState::Closed;
     assert_eq!(pull_request_merge_queue_status(&pr), None);
 }

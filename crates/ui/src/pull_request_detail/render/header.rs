@@ -2,19 +2,21 @@ use crate::gpui_component::{
     ActiveTheme, Disableable, Icon, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     clipboard::Clipboard,
-    menu::DropdownMenu,
+    menu::{DropdownMenu, PopupMenuItem},
     tooltip::Tooltip,
 };
 use std::time::Duration;
 
 use gpui::{
-    Anchor, ClipboardItem, Context, Div, IntoElement, SharedString, Stateful, Task, div, prelude::*,
+    Anchor, AnyElement, ClipboardItem, Context, Div, IntoElement, SharedString, Stateful, Task,
+    div, prelude::*, px,
 };
 use harbor_domain::short_commit_sha;
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestState,
     pull_request_signals::{
-        MergeActionPlan, MergeControl, merge_action_plan, review_action_blocker,
+        MergeActionPlan, MergeControl, PullRequestMergeQueueStatus, merge_action_plan,
+        review_action_blocker,
     },
 };
 
@@ -52,6 +54,7 @@ impl PullRequestDetailView {
                     .items_start()
                     .justify_between()
                     .gap_3()
+                    .when(pr.stack.is_some(), |row| row.flex_wrap())
                     .child(self.render_header_title(pr, cx))
                     .child(self.render_header_actions(pr, overview_loading, cx)),
             )
@@ -83,6 +86,7 @@ impl PullRequestDetailView {
         div()
             .flex_1()
             .min_w_0()
+            .when(pr.stack.is_some(), |title| title.min_w(px(140.)))
             .flex()
             .items_center()
             .gap_2()
@@ -221,9 +225,46 @@ impl PullRequestDetailView {
                 pull_request_action_running,
             )
         });
+        let merge_control = if pr.state == PullRequestState::Open && pr.is_draft {
+            let metadata_available = !pr.node_id.is_empty();
+            Button::new("mark-ready-for-review")
+                .label("Ready for review")
+                .small()
+                .primary()
+                .disabled(pull_request_action_running || !metadata_available)
+                .loading(
+                    self.action_runtime.pull_request_action_kind()
+                        == Some(PullRequestActionKind::SetDraft),
+                )
+                .tooltip(if metadata_available {
+                    "Mark this pull request as ready for review"
+                } else {
+                    "Waiting for pull request metadata from GitHub"
+                })
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.run_pull_request_action(
+                        PullRequestAction::SetDraft { is_draft: false },
+                        window,
+                        cx,
+                    );
+                }))
+                .into_any_element()
+        } else if let Some(plan) = &merge_plan {
+            self.render_merge_control(pr, plan, overview_loading, cx)
+        } else {
+            self.render_stack_merge_control(overview_loading, cx)
+        };
+        let queue_removal = self.merge_queue_removal_item_builder(cx);
+        let convert_to_draft = (pr.state == PullRequestState::Open && !pr.is_draft)
+            .then(|| self.selected_pull_request_detail_key())
+            .flatten();
+        let draft_action_disabled = pull_request_action_running || pr.node_id.is_empty();
+        let detail_view = cx.entity().downgrade();
         div()
             .debug_selector(|| "pull-request-header-actions".to_string())
             .flex_none()
+            .max_w_full()
+            .ml_auto()
             .flex()
             .flex_wrap()
             .items_center()
@@ -248,9 +289,7 @@ impl PullRequestDetailView {
                         );
                     })),
             )
-            .when_some(merge_plan.as_ref(), |actions, plan| {
-                actions.child(self.render_merge_control(pr, plan, overview_loading, cx))
-            })
+            .child(merge_control)
             .child(
                 Button::new("pull-request-more-actions")
                     .accessibility_label("More actions")
@@ -301,6 +340,35 @@ impl PullRequestDetailView {
                             }
                         }
 
+                        if let Some(build_item) = &queue_removal {
+                            menu = menu.separator().item(build_item());
+                        }
+
+                        if let Some(detail_key) = convert_to_draft.clone() {
+                            let view = detail_view.clone();
+                            menu = menu.separator().item(
+                                PopupMenuItem::new("Convert to draft")
+                                    .disabled(draft_action_disabled)
+                                    .on_click(move |_, window, cx| {
+                                        view.update_or_log(
+                                            cx,
+                                            "failed to convert pull request to draft",
+                                            |view, cx| {
+                                                if view.selected_pull_request_matches(&detail_key) {
+                                                    view.run_pull_request_action(
+                                                        PullRequestAction::SetDraft {
+                                                            is_draft: true,
+                                                        },
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }
+                                            },
+                                        );
+                                    }),
+                            );
+                        }
+
                         menu.separator()
                             .menu("Open on GitHub", Box::new(OpenPullRequestInBrowser))
                     }),
@@ -313,8 +381,11 @@ impl PullRequestDetailView {
         plan: &MergeActionPlan,
         overview_loading: bool,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
         if let MergeControl::QueueStatus(status) = plan.control {
+            if status == PullRequestMergeQueueStatus::Queued {
+                return self.render_queued_merge_control(status.description(), cx);
+            }
             return render_merge_status(
                 status.label(),
                 Octicon::Clock,
@@ -329,9 +400,6 @@ impl PullRequestDetailView {
             let status = match pr.state {
                 PullRequestState::Merged => Some(("Merged", Octicon::Check)),
                 PullRequestState::Closed => Some(("Closed", Octicon::X)),
-                PullRequestState::Open if pr.is_draft => {
-                    Some(("Draft", Octicon::GitPullRequestDraft))
-                }
                 PullRequestState::Open
                     if pr.merge_capabilities.queue_state == MergeQueueState::Unknown
                         && !plan.bypass_enabled =>
@@ -390,9 +458,62 @@ impl PullRequestDetailView {
             }))
             .into_any_element()
     }
+
+    pub(super) fn render_queued_merge_control(
+        &self,
+        tooltip: &'static str,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let label = PullRequestMergeQueueStatus::Queued.label();
+        let Some(build_item) = self.merge_queue_removal_item_builder(cx) else {
+            return render_merge_status(label, Octicon::Clock, tooltip.into()).into_any_element();
+        };
+
+        Button::new("pull-request-merge-queue")
+            .debug_selector(|| "pull-request-merge-status".to_string())
+            .label(label)
+            .icon(Octicon::Clock)
+            .dropdown_caret(true)
+            .small()
+            .outline()
+            .tooltip(tooltip)
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| menu.item(build_item()))
+            .into_any_element()
+    }
+
+    fn merge_queue_removal_item_builder(
+        &self,
+        cx: &Context<Self>,
+    ) -> Option<impl Fn() -> PopupMenuItem + use<>> {
+        self.merge_queue_removal_target()?;
+        let selected = self.selected_pull_request()?;
+        let detail_key = self.selected_pull_request_detail_key()?;
+        let label = if selected.stack.is_some() {
+            "Remove stack from queue"
+        } else {
+            "Remove from queue"
+        };
+        let disabled = self.action_runtime.pull_request_action_running()
+            || self.selected.detail.stack_load.is_loading();
+        let view = cx.entity().downgrade();
+
+        Some(move || {
+            let detail_key = detail_key.clone();
+            let view = view.clone();
+            PopupMenuItem::new(label)
+                .disabled(disabled)
+                .on_click(move |_, _, cx| {
+                    view.update_or_log(cx, "failed to remove from merge queue", |view, cx| {
+                        if view.selected_pull_request_matches(&detail_key) {
+                            view.remove_from_merge_queue(cx);
+                        }
+                    });
+                })
+        })
+    }
 }
 
-fn render_merge_status(
+pub(super) fn render_merge_status(
     label: &'static str,
     icon: Octicon,
     tooltip: SharedString,

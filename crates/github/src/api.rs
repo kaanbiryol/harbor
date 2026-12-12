@@ -240,6 +240,12 @@ pub trait GitHubPullRequestMutationApi: Send + Sync {
         pull_request_node_id: &str,
         head_sha: &str,
     ) -> Result<()>;
+    async fn dequeue_pull_request(&self, pull_request_node_id: &str) -> Result<()>;
+    async fn set_pull_request_draft(
+        &self,
+        pull_request_node_id: &str,
+        is_draft: bool,
+    ) -> Result<()>;
 }
 
 #[async_trait]

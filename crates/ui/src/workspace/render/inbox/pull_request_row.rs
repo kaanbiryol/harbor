@@ -3,10 +3,13 @@ use crate::gpui_component::{
     menu::{ContextMenuExt, PopupMenuItem},
     tooltip::Tooltip,
 };
-use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, Role, SharedString, div, prelude::*, px};
 use harbor_domain::{
     PullRequest, PullRequestState, ReviewDecision,
-    pull_request_signals::{PullRequestInboxGroup, PullRequestRowSignal, pull_request_row_signal},
+    pull_request_signals::{
+        PullRequestInboxGroup, PullRequestMergeQueueStatus, PullRequestRowSignal,
+        pull_request_merge_queue_status, pull_request_row_signal,
+    },
 };
 
 use crate::{
@@ -36,11 +39,6 @@ fn render_row_signal(signal: PullRequestRowSignal) -> impl IntoElement {
 
 fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
     match pr.state {
-        PullRequestState::Open
-            if !pr.is_draft && pr.review_decision == Some(ReviewDecision::Approved) =>
-        {
-            Some(("Approved", Tone::Success))
-        }
         PullRequestState::Open => None,
         PullRequestState::Closed => Some(("Closed", Tone::Neutral)),
         PullRequestState::Merged => Some(("Merged", Tone::Success)),
@@ -134,9 +132,17 @@ pub(super) fn render_pull_request_row(
     cx: &mut Context<AppView>,
 ) -> AnyElement {
     let signal = pull_request_row_signal(pr);
+    let queued_status = PullRequestMergeQueueStatus::Queued;
+    let queued = pull_request_merge_queue_status(pr) == Some(queued_status);
     let is_draft = pr.is_draft;
     let is_open_draft = pr.state == PullRequestState::Open && is_draft;
-    let state_icon = if is_open_draft {
+    let approved = pr.state == PullRequestState::Open
+        && !is_draft
+        && !queued
+        && pr.review_decision == Some(ReviewDecision::Approved);
+    let state_icon = if queued {
+        Octicon::Clock
+    } else if is_open_draft {
         Octicon::GitPullRequestDraft
     } else {
         Octicon::GitPullRequest
@@ -189,14 +195,23 @@ pub(super) fn render_pull_request_row(
                 .id("pr-state")
                 .flex_none()
                 .flex()
-                .when(is_open_draft, |element| {
+                .when(queued, |element| {
+                    element
+                        .debug_selector(|| format!("pr-queued-{}", pr.number))
+                        .role(Role::Image)
+                        .aria_label(queued_status.label())
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(queued_status.label()).build(window, cx)
+                        })
+                })
+                .when(is_open_draft && !queued, |element| {
                     element.tooltip(|window, cx| Tooltip::new("Draft").build(window, cx))
                 })
-                .child(
-                    Icon::new(state_icon)
-                        .xsmall()
-                        .text_color(pull_request_state_color(pr)),
-                ),
+                .child(Icon::new(state_icon).xsmall().text_color(if queued {
+                    color::warning()
+                } else {
+                    pull_request_state_color(pr)
+                })),
         )
         .when_some(pr.stack.as_ref(), |element, membership| {
             let position = format!("{}/{}", membership.position, membership.size);
@@ -239,6 +254,14 @@ pub(super) fn render_pull_request_row(
                     .text_color(tone_colors(tone).text)
                     .child(label),
             )
+        })
+        .when(approved, |element| {
+            element.child(render_status_indicator(
+                "pr-approved",
+                Octicon::CheckCircle,
+                Tone::Success,
+                "Approved",
+            ))
         })
         .when_some(signal, |element, signal| {
             element.child(render_row_signal(signal))
@@ -337,22 +360,9 @@ mod tests {
 
     #[test]
     fn open_pull_request_rows_do_not_show_state_pill() {
-        assert_eq!(
-            pull_request_status_pill(&pull_request_with(PullRequestState::Open)),
-            None
-        );
-    }
-
-    #[test]
-    fn open_pull_request_rows_show_approval_only_when_ready_for_review() {
         let mut pull_request = pull_request_with(PullRequestState::Open);
+        assert_eq!(pull_request_status_pill(&pull_request), None);
         pull_request.review_decision = Some(ReviewDecision::Approved);
-        assert_eq!(
-            pull_request_status_pill(&pull_request),
-            Some(("Approved", Tone::Success))
-        );
-
-        pull_request.is_draft = true;
         assert_eq!(pull_request_status_pill(&pull_request), None);
     }
 
