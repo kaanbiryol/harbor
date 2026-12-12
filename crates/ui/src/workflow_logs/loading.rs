@@ -115,12 +115,14 @@ impl WorkflowLogView {
             let message = "No workflow run is available for the selected PR head";
             self.state.apply_log_failure(message);
             self.status = message.to_string();
+            self.publish(cx);
             cx.notify();
             return;
         };
 
         if self.state.is_loading() {
             self.status = format!("Already loading logs for {}", run.label());
+            self.publish(cx);
             cx.notify();
             return;
         }
@@ -141,7 +143,7 @@ impl WorkflowLogView {
         }
         self.state.start_loading();
         self.status = format!("Loading logs for {}", run.label());
-
+        self.publish(cx);
         cx.notify();
         let run_id = run.id;
         let run_label = run.label().to_string();
@@ -346,7 +348,10 @@ impl WorkflowLogView {
                     Ok(Ok(None)) => return,
                     error => {
                         this.update(cx, |view, cx| {
-                            view.status = format!("Could not choose a log export path: {error:?}");
+                            view.publish_error(
+                                format!("Could not choose a log export path: {error:?}"),
+                                cx,
+                            );
                             cx.notify();
                         })
                         .unwrap_or_else(

@@ -11,7 +11,9 @@ use crate::{
     test_fixtures::{
         check_run, patched_diff_file, pull_request, review_thread, test_time, workflow_run,
     },
-    test_support::{FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view},
+    test_support::{
+        DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
+    },
 };
 
 #[gpui::test]
@@ -279,6 +281,33 @@ async fn rerun_of_the_selected_run_keeps_it_selected(cx: &mut TestAppContext) {
             );
         });
     });
+}
+
+#[gpui::test]
+async fn log_load_in_flight_shows_in_the_status_bar(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_workflow_jobs(Ok(Vec::new()));
+    let _logs = api.pending_workflow_logs();
+    let (view_entity, cx) = open_detail_view(cx, api.clone());
+    let reports = DetailReports::record(&view_entity, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail
+            .selected
+            .detail
+            .replace_workflow_runs(vec![workflow_run()]);
+        detail.selected.detail.workflows_load.succeed();
+        detail.selected.detail.apply_details_success();
+        detail.selected.detail.files_load.succeed();
+        detail.select_panel_tab(PanelTab::Logs, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(
+        reports.status().starts_with("Loading logs for"),
+        "status was {:?}",
+        reports.status()
+    );
 }
 
 #[gpui::test]
