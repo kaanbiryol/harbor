@@ -267,27 +267,28 @@ impl PullRequestDetailView {
 impl PullRequestDetailView {
     /// Submits the viewer's pending review. `body` is text typed for this action, such as in
     /// the approve dialog; without it the pending review's summary field is the body.
+    /// Returns whether the submission started; a refused one says why.
     pub(in crate::pull_request_detail) fn submit_pending_pull_request_review(
         &mut self,
         event: SubmitPullRequestReviewEvent,
         body: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         if self.review_state.is_submitting_pending_review()
             || self.action_runtime.pull_request_action_running()
         {
             self.set_status("A pull request action is already running".to_string(), cx);
-            return;
+            return false;
         }
 
         let Some(pending_review) = self.selected.reviews.pending_review_cloned() else {
             self.reject_pending_review("No pending review to submit", cx);
-            return;
+            return false;
         };
         let Some(pr) = self.selected_pull_request().cloned() else {
             self.reject_pending_review("Select a pull request before submitting a review", cx);
-            return;
+            return false;
         };
 
         // Text passed in came from the review dialog, which reopens with it on failure.
@@ -305,7 +306,7 @@ impl PullRequestDetailView {
             && body.trim().is_empty()
         {
             self.reject_pending_review("Add a review summary or at least one pending comment", cx);
-            return;
+            return false;
         }
         let open = pr.reference();
         if dialog_text.is_none()
@@ -326,7 +327,7 @@ impl PullRequestDetailView {
                 ),
                 cx,
             );
-            return;
+            return false;
         }
 
         let body = match event {
@@ -422,5 +423,6 @@ impl PullRequestDetailView {
             cx,
         )
         .detach();
+        true
     }
 }

@@ -291,13 +291,6 @@ impl ReviewActionCommentTarget {
             Self::RequestChanges => false,
         }
     }
-
-    pub(crate) fn empty_body_status(self) -> &'static str {
-        match self {
-            Self::Approve => "Add a comment before approving with comment",
-            Self::RequestChanges => "Describe the requested changes before submitting",
-        }
-    }
 }
 
 pub(crate) struct ReviewActionCommentDialogState {

@@ -106,31 +106,30 @@ impl PullRequestDetailView {
         }
     }
 
+    /// Returns whether the action started; a refused one says why.
     pub(in crate::pull_request_detail) fn run_pull_request_action(
         &mut self,
         action: PullRequestAction,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         if self.selected.reviews.has_pending_review() {
             match action {
                 PullRequestAction::Approve { body } => {
-                    self.submit_pending_pull_request_review(
+                    return self.submit_pending_pull_request_review(
                         SubmitPullRequestReviewEvent::Approve,
                         body,
                         window,
                         cx,
                     );
-                    return;
                 }
                 PullRequestAction::RequestChanges { body } => {
-                    self.submit_pending_pull_request_review(
+                    return self.submit_pending_pull_request_review(
                         SubmitPullRequestReviewEvent::RequestChanges,
                         body,
                         window,
                         cx,
                     );
-                    return;
                 }
                 PullRequestAction::Comment { .. } => {}
                 PullRequestAction::Merge { .. } | PullRequestAction::MergeWhenReady => {}
@@ -139,20 +138,20 @@ impl PullRequestDetailView {
 
         if self.action_runtime.pull_request_action_running() {
             self.set_status("A pull request action is already running".to_string(), cx);
-            return;
+            return false;
         }
 
         let request = match self.pull_request_action_request(action) {
             Ok(request) => request,
             Err(message) => {
                 self.report_error(message, cx);
-                return;
+                return false;
             }
         };
 
         // `pull_request_action_request` already required a selected pull request.
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
-            return;
+            return false;
         };
         self.action_runtime
             .start_pull_request_action(request.kind());
@@ -252,6 +251,7 @@ impl PullRequestDetailView {
             cx,
         )
         .detach();
+        true
     }
 
     /// Puts text that failed to post back where it was typed, while its pull request is open
@@ -432,12 +432,6 @@ impl PullRequestDetailView {
             );
             return;
         }
-        // The action would be refused, so keep the dialog and its text for a retry.
-        if self.action_runtime.pull_request_action_running() {
-            self.set_status("A pull request action is already running".to_string(), cx);
-            return;
-        }
-
         let body = self
             .review_action_comment
             .input
@@ -446,7 +440,10 @@ impl PullRequestDetailView {
             .trim()
             .to_string();
         if target.requires_body() && body.is_empty() {
-            self.set_status(target.empty_body_status().to_string(), cx);
+            self.set_status(
+                "Add a comment before approving with comment".to_string(),
+                cx,
+            );
             return;
         }
 
@@ -456,12 +453,14 @@ impl PullRequestDetailView {
             ReviewActionCommentTarget::RequestChanges => PullRequestAction::RequestChanges { body },
         };
 
-        self.review_action_comment.target = None;
-        self.review_action_comment.input.update(cx, |input, cx| {
-            input.set_value("", window, cx);
-        });
-        window.close_dialog(cx);
-        self.run_pull_request_action(action, window, cx);
+        // A refused action keeps the dialog and its text for a retry.
+        if self.run_pull_request_action(action, window, cx) {
+            self.review_action_comment.target = None;
+            self.review_action_comment.input.update(cx, |input, cx| {
+                input.set_value("", window, cx);
+            });
+            window.close_dialog(cx);
+        }
     }
 
     pub(in crate::pull_request_detail) fn submit_overview_comment(
@@ -477,11 +476,6 @@ impl PullRequestDetailView {
             .to_string();
         if body.is_empty() {
             self.set_status("Enter a comment before posting".to_string(), cx);
-            return;
-        }
-        // The action would be refused, so keep the text for a retry.
-        if self.action_runtime.pull_request_action_running() {
-            self.set_status("A pull request action is already running".to_string(), cx);
             return;
         }
         if let Some(open) = self.selected_pull_request().map(PullRequest::reference)
@@ -500,8 +494,10 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.clear_overview_comment_input(window, cx);
-        self.run_pull_request_action(PullRequestAction::Comment { body }, window, cx);
+        // A refused comment keeps its text for a retry.
+        if self.run_pull_request_action(PullRequestAction::Comment { body }, window, cx) {
+            self.clear_overview_comment_input(window, cx);
+        }
     }
 
     pub(crate) fn merge_pr(

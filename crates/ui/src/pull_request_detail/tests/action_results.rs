@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use crate::gpui_component::input::InputEvent;
 use gpui::TestAppContext;
-use harbor_domain::{MergeQueueState, PullRequestComment, PullRequestMergeCapabilities};
+use harbor_domain::{
+    MergeQueueState, PullRequestComment, PullRequestMergeCapabilities, PullRequestState,
+};
 
 use crate::{
     actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
@@ -533,6 +535,43 @@ async fn failed_approval_reopens_its_dialog_with_its_text(cx: &mut TestAppContex
         assert_eq!(
             detail.review_action_comment.input.read(cx).value().as_ref(),
             "Looks good"
+        );
+    });
+}
+
+#[gpui::test]
+async fn refused_change_request_keeps_its_dialog_and_text(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.open_review_action_comment_dialog(
+            ReviewActionCommentTarget::RequestChanges,
+            window,
+            cx,
+        );
+        detail
+            .review_action_comment
+            .input
+            .update(cx, |input, cx| input.set_value("Add a test", window, cx));
+        // Merged by someone else while the dialog was open.
+        let mut merged = pull_request();
+        merged.state = PullRequestState::Merged;
+        detail.set_pull_request(Some(merged));
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+    view.read_with(cx, |detail, cx| {
+        assert_eq!(
+            detail.review_action_comment.target,
+            Some(ReviewActionCommentTarget::RequestChanges)
+        );
+        assert_eq!(
+            detail.review_action_comment.input.read(cx).value().as_ref(),
+            "Add a test"
         );
     });
 }
