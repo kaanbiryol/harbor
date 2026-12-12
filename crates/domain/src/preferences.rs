@@ -64,8 +64,7 @@ impl AppPreferences {
         }
         for (repository, layout) in inbox_layouts {
             if base.inbox_layouts.get(repository) != Some(layout) {
-                self.inbox_layouts
-                    .insert(repository.clone(), layout.clone());
+                self.inbox_layouts.insert(repository.clone(), *layout);
             }
         }
         self
