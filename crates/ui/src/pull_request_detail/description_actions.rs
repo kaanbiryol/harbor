@@ -182,7 +182,8 @@ impl PullRequestDetailView {
             PullRequestPatch::Body(body),
             cx,
         );
-        self.overview_state.invalidate_description(detail_key);
+        self.overview_state
+            .invalidate_description(detail_key.pull_request());
     }
 
     /// Saves `body` as the selected pull request's description, unless the description on GitHub

@@ -69,13 +69,13 @@ impl PullRequestDetailView {
             return;
         };
         let description_changed = detail.body != selected.body;
-        let detail_key = PullRequestDetailCacheKey::for_pull_request(selected);
+        let pull_request = selected.reference();
 
         detail.keep_row_fields_from(selected);
 
         self.update_selected_pull_request(PullRequestPatch::Replace(Box::new(detail.clone())), cx);
         if description_changed {
-            self.overview_state.invalidate_description(&detail_key);
+            self.overview_state.invalidate_description(&pull_request);
         }
     }
 

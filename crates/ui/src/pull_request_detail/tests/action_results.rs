@@ -56,6 +56,50 @@ async fn late_description_save_leaves_another_pull_requests_editor_alone(cx: &mu
 }
 
 #[gpui::test]
+async fn description_saved_across_a_new_head_is_rendered_again(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_pull_request_detail(Ok(pull_request()));
+    api.push_update_pull_request_body(Ok(()));
+    let (view, cx) = open_detail_view(cx, api);
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.set_pull_request(Some(pull_request()));
+        detail.start_pull_request_description_edit(window, cx);
+        detail
+            .pull_request_editor
+            .description_input
+            .update(cx, |input, cx| {
+                input.set_value("New description", window, cx)
+            });
+        detail.save_pull_request_description(window, cx);
+
+        // A new head arrives during the save, and its overview renders the old description.
+        let mut pushed = pull_request();
+        pushed.head_sha = "new-head".to_string();
+        let key = PullRequestDetailCacheKey::for_pull_request(&pushed);
+        detail.set_pull_request(Some(pushed));
+        detail
+            .overview_state
+            .prepare_pull_request(key.clone(), false);
+        detail.prepare_pull_request_description(key, cx);
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail
+                .selected_pull_request()
+                .and_then(|pull_request| pull_request.body.as_deref()),
+            Some("New description")
+        );
+        assert!(
+            !detail.overview_state.description_ready(),
+            "the old description should be rendered again from the saved one"
+        );
+    });
+}
+
+#[gpui::test]
 async fn pull_request_description_edit_preserves_failed_draft(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     let mut on_github = pull_request();

@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use harbor_domain::ReviewThreadState;
+use harbor_domain::{PullRequestRef, ReviewThreadState};
 
 use crate::gpui_component::text::TextViewState;
 use gpui::{Entity, ListState, Subscription};
@@ -304,21 +304,26 @@ impl OverviewUiState {
         Some(complete)
     }
 
-    pub(crate) fn invalidate_description(&mut self, key: &PullRequestDetailCacheKey) {
-        let content = if self.pull_request_key.as_ref() == Some(key) {
-            Some(&mut self.content)
-        } else {
-            self.cached_content.get_mut(key)
-        };
-        let Some(content) = content else {
-            return;
-        };
-
-        content.description_ready = false;
-        content.description_preparing = false;
-        content.description_generation = content.description_generation.wrapping_add(1);
-        content.description_pending_blocks.clear();
-        content.description_markdown_subscriptions.clear();
+    /// Drops `pull_request`'s rendered description at every head, since the description
+    /// belongs to the pull request: a save that finishes after a new head still applies.
+    pub(crate) fn invalidate_description(&mut self, pull_request: &PullRequestRef) {
+        let current = self
+            .pull_request_key
+            .as_ref()
+            .filter(|key| key.pull_request() == pull_request)
+            .map(|_| &mut self.content);
+        let cached = self
+            .cached_content
+            .iter_mut()
+            .filter(|(key, _)| key.pull_request() == pull_request)
+            .map(|(_, content)| content);
+        for content in current.into_iter().chain(cached) {
+            content.description_ready = false;
+            content.description_preparing = false;
+            content.description_generation = content.description_generation.wrapping_add(1);
+            content.description_pending_blocks.clear();
+            content.description_markdown_subscriptions.clear();
+        }
     }
 
     pub(crate) fn mark_ready(&mut self) {
@@ -462,7 +467,7 @@ mod tests {
         let first_generation = state
             .start_description_preparation()
             .expect("first preparation should start");
-        state.invalidate_description(&key);
+        state.invalidate_description(key.pull_request());
         let second_generation = state
             .start_description_preparation()
             .expect("replacement preparation should start");
