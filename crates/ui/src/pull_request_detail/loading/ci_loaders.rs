@@ -4,12 +4,8 @@ use harbor_sync::{
     SyncTarget, refresh_pull_request_check_runs, refresh_pull_request_workflow_runs,
 };
 
-use crate::{
-    actions::PanelTab,
-    pull_request_detail::{
-        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
-        SelectedPullRequestTaskKind,
-    },
+use crate::pull_request_detail::{
+    PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch, SelectedPullRequestTaskKind,
 };
 
 impl PullRequestDetailView {
@@ -131,31 +127,13 @@ impl PullRequestDetailView {
                             format!("Loaded {count} workflow runs for PR #{number}"),
                             cx,
                         );
-
-                        if view.active_tab == PanelTab::Logs
-                            && (!view.selected.detail.workflow_runs().is_empty()
-                                || view.workflow_log_panel.pending_check.is_some())
-                        {
-                            if view.workflow_log_panel.pending_check.is_none() {
-                                view.refresh_selected_workflow_logs(cx);
-                            }
-                            view.load_workflow_log_navigation(cx);
-                        }
+                        view.on_workflow_runs_loaded(cx);
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestWorkflows, cx);
                         // Runs already shown stay next to the error.
                         view.selected.detail.workflows_load.fail(error.to_string());
-                        if view.active_tab == PanelTab::Logs
-                            && view.workflow_log_panel.pending_check.take().is_some()
-                            && let Some(logs) = view.ensure_workflow_log_view(cx)
-                        {
-                            logs.update(cx, |logs, cx| {
-                                logs.state.clear_content();
-                                logs.state.apply_log_failure(error.to_string());
-                                cx.notify();
-                            });
-                        }
+                        view.on_workflow_runs_failed(error.to_string(), cx);
                         view.set_status(
                             format!("Failed to load workflow runs for PR #{number}"),
                             cx,

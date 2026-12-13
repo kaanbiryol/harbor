@@ -1,14 +1,35 @@
-mod panel;
-
-pub(crate) use panel::WorkflowLogPanelState;
-
-use gpui::{AppContext, Context, Entity};
+use gpui::{AppContext, Context, Entity, Subscription};
 
 use super::PullRequestDetailView;
 use crate::{
     actions::PanelTab,
+    gpui_component::input::InputState,
     workflow_logs::{WorkflowLogUpdate, WorkflowLogView},
 };
+
+pub(crate) struct WorkflowLogPanelState {
+    pub(crate) pending_check: Option<(u64, String)>,
+    pub(crate) view: Option<Entity<WorkflowLogView>>,
+    pub(crate) search_input: Entity<InputState>,
+    pub(crate) subscription: Option<Subscription>,
+}
+
+impl WorkflowLogPanelState {
+    pub(crate) fn new(search_input: Entity<InputState>) -> Self {
+        Self {
+            pending_check: None,
+            view: None,
+            search_input,
+            subscription: None,
+        }
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.pending_check = None;
+        self.view = None;
+        self.subscription = None;
+    }
+}
 
 impl PullRequestDetailView {
     pub(crate) fn ensure_workflow_log_view(
@@ -74,6 +95,40 @@ impl PullRequestDetailView {
     pub(crate) fn refresh_selected_workflow_logs(&mut self, cx: &mut Context<Self>) {
         if let Some(logs) = self.ensure_workflow_log_view(cx) {
             logs.update(cx, |logs, cx| logs.refresh_selected_workflow_logs(cx));
+        }
+    }
+
+    pub(in crate::pull_request_detail) fn on_workflow_runs_loaded(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_tab != PanelTab::Logs
+            || (self.selected.detail.workflow_runs().is_empty()
+                && self.workflow_log_panel.pending_check.is_none())
+        {
+            return;
+        }
+        if self.workflow_log_panel.pending_check.is_none() {
+            self.refresh_selected_workflow_logs(cx);
+        }
+        self.load_workflow_log_navigation(cx);
+    }
+
+    /// A check's logs wait on the run list, so a failed list load fails them too.
+    pub(in crate::pull_request_detail) fn on_workflow_runs_failed(
+        &mut self,
+        error: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_tab == PanelTab::Logs
+            && self.workflow_log_panel.pending_check.take().is_some()
+            && let Some(logs) = self.ensure_workflow_log_view(cx)
+        {
+            logs.update(cx, |logs, cx| {
+                logs.state.clear_content();
+                logs.state.apply_log_failure(error);
+                cx.notify();
+            });
         }
     }
 
