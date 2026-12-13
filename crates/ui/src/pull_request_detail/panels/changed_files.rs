@@ -1,4 +1,4 @@
-use crate::gpui_component::{Icon, Sizable, StyledExt, spinner::Spinner};
+use crate::gpui_component::{Icon, Sizable, StyledExt, scroll::Scrollbar, spinner::Spinner};
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, uniform_list};
 
 mod filters;
@@ -88,7 +88,7 @@ impl PullRequestDetailView {
     ) -> impl IntoElement {
         let row_count = tree_rows.len();
 
-        uniform_list(
+        let list = uniform_list(
             "changed-files-list",
             row_count,
             cx.processor(move |view, range: std::ops::Range<usize>, _window, cx| {
@@ -125,9 +125,15 @@ impl PullRequestDetailView {
             }),
         )
         .track_scroll(&self.file_list_scroll)
-        .flex_1()
-        .min_h_0()
-        .w_full()
+        .size_full();
+
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(list)
+            .child(Scrollbar::vertical(&self.file_list_scroll))
     }
 
     pub(super) fn render_changed_files_header(&self, cx: &mut Context<Self>) -> impl IntoElement {

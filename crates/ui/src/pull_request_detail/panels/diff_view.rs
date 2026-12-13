@@ -237,7 +237,11 @@ pub(crate) fn render_diff_panel(
                                         )),
                                 )
                             }
-                        }),
+                        })
+                        // Painted after the sticky header so the thumb stays visible over it.
+                        // The list is as wide as its longest line, so the track follows the
+                        // visible viewport rather than the list bounds.
+                        .child(Scrollbar::vertical(&input.list_state).viewport_from_layout()),
                 ),
         )
         .into_any_element()
