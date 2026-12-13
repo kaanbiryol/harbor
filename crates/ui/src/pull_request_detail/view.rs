@@ -773,3 +773,60 @@ impl SessionEntity for PullRequestDetailView {
         self.context.auth_generation
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use harbor_domain::MergeQueueState;
+
+    use super::PullRequestPatch;
+    use crate::test_fixtures::pull_request;
+
+    #[test]
+    fn dequeue_applies_only_to_the_queued_head() {
+        let mut queued = pull_request();
+        queued.merge_capabilities.queue_state = MergeQueueState::Queued;
+        let patch = PullRequestPatch::Dequeued {
+            head_sha: queued.head_sha.clone(),
+        };
+
+        let mut same_head = queued.clone();
+        patch.apply(&mut same_head);
+        assert_eq!(
+            same_head.merge_capabilities.queue_state,
+            MergeQueueState::Enabled
+        );
+
+        let mut new_head = queued;
+        new_head.head_sha = "new-head".to_string();
+        patch.apply(&mut new_head);
+        assert_eq!(
+            new_head.merge_capabilities.queue_state,
+            MergeQueueState::Queued
+        );
+
+        let mut queue_disabled = pull_request();
+        queue_disabled.merge_capabilities.queue_state = MergeQueueState::Disabled;
+        patch.apply(&mut queue_disabled);
+        assert_eq!(
+            queue_disabled.merge_capabilities.queue_state,
+            MergeQueueState::Disabled
+        );
+    }
+
+    #[test]
+    fn auto_merge_is_enabled_only_on_the_head_it_was_set_for() {
+        let opened = pull_request();
+        let patch = PullRequestPatch::AutoMergeEnabled {
+            head_sha: opened.head_sha.clone(),
+        };
+
+        let mut same_head = opened.clone();
+        patch.apply(&mut same_head);
+        assert!(same_head.merge_capabilities.auto_merge_enabled);
+
+        let mut new_head = opened;
+        new_head.head_sha = "new-head".to_string();
+        patch.apply(&mut new_head);
+        assert!(!new_head.merge_capabilities.auto_merge_enabled);
+    }
+}
