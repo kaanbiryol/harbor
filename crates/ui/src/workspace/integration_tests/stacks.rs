@@ -9,7 +9,8 @@ use harbor_github::{OpenPullRequestSections, PullRequestPage};
 
 use super::{github_error, init_workspace_service_test, init_workspace_with_inbox};
 use crate::{
-    actions::{PanelTab, PullRequestAction, SelectStackDown, SelectStackUp},
+    actions::{PanelTab, SelectStackDown, SelectStackUp},
+    pull_request_detail::PullRequestAction,
     test_fixtures::pull_request,
     workspace::{
         AppView,

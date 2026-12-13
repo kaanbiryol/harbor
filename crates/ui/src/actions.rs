@@ -3,7 +3,6 @@ use gpui::{
 };
 
 use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-use harbor_domain::MergeMethod;
 
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
@@ -292,65 +291,3 @@ impl PanelTab {
         }
     }
 }
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum WorkflowAction {
-    DispatchBuild,
-    RerunFailedJobs,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PullRequestActionKind {
-    Comment,
-    Review,
-    Merge,
-    SetDraft,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) enum PullRequestAction {
-    Comment {
-        body: String,
-    },
-    Approve {
-        body: Option<String>,
-    },
-    RequestChanges {
-        body: Option<String>,
-    },
-    Merge {
-        method: MergeMethod,
-        bypass_requirements: bool,
-    },
-    MergeWhenReady,
-    SetDraft {
-        is_draft: bool,
-    },
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PullRequestMetadataField {
-    Reviewer,
-    Assignee,
-    Label,
-}
-
-impl PullRequestMetadataField {
-    pub(crate) fn input_placeholder(self) -> &'static str {
-        match self {
-            Self::Reviewer => "Search reviewers",
-            Self::Assignee => "Search assignees",
-            Self::Label => "Search labels",
-        }
-    }
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Reviewer => "reviewer",
-            Self::Assignee => "assignee",
-            Self::Label => "label",
-        }
-    }
-}
-
-pub(crate) const DEFAULT_REQUEST_CHANGES_BODY: &str = "Changes requested from Harbor.";

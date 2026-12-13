@@ -2,8 +2,8 @@ use gpui::Context;
 use harbor_domain::{RepoId, dispatchable_workflow_run, failed_or_first_workflow_run};
 
 use crate::{
-    actions::{PanelTab, WorkflowAction},
-    pull_request_detail::PullRequestDetailView,
+    actions::PanelTab,
+    pull_request_detail::{PullRequestDetailView, WorkflowAction},
 };
 
 impl PullRequestDetailView {

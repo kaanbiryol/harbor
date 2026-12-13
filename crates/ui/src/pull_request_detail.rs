@@ -20,6 +20,10 @@ mod workflow_logs;
 
 pub(crate) use cache::PullRequestDetailCacheKey;
 pub(crate) use changed_files::ChangedFilesUiState;
+pub(crate) use commands::{
+    DEFAULT_REQUEST_CHANGES_BODY, PullRequestAction, PullRequestActionKind,
+    PullRequestMetadataField, WorkflowAction,
+};
 pub(crate) use harbor_domain::changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
     ChangedFileTypeFilter, changed_file_type_filters,

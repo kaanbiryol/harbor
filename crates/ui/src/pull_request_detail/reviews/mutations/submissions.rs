@@ -2,12 +2,10 @@ use gpui::{Context, Window};
 use harbor_domain::{PullRequest, SubmitPullRequestReviewEvent};
 use harbor_github::GitHubError;
 
-use crate::{
-    actions::DEFAULT_REQUEST_CHANGES_BODY,
-    pull_request_detail::{
-        PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
-        ReviewActionCommentTarget, ReviewCommentSubmission, ReviewComposer, ReviewLineSelection,
-    },
+use crate::pull_request_detail::{
+    DEFAULT_REQUEST_CHANGES_BODY, PendingReviewSession, PullRequestDetailCacheKey,
+    PullRequestDetailView, ReviewActionCommentTarget, ReviewCommentSubmission, ReviewComposer,
+    ReviewLineSelection,
 };
 
 /// A validated review comment, ready to show optimistically and send.
@@ -343,7 +341,7 @@ impl PullRequestDetailView {
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         self.review_state.start_pending_review_submission();
         self.action_runtime
-            .start_pull_request_action(crate::actions::PullRequestActionKind::Review);
+            .start_pull_request_action(crate::pull_request_detail::PullRequestActionKind::Review);
         self.set_status(
             format!("Submitting pending review on PR #{}", pr.number),
             cx,

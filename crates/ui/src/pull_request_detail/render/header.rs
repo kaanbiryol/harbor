@@ -23,14 +23,17 @@ use harbor_domain::{
 use crate::{
     actions::{
         MergePullRequestWithMergeCommit, OpenApproveCommentDialog, OpenPullRequestInBrowser,
-        OpenRequestChangesCommentDialog, PanelTab, PullRequestAction, PullRequestActionKind,
-        RebasePullRequest, ToggleMergeRequirementsBypass,
+        OpenRequestChangesCommentDialog, PanelTab, RebasePullRequest,
+        ToggleMergeRequirementsBypass,
     },
     async_updates::{SessionUpdateExt, log_entity_update_error},
     icons::Octicon,
     palette::render_key_hint,
     people::{link_to_profile, render_avatar},
-    pull_request_detail::{PullRequestDetailView, panels::merge_blocker_summary},
+    pull_request_detail::{
+        PullRequestAction, PullRequestActionKind, PullRequestDetailView,
+        panels::merge_blocker_summary,
+    },
     visual::{color, layout},
 };
 

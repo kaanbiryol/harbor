@@ -159,7 +159,7 @@ impl PullRequestDetailView {
         let input = self.overview_comment_input.clone();
         let input_empty = input.read(cx).value().trim().is_empty();
         let action_running = self.action_runtime.pull_request_action_kind()
-            == Some(crate::actions::PullRequestActionKind::Comment);
+            == Some(crate::pull_request_detail::PullRequestActionKind::Comment);
         let commenter = self.context.login.as_deref().unwrap_or(pr.author.as_str());
 
         // The avatar lines up with the one-line box and stays there as the box grows.

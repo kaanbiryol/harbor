@@ -7,12 +7,9 @@ use harbor_domain::{
     StackMergeOutcome,
 };
 
-use crate::{
-    actions::PullRequestActionKind,
-    pull_request_detail::{
-        PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
-        SelectedPullRequestTaskKind,
-    },
+use crate::pull_request_detail::{
+    PullRequestActionKind, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
+    SelectedPullRequestTaskKind,
 };
 
 /// A stack and its popover, carried from one member of the stack to the next.

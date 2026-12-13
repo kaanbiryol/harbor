@@ -2,9 +2,8 @@ use crate::gpui_component::input::{InputEvent, InputState};
 use gpui::{Context, Entity, Window};
 use harbor_domain::{PullRequestMetadataOptions, PullRequestRef, RepoId};
 
-use crate::{
-    actions::PullRequestMetadataField,
-    pull_request_detail::{PullRequestDetailView, PullRequestPatch},
+use crate::pull_request_detail::{
+    PullRequestDetailView, PullRequestMetadataField, PullRequestPatch,
 };
 
 #[derive(Default)]
@@ -315,7 +314,7 @@ impl PullRequestMetadataRequest {
 #[cfg(test)]
 mod tests {
     use super::normalize_metadata_value;
-    use crate::actions::PullRequestMetadataField;
+    use crate::pull_request_detail::PullRequestMetadataField;
 
     #[test]
     fn normalizes_metadata_input_values() {

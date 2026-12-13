@@ -12,10 +12,9 @@ use crate::people::render_initial_avatar;
 use crate::widgets::parse_label_color;
 use crate::widgets::render_inline_error;
 use crate::{
-    actions::PullRequestMetadataField,
     dropdown::dropdown_menu_surface,
     icons::Octicon,
-    pull_request_detail::PullRequestDetailView,
+    pull_request_detail::{PullRequestDetailView, PullRequestMetadataField},
     visual::{Tone, color, layout, tone_colors},
 };
 use gpui::{Anchor, AnyElement, Context, Div, Entity, IntoElement, div, prelude::*, px};

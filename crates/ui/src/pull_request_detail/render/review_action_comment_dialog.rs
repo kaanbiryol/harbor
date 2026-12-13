@@ -45,7 +45,7 @@ impl PullRequestDetailView {
             let input = state.review_action_comment.input.clone();
             let body_empty = input.read(cx).value().trim().is_empty();
             let action_running = state.action_runtime.pull_request_action_kind()
-                == Some(crate::actions::PullRequestActionKind::Review);
+                == Some(crate::pull_request_detail::PullRequestActionKind::Review);
             let submit_disabled = state.action_runtime.pull_request_action_running()
                 || (target.requires_body() && body_empty);
 

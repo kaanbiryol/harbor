@@ -7,8 +7,10 @@ use harbor_domain::{
 };
 
 use crate::{
-    actions::{PullRequestAction, PullRequestActionKind, PullRequestMetadataField, WorkflowAction},
-    pull_request_detail::{PullRequestDetailCacheKey, ReviewActionCommentTarget},
+    pull_request_detail::{
+        PullRequestAction, PullRequestActionKind, PullRequestDetailCacheKey,
+        PullRequestMetadataField, ReviewActionCommentTarget, WorkflowAction,
+    },
     test_fixtures::{pull_request, pull_request_numbered, workflow_run},
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,

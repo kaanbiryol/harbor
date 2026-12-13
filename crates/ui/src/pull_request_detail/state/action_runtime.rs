@@ -1,4 +1,4 @@
-use crate::actions::{PullRequestActionKind, WorkflowAction};
+use crate::pull_request_detail::{PullRequestActionKind, WorkflowAction};
 
 /// The actions in flight for the open pull request. A failure is reported once through
 /// `report_error`, so nothing here outlives the request.

@@ -14,8 +14,8 @@ use harbor_storage::AccountCache;
 use harbor_sync::SyncTarget;
 
 use crate::{
-    actions::{PanelTab, PullRequestMetadataField},
-    pull_request_detail::panels::DiffListItem,
+    actions::PanelTab,
+    pull_request_detail::{PullRequestMetadataField, panels::DiffListItem},
 };
 
 use super::{

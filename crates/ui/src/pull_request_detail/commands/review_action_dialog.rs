@@ -1,11 +1,11 @@
 use gpui::{Context, Window};
 
 use crate::{
-    actions::{OpenApproveCommentDialog, OpenRequestChangesCommentDialog, PullRequestAction},
+    actions::{OpenApproveCommentDialog, OpenRequestChangesCommentDialog},
     gpui_component::{Root, WindowExt},
     pull_request_detail::{
-        OpenReviewActionCommentDialog, PullRequestDetailCacheKey, PullRequestDetailView,
-        ReviewActionCommentTarget,
+        OpenReviewActionCommentDialog, PullRequestAction, PullRequestDetailCacheKey,
+        PullRequestDetailView, ReviewActionCommentTarget,
     },
 };
 

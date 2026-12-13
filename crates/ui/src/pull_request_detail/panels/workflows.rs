@@ -9,8 +9,8 @@ use harbor_domain::{
     failed_or_first_workflow_run,
 };
 
-use crate::actions::WorkflowAction;
 use crate::icons::Octicon;
+use crate::pull_request_detail::WorkflowAction;
 use crate::visual::color;
 use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
 

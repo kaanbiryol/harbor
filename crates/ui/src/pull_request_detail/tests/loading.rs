@@ -91,7 +91,10 @@ async fn logs_of_a_rerun_run_load_again(cx: &mut TestAppContext) {
     api.push_workflow_jobs(Ok(Vec::new()));
     api.push_workflow_logs(Ok("second attempt".to_string()));
     view_entity.update(cx, |detail, cx| {
-        detail.run_workflow_action(crate::actions::WorkflowAction::RerunFailedJobs, cx);
+        detail.run_workflow_action(
+            crate::pull_request_detail::WorkflowAction::RerunFailedJobs,
+            cx,
+        );
     });
     cx.run_until_parked();
     view_entity.update(cx, |detail, cx| detail.select_panel_tab(PanelTab::Logs, cx));
@@ -128,7 +131,10 @@ async fn rerun_after_a_failed_log_load_loads_the_new_attempt(cx: &mut TestAppCon
     api.push_workflow_jobs(Ok(Vec::new()));
     api.push_workflow_logs(Ok("second attempt".to_string()));
     view_entity.update(cx, |detail, cx| {
-        detail.run_workflow_action(crate::actions::WorkflowAction::RerunFailedJobs, cx);
+        detail.run_workflow_action(
+            crate::pull_request_detail::WorkflowAction::RerunFailedJobs,
+            cx,
+        );
     });
     cx.run_until_parked();
     view_entity.update(cx, |detail, cx| detail.select_panel_tab(PanelTab::Logs, cx));

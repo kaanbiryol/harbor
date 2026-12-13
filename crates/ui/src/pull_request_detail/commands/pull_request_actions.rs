@@ -11,11 +11,11 @@ use harbor_github::GitHubApi;
 
 use crate::{
     actions::{
-        ApprovePullRequest, DEFAULT_REQUEST_CHANGES_BODY, MergePullRequest,
-        MergePullRequestWithMergeCommit, PullRequestAction, PullRequestActionKind,
-        RebasePullRequest, RequestChanges, ToggleMergeRequirementsBypass,
+        ApprovePullRequest, MergePullRequest, MergePullRequestWithMergeCommit, RebasePullRequest,
+        RequestChanges, ToggleMergeRequirementsBypass,
     },
     pull_request_detail::{
+        DEFAULT_REQUEST_CHANGES_BODY, PullRequestAction, PullRequestActionKind,
         PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
         ReviewActionCommentTarget,
     },

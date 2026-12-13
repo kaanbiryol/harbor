@@ -5,7 +5,7 @@ mod review_action_dialog;
 mod workflow_actions;
 
 use gpui::{ClipboardItem, Context};
-use harbor_domain::short_commit_sha;
+use harbor_domain::{MergeMethod, short_commit_sha};
 
 use super::PullRequestDetailView;
 
@@ -44,3 +44,65 @@ impl PullRequestDetailView {
         self.copy_to_clipboard(sha.to_string(), &description, cx);
     }
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WorkflowAction {
+    DispatchBuild,
+    RerunFailedJobs,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PullRequestActionKind {
+    Comment,
+    Review,
+    Merge,
+    SetDraft,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum PullRequestAction {
+    Comment {
+        body: String,
+    },
+    Approve {
+        body: Option<String>,
+    },
+    RequestChanges {
+        body: Option<String>,
+    },
+    Merge {
+        method: MergeMethod,
+        bypass_requirements: bool,
+    },
+    MergeWhenReady,
+    SetDraft {
+        is_draft: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PullRequestMetadataField {
+    Reviewer,
+    Assignee,
+    Label,
+}
+
+impl PullRequestMetadataField {
+    pub(crate) fn input_placeholder(self) -> &'static str {
+        match self {
+            Self::Reviewer => "Search reviewers",
+            Self::Assignee => "Search assignees",
+            Self::Label => "Search labels",
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Reviewer => "reviewer",
+            Self::Assignee => "assignee",
+            Self::Label => "label",
+        }
+    }
+}
+
+pub(crate) const DEFAULT_REQUEST_CHANGES_BODY: &str = "Changes requested from Harbor.";

@@ -9,11 +9,11 @@ use harbor_domain::{
 };
 
 use crate::{
-    actions::{PullRequestAction, WorkflowAction},
     gpui_component::input::{InputEvent, TextareaState},
     pull_request_detail::{
-        PendingReviewSession, PullRequestDetailView, ReviewActionCommentTarget,
+        PendingReviewSession, PullRequestAction, PullRequestDetailView, ReviewActionCommentTarget,
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection, ReviewLineTarget,
+        WorkflowAction,
     },
     test_fixtures::{pull_request, review_comment, review_thread, workflow_run},
     test_support::{
