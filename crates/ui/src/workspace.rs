@@ -193,7 +193,7 @@ impl AppView {
             PullRequestDetailEvent::InboxStale => self.mark_active_inbox_stale(),
             PullRequestDetailEvent::ReloadInbox => self.reload_pull_request_inbox(cx),
             PullRequestDetailEvent::StackQueueChanged(change) => {
-                for row in &mut self.pull_request_inbox.pull_requests {
+                for row in self.pull_request_inbox.rows_mut() {
                     change.apply(row);
                 }
                 cx.notify();

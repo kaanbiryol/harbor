@@ -27,7 +27,7 @@ impl AppView {
 
     pub(in crate::workspace) fn pull_request_inbox_total_pages(&self) -> usize {
         self.pull_request_inbox
-            .pagination
+            .pagination()
             .total_pages(self.pull_request_inbox_known_total())
     }
 
@@ -38,13 +38,13 @@ impl AppView {
     ) {
         if self.pull_request_inbox.load.is_loading()
             || self.pull_request_inbox.page_load.is_loading()
-            || page == self.pull_request_inbox.pagination.current_page()
+            || page == self.pull_request_inbox.pagination().current_page()
             || page == 0
             || page > self.pull_request_inbox_total_pages()
         {
             return;
         }
-        if self.pull_request_inbox.pagination.has_open_sections() {
+        if self.pull_request_inbox.pagination().has_open_sections() {
             self.load_open_inbox_page(page, cx);
             return;
         }
@@ -65,7 +65,7 @@ impl AppView {
                 return;
             };
             (
-                self.pull_request_inbox.pagination.last_loaded_page() + 1,
+                self.pull_request_inbox.pagination().last_loaded_page() + 1,
                 cursor,
             )
         };
@@ -73,7 +73,7 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let store = self.cache_store();
         let previous_pull_requests = Arc::new(if rest {
-            self.pull_request_inbox.pull_requests.clone()
+            self.pull_request_inbox.rows().to_vec()
         } else {
             Vec::new()
         });
@@ -153,7 +153,7 @@ impl AppView {
                     && next_cursor.is_none()
                     && let Some(total_count) = self
                         .pull_request_inbox
-                        .pagination
+                        .pagination()
                         .rest_total_count(loading_page, pull_requests.len())
                 {
                     page_info.total_count = Some(total_count);
@@ -201,7 +201,7 @@ impl AppView {
         let visibility = self.pull_request_inbox_layout().sections;
         if self
             .pull_request_inbox
-            .pagination
+            .pagination()
             .open_page_requests(page, visibility)
             .is_empty()
             && self.show_pull_request_inbox_page(page, cx)
@@ -227,7 +227,7 @@ impl AppView {
                         |view, _| {
                             (view.current_pull_request_inbox_key().as_ref() == Some(&key)).then(
                                 || {
-                                    view.pull_request_inbox.pagination.open_page_requests(
+                                    view.pull_request_inbox.pagination().open_page_requests(
                                         loading_page,
                                         view.pull_request_inbox_layout().sections,
                                     )
@@ -352,7 +352,7 @@ impl AppView {
     }
 
     fn show_pull_request_inbox_page(&mut self, page: usize, cx: &mut Context<Self>) -> bool {
-        if !self.pull_request_inbox.pagination.select_page(page) {
+        if !self.pull_request_inbox.select_page(page) {
             return false;
         }
 

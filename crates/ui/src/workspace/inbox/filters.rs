@@ -43,8 +43,8 @@ impl AppView {
         });
         let (pull_requests, pagination) = base_snapshot.map_or(
             (
-                &self.pull_request_inbox.pull_requests,
-                &self.pull_request_inbox.pagination,
+                self.pull_request_inbox.rows(),
+                self.pull_request_inbox.pagination(),
             ),
             |snapshot| (&snapshot.pull_requests, &snapshot.pagination),
         );
@@ -75,13 +75,13 @@ impl AppView {
 
     fn grouped_visible_pull_requests(&self) -> Vec<(PullRequestInboxGroup, usize)> {
         let viewer_login = self.account.login.as_deref();
-        let open_sections = self.pull_request_inbox.pagination.has_open_sections();
+        let open_sections = self.pull_request_inbox.pagination().has_open_sections();
         let mut rows: Vec<_> = self
             .pull_request_inbox
             .page_row_indices()
             .filter_map(|index| {
                 self.pull_request_inbox
-                    .pull_requests
+                    .rows()
                     .get(index)
                     .map(|pull_request| (index, pull_request))
             })
@@ -89,7 +89,7 @@ impl AppView {
             .map(|(index, pull_request)| {
                 let group = self
                     .pull_request_inbox
-                    .pagination
+                    .pagination()
                     .open_group(index)
                     .map_or_else(
                         || pull_request_inbox_group(pull_request, viewer_login),
@@ -156,7 +156,7 @@ impl AppView {
         &self,
     ) -> HashMap<String, Option<String>> {
         self.pull_request_inbox
-            .pull_requests
+            .rows()
             .iter()
             .flat_map(|pull_request| &pull_request.labels)
             .map(|label| (label.name.clone(), label.color.clone()))

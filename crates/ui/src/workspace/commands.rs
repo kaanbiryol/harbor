@@ -100,7 +100,7 @@ impl AppView {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        let Some(pr) = self.pull_request_inbox.pull_requests.get(index) else {
+        let Some(pr) = self.pull_request_inbox.rows().get(index) else {
             return;
         };
         cx.open_url(&pr.url);
@@ -112,7 +112,7 @@ impl AppView {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
+        if let Some(pr) = self.pull_request_inbox.rows().get(index) {
             let description = format!("link to PR #{}", pr.number);
             self.copy_to_clipboard(pr.url.clone(), &description, cx);
         }
@@ -123,7 +123,7 @@ impl AppView {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        if let Some(pr) = self.pull_request_inbox.pull_requests.get(index) {
+        if let Some(pr) = self.pull_request_inbox.rows().get(index) {
             let description = format!("branch {}", pr.head_ref);
             self.copy_to_clipboard(pr.head_ref.clone(), &description, cx);
         }
@@ -135,7 +135,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if index >= self.pull_request_inbox.pull_requests.len() {
+        if index >= self.pull_request_inbox.rows().len() {
             return;
         }
         self.select_pull_request(index, cx);
@@ -147,7 +147,7 @@ impl AppView {
     pub(in crate::workspace) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
         let loaded_index = pull_request_link_base(url).and_then(|link| {
             self.pull_request_inbox
-                .pull_requests
+                .rows()
                 .iter()
                 .position(|pull_request| {
                     pull_request_link_base(&pull_request.url)

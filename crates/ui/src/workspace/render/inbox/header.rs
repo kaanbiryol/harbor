@@ -37,7 +37,7 @@ impl AppView {
 
         if mode == self.pull_request_inbox.mode() {
             if self.has_active_pull_request_filters()
-                || self.pull_request_inbox.pagination.has_open_sections()
+                || self.pull_request_inbox.pagination().has_open_sections()
             {
                 return self.pull_request_inbox.total_count();
             }
@@ -48,7 +48,7 @@ impl AppView {
                 .or_else(|| self.pull_request_inbox.total_count())
                 .or_else(|| {
                     (!self.pull_request_inbox.has_next_page())
-                        .then_some(self.pull_request_inbox.pull_requests.len())
+                        .then_some(self.pull_request_inbox.rows().len())
                 });
         }
 

@@ -258,11 +258,11 @@ impl AppView {
         {
             self.record_selected_repository(repo.clone(), cx);
             if refresh_intent.refreshes_restored_snapshot()
-                && self.pull_request_inbox.pagination.current_page() == 1
+                && self.pull_request_inbox.pagination().current_page() == 1
             {
                 self.spawn_pull_request_inbox_refresh(key, cx);
             } else if mode == PullRequestInboxMode::Open
-                && self.pull_request_inbox.pagination.has_open_sections()
+                && self.pull_request_inbox.pagination().has_open_sections()
             {
                 self.pull_request_inbox.pending_open_refresh =
                     Some(self.pull_request_inbox_layout().sections);

@@ -7,12 +7,13 @@ use harbor_domain::PullRequest;
 use crate::gpui_component::Root;
 use crate::test_support::EmptyHarness;
 pub(crate) use crate::test_support::{FakeGitHubApi, init_test_theme};
-use crate::workspace::{AppView, SelectionChange};
+use crate::workspace::{AppView, SelectionChange, inbox::PullRequestInboxPagination};
 
 impl AppView {
     /// Replaces the inbox rows and selects the first, as a freshly loaded inbox does.
     pub(crate) fn set_inbox_rows(&mut self, rows: Vec<PullRequest>, cx: &mut Context<Self>) {
-        self.pull_request_inbox.pull_requests = rows;
+        self.pull_request_inbox
+            .restore_snapshot(rows, PullRequestInboxPagination::default());
         self.select_pull_request_row(0, cx);
     }
 
@@ -23,7 +24,7 @@ impl AppView {
         update: impl FnOnce(&mut PullRequest),
         cx: &mut Context<Self>,
     ) {
-        let Some(row) = self.pull_request_inbox.pull_requests.get_mut(index) else {
+        let Some(row) = self.pull_request_inbox.rows_mut().get_mut(index) else {
             return;
         };
         update(row);

@@ -27,7 +27,7 @@ impl AppView {
         let view = cx.entity().clone();
         let filter_query_input = self.inbox_ui.filter_query_input.clone();
         let has_current_repository = self.current_repository().is_some();
-        let has_pull_requests = !self.pull_request_inbox.pull_requests.is_empty();
+        let has_pull_requests = !self.pull_request_inbox.rows().is_empty();
         let has_active_filter = self.has_active_pull_request_filters();
         let active_count = self.pull_request_filter_count();
         let tooltip = if active_count == 0 {

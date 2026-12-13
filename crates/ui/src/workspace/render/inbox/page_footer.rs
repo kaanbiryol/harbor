@@ -8,7 +8,7 @@ impl AppView {
         &self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let pagination = &self.pull_request_inbox.pagination;
+        let pagination = self.pull_request_inbox.pagination();
         let page = pagination.current_page();
         let count = self.pull_request_inbox.page_row_indices().count();
         let first = pagination.rows_before_current_page() + 1;

@@ -80,7 +80,7 @@ impl AppView {
 
     /// Selects an inbox row without loading its details.
     pub(crate) fn select_pull_request_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        let pull_request = self.pull_request_inbox.pull_requests.get(index).cloned();
+        let pull_request = self.pull_request_inbox.rows().get(index).cloned();
         self.change_selection(SelectionChange::Keep(pull_request), cx);
     }
 
@@ -104,7 +104,7 @@ impl AppView {
 
     /// Selects the pull request and swaps the list for its full-window detail view.
     pub(in crate::workspace) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() {
+        if let Some(pull_request) = self.pull_request_inbox.rows().get(index).cloned() {
             self.open_pull_request_value(pull_request, cx);
         }
     }
@@ -127,7 +127,7 @@ impl AppView {
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(pull_request) = self.pull_request_inbox.pull_requests.get(index).cloned() else {
+        let Some(pull_request) = self.pull_request_inbox.rows().get(index).cloned() else {
             self.set_status("No pull requests to select".to_string(), cx);
             return;
         };
@@ -144,9 +144,9 @@ impl AppView {
         self.change_selection(SelectionChange::Show(pull_request), cx);
         if let Some(page) = self
             .selected_pull_request_index()
-            .and_then(|index| self.pull_request_inbox.pagination.page_containing(index))
+            .and_then(|index| self.pull_request_inbox.pagination().page_containing(index))
         {
-            self.pull_request_inbox.pagination.select_page(page);
+            self.pull_request_inbox.select_page(page);
         }
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
         cx.notify();

@@ -166,7 +166,7 @@ fn benchmark_scroll_pull_request_inbox(cx: &mut TestAppContext) {
         let key = view.current_pull_request_inbox_key().unwrap();
         view.account
             .inbox_cache
-            .mark_rows_enriched(&key, &view.pull_request_inbox.pull_requests);
+            .mark_rows_enriched(&key, view.pull_request_inbox.rows());
         cx.notify();
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));

@@ -67,7 +67,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
             .update_detail(cx, |detail, _| detail.selected_pull_request_detail_key())
             .unwrap();
         let inbox_key = PullRequestInboxCacheKey::new(
-            view.pull_request_inbox.pull_requests[0].repo.clone(),
+            view.pull_request_inbox.rows()[0].repo.clone(),
             view.pull_request_inbox.mode(),
         );
         assert!(
@@ -82,11 +82,11 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.pull_request_inbox.start_loading();
         view.account.login = Some("octocat".to_string());
         view.account.notification_state.pending_pull_request =
-            Some(view.pull_request_inbox.pull_requests[0].clone());
+            Some(view.pull_request_inbox.rows()[0].clone());
 
         view.show_github_sign_in_required(cx);
 
-        assert!(view.pull_request_inbox.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.rows().is_empty());
         assert!(view.current_repository().is_none());
         assert!(
             view.detail

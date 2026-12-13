@@ -81,10 +81,7 @@ async fn cached_detail_takes_a_row_refreshed_after_it(cx: &mut TestAppContext) {
         assert_eq!(shown.title, "Refreshed title");
         assert_eq!(shown.body.as_deref(), Some("Description"));
         assert_eq!(shown.unresolved_threads, 2);
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[0].title,
-            "Refreshed title"
-        );
+        assert_eq!(view.pull_request_inbox.rows()[0].title, "Refreshed title");
     });
 }
 
@@ -423,7 +420,7 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
         view.cache_current_pull_request_inbox_snapshot(cx);
         assert_eq!(view.account.inbox_cache.snapshot_count(&key), Some(1));
 
-        view.pull_request_inbox.pull_requests.clear();
+        view.pull_request_inbox.clear_rows();
         view.update_detail(cx, |detail, _| {
             detail.selected_mut_for_test().detail.clear_diff_files();
         });
@@ -433,7 +430,7 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
         });
 
         assert!(view.restore_pull_request_inbox_snapshot(key, cx));
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.rows().len(), 1);
         assert_eq!(view.selected_pull_request_index(), Some(0));
         assert_eq!(view.selected_pull_request_number(), Some(7));
         assert_eq!(
@@ -527,7 +524,7 @@ async fn cached_inbox_restore_rebuilds_diff_list_items(cx: &mut TestAppContext) 
             .expect("configured repository should produce inbox cache key");
         view.cache_current_pull_request_inbox_snapshot(cx);
 
-        view.pull_request_inbox.pull_requests.clear();
+        view.pull_request_inbox.clear_rows();
         view.update_detail(cx, |detail, _| {
             detail.selected_mut_for_test().detail.clear_diff_files();
         });
@@ -588,7 +585,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         view.set_configured_repository(RepoId::new("acme", "other"), cx);
         view.pull_request_inbox
             .set_mode(PullRequestInboxMode::Closed);
-        view.pull_request_inbox.pull_requests.clear();
+        view.pull_request_inbox.clear_rows();
 
         view.load_repository_pull_requests_from_cache(
             cached_pull_request.repo.clone(),
@@ -597,7 +594,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
         );
 
         assert_eq!(
-            view.pull_request_inbox.pull_requests,
+            view.pull_request_inbox.rows(),
             vec![cached_pull_request.clone()]
         );
         assert!(view.pull_request_inbox.load.is_loading());
@@ -610,7 +607,7 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(
-            view.pull_request_inbox.pull_requests,
+            view.pull_request_inbox.rows(),
             vec![refreshed_pull_request.clone()]
         );
         assert_eq!(view.status, "Loaded 1 open pull requests from acme/app");

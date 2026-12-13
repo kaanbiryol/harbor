@@ -19,10 +19,11 @@ use crate::{
 
 #[derive(Default)]
 pub(crate) struct PullRequestInboxState {
-    pub(crate) pull_requests: Vec<PullRequest>,
+    // `pagination` holds indices into these rows, so the two only change together.
+    pull_requests: Vec<PullRequest>,
     visible: bool,
     mode: PullRequestInboxMode,
-    pub(crate) pagination: PullRequestInboxPagination,
+    pagination: PullRequestInboxPagination,
     pub(crate) load: LoadStatus,
     pub(crate) page_load: LoadStatus,
     pub(crate) pending_open_refresh: Option<InboxSections>,
@@ -217,6 +218,33 @@ impl PullRequestRowEnrichmentKey {
 }
 
 impl PullRequestInboxState {
+    pub(crate) fn rows(&self) -> &[PullRequest] {
+        &self.pull_requests
+    }
+
+    /// The rows for editing in place; a slice, so the rows the pages point at stay put.
+    pub(crate) fn rows_mut(&mut self) -> &mut [PullRequest] {
+        &mut self.pull_requests
+    }
+
+    pub(crate) fn pagination(&self) -> &PullRequestInboxPagination {
+        &self.pagination
+    }
+
+    pub(crate) fn select_page(&mut self, page: usize) -> bool {
+        self.pagination.select_page(page)
+    }
+
+    /// Puts back rows and the pages over them, as a snapshot saved them.
+    pub(crate) fn restore_snapshot(
+        &mut self,
+        pull_requests: Vec<PullRequest>,
+        pagination: PullRequestInboxPagination,
+    ) {
+        self.pull_requests = pull_requests;
+        self.pagination = pagination;
+    }
+
     pub(crate) fn row_index(&self, repo: &RepoId, number: u64) -> Option<usize> {
         self.pull_requests
             .iter()

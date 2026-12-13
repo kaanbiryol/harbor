@@ -32,10 +32,7 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
 
     assert_eq!(api.calls(), vec!["get_pull_request"]);
     view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[0].title,
-            "Updated title"
-        );
+        assert_eq!(view.pull_request_inbox.rows()[0].title, "Updated title");
         assert!(
             view.detail
                 .read(cx)
@@ -88,10 +85,7 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
 
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request_index(), Some(1));
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[1].title,
-            "Selected detail"
-        );
+        assert_eq!(view.pull_request_inbox.rows()[1].title, "Selected detail");
         assert!(
             view.detail
                 .read(cx)
@@ -141,7 +135,7 @@ async fn selected_metadata_replace_preserves_cached_row_signals(cx: &mut TestApp
     });
 
     view_entity.read_with(cx, |view, _| {
-        let selected = &view.pull_request_inbox.pull_requests[0];
+        let selected = &view.pull_request_inbox.rows()[0];
         assert_eq!(selected.title, "REST detail");
         assert_eq!(selected.review_decision, Some(ReviewDecision::Approved));
         assert_eq!(selected.merge_state, Some(MergeState::Clean));
@@ -726,7 +720,7 @@ async fn detail_updates_and_errors_reach_the_workspace(cx: &mut TestAppContext) 
 
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].body.as_deref(),
+            view.pull_request_inbox.rows()[0].body.as_deref(),
             Some("Updated")
         );
         assert_eq!(view.status, "approval failed");

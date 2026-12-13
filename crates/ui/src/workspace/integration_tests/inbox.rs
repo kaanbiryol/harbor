@@ -194,16 +194,16 @@ async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
         )]
     );
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 2);
+        assert_eq!(view.pull_request_inbox.rows().len(), 2);
         assert_eq!(view.visible_pull_request_indices(), vec![1]);
-        assert_eq!(view.pull_request_inbox.pagination.current_page(), 2);
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 2);
         assert!(!view.pull_request_inbox.has_next_page());
     });
     api.push_open_pull_requests(Ok(Vec::new()));
     view.update(cx, |view, cx| view.clear_pull_request_filters(cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(view.pull_request_inbox.pull_requests.is_empty())
+        assert!(view.pull_request_inbox.rows().is_empty())
     });
 }
 
@@ -323,7 +323,7 @@ async fn inbox_customization_reorders_locally_and_fetches_only_visible_sections(
     );
     view.read_with(cx, |view, _| {
         assert_eq!(view.visible_pull_request_indices(), vec![3]);
-        assert_eq!(view.pull_request_inbox.pagination.current_page(), 2);
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 2);
     });
 
     let before_reset = api.calls();
@@ -455,15 +455,12 @@ async fn loads_pull_request_inbox_success_from_service(cx: &mut TestAppContext) 
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.rows().len(), 1);
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].number,
+            view.pull_request_inbox.rows()[0].number,
             pull_request.number
         );
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[0].title,
-            pull_request.title
-        );
+        assert_eq!(view.pull_request_inbox.rows()[0].title, pull_request.title);
         assert_eq!(view.pull_request_inbox.load.error(), None);
         assert!(!view.pull_request_inbox.load.is_loading());
     });
@@ -531,10 +528,10 @@ async fn closed_inbox_loads_and_enriches_twenty_five_rows_in_two_requests(cx: &m
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 25);
+        assert_eq!(view.pull_request_inbox.rows().len(), 25);
         assert!(
             view.pull_request_inbox
-                .pull_requests
+                .rows()
                 .iter()
                 .all(|pull_request| pull_request.checks_summary.failed == 1)
         );
@@ -727,14 +724,14 @@ async fn jumping_to_a_graphql_page_resumes_from_the_last_successful_cursor(
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pagination.current_page(), 1);
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 1);
         assert!(view.pull_request_inbox.page_load.error().is_some());
     });
 
     view.update(cx, |view, cx| view.load_pull_request_inbox_page(3, cx));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pagination.current_page(), 3);
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 3);
         assert_eq!(view.selected_pull_request_number(), Some(third.number));
         assert!(view.pull_request_inbox.page_load.error().is_none());
     });
@@ -789,7 +786,7 @@ async fn jumping_to_a_closed_page_requests_its_rest_page_directly(cx: &mut TestA
     cx.run_until_parked();
 
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pull_request_inbox.pagination.current_page(), 3);
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 3);
         assert_eq!(view.pull_request_inbox.total_count(), Some(51));
         assert_eq!(view.visible_pull_request_indices(), vec![1]);
     });
@@ -845,7 +842,7 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
         assert_eq!(view.pull_request_inbox.mode(), PullRequestInboxMode::Closed);
-        assert!(view.pull_request_inbox.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.rows().is_empty());
         assert!(view.pull_request_inbox.load.is_loading());
     });
     cx.run_until_parked();
@@ -853,11 +850,11 @@ async fn switching_inbox_mode_without_snapshot_does_not_reuse_visible_rows(
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.pull_request_inbox.mode(), PullRequestInboxMode::Closed);
         assert_eq!(
-            view.pull_request_inbox.pull_requests,
+            view.pull_request_inbox.rows(),
             vec![closed_pull_request.clone()]
         );
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].state,
+            view.pull_request_inbox.rows()[0].state,
             PullRequestState::Closed
         );
         assert_eq!(view.pull_request_inbox.total_count(), Some(1));
@@ -892,7 +889,7 @@ async fn switching_inbox_mode_with_snapshot_does_not_refetch(cx: &mut TestAppCon
         view.select_pull_request_inbox_mode(PullRequestInboxMode::Closed, cx);
 
         assert_eq!(
-            view.pull_request_inbox.pull_requests,
+            view.pull_request_inbox.rows(),
             vec![closed_pull_request.clone()]
         );
         assert!(!view.pull_request_inbox.load.is_loading());
@@ -978,7 +975,7 @@ async fn reports_pull_request_inbox_failure_from_service(cx: &mut TestAppContext
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert!(view.pull_request_inbox.pull_requests.is_empty());
+        assert!(view.pull_request_inbox.rows().is_empty());
         assert!(
             view.pull_request_inbox
                 .load
@@ -1010,10 +1007,7 @@ async fn inbox_refresh_failure_keeps_existing_rows(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     view_entity.read_with(cx, |view, _| {
-        assert_eq!(
-            view.pull_request_inbox.pull_requests,
-            vec![pull_request.clone()]
-        );
+        assert_eq!(view.pull_request_inbox.rows(), vec![pull_request.clone()]);
         assert!(
             view.pull_request_inbox
                 .load
@@ -1290,15 +1284,10 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
 
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].merge_state,
+            view.pull_request_inbox.rows()[0].merge_state,
             Some(MergeState::Dirty)
         );
-        assert_eq!(
-            view.pull_request_inbox.pull_requests[0]
-                .checks_summary
-                .failed,
-            1
-        );
+        assert_eq!(view.pull_request_inbox.rows()[0].checks_summary.failed, 1);
         assert!(
             view.detail
                 .read(cx)
@@ -1363,7 +1352,7 @@ async fn inbox_refresh_that_reorders_rows_keeps_the_selected_pull_request(cx: &m
         assert_eq!(view.selected_pull_request_number(), Some(8));
         let row = view
             .selected_pull_request_index()
-            .and_then(|index| view.pull_request_inbox.pull_requests.get(index));
+            .and_then(|index| view.pull_request_inbox.rows().get(index));
         assert_eq!(row.map(|row| row.number), Some(8));
     });
 }
@@ -1385,7 +1374,7 @@ async fn typed_repository_lookup_loads_pull_requests_after_validation(cx: &mut T
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(view.current_repository(), Some(&repository));
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.rows().len(), 1);
         assert!(!view.repository_state.is_loading());
     });
     super::assert_calls_unordered(

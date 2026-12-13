@@ -175,7 +175,7 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
     view.read_with(cx, |view, cx| {
         assert!(view.pull_request_switcher_results(cx).is_empty());
         assert_eq!(
-            view.pull_request_inbox.pull_requests,
+            view.pull_request_inbox.rows(),
             vec![loaded_pull_request.clone()]
         );
     });
@@ -184,10 +184,7 @@ async fn searches_github_after_debounce_without_replacing_loaded_inbox(cx: &mut 
     cx.run_until_parked();
 
     view.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.pull_request_inbox.pull_requests,
-            vec![loaded_pull_request]
-        );
+        assert_eq!(view.pull_request_inbox.rows(), vec![loaded_pull_request]);
         assert_eq!(view.inbox_ui.search.results(), &[search_result]);
         assert_eq!(view.inbox_ui.search.total_count(), Some(1));
         assert!(!view.inbox_ui.search.is_loading());

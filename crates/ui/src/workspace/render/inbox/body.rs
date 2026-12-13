@@ -60,7 +60,7 @@ impl AppView {
         let show_list = rows_available
             && self.pull_request_inbox.page_row_indices().any(|index| {
                 self.pull_request_inbox
-                    .pull_requests
+                    .rows()
                     .get(index)
                     .is_some_and(|pull_request| self.inbox_ui.filters.matches(pull_request))
             });
@@ -167,7 +167,7 @@ impl AppView {
                             elements.push(render_pull_request_group_row(group, count));
                         }
                         PullRequestInboxListRow::PullRequest(index) => {
-                            if let Some(pr) = view.pull_request_inbox.pull_requests.get(index) {
+                            if let Some(pr) = view.pull_request_inbox.rows().get(index) {
                                 elements.push(render_pull_request_row(
                                     index,
                                     pr,

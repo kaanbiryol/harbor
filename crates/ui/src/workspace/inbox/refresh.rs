@@ -53,8 +53,7 @@ impl AppView {
         }
         let github_api = self.github_api_for_request();
         let store = tracks_sync.then(|| self.cache_store()).flatten();
-        let previous_pull_requests: Arc<[PullRequest]> =
-            self.pull_request_inbox.pull_requests.as_slice().into();
+        let previous_pull_requests: Arc<[PullRequest]> = self.pull_request_inbox.rows().into();
         let filter_query = key.filter_query.clone();
 
         let task = self.spawn_in_session(
@@ -131,7 +130,7 @@ impl AppView {
                 self.apply_open_inbox_refresh(&key, sections, pages, cx);
                 let events = detect_pull_request_changes(
                     &previous_pull_requests,
-                    &self.pull_request_inbox.pull_requests,
+                    self.pull_request_inbox.rows(),
                     previous_checked_at,
                 );
                 self.handle_pull_request_change_events(events, cx);
@@ -163,7 +162,7 @@ impl AppView {
                 if enrichment_error.is_none() {
                     self.account
                         .inbox_cache
-                        .mark_rows_enriched(&key, &self.pull_request_inbox.pull_requests);
+                        .mark_rows_enriched(&key, self.pull_request_inbox.rows());
                 }
                 self.set_status(
                     enrichment_error
@@ -176,7 +175,7 @@ impl AppView {
             Err(error) => {
                 let mut status = pull_request_inbox_failed_status(&repo, mode);
                 self.pull_request_inbox.load.fail(error.to_string());
-                if !self.pull_request_inbox.pull_requests.is_empty() {
+                if !self.pull_request_inbox.rows().is_empty() {
                     status = format!("{status}; showing existing data");
                 } else {
                     // A pull request opened from search, a link or a notification stays open,
@@ -218,12 +217,12 @@ impl AppView {
             first_row: self
                 .visible_pull_request_indices()
                 .first()
-                .and_then(|first| self.pull_request_inbox.pull_requests.get(*first)),
+                .and_then(|first| self.pull_request_inbox.rows().get(*first)),
         });
         let reload_detail = (had_pending || selection.changed) && selection.pull_request.is_some();
         self.account
             .inbox_cache
-            .mark_rows_enriched(key, &self.pull_request_inbox.pull_requests);
+            .mark_rows_enriched(key, self.pull_request_inbox.rows());
         self.finish_inbox_refresh(selection.pull_request, reload_detail, cx);
         if had_pending {
             self.pull_request_inbox.set_visible(false);
@@ -251,7 +250,7 @@ impl AppView {
     ) {
         // An open pull request stays open whether or not the refreshed rows include it.
         let keep_previous = self.is_pull_request_open()
-            || (self.pull_request_inbox.pagination.current_page() == 1
+            || (self.pull_request_inbox.pagination().current_page() == 1
                 && !self.has_active_pull_request_filters());
 
         self.account.inbox_cache.clear_row_enrichment_attempts();
@@ -266,7 +265,7 @@ impl AppView {
             refreshed_row: self.refreshed_selected_pull_request(),
             previous: self.selected_pull_request(cx),
             keep_previous,
-            first_row: self.pull_request_inbox.pull_requests.first(),
+            first_row: self.pull_request_inbox.rows().first(),
         });
         self.finish_inbox_refresh(selection.pull_request, selection.changed, cx);
         if had_pending {
@@ -295,7 +294,7 @@ impl AppView {
     /// The selected pull request with the data of its freshly loaded row, if it has one.
     fn refreshed_selected_pull_request(&self) -> Option<&PullRequest> {
         let index = self.selected_pull_request_index()?;
-        self.pull_request_inbox.pull_requests.get(index)
+        self.pull_request_inbox.rows().get(index)
     }
 
     pub(in crate::workspace::inbox) fn update_pull_request_inbox_count(
@@ -308,7 +307,7 @@ impl AppView {
         } else if !page_info.has_next_page() {
             self.account
                 .inbox_cache
-                .insert_count(key, self.pull_request_inbox.pull_requests.len());
+                .insert_count(key, self.pull_request_inbox.rows().len());
         }
     }
 }

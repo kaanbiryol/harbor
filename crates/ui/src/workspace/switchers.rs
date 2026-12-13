@@ -30,7 +30,7 @@ impl AppView {
             repositories.push(repository);
         }
 
-        for pull_request in &self.pull_request_inbox.pull_requests {
+        for pull_request in self.pull_request_inbox.rows() {
             if !repositories
                 .iter()
                 .any(|repository| repository == &pull_request.repo)
@@ -91,7 +91,7 @@ impl AppView {
             .map(|pull_request| PullRequestSwitcherResult {
                 inbox_index: self
                     .pull_request_inbox
-                    .pull_requests
+                    .rows()
                     .iter()
                     .position(|loaded| loaded.is_same_pull_request(&pull_request)),
                 pull_request,
@@ -109,7 +109,7 @@ impl AppView {
                 .visible_pull_request_indices()
                 .into_iter()
                 .filter_map(|index| {
-                    let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
+                    let pull_request = self.pull_request_inbox.rows().get(index)?;
                     Some(result_for_row(index, pull_request))
                 })
                 .collect();
@@ -124,7 +124,7 @@ impl AppView {
         self.pull_request_inbox
             .loaded_row_indices()
             .filter_map(|index| {
-                let pull_request = self.pull_request_inbox.pull_requests.get(index)?;
+                let pull_request = self.pull_request_inbox.rows().get(index)?;
                 if !self.inbox_ui.filters.matches(pull_request) {
                     return None;
                 }

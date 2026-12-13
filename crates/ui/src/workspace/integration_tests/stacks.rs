@@ -92,7 +92,7 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     cx.run_until_parked();
     entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request(cx).unwrap().number, 7);
-        assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
+        assert_eq!(view.pull_request_inbox.rows().len(), 1);
         assert_eq!(
             view.detail
                 .read(cx)
@@ -417,7 +417,7 @@ async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext)
         view.read_with(cx, |view, _| {
             assert!(
                 view.pull_request_inbox
-                    .pull_requests
+                    .rows()
                     .iter()
                     .all(|member| member.merge_capabilities.queue_state != MergeQueueState::Queued)
             );
@@ -516,8 +516,8 @@ async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppCon
         assert!(cx.update(|window, _| window.try_find("mark-ready-for-review").is_none()));
         view.read_with(cx, |view, cx| {
             assert!(!view.selected_pull_request(cx).unwrap().is_draft);
-            assert!(!view.pull_request_inbox.pull_requests[0].is_draft);
-            assert!(view.pull_request_inbox.pull_requests[1].is_draft);
+            assert!(!view.pull_request_inbox.rows()[0].is_draft);
+            assert!(view.pull_request_inbox.rows()[1].is_draft);
         });
         assert_eq!(api.open_inbox_requests().len(), 1);
         if let Some(stack_refresh) = stack_refresh {
@@ -551,7 +551,7 @@ async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppCon
         });
         view.read_with(cx, |view, cx| {
             assert!(view.selected_pull_request(cx).unwrap().is_draft);
-            assert!(view.pull_request_inbox.pull_requests[0].is_draft);
+            assert!(view.pull_request_inbox.rows()[0].is_draft);
         });
         assert_eq!(
             api.mutations(),

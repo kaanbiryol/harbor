@@ -157,8 +157,8 @@ impl AppView {
         }
 
         let snapshot = PullRequestInboxSnapshot {
-            pull_requests: self.pull_request_inbox.pull_requests.clone(),
-            pagination: self.pull_request_inbox.pagination.clone(),
+            pull_requests: self.pull_request_inbox.rows().to_vec(),
+            pagination: self.pull_request_inbox.pagination().clone(),
             selected: self.selected_pull_request(cx).cloned(),
         };
         self.account.inbox_cache.insert_snapshot(key, snapshot);
@@ -182,15 +182,14 @@ impl AppView {
         self.repository_state
             .select_repository(key.repository.clone());
         self.pull_request_inbox.set_mode(key.mode);
-        self.pull_request_inbox.pagination = pagination;
         self.cancel_pull_request_list_task();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.pending_open_refresh = None;
-
-        self.pull_request_inbox.pull_requests = pull_requests;
+        self.pull_request_inbox
+            .restore_snapshot(pull_requests, pagination);
         let visibility = self.pull_request_inbox_layout().sections;
         self.pull_request_inbox.show_open_sections(visibility);
-        let selected = selected.or_else(|| self.pull_request_inbox.pull_requests.first().cloned());
+        let selected = selected.or_else(|| self.pull_request_inbox.rows().first().cloned());
         self.change_selection(SelectionChange::Restore(selected), cx);
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
