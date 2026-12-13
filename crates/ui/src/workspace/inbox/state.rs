@@ -543,4 +543,95 @@ mod tests {
         );
         assert_eq!(pagination.rest_total_count(3, 0), None);
     }
+
+    fn page_info(
+        total_count: Option<usize>,
+        next: Option<PullRequestPageCursor>,
+    ) -> PullRequestInboxPageInfo {
+        PullRequestInboxPageInfo {
+            total_count,
+            next_cursor: next,
+        }
+    }
+
+    fn pagination(
+        pages: impl IntoIterator<Item = (usize, Vec<usize>)>,
+        info: PullRequestInboxPageInfo,
+    ) -> PullRequestInboxPagination {
+        PullRequestInboxPagination {
+            info,
+            pages: pages.into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn total_pages_stop_at_the_last_loaded_page_without_a_next_page() {
+        let pagination = pagination([(1, vec![0]), (2, vec![1])], page_info(Some(500), None));
+
+        assert_eq!(pagination.total_pages(Some(500)), 2);
+    }
+
+    #[test]
+    fn total_pages_follow_the_known_count_but_reach_past_the_last_loaded_page() {
+        let pagination = pagination(
+            [(1, vec![0])],
+            page_info(None, Some(PullRequestPageCursor::RestPage(2))),
+        );
+
+        assert_eq!(pagination.total_pages(None), 2);
+        assert_eq!(
+            pagination.total_pages(Some(5 * PULL_REQUEST_INBOX_PAGE_SIZE)),
+            5
+        );
+    }
+
+    #[test]
+    fn search_total_pages_stop_at_github_s_thousand_result_limit() {
+        let pagination = pagination(
+            [(1, vec![0])],
+            page_info(None, Some(PullRequestPageCursor::GraphQl("cursor".into()))),
+        );
+
+        assert_eq!(
+            pagination.total_pages(Some(5_000)),
+            1_000_usize.div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE)
+        );
+    }
+
+    #[test]
+    fn section_total_pages_count_the_rows_still_to_load_up_to_the_search_limit() {
+        let full_page = (0..PULL_REQUEST_INBOX_PAGE_SIZE).collect::<Vec<_>>();
+        let section = |total_count, next: bool| SectionPages {
+            pages: vec![full_page.clone()],
+            info: page_info(
+                total_count,
+                next.then(|| PullRequestPageCursor::GraphQl("cursor".into())),
+            ),
+            refreshed_at: Instant::now(),
+        };
+
+        assert_eq!(section(Some(5_000), false).total_pages(), 1);
+        assert_eq!(
+            section(Some(3 * PULL_REQUEST_INBOX_PAGE_SIZE + 1), true).total_pages(),
+            4
+        );
+        assert_eq!(
+            section(Some(5_000), true).total_pages(),
+            1_000_usize.div_ceil(PULL_REQUEST_INBOX_PAGE_SIZE)
+        );
+        assert_eq!(section(None, true).total_pages(), 2);
+    }
+
+    #[test]
+    fn page_containing_prefers_the_current_page() {
+        let mut pagination = pagination([(1, vec![0, 1]), (2, vec![1, 2])], page_info(None, None));
+        assert_eq!(pagination.page_containing(1), Some(1));
+
+        assert!(pagination.select_page(2));
+        assert_eq!(pagination.page_containing(1), Some(2));
+        assert_eq!(pagination.page_containing(0), Some(1));
+        assert_eq!(pagination.page_containing(9), None);
+        assert!(!pagination.select_page(3));
+    }
 }
