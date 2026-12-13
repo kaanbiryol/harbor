@@ -7,9 +7,10 @@ pub fn append_pull_request_page(
     page_pull_requests
         .into_iter()
         .map(|pull_request| {
-            if let Some(index) = pull_requests.iter().position(|existing| {
-                existing.repo == pull_request.repo && existing.number == pull_request.number
-            }) {
+            if let Some(index) = pull_requests
+                .iter()
+                .position(|existing| existing.is_same_pull_request(&pull_request))
+            {
                 pull_requests[index] = pull_request;
                 index
             } else {

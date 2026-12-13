@@ -262,10 +262,9 @@ impl PullRequestDetailView {
                             cx,
                         );
                         if view.selected.detail.details_load.is_loading()
-                            && view.selected_pull_request().is_some_and(|selected| {
-                                selected.repo == pull_request.repo
-                                    && selected.number == pull_request.number
-                            })
+                            && view
+                                .selected_pull_request()
+                                .is_some_and(|selected| pull_request.refers_to(selected))
                         {
                             view.refresh_selected_pull_request_metadata_only(cx);
                         }

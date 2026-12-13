@@ -57,9 +57,11 @@ impl PullRequestSearchState {
 
     pub(crate) fn apply_load_more_success(&mut self, page: PullRequestPage) {
         for pull_request in page.pull_requests {
-            if let Some(existing) = self.results.iter_mut().find(|existing| {
-                existing.repo == pull_request.repo && existing.number == pull_request.number
-            }) {
+            if let Some(existing) = self
+                .results
+                .iter_mut()
+                .find(|existing| existing.is_same_pull_request(&pull_request))
+            {
                 *existing = pull_request;
             } else {
                 self.results.push(pull_request);

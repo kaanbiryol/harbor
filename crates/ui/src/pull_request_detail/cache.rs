@@ -50,9 +50,7 @@ impl PullRequestDetailCacheKey {
     }
 
     fn matches(&self, pull_request: &PullRequest) -> bool {
-        self.pull_request.number == pull_request.number
-            && self.pull_request.repo == pull_request.repo
-            && self.head_sha == pull_request.head_sha
+        self.pull_request.refers_to(pull_request) && self.head_sha == pull_request.head_sha
     }
 }
 

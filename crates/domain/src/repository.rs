@@ -54,6 +54,11 @@ pub struct PullRequestRef {
 }
 
 impl PullRequestRef {
+    /// Whether this names `pull_request`, whatever its head or state.
+    pub fn refers_to(&self, pull_request: &crate::PullRequest) -> bool {
+        self.number == pull_request.number && self.repo == pull_request.repo
+    }
+
     /// Reads a pasted `github.com/<owner>/<repo>/pull/<number>` link, with or without a scheme
     /// and with any trailing tab, query or fragment.
     pub fn parse_link(value: &str) -> Option<Self> {

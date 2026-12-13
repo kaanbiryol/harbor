@@ -85,9 +85,10 @@ impl PullRequestDetailView {
         pull_request: PullRequest,
         cx: &mut Context<Self>,
     ) {
-        if self.selected_pull_request().is_some_and(|selected| {
-            selected.repo == pull_request.repo && selected.number == pull_request.number
-        }) {
+        if self
+            .selected_pull_request()
+            .is_some_and(|selected| selected.is_same_pull_request(&pull_request))
+        {
             self.reveal_selected_stack_pull_request(ScrollStrategy::Nearest);
             cx.notify();
             return;

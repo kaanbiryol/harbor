@@ -59,9 +59,9 @@ impl AppView {
         &self,
         pull_request: &PullRequest,
     ) -> bool {
-        self.selected_pull_request.as_ref().is_some_and(|selected| {
-            selected.repo == pull_request.repo && selected.number == pull_request.number
-        })
+        self.selected_pull_request
+            .as_ref()
+            .is_some_and(|selected| selected.refers_to(pull_request))
     }
 
     #[cfg(test)]

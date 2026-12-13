@@ -93,9 +93,7 @@ impl AppView {
                     .pull_request_inbox
                     .pull_requests
                     .iter()
-                    .position(|loaded| {
-                        loaded.repo == pull_request.repo && loaded.number == pull_request.number
-                    }),
+                    .position(|loaded| loaded.is_same_pull_request(&pull_request)),
                 pull_request,
             })
             .collect()
@@ -161,10 +159,8 @@ impl AppView {
         self.inbox_ui.switcher_selection = pull_requests
             .iter()
             .position(|result| {
-                selected_pull_request.is_some_and(|selected| {
-                    selected.repo == result.pull_request.repo
-                        && selected.number == result.pull_request.number
-                })
+                selected_pull_request
+                    .is_some_and(|selected| selected.is_same_pull_request(&result.pull_request))
             })
             .unwrap_or(0);
     }

@@ -475,9 +475,11 @@ impl PullRequestDetailView {
         patch: PullRequestPatch,
         cx: &mut Context<Self>,
     ) {
-        if let Some(selected) = self.pull_request.as_mut().filter(|selected| {
-            selected.repo == pull_request.repo && selected.number == pull_request.number
-        }) {
+        if let Some(selected) = self
+            .pull_request
+            .as_mut()
+            .filter(|selected| pull_request.refers_to(selected))
+        {
             patch.apply(selected);
         }
         cx.emit(PullRequestDetailEvent::PullRequestUpdated {

@@ -207,6 +207,11 @@ impl PullRequest {
         self.repo.pull_request(self.number)
     }
 
+    /// Whether `other` is the same pull request, whatever its head or state.
+    pub fn is_same_pull_request(&self, other: &PullRequest) -> bool {
+        self.number == other.number && self.repo == other.repo
+    }
+
     /// REST responses leave out the review, merge and checks fields that GraphQL rows carry,
     /// and the thread count the thread load sets. A response for the same head keeps them
     /// from the copy already known.
@@ -278,8 +283,27 @@ pub struct PullRequestComment {
 #[cfg(test)]
 mod tests {
     use super::{
-        MergeState, ReviewDecision, short_commit_sha, test_fixtures::pull_request_numbered,
+        MergeState, RepoId, ReviewDecision, short_commit_sha, test_fixtures::pull_request_numbered,
     };
+
+    #[test]
+    fn pull_request_identity_ignores_head_and_state() {
+        let pull_request = pull_request_numbered(7);
+        let mut moved = pull_request.clone();
+        moved.head_sha = "new-head".to_string();
+        moved.title = "Renamed".to_string();
+        assert!(pull_request.is_same_pull_request(&moved));
+        assert!(pull_request.reference().refers_to(&moved));
+
+        let other_number = pull_request_numbered(8);
+        assert!(!pull_request.is_same_pull_request(&other_number));
+        assert!(!pull_request.reference().refers_to(&other_number));
+
+        let mut other_repo = pull_request.clone();
+        other_repo.repo = RepoId::new("acme", "other");
+        assert!(!pull_request.is_same_pull_request(&other_repo));
+        assert!(!pull_request.reference().refers_to(&other_repo));
+    }
 
     #[test]
     fn row_fields_are_kept_only_for_the_same_head() {
