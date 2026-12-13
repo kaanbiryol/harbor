@@ -1,8 +1,8 @@
 use crate::gpui_component::{Root, WindowExt, notification::Notification};
 use crate::workspace::Overlay;
 use gpui::{
-    App, Context, FocusHandle, Focusable, IntoElement, Render, StyleRefinement, Window, div,
-    prelude::*,
+    App, Context, FocusHandle, Focusable, IntoElement, KeyContext, Render, StyleRefinement, Window,
+    div, prelude::*,
 };
 
 use crate::actions::*;
@@ -109,8 +109,17 @@ impl Render for AppView {
                 .into_any_element()
         };
 
+        let mut key_context = KeyContext::default();
+        key_context.add(KEY_CONTEXT);
+        if !show_auth_gate
+            && self.is_pull_request_open()
+            && self.detail.read(cx).active_tab() == PanelTab::Diff
+        {
+            key_context.add(DIFF_PANEL_CONTEXT);
+        }
+
         div()
-            .key_context(KEY_CONTEXT)
+            .key_context(key_context)
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::open_selected_pull_request))

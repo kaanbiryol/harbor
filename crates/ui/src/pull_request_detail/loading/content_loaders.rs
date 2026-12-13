@@ -246,7 +246,6 @@ impl PullRequestDetailView {
                 // already shown.
                 self.selected.detail.copy_viewed_states_to(&mut files);
                 self.selected.detail.replace_diff_files(files, diffs);
-                self.selected.reset_diff_selection();
                 self.selected.changed_files.expanded_diff_file_paths.clear();
                 self.selected
                     .changed_files
@@ -254,7 +253,7 @@ impl PullRequestDetailView {
                     .clear();
                 self.reset_changed_file_filters();
                 self.sync_reviewed_file_paths_from_files();
-                self.ensure_active_file_visible(cx);
+                self.select_first_visible_file(cx);
                 self.review_state.clear_line_anchored_composer();
                 self.sync_diff_list_items(cx);
                 self.refresh_owned_file_filters(cx);

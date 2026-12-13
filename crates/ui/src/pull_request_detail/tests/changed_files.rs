@@ -138,3 +138,19 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
 
     assert!(api.calls().is_empty());
 }
+
+#[gpui::test]
+async fn loading_files_selects_the_first_file_in_the_tree(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let files = [".gitignore", "src/lib.rs"].map(|path| {
+        let mut file = patched_diff_file();
+        file.path = path.to_string();
+        file
+    });
+    let (view, cx) = open_with_files(cx, api, files.to_vec());
+
+    view.update(cx, |detail, cx| {
+        detail.select_first_visible_file(cx);
+        assert_eq!(detail.active_file_index(), 1);
+    });
+}

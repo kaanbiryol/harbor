@@ -167,7 +167,6 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     let loading_sidebar = cx.debug_bounds("pull-request-overview-sidebar").unwrap();
     let loading_actions = cx.debug_bounds("pull-request-header-actions").unwrap();
     let loading_metadata = cx.debug_bounds("pull-request-header-metadata").unwrap();
-    let loading_logs_tab = cx.debug_bounds("pull-request-panel-tab-Logs").unwrap();
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
     view_entity.update(cx, |detail, cx| {
@@ -201,10 +200,6 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     assert_eq!(
         cx.debug_bounds("pull-request-header-metadata"),
         Some(loading_metadata)
-    );
-    assert_eq!(
-        cx.debug_bounds("pull-request-panel-tab-Logs"),
-        Some(loading_logs_tab)
     );
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_some());
     assert!(cx.debug_bounds("approve-pr-shortcut").is_some());

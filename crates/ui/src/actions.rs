@@ -6,6 +6,8 @@ use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
+pub(crate) const DIFF_PANEL_CONTEXT: &str = "DiffPanel";
+const DIFF_PANEL_KEY_BINDING_CONTEXT: &str = "HarborWorkspace && DiffPanel && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
 pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
@@ -171,6 +173,14 @@ pub fn bind_keys(cx: &mut App) {
             "down",
             MoveInboxSectionDown,
             Some(INBOX_SECTION_REORDER_CONTEXT),
+        ),
+        // Bound after the pull request arrows so they win in the diff tab, where j and k still
+        // switch pull requests.
+        KeyBinding::new("down", SelectNextFile, Some(DIFF_PANEL_KEY_BINDING_CONTEXT)),
+        KeyBinding::new(
+            "up",
+            SelectPreviousFile,
+            Some(DIFF_PANEL_KEY_BINDING_CONTEXT),
         ),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),

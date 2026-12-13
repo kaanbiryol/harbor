@@ -732,3 +732,60 @@ async fn detail_updates_and_errors_reach_the_workspace(cx: &mut TestAppContext) 
         );
     });
 }
+
+#[gpui::test]
+async fn arrow_keys_move_between_files_in_the_diff_tab(cx: &mut TestAppContext) {
+    use gpui::{AppContext as _, test::TestWindowExt};
+
+    use crate::{
+        diff::parse_files,
+        workspace::{AppView, test_support::open_workspace_window},
+    };
+
+    let api = Arc::new(FakeGitHubApi::default());
+    let selected = pull_request();
+    let mut next = pull_request();
+    next.number = selected.number + 1;
+    let files = ["src/a.rs", "src/b.rs"].map(|path| {
+        let mut file = patched_diff_file();
+        file.path = path.to_string();
+        file
+    });
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::bind_keys(cx);
+        let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
+        view.update(cx, |view, cx| {
+            view.set_inbox_rows(vec![selected.clone(), next], cx);
+            view.pull_request_inbox.set_visible(false);
+            view.update_detail(cx, |detail, cx| {
+                let files = files.to_vec();
+                let diffs = parse_files(&files);
+                detail
+                    .selected_mut_for_test()
+                    .detail
+                    .replace_diff_files(files, diffs);
+                detail.set_active_tab_for_test(PanelTab::Diff);
+                detail.sync_diff_list_items(cx);
+            });
+        });
+        view
+    });
+    cx.refresh().expect("render diff tab");
+
+    cx.update(|window, cx| window.press("down", cx));
+    view.update(cx, |view, cx| {
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_file_index()),
+            1
+        );
+        assert_eq!(view.selected_pull_request_number(), Some(selected.number));
+    });
+
+    cx.update(|window, cx| window.press("up", cx));
+    view.update(cx, |view, cx| {
+        assert_eq!(
+            view.update_detail(cx, |detail, _| detail.active_file_index()),
+            0
+        );
+    });
+}

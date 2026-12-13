@@ -146,6 +146,15 @@ impl PullRequestDetailView {
         self.scroll_diff_list_to_item(0);
     }
 
+    /// Selects the first file of the changed-file tree, which lists folders before root files,
+    /// so it is not always the first file GitHub returned.
+    pub(in crate::pull_request_detail) fn select_first_visible_file(&mut self, cx: &App) {
+        self.selected.reset_diff_selection();
+        if let Some(file_index) = self.visible_file_indices(cx).first().copied() {
+            self.selected.select_file_index(file_index);
+        }
+    }
+
     pub(in crate::pull_request_detail) fn ensure_active_file_visible(
         &mut self,
         cx: &mut Context<Self>,

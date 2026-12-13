@@ -44,16 +44,13 @@ impl PullRequestDetailView {
             .position(|tab| *tab == self.active_tab)
             .unwrap_or_default();
         // Trailing counts and icons take only their own width, so every tab keeps equal padding
-        // on both sides. While the overview loads they take that space invisibly, so the tabs
-        // do not shift when they appear.
+        // on both sides. They stay out while the overview loads, as their hidden space read as
+        // empty gaps in the tab bar.
         let count_slot = |selector: &'static str, count: Option<usize>, tone: Tone| {
-            count.map(|count| {
+            count.filter(|_| show_counts).map(|count| {
                 div()
                     .flex_none()
-                    .when(show_counts, |slot| {
-                        slot.debug_selector(move || selector.to_string())
-                    })
-                    .when(!show_counts, |slot| slot.opacity(0.))
+                    .debug_selector(move || selector.to_string())
                     .child(render_tab_count(count, tone))
                     .into_any_element()
             })
@@ -71,10 +68,9 @@ impl PullRequestDetailView {
                     Tone::Neutral,
                 ),
                 PanelTab::Commits => count_slot("commits-tab-count", commit_count, Tone::Neutral),
-                PanelTab::Checks => check_indicator.map(|indicator| {
+                PanelTab::Checks => check_indicator.filter(|_| show_counts).map(|indicator| {
                     div()
                         .flex_none()
-                        .when(!show_counts, |slot| slot.opacity(0.))
                         .child(render_check_indicator(indicator))
                         .into_any_element()
                 }),

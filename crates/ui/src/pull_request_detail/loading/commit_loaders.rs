@@ -23,9 +23,9 @@ impl PullRequestDetailView {
             self.load_active_panel_data_if_needed(cx);
             "Loading full pull request diff"
         };
-        self.selected.reset_diff_selection();
         self.reset_changed_file_filters();
         self.sync_reviewed_file_paths_from_files();
+        self.select_first_visible_file(cx);
         self.sync_diff_list_items(cx);
         self.reset_diff_list_scroll();
         self.set_status(status.to_string(), cx);
@@ -64,9 +64,9 @@ impl PullRequestDetailView {
                     Ok((files, diffs)) => {
                         view.selected.detail.replace_diff_files(files, diffs);
                         view.selected.detail.files_load.succeed();
-                        view.selected.reset_diff_selection();
                         view.reset_changed_file_filters();
                         view.sync_reviewed_file_paths_from_files();
+                        view.select_first_visible_file(cx);
                         view.sync_diff_list_items(cx);
                         view.reset_diff_list_scroll();
                         view.set_status(format!("Showing commit {short_sha}"), cx);
