@@ -1,6 +1,7 @@
 mod navigation;
 mod panel;
 mod pull_request_actions;
+mod review_action_dialog;
 mod workflow_actions;
 
 use gpui::{ClipboardItem, Context};
