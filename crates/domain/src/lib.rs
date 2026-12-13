@@ -212,6 +212,15 @@ impl PullRequest {
         self.number == other.number && self.repo == other.repo
     }
 
+    /// Whether this pull request belongs to stack `stack_number` in `repo`.
+    pub fn is_in_stack(&self, repo: &RepoId, stack_number: u64) -> bool {
+        &self.repo == repo
+            && self
+                .stack
+                .as_ref()
+                .is_some_and(|membership| membership.number == stack_number)
+    }
+
     /// REST responses leave out the review, merge and checks fields that GraphQL rows carry,
     /// and the thread count the thread load sets. A response for the same head keeps them
     /// from the copy already known.
@@ -283,7 +292,8 @@ pub struct PullRequestComment {
 #[cfg(test)]
 mod tests {
     use super::{
-        MergeState, RepoId, ReviewDecision, short_commit_sha, test_fixtures::pull_request_numbered,
+        MergeState, PullRequestStackMembership, RepoId, ReviewDecision, short_commit_sha,
+        test_fixtures::pull_request_numbered,
     };
 
     #[test]
@@ -303,6 +313,23 @@ mod tests {
         other_repo.repo = RepoId::new("acme", "other");
         assert!(!pull_request.is_same_pull_request(&other_repo));
         assert!(!pull_request.reference().refers_to(&other_repo));
+    }
+
+    #[test]
+    fn stack_membership_needs_the_same_repository_and_stack() {
+        let mut pull_request = pull_request_numbered(7);
+        let repo = pull_request.repo.clone();
+        assert!(!pull_request.is_in_stack(&repo, 3));
+
+        pull_request.stack = Some(PullRequestStackMembership {
+            number: 3,
+            position: 1,
+            size: 2,
+            base_ref: "main".to_string(),
+        });
+        assert!(pull_request.is_in_stack(&repo, 3));
+        assert!(!pull_request.is_in_stack(&repo, 4));
+        assert!(!pull_request.is_in_stack(&RepoId::new("acme", "other"), 3));
     }
 
     #[test]

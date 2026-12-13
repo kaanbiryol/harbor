@@ -300,11 +300,7 @@ impl PullRequestDetailView {
                 }
                 if let Some(stack) = stack {
                     if view.selected_pull_request().is_some_and(|selected| {
-                        selected.repo == pull_request.repo
-                            && selected
-                                .stack
-                                .as_ref()
-                                .is_some_and(|membership| membership.number == stack.number)
+                        selected.is_in_stack(&pull_request.repo, stack.number)
                     }) {
                         view.selected.detail.stack_merge_outcome = None;
                         view.selected.detail.stack = None;
@@ -379,13 +375,10 @@ impl PullRequestDetailView {
                 match result {
                     Ok(outcome) => {
                         view.action_runtime.finish_pull_request_action();
-                        if view.selected_pull_request().is_some_and(|selected| {
-                            selected.repo == repository
-                                && selected
-                                    .stack
-                                    .as_ref()
-                                    .is_some_and(|stack| stack.number == stack_number)
-                        }) {
+                        if view
+                            .selected_pull_request()
+                            .is_some_and(|selected| selected.is_in_stack(&repository, stack_number))
+                        {
                             view.selected.detail.stack_merge_outcome = Some(outcome);
                             if view.selected.detail.stack_load.is_loading() {
                                 // Replace a request that could have read the stack before the merge.

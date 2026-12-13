@@ -238,13 +238,9 @@ impl PullRequestDetailView {
                 self.refresh_selected_pull_request_metadata_only(cx);
             }
             if let Some(stack_number) = stack_number
-                && self.selected_pull_request().is_some_and(|selected| {
-                    selected.repo == pull_request.repo
-                        && selected
-                            .stack
-                            .as_ref()
-                            .is_some_and(|stack| stack.number == *stack_number)
-                })
+                && self
+                    .selected_pull_request()
+                    .is_some_and(|selected| selected.is_in_stack(&pull_request.repo, *stack_number))
             {
                 self.selected.detail.stack_load.reset();
                 self.load_selected_pull_request_stack(cx);
