@@ -46,7 +46,6 @@ impl PullRequestDetailView {
         let overview_loading =
             self.active_tab == PanelTab::Overview && !self.overview_state.is_ready();
         let header_content = div()
-            .group(HEADER_HOVER_GROUP)
             .px_5()
             .pt_5()
             .pb_2()
@@ -87,6 +86,7 @@ impl PullRequestDetailView {
         let pull_request_number = pr.number;
 
         div()
+            .group(TITLE_HOVER_GROUP)
             .flex_1()
             .min_w_0()
             .when(pr.stack.is_some(), |title| title.min_w(px(140.)))
@@ -627,7 +627,7 @@ impl PullRequestDetailView {
     }
 }
 
-const HEADER_HOVER_GROUP: &str = "pull-request-details-header";
+const TITLE_HOVER_GROUP: &str = "pull-request-details-title";
 
 fn render_copy_button(
     id: String,
@@ -640,7 +640,7 @@ fn render_copy_button(
 
     div()
         .opacity(0.)
-        .group_hover(HEADER_HOVER_GROUP, |style| style.opacity(1.))
+        .group_hover(TITLE_HOVER_GROUP, |style| style.opacity(1.))
         .child(
             Clipboard::new(id)
                 .tooltip(tooltip)
