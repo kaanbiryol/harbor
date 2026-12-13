@@ -6,7 +6,7 @@ mod reviews;
 mod stacks;
 mod workflows;
 
-use futures::future::join_all;
+use futures::{StreamExt, stream};
 use harbor_domain::{
     SubmitPullRequestReviewEvent,
     pages::{OpenPullRequestSections, PullRequestListFilter},
@@ -17,8 +17,8 @@ use crate::{GitHubRateLimitStatus, GitHubTransport, Result};
 
 const REST_PAGE_SIZE: usize = 100;
 const REST_PAGE_SIZE_QUERY: &str = "100";
-// Each page takes about a second, so large lists load a few pages at once. A batch can
-// overshoot the last page by a few empty requests.
+// Each page takes about a second, so large lists load a few pages at once. The pages in flight
+// when the last one arrives are a few empty requests past the end.
 const REST_CONCURRENT_PAGES: usize = 4;
 
 #[derive(Clone, Debug)]
@@ -52,31 +52,29 @@ where
         page_limit: usize,
         parse_page: impl Fn(Value) -> Result<Vec<Item>>,
     ) -> Result<Vec<Item>> {
-        let mut items = Vec::new();
-        let mut next_page = 1;
-        while next_page <= page_limit {
-            // Most lists fit on the first page, so only later pages are fetched in batches.
-            let batch_size = if next_page == 1 {
-                1
-            } else {
-                REST_CONCURRENT_PAGES.min(page_limit - next_page + 1)
-            };
-            let responses = join_all((next_page..next_page + batch_size).map(|page| async move {
-                let page = page.to_string();
-                let mut page_query = query.to_vec();
-                page_query.extend([("per_page", REST_PAGE_SIZE_QUERY), ("page", page.as_str())]);
-                self.transport.rest_get(path, &page_query).await
-            }))
-            .await;
-            next_page += batch_size;
+        let get_page = |page: usize| async move {
+            let page = page.to_string();
+            let mut page_query = query.to_vec();
+            page_query.extend([("per_page", REST_PAGE_SIZE_QUERY), ("page", page.as_str())]);
+            self.transport.rest_get(path, &page_query).await
+        };
+        // Most lists fit on the first page, so later pages are only requested once it is full.
+        let mut items = parse_page(get_page(1).await?)?;
+        if items.len() < REST_PAGE_SIZE {
+            return Ok(items);
+        }
 
-            for response in responses {
-                let page_items = parse_page(response?)?;
-                let page_count = page_items.len();
-                items.extend(page_items);
-                if page_count < REST_PAGE_SIZE {
-                    return Ok(items);
-                }
+        // Each later page starts as soon as an earlier one finishes, so one slow page does not
+        // hold back the pages after it.
+        let mut pages = stream::iter(2..=page_limit)
+            .map(get_page)
+            .buffered(REST_CONCURRENT_PAGES);
+        while let Some(response) = pages.next().await {
+            let page_items = parse_page(response?)?;
+            let page_count = page_items.len();
+            items.extend(page_items);
+            if page_count < REST_PAGE_SIZE {
+                break;
             }
         }
 

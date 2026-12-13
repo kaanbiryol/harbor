@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 pub(super) use super::{
-    REST_CONCURRENT_PAGES, REST_PAGE_SIZE,
+    REST_PAGE_SIZE,
     pull_requests::PULL_REQUEST_FILE_PAGE_LIMIT,
     reviews::{REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT, REVIEW_THREAD_PAGE_LIMIT},
 };

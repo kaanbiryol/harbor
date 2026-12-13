@@ -3,8 +3,8 @@ use serde_json::{Value, json};
 use super::super::{
     GitHubClient, SubmitPullRequestReviewEvent,
     test_support::{
-        REST_CONCURRENT_PAGES, REST_PAGE_SIZE, REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT,
-        REVIEW_THREAD_PAGE_LIMIT, RecordingTransport, review_thread_comment_json,
+        REST_PAGE_SIZE, REVIEW_THREAD_COMMENT_EXTRA_PAGE_LIMIT, REVIEW_THREAD_PAGE_LIMIT,
+        RecordingTransport, review_thread_comment_json,
     },
 };
 use crate::GitHubError;
@@ -79,8 +79,9 @@ fn paginates_pull_request_comments_endpoint() {
         .gets
         .lock()
         .expect("gets mutex should not be poisoned");
-    // Pages after the first load in a batch, so the short second page still had siblings.
-    assert_eq!(gets.len(), 1 + REST_CONCURRENT_PAGES);
+    // The recording transport answers each page at once, so the short second page ends the
+    // load before a later page is requested.
+    assert_eq!(gets.len(), 2);
     assert_eq!(gets[0].0, "/repos/acme/app/issues/7/comments");
     assert_eq!(
         gets[0].1,
@@ -141,8 +142,9 @@ fn counts_pull_request_review_comments_endpoint() {
         .gets
         .lock()
         .expect("gets mutex should not be poisoned");
-    // Pages after the first load in a batch, so the short second page still had siblings.
-    assert_eq!(gets.len(), 1 + REST_CONCURRENT_PAGES);
+    // The recording transport answers each page at once, so the short second page ends the
+    // load before a later page is requested.
+    assert_eq!(gets.len(), 2);
     assert_eq!(gets[0].0, "/repos/acme/app/pulls/7/reviews/12345/comments");
     assert_eq!(
         gets[0].1,
