@@ -10,6 +10,7 @@ rust-version.workspace = true
 async-trait.workspace = true
 bytes.workspace = true
 chrono.workspace = true
+flate2.workspace = true
 futures.workspace = true
 harbor-domain = { path = "../domain" }
 harbor-logs = { path = "../logs" }

@@ -3494,6 +3494,7 @@ dependencies = [
  "async-trait",
  "bytes",
  "chrono",
+ "flate2",
  "futures",
  "harbor-domain",
  "harbor-logs",

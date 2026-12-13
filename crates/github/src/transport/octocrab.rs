@@ -1,4 +1,4 @@
-use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{future::Future, io::Read, pin::Pin, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -60,6 +60,9 @@ impl OctocrabTransport {
                 // included, and GitHub may already have applied the first attempt.
                 .add_retry_config(RetryConfig::None)
                 .set_connect_timeout(Some(CONNECT_TIMEOUT))
+                // octocrab's client never asks for compression, and a large pull request's
+                // file list is several megabytes of JSON that gzip shrinks about fourfold.
+                .add_header(header::ACCEPT_ENCODING, "gzip".to_string())
                 .build()
                 .map_err(map_octocrab_error)
         })?;
@@ -266,14 +269,30 @@ async fn octocrab_response(
         .collect()
         .await
         .map_err(map_octocrab_error)?
-        .to_bytes()
-        .to_vec();
+        .to_bytes();
+    let body = decoded_body(&headers, &body)?;
 
     Ok(OctocrabResponse {
         status,
         headers,
         body,
     })
+}
+
+fn decoded_body(headers: &HeaderMap, body: &[u8]) -> Result<Vec<u8>> {
+    let gzipped = headers
+        .get(header::CONTENT_ENCODING)
+        .is_some_and(|encoding| encoding.as_bytes().eq_ignore_ascii_case(b"gzip"));
+    if !gzipped {
+        return Ok(body.to_vec());
+    }
+    let mut decoded = Vec::new();
+    flate2::read::GzDecoder::new(body)
+        .read_to_end(&mut decoded)
+        .map_err(|error| {
+            GitHubError::Transport(format!("failed to decompress GitHub response: {error}"))
+        })?;
+    Ok(decoded)
 }
 
 fn conditional_headers(validator: Option<&HttpCacheValidator>) -> Result<HeaderMap> {
@@ -527,6 +546,20 @@ mod tests {
             path_with_query("/pulls?state=open", &[("page", "2")]),
             "/pulls?state=open&page=2"
         );
+    }
+
+    #[test]
+    fn decodes_gzipped_bodies_and_passes_others_through() {
+        let body = br#"{"id":1}"#;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(body).unwrap();
+        let gzipped = encoder.finish().unwrap();
+        let mut gzip_headers = HeaderMap::new();
+        gzip_headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+
+        assert_eq!(decoded_body(&gzip_headers, &gzipped).unwrap(), body);
+        assert_eq!(decoded_body(&HeaderMap::new(), body).unwrap(), body);
+        assert!(decoded_body(&gzip_headers, body).is_err());
     }
 
     #[test]
