@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use harbor_domain::{
-    CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
-    ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId,
-    SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestComment,
+    PullRequestCommit, PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef,
+    PullRequestReview, ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread,
+    ReviewThreadId, SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
 use crate::{
     ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, OpenPullRequestSections,
@@ -87,6 +87,12 @@ pub trait PullRequestContentSource: Send + Sync {
 
     async fn list_pull_request_files(&self, pull_request: &PullRequestRef)
     -> Result<Vec<DiffFile>>;
+
+    /// The viewer's viewed state of each changed file, by path.
+    async fn list_pull_request_file_viewed_states(
+        &self,
+        pull_request: &PullRequestRef,
+    ) -> Result<HashMap<String, FileViewedState>>;
 
     async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
 }

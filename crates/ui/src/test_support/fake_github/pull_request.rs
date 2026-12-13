@@ -34,6 +34,17 @@ impl PullRequestContentSource for FakeGitHubApi {
         self.respond(&self.files, "list_pull_request_files").await
     }
 
+    async fn list_pull_request_file_viewed_states(
+        &self,
+        _pull_request: &PullRequestRef,
+    ) -> Result<HashMap<String, FileViewedState>> {
+        self.respond(
+            &self.file_viewed_states,
+            "list_pull_request_file_viewed_states",
+        )
+        .await
+    }
+
     async fn list_commit_files(&self, _repository: &RepoId, _sha: &str) -> Result<Vec<DiffFile>> {
         self.respond(&self.files, "list_commit_files").await
     }

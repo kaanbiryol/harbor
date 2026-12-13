@@ -1,8 +1,10 @@
 use crate::gpui_component::ActiveTheme;
-use gpui::{AppContext, Context, ScrollStrategy};
-use harbor_domain::DiffFile;
-use harbor_storage::StorageError;
-use harbor_sync::{SyncTarget, refresh_pull_request_files, refresh_pull_request_metadata};
+use std::collections::HashMap;
+
+use gpui::{AppContext, Context, ScrollStrategy, Task};
+use harbor_domain::{DiffFile, FileViewedState};
+use harbor_storage::{AccountCache, StorageError};
+use harbor_sync::{SyncTarget, cache_pull_request_files, refresh_pull_request_metadata};
 
 use crate::{
     async_updates::SessionUpdateExt,
@@ -69,27 +71,109 @@ impl PullRequestDetailView {
 
         self.selected.detail.files_load.start();
         let github_api = self.github_api_for_request();
-        let store = self.cache_store();
         let pull_request = detail_key.pull_request().clone();
-        let head_sha = detail_key.head_sha().to_string();
         let number = pull_request.number;
+        // Viewed states page through GraphQL one request at a time, so on a large pull request
+        // they arrive long after the files, which show without waiting for them.
+        let viewed_states = cx.background_spawn({
+            let github_api = github_api.clone();
+            let pull_request = pull_request.clone();
+            async move {
+                github_api
+                    .list_pull_request_file_viewed_states(&pull_request)
+                    .await
+            }
+        });
+        let viewed_states_key = detail_key.clone();
         self.spawn_diff_files_load(
             detail_key,
             None,
             "failed to update pull request file state",
             async move {
-                let refresh = refresh_pull_request_files(
-                    github_api.as_ref(),
-                    store.as_ref(),
-                    &pull_request,
-                    &head_sha,
+                (
+                    github_api.list_pull_request_files(&pull_request).await,
+                    None,
                 )
-                .await;
-                (refresh.result, refresh.cache_error)
             },
-            move |view, result, cx| view.apply_pull_request_files_result(number, result, cx),
+            move |view, result, cx| {
+                let shown = view.apply_pull_request_files_result(number, result, cx);
+                if shown {
+                    view.spawn_file_viewed_states_load(viewed_states_key, viewed_states, cx);
+                }
+                shown
+            },
             cx,
         );
+    }
+
+    fn spawn_file_viewed_states_load(
+        &mut self,
+        detail_key: PullRequestDetailCacheKey,
+        viewed_states: Task<harbor_github::Result<HashMap<String, FileViewedState>>>,
+        cx: &mut Context<Self>,
+    ) {
+        let store = self.cache_store();
+        self.spawn_selected_pull_request_load(
+            SelectedPullRequestTaskKind::FileViewedStates,
+            detail_key.clone(),
+            "failed to update pull request file viewed states",
+            viewed_states,
+            move |view, result, cx| {
+                // The pull request's files only come back from the snapshot taken before the
+                // commit was shown.
+                if view.showing_commit_diff() {
+                    return;
+                }
+                match result {
+                    Ok(viewed_states) => view.apply_file_viewed_states(&viewed_states, cx),
+                    Err(error) => tracing::warn!(
+                        %error,
+                        "showing pull request files without their viewed states"
+                    ),
+                }
+                if let Some(store) = store {
+                    view.cache_pull_request_files(store, detail_key, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    fn apply_file_viewed_states(
+        &mut self,
+        viewed_states: &HashMap<String, FileViewedState>,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected.detail.set_file_viewed_states(viewed_states);
+        self.sync_reviewed_file_paths_from_files();
+        self.sync_diff_list_items(cx);
+        cx.notify();
+    }
+
+    /// Saves the files once they carry their viewed states. The save finishes even when
+    /// another pull request is opened meanwhile.
+    fn cache_pull_request_files(
+        &mut self,
+        store: AccountCache,
+        detail_key: PullRequestDetailCacheKey,
+        cx: &mut Context<Self>,
+    ) {
+        let files = self.selected.detail.shared_files();
+        self.spawn_in_session(
+            "failed to report pull request file cache state",
+            async move {
+                cache_pull_request_files(
+                    &store,
+                    detail_key.pull_request(),
+                    detail_key.head_sha(),
+                    &files,
+                )
+                .await
+            },
+            |view, cache_error, cx| view.report_cache_error(cache_error, cx),
+            cx,
+        )
+        .detach();
     }
 
     /// Fetches and parses diff files off the UI thread and hands them to `apply` if the pull
@@ -156,8 +240,11 @@ impl PullRequestDetailView {
     ) -> bool {
         let shown = result.is_ok();
         match result {
-            Ok((files, diffs)) => {
+            Ok((mut files, diffs)) => {
                 let count = files.len();
+                // Viewed states load after the files, so until then the files keep the ones
+                // already shown.
+                self.selected.detail.copy_viewed_states_to(&mut files);
                 self.selected.detail.replace_diff_files(files, diffs);
                 self.selected.reset_diff_selection();
                 self.selected.changed_files.expanded_diff_file_paths.clear();

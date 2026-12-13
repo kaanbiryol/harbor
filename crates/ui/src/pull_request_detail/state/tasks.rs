@@ -8,6 +8,7 @@ pub(crate) enum SelectedPullRequestTaskKind {
     Metadata,
     Stack,
     Files,
+    FileViewedStates,
     Checks,
     Commits,
     Workflows,

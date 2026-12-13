@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::json;
 
 use super::super::{
@@ -513,7 +515,7 @@ fn enriches_twenty_five_pull_requests_in_one_request() {
 }
 
 #[test]
-fn lists_pull_request_files_with_viewer_viewed_state() {
+fn lists_pull_request_files_without_loading_viewed_states() {
     let transport = RecordingTransport::default();
     *transport
         .get_response
@@ -526,16 +528,38 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
             "deletions": 1,
             "changes": 3,
             "patch": "@@ -1 +1 @@\n-old\n+new\n"
-        },
-        {
-            "filename": "src/new.rs",
-            "status": "added",
-            "additions": 1,
-            "deletions": 0,
-            "changes": 1,
-            "patch": "@@ -0,0 +1 @@\n+new\n"
         }
     ]));
+    let client = GitHubClient::new(transport.clone());
+
+    let files =
+        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)))
+            .unwrap();
+
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "src/lib.rs");
+    assert_eq!(files[0].viewed_state, FileViewedState::Unviewed);
+    assert!(files[0].patch.is_some());
+    let gets = transport
+        .gets
+        .lock()
+        .expect("gets mutex should not be poisoned");
+    assert_eq!(gets.len(), 1);
+    assert_eq!(gets[0].0, "/repos/acme/app/pulls/7/files");
+    assert!(gets[0].1.contains(&("per_page".into(), "100".into())));
+    assert!(gets[0].1.contains(&("page".into(), "1".into())));
+    assert!(
+        transport
+            .graphql_calls
+            .lock()
+            .expect("graphql calls mutex should not be poisoned")
+            .is_empty()
+    );
+}
+
+#[test]
+fn lists_pull_request_file_viewed_states_by_path() {
+    let transport = RecordingTransport::default();
     *transport
         .graphql_response
         .lock()
@@ -566,26 +590,21 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    let files =
-        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)))
-            .unwrap();
+    let viewed_states = smol::block_on(
+        client.list_pull_request_file_viewed_states(&RepoId::new("acme", "app").pull_request(7)),
+    )
+    .unwrap();
 
-    assert_eq!(files.len(), 2);
-    assert_eq!(files[0].path, "src/lib.rs");
-    assert_eq!(files[0].viewed_state, FileViewedState::Viewed);
-    assert!(files[0].patch.is_some());
-    assert_eq!(files[1].path, "src/new.rs");
-    assert_eq!(files[1].viewed_state, FileViewedState::ChangedSinceViewed);
-
-    let gets = transport
-        .gets
-        .lock()
-        .expect("gets mutex should not be poisoned");
-    assert_eq!(gets.len(), 1);
-    assert_eq!(gets[0].0, "/repos/acme/app/pulls/7/files");
-    assert!(gets[0].1.contains(&("per_page".into(), "100".into())));
-    assert!(gets[0].1.contains(&("page".into(), "1".into())));
-
+    assert_eq!(
+        viewed_states,
+        HashMap::from([
+            ("src/lib.rs".to_string(), FileViewedState::Viewed),
+            (
+                "src/new.rs".to_string(),
+                FileViewedState::ChangedSinceViewed
+            ),
+        ])
+    );
     let graphql_calls = transport
         .graphql_calls
         .lock()
@@ -609,47 +628,8 @@ fn lists_pull_request_files_with_viewer_viewed_state() {
 }
 
 #[test]
-fn lists_pull_request_files_as_unviewed_when_viewed_states_fail() {
-    let transport = RecordingTransport::default();
-    *transport
-        .get_response
-        .lock()
-        .expect("get response mutex should not be poisoned") = Some(json!([
-        {
-            "filename": "src/lib.rs",
-            "status": "modified",
-            "additions": 2,
-            "deletions": 1,
-            "changes": 3,
-            "patch": "@@ -1 +1 @@\n-old\n+new\n"
-        }
-    ]));
-    let client = GitHubClient::new(transport.clone());
-
-    let files =
-        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)))
-            .unwrap();
-
-    assert_eq!(files.len(), 1);
-    assert_eq!(files[0].path, "src/lib.rs");
-    assert_eq!(files[0].viewed_state, FileViewedState::Unviewed);
-    assert_eq!(
-        transport
-            .graphql_calls
-            .lock()
-            .expect("graphql calls mutex should not be poisoned")
-            .len(),
-        1
-    );
-}
-
-#[test]
 fn stops_loading_file_viewed_states_at_the_page_limit() {
     let transport = RecordingTransport::default();
-    *transport
-        .get_response
-        .lock()
-        .expect("get response mutex should not be poisoned") = Some(json!([]));
     *transport
         .graphql_response
         .lock()
@@ -667,10 +647,11 @@ fn stops_loading_file_viewed_states_at_the_page_limit() {
     }));
     let client = GitHubClient::new(transport.clone());
 
-    let result =
-        smol::block_on(client.list_pull_request_files(&RepoId::new("acme", "app").pull_request(7)));
+    let result = smol::block_on(
+        client.list_pull_request_file_viewed_states(&RepoId::new("acme", "app").pull_request(7)),
+    );
 
-    assert_eq!(result.unwrap(), []);
+    assert!(result.unwrap().is_empty());
     assert_eq!(
         transport
             .graphql_calls

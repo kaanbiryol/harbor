@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use gpui::UniformListScrollHandle;
 use harbor_domain::{
@@ -122,6 +122,36 @@ impl PullRequestDetailUiState {
             .find(|file| file.path == path)
         {
             file.viewed_state = viewed_state;
+        }
+    }
+
+    /// Sets every file's viewed state from `viewed_states`, by path.
+    pub(crate) fn set_file_viewed_states(
+        &mut self,
+        viewed_states: &HashMap<String, FileViewedState>,
+    ) {
+        for file in Arc::make_mut(&mut self.files) {
+            file.viewed_state = viewed_states
+                .get(&file.path)
+                .copied()
+                .unwrap_or(FileViewedState::Unviewed);
+        }
+    }
+
+    /// Gives `files` the viewed states of the shown files with the same paths.
+    pub(crate) fn copy_viewed_states_to(&self, files: &mut [DiffFile]) {
+        if self.files.is_empty() {
+            return;
+        }
+        let shown_states = self
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.viewed_state))
+            .collect::<HashMap<_, _>>();
+        for file in files {
+            if let Some(viewed_state) = shown_states.get(file.path.as_str()) {
+                file.viewed_state = *viewed_state;
+            }
         }
     }
 

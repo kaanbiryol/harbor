@@ -433,6 +433,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
         vec![
             "get_pull_request",
             "list_pull_request_files",
+            "list_pull_request_file_viewed_states",
             "current_user",
             "list_pull_request_reviews",
             "list_pull_request_comments",
@@ -454,6 +455,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
         vec![
             "get_pull_request",
             "list_pull_request_files",
+            "list_pull_request_file_viewed_states",
             "current_user",
             "list_pull_request_reviews",
             "list_pull_request_comments",
@@ -474,6 +476,7 @@ async fn loads_diff_review_threads_and_defers_other_panel_fetches(cx: &mut TestA
         vec![
             "get_pull_request",
             "list_pull_request_files",
+            "list_pull_request_file_viewed_states",
             "current_user",
             "list_pull_request_reviews",
             "list_pull_request_comments",
@@ -551,6 +554,7 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
         vec![
             "get_pull_request",
             "list_pull_request_files",
+            "list_pull_request_file_viewed_states",
             "current_user",
             "list_pull_request_reviews",
             "list_pull_request_comments",

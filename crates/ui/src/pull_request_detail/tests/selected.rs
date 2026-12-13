@@ -1,12 +1,12 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use harbor_domain::{CheckConclusion, CheckStatus, WorkflowJob, WorkflowStep};
+use harbor_domain::{CheckConclusion, CheckStatus, FileViewedState, WorkflowJob, WorkflowStep};
 
 use crate::{
     actions::PanelTab,
     diff::parse_files,
-    pull_request_detail::PullRequestDetailView,
+    pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
     test_fixtures::{patched_diff_file, pull_request, workflow_run},
     test_support::{DetailReports, FakeGitHubApi, open_detail_view},
     workflow_logs::WorkflowLogView,
@@ -302,6 +302,70 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
             .count(),
         2
     );
+}
+
+#[gpui::test]
+async fn files_show_before_their_viewed_states_arrive(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut new_file = patched_diff_file();
+    new_file.path = "src/new.rs".to_string();
+    api.push_files(Ok(vec![patched_diff_file(), new_file]));
+    let viewed_states = api.pending_file_viewed_states();
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    view.update(cx, |detail, cx| {
+        let mut shown = patched_diff_file();
+        shown.viewed_state = FileViewedState::Viewed;
+        let files = vec![shown];
+        detail
+            .selected
+            .detail
+            .replace_diff_files(files.clone(), parse_files(&files));
+        detail.spawn_pull_request_files_loader(
+            PullRequestDetailCacheKey::for_pull_request(&pull_request()),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            file_viewed_states(detail),
+            [
+                ("src/lib.rs".to_string(), FileViewedState::Viewed),
+                ("src/new.rs".to_string(), FileViewedState::Unviewed),
+            ]
+        );
+        assert!(!detail.selected.detail.files_load.is_loading());
+    });
+
+    viewed_states
+        .send(Ok(HashMap::from([(
+            "src/new.rs".to_string(),
+            FileViewedState::Viewed,
+        )])))
+        .expect("viewed states receiver should be waiting");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            file_viewed_states(detail),
+            [
+                ("src/lib.rs".to_string(), FileViewedState::Unviewed),
+                ("src/new.rs".to_string(), FileViewedState::Viewed),
+            ]
+        );
+        assert_eq!(detail.reviewed_file_count(), 1);
+    });
+}
+
+fn file_viewed_states(detail: &PullRequestDetailView) -> Vec<(String, FileViewedState)> {
+    detail
+        .selected
+        .detail
+        .files()
+        .iter()
+        .map(|file| (file.path.clone(), file.viewed_state))
+        .collect()
 }
 
 #[gpui::test]

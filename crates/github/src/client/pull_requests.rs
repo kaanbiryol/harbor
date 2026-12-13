@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use futures::{FutureExt, future::try_join};
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
     PullRequestRef, RepoId, preferences::InboxSections,
@@ -301,34 +300,13 @@ where
             "/repos/{}/{}/pulls/{number}/files",
             repository.owner, repository.name
         );
-        // A failed file list ends the load at once; viewed states never fail it.
-        let (mut files, viewed_states) = try_join(
-            self.rest_get_pages(
-                &path,
-                &[],
-                PULL_REQUEST_FILE_PAGE_LIMIT,
-                dto::diff_files_from_value,
-            ),
-            self.list_pull_request_file_viewed_states(pull_request)
-                .map(Ok),
+        self.rest_get_pages(
+            &path,
+            &[],
+            PULL_REQUEST_FILE_PAGE_LIMIT,
+            dto::diff_files_from_value,
         )
-        .await?;
-        // Viewed states come from GraphQL, which has its own rate limit and failures, and
-        // the diff is still worth showing without them.
-        match viewed_states {
-            Ok(viewed_states) => {
-                for file in &mut files {
-                    if let Some(viewed_state) = viewed_states.get(&file.path) {
-                        file.viewed_state = *viewed_state;
-                    }
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, "showing pull request files without their viewed states");
-            }
-        }
-
-        Ok(files)
+        .await
     }
 
     pub async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>> {
@@ -363,7 +341,9 @@ where
         .await
     }
 
-    async fn list_pull_request_file_viewed_states(
+    /// The viewer's viewed state of each changed file, by path. These page through GraphQL
+    /// one request at a time, so they load apart from the files themselves.
+    pub async fn list_pull_request_file_viewed_states(
         &self,
         pull_request: &PullRequestRef,
     ) -> Result<HashMap<String, FileViewedState>> {

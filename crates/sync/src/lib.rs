@@ -20,9 +20,9 @@ pub use policy::{
     ActivityState, SyncBackoff, SyncDecision, SyncPolicy, SyncReason, SyncState, SyncTarget,
 };
 pub use pull_request_detail::{
-    CachedPullRequestDetail, PullRequestDetailRefresh, load_cached_pull_request_detail,
-    refresh_pull_request_check_runs, refresh_pull_request_files, refresh_pull_request_metadata,
-    refresh_pull_request_workflow_runs,
+    CachedPullRequestDetail, PullRequestDetailRefresh, cache_pull_request_files,
+    load_cached_pull_request_detail, refresh_pull_request_check_runs,
+    refresh_pull_request_metadata, refresh_pull_request_workflow_runs,
 };
 pub use pull_request_reviews::{
     PullRequestReviewRefresh, PullRequestReviewRefreshRequest, refresh_pull_request_reviews,

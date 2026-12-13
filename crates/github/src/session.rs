@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
 use crate::{
     ConditionalFetch, GhCliTransport, GitHubAuthApi, GitHubClient, GitHubDeviceSignIn, GitHubError,
@@ -12,10 +15,10 @@ use crate::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use harbor_domain::{
-    CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
-    ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId,
-    SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestComment,
+    PullRequestCommit, PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef,
+    PullRequestReview, ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread,
+    ReviewThreadId, SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };
@@ -171,6 +174,10 @@ forward_to_client! {
             &self,
             pull_request: &PullRequestRef,
         ) -> Result<Vec<DiffFile>>;
+        async fn list_pull_request_file_viewed_states(
+            &self,
+            pull_request: &PullRequestRef,
+        ) -> Result<HashMap<String, FileViewedState>>;
         async fn list_commit_files(&self, repository: &RepoId, sha: &str) -> Result<Vec<DiffFile>>;
     }
 }

@@ -267,6 +267,7 @@ mod tests {
             vec![
                 "get_pull_request",
                 "list_pull_request_files",
+                "list_pull_request_file_viewed_states",
                 "list_check_runs",
             ],
         );

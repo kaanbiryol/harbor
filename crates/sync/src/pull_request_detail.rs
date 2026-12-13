@@ -77,27 +77,18 @@ where
     }
 }
 
-pub async fn refresh_pull_request_files<S>(
-    source: &S,
-    store: Option<&AccountCache>,
+/// Saves a pull request's files once their viewed states are in. Fetching the files leaves
+/// them out, so the files can show while viewed states page through GraphQL.
+pub async fn cache_pull_request_files(
+    store: &AccountCache,
     pull_request: &PullRequestRef,
     head_sha: &str,
-) -> PullRequestDetailRefresh<Vec<DiffFile>>
-where
-    S: PullRequestContentSource + ?Sized,
-{
-    let result = source.list_pull_request_files(pull_request).await;
-    let cache_error = cache_detail_refresh(store, &result, async |store, files| {
-        store
-            .save_pull_request_files(pull_request, head_sha, files)
-            .await
-    })
-    .await;
-
-    PullRequestDetailRefresh {
-        result,
-        cache_error,
-    }
+    files: &[DiffFile],
+) -> Option<StorageError> {
+    store
+        .save_pull_request_files(pull_request, head_sha, files)
+        .await
+        .err()
 }
 
 pub async fn refresh_pull_request_check_runs<S>(
@@ -158,26 +149,23 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::{collections::HashMap, sync::Mutex};
 
     use async_trait::async_trait;
-    use harbor_domain::RepoId;
-    use harbor_github::GitHubError;
+    use harbor_domain::{FileViewedState, RepoId};
 
     use super::*;
     use crate::test_support::{TemporaryStore, pull_request};
 
     struct FakeDetailSource {
         pull_request: PullRequest,
-        files: Result<Vec<DiffFile>>,
         calls: Mutex<Vec<&'static str>>,
     }
 
     impl FakeDetailSource {
-        fn new(files: Result<Vec<DiffFile>>) -> Self {
+        fn new() -> Self {
             Self {
                 pull_request: pull_request(7),
-                files,
                 calls: Mutex::new(Vec::new()),
             }
         }
@@ -198,8 +186,14 @@ mod tests {
             &self,
             _pull_request: &PullRequestRef,
         ) -> Result<Vec<DiffFile>> {
-            self.record("files");
-            self.files.clone()
+            unreachable!("detail refresh does not load files")
+        }
+
+        async fn list_pull_request_file_viewed_states(
+            &self,
+            _pull_request: &PullRequestRef,
+        ) -> Result<HashMap<String, FileViewedState>> {
+            unreachable!("detail refresh does not load file viewed states")
         }
 
         async fn list_commit_files(
@@ -238,7 +232,7 @@ mod tests {
             let temporary = TemporaryStore::new("detail-metadata").await;
             let store = &temporary.store;
             let repository = RepoId::new("acme", "app");
-            let source = FakeDetailSource::new(Ok(Vec::new()));
+            let source = FakeDetailSource::new();
 
             let refresh =
                 refresh_pull_request_metadata(&source, Some(store), &repository.pull_request(7))
@@ -255,34 +249,10 @@ mod tests {
     }
 
     #[test]
-    fn failed_files_refresh_keeps_the_cached_files() {
-        futures_lite::future::block_on(async {
-            let temporary = TemporaryStore::new("detail-files-failure").await;
-            let store = &temporary.store;
-            let pull_request = RepoId::new("acme", "app").pull_request(7);
-            store
-                .save_pull_request_files(&pull_request, "abc123", &[])
-                .await
-                .unwrap();
-            let source = FakeDetailSource::new(Err(GitHubError::Transport("offline".into())));
-
-            let refresh =
-                refresh_pull_request_files(&source, Some(store), &pull_request, "abc123").await;
-
-            assert!(refresh.result.is_err());
-            assert!(refresh.cache_error.is_none());
-            let cached = load_cached_pull_request_detail(store, &pull_request, "abc123")
-                .await
-                .unwrap();
-            assert_eq!(cached.files, Some(Vec::new()));
-        });
-    }
-
-    #[test]
     fn ci_refresh_without_head_sha_skips_the_requests() {
         futures_lite::future::block_on(async {
             let repository = RepoId::new("acme", "app");
-            let source = FakeDetailSource::new(Ok(Vec::new()));
+            let source = FakeDetailSource::new();
 
             let check_runs =
                 refresh_pull_request_check_runs(&source, None, &repository.pull_request(7), "")

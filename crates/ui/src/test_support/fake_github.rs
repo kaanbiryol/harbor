@@ -1,14 +1,17 @@
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use async_trait::async_trait;
 use harbor_domain::{
-    CheckRun, DiffFile, MergeMethod, PullRequest, PullRequestComment, PullRequestCommit,
-    PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef, PullRequestReview,
-    ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId,
-    SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestComment,
+    PullRequestCommit, PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef,
+    PullRequestReview, ReactionContent, RepoId, ReviewCommentId, ReviewCommentRange, ReviewThread,
+    ReviewThreadId, SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::InboxSections,
 };
@@ -71,6 +74,7 @@ pub(crate) struct FakeGitHubApi {
     stack_merge_results: FakeQueue<harbor_domain::StackMergeOutcome>,
     stack_merge_requests: FakeStackMergeRequests,
     files: FakeQueue<Vec<DiffFile>>,
+    file_viewed_states: FakeQueue<HashMap<String, FileViewedState>>,
     commits: FakeQueue<Vec<PullRequestCommit>>,
     mark_file_viewed_results: FakeQueue<()>,
     unmark_file_viewed_results: FakeQueue<()>,
@@ -295,6 +299,12 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_files(&self, result: Result<Vec<DiffFile>>) {
         push_result(&self.files, result);
+    }
+
+    pub(crate) fn pending_file_viewed_states(
+        &self,
+    ) -> futures::channel::oneshot::Sender<Result<HashMap<String, FileViewedState>>> {
+        push_pending_result(&self.file_viewed_states)
     }
 
     pub(crate) fn push_mark_file_viewed(&self, result: Result<()>) {
