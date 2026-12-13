@@ -158,6 +158,7 @@ fn render_inbox_key_hints() -> impl IntoElement {
         .child(hint(&["A"], "Approve"))
         .child(hint(&["M"], "Merge"))
         .child(hint(&["C"], "Check out"))
+        .child(hint(&["⌘O"], "Open on GitHub"))
         .child(hint(&["⌘P"], "Search"))
         .child(hint(&["⌘K"], "Commands"))
 }
