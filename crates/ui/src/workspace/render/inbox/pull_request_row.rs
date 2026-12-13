@@ -19,7 +19,7 @@ use crate::{
     labels::count_label,
     people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
-    widgets::{render_check_indicator, render_status_indicator},
+    widgets::{inline_code_text, render_check_indicator, render_status_indicator},
     workspace::AppView,
 };
 
@@ -246,7 +246,7 @@ pub(super) fn render_pull_request_row(
                 .when(is_draft, |element| {
                     element.opacity(opacity::DEEMPHASIZED_ITEM)
                 })
-                .child(pr.title.clone()),
+                .child(inline_code_text(&pr.title)),
         )
         .when_some(pull_request_status_pill(pr), |element, (label, tone)| {
             element.child(

@@ -21,7 +21,10 @@ use crate::visual::{color, font};
 use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
 use harbor_domain::diff_reviews::ReviewThreadIndex;
 
-use crate::{pull_request_detail::panels::ReviewRowFrameState, widgets::render_error_panel_card};
+use crate::{
+    pull_request_detail::panels::ReviewRowFrameState,
+    widgets::{inline_code_text, render_error_panel_card},
+};
 use file_section::render_diff_file_section_header;
 use layout::continuous_diff_section_for_item;
 pub(crate) use layout::{
@@ -322,7 +325,11 @@ fn render_commit_scope_banner(
                                             .text_color(color::accent())
                                             .child(format!("#{}", pull_request.number)),
                                     )
-                                    .child(div().truncate().child(pull_request.title.clone())),
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .child(inline_code_text(&pull_request.title)),
+                                    ),
                             )
                         }),
                 ),

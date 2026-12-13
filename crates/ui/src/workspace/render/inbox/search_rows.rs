@@ -1,6 +1,9 @@
 use gpui::{Div, IntoElement, Stateful, div, prelude::*, px};
 
-use crate::visual::{color, layout};
+use crate::{
+    visual::{color, layout},
+    widgets::inline_code_text,
+};
 
 const PULL_REQUEST_SEARCH_ROW_HEIGHT: f32 = 40.0;
 const PULL_REQUEST_SEARCH_MAX_VISIBLE_ROWS: usize = 9;
@@ -55,7 +58,7 @@ pub(super) fn render_pull_request_search_row(
                 .flex_1()
                 .truncate()
                 .text_color(color::text_primary())
-                .child(title),
+                .child(inline_code_text(&title)),
         )
         .child(
             div()

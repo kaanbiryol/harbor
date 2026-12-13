@@ -24,6 +24,7 @@ use crate::{
     icons::Octicon,
     pull_request_detail::{PullRequestActionKind, PullRequestDetailView},
     visual::{color, layout},
+    widgets::inline_code_text,
 };
 
 const STACK_ROW_HEIGHT: f32 = 38.;
@@ -577,7 +578,7 @@ fn render_stack_row(
                         .tooltip(move |window, cx| {
                             Tooltip::new(title_tooltip.clone()).build(window, cx)
                         })
-                        .child(pull_request.title.clone()),
+                        .child(inline_code_text(&pull_request.title)),
                 )
                 .child(
                     div()

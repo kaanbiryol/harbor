@@ -465,6 +465,50 @@ fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
         .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
+/// Strips the backtick fences of inline code spans and returns the text with
+/// the byte ranges of each span's content in it. Unmatched backticks stay literal.
+pub(crate) fn split_inline_code(text: &str) -> (String, Vec<Range<usize>>) {
+    let mut plain = String::with_capacity(text.len());
+    let mut code_ranges = Vec::new();
+    let mut rest = text;
+    while let Some(fence_start) = rest.find('`') {
+        plain.push_str(&rest[..fence_start]);
+        let (fence, after_fence) =
+            rest[fence_start..].split_at(backtick_run_len(&rest[fence_start..]));
+        match closing_backticks(after_fence, fence.len()) {
+            Some(code_end) => {
+                let code_start = plain.len();
+                plain.push_str(&after_fence[..code_end]);
+                code_ranges.push(code_start..plain.len());
+                rest = &after_fence[code_end + fence.len()..];
+            }
+            None => {
+                plain.push_str(fence);
+                rest = after_fence;
+            }
+        }
+    }
+    plain.push_str(rest);
+    (plain, code_ranges)
+}
+
+fn backtick_run_len(text: &str) -> usize {
+    text.len() - text.trim_start_matches('`').len()
+}
+
+fn closing_backticks(text: &str, fence_len: usize) -> Option<usize> {
+    let mut offset = 0;
+    while let Some(run_start) = text[offset..].find('`') {
+        let run_start = offset + run_start;
+        let run_len = backtick_run_len(&text[run_start..]);
+        if run_len == fence_len {
+            return Some(run_start);
+        }
+        offset = run_start + run_len;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,6 +520,24 @@ mod tests {
     }
     fn overview_markdown_blocks(body: &str) -> Vec<String> {
         super::overview_markdown_blocks(body, |language| language == "rust")
+    }
+
+    #[test]
+    fn splits_inline_code_spans_from_text() {
+        let (plain, ranges) = split_inline_code("`bun check`: a type below `import-type`");
+        assert_eq!(plain, "bun check: a type below import-type");
+        assert_eq!(ranges, vec![0..9, 24..35]);
+    }
+
+    #[test]
+    fn keeps_unmatched_backticks_literal() {
+        assert_eq!(split_inline_code("a `b").0, "a `b");
+        assert_eq!(split_inline_code("``a` b``").0, "a` b");
+        assert_eq!(split_inline_code("``a` b``").1, vec![0..4]);
+        assert_eq!(
+            split_inline_code("plain"),
+            ("plain".to_string(), Vec::new())
+        );
     }
 
     #[test]

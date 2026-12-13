@@ -34,7 +34,7 @@ use crate::{
         panels::merge_blocker_summary,
     },
     visual::{color, layout},
-    widgets::palette_overlay::render_key_hint,
+    widgets::{inline_code_text, palette_overlay::render_key_hint},
 };
 
 impl PullRequestDetailView {
@@ -109,7 +109,7 @@ impl PullRequestDetailView {
                         view.set_status(format!("Opened PR #{pull_request_number} in browser"), cx);
                         cx.notify();
                     }))
-                    .child(pr.title.clone()),
+                    .child(inline_code_text(&pr.title)),
             )
             .child(div().flex_none().child(render_copy_button(
                 format!("copy-pr-link-{}", pr.number),

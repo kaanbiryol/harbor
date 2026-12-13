@@ -16,7 +16,7 @@ use crate::{
     date_time::natural_time_label,
     icons::Octicon,
     visual::color,
-    widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface},
+    widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface, inline_code_text},
 };
 
 use super::NotificationInbox;
@@ -288,7 +288,7 @@ fn render_thread_row(
                         } else {
                             color::text_secondary()
                         })
-                        .child(thread.title.clone()),
+                        .child(inline_code_text(&thread.title)),
                 ),
         )
         .child(
