@@ -521,6 +521,48 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
 }
 
 #[gpui::test]
+async fn stack_rows_show_long_pull_request_numbers_in_full(cx: &mut TestAppContext) {
+    use harbor_domain::PullRequestStack;
+    let (_entity, cx) = open_workspace_window(cx, |window, cx| {
+        window.set_rem_size(px(20.));
+        let view = cx
+            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
+        view.update(cx, |view, cx| {
+            let mut member = pull_request();
+            member.number = 12_345_678;
+            member.stack = Some(PullRequestStackMembership {
+                number: 12_345_678,
+                position: 1,
+                size: 1,
+                base_ref: "main".into(),
+            });
+            view.set_inbox_rows(vec![member.clone()], cx);
+            view.update_detail(cx, |detail, cx| {
+                let selected = detail.selected_mut_for_test();
+                selected.detail.stack = Some(Arc::new(PullRequestStack {
+                    number: 12_345_678,
+                    base_ref: "main".into(),
+                    pull_requests: vec![member],
+                }));
+                selected.detail.stack_load.succeed();
+                detail.open_overlay(DetailOverlay::Stack, cx);
+                detail.set_active_tab_for_test(PanelTab::Overview);
+            });
+            view.pull_request_inbox.set_visible(false);
+            cx.notify();
+        });
+        view
+    });
+    cx.refresh().expect("stack popover should render");
+
+    let number = cx.debug_bounds("stack-pr-number-12345678").unwrap();
+    assert!(
+        number.size.width > px(44.) && number.size.height < px(30.),
+        "#12345678 should show in full on one line, got {number:?}"
+    );
+}
+
+#[gpui::test]
 async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
     let (entity, cx) = open_workspace_window(cx, |window, cx| {
         let view = cx

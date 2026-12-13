@@ -147,6 +147,45 @@ async fn inbox_shows_stack_position_without_loading_stack_details(cx: &mut TestA
 }
 
 #[gpui::test]
+async fn long_pull_request_numbers_fit_on_one_line(cx: &mut TestAppContext) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::{AppContext as _, px};
+
+    let numbers = [
+        (50_621, "pr-number-50621"),
+        (12_345_678, "pr-number-12345678"),
+    ];
+    let mut rows = Vec::new();
+    for (number, _) in numbers {
+        let mut row = pull_request();
+        row.number = number;
+        row.node_id = format!("pr-{number}");
+        rows.push(row);
+    }
+    let (_, cx) = open_workspace_window(cx, |window, cx| {
+        window.set_rem_size(px(20.));
+        cx.new(|cx| {
+            let mut view =
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
+            view.set_configured_repository(rows[0].repo.clone(), cx);
+            view.set_inbox_rows(rows.clone(), cx);
+            view
+        })
+    });
+    cx.refresh().expect("inbox should render");
+
+    for (number, selector) in numbers {
+        let bounds = cx
+            .debug_bounds(selector)
+            .expect("pull request number should render");
+        assert!(
+            bounds.size.height < px(30.),
+            "#{number} should fit on one line, got {bounds:?}"
+        );
+    }
+}
+
+#[gpui::test]
 async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     use harbor_domain::preferences::InboxSections;
     use harbor_domain::pull_request_filters::PullRequestFilterFacet;

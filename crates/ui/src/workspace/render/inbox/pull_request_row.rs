@@ -183,8 +183,10 @@ pub(super) fn render_pull_request_row(
         }))
         .child(
             div()
+                .debug_selector(|| format!("pr-number-{}", pr.number))
                 .flex_none()
-                .w(px(44.))
+                .min_w(layout::scaled(44.))
+                .whitespace_nowrap()
                 .text_xs()
                 .text_color(color::text_muted())
                 .font_family(cx.theme().mono_font_family.clone())

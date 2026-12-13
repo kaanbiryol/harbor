@@ -23,7 +23,7 @@ use crate::{
     async_updates::SessionUpdateExt,
     icons::Octicon,
     pull_request_detail::{PullRequestActionKind, PullRequestDetailView},
-    visual::color,
+    visual::{color, layout},
 };
 
 const STACK_ROW_HEIGHT: f32 = 38.;
@@ -557,9 +557,10 @@ fn render_stack_row(
                 )
                 .child(
                     div()
-                        .w(px(44.))
+                        .debug_selector(|| format!("stack-pr-number-{member_number}"))
+                        .min_w(layout::scaled(44.))
                         .flex_none()
-                        .truncate()
+                        .whitespace_nowrap()
                         .text_xs()
                         .text_color(color::text_muted())
                         .child(format!("#{member_number}")),
