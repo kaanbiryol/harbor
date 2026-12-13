@@ -39,7 +39,7 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
             });
             view.set_inbox_rows(vec![pull_request], cx);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Diff;
+                detail.set_active_tab_for_test(PanelTab::Diff);
             });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -127,7 +127,7 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
             pull_request.merge_capabilities.viewer_can_merge_as_admin = true;
             view.set_inbox_rows(vec![pull_request], cx);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Diff;
+                detail.set_active_tab_for_test(PanelTab::Diff);
             });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -152,7 +152,12 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
         window.press("enter", cx);
     });
     entity.read_with(cx, |view, cx| {
-        assert!(view.detail.read(cx).selected.merge_bypass_enabled)
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .merge_bypass_enabled
+        )
     });
     cx.refresh().expect("bypass merge action should render");
     assert!(cx.debug_bounds("pull-request-merge-status").is_none());
@@ -170,7 +175,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
             view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
+                detail.set_active_tab_for_test(PanelTab::Overview);
             });
             cx.notify();
         });
@@ -187,14 +192,20 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
     view_entity.update(cx, |view, cx| {
         view.update_inbox_row(0, |row| row.unresolved_threads = 1, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
-        });
-        view.update_detail(cx, |detail, _| {
-            detail.selected.reviews.apply_reviews_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
+                .reviews
+                .apply_reviews_success();
+        });
+        view.update_detail(cx, |detail, _| {
+            detail
+                .selected_mut_for_test()
                 .detail
                 .replace_commits(vec![PullRequestCommit {
                     sha: "abc123".to_string(),
@@ -205,7 +216,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
                 }]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.commits_load.succeed();
+            detail.selected_mut_for_test().detail.commits_load.succeed();
         });
         cx.notify();
     });
@@ -229,7 +240,7 @@ async fn changed_files_column_resizes_horizontally(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Diff;
+                detail.set_active_tab_for_test(PanelTab::Diff);
             });
             view.pull_request_inbox.set_visible(false);
             cx.notify();
@@ -290,7 +301,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
             view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Checks;
+                detail.set_active_tab_for_test(PanelTab::Checks);
             });
             cx.notify();
         });
@@ -376,17 +387,17 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
             view.set_inbox_rows(vec![members[49].clone()], cx);
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack = Some(Arc::new(PullRequestStack {
+                detail.selected_mut_for_test().detail.stack = Some(Arc::new(PullRequestStack {
                     number: 101,
                     base_ref: "main".into(),
                     pull_requests: members,
                 }));
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack_load.succeed();
+                detail.selected_mut_for_test().detail.stack_load.succeed();
             });
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
+                detail.set_active_tab_for_test(PanelTab::Overview);
             });
             cx.notify();
         });
@@ -458,15 +469,15 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
             }).collect::<Vec<_>>();
             view.set_inbox_rows(vec![members[1].clone()], cx);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
+                detail.selected_mut_for_test().detail.stack = Some(Arc::new(PullRequestStack { number: 3, base_ref: "main".into(), pull_requests: members }));
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack_load.succeed();
+                detail.selected_mut_for_test().detail.stack_load.succeed();
             });
             view.update_detail(cx, |detail, cx| detail.open_overlay(DetailOverlay::Stack, cx));
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
+                detail.set_active_tab_for_test(PanelTab::Overview);
             });
             cx.notify();
         });
@@ -540,7 +551,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
     assert_eq!(copied, head_sha);
     entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.detail.read(cx).header_copy.copied,
+            view.detail.read(cx).header_copy_for_test().copied,
             Some(crate::pull_request_detail::HeaderCopyTarget::Commit)
         )
     });
@@ -569,10 +580,10 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         view.set_inbox_rows(vec![pull_request()], cx);
         view.pull_request_inbox.set_visible(false);
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Diff;
+            detail.set_active_tab_for_test(PanelTab::Diff);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.replace_diff_files(
+            detail.selected_mut_for_test().detail.replace_diff_files(
                 vec![diff_file("src/lib.rs", FileStatus::Added)],
                 vec![Some(parsed)],
             );
@@ -586,7 +597,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         cx.notify();
         view.update_detail(cx, |detail, _| {
             detail
-                .diff_display
+                .diff_display_mut_for_test()
                 .width_task
                 .take()
                 .expect("background width task")
@@ -605,7 +616,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert!(
             view.detail
                 .read(cx)
-                .diff_display
+                .diff_display_for_test()
                 .horizontal_scroll
                 .max_offset()
                 .x
@@ -624,7 +635,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
             assert!(
                 view.detail
                     .read(cx)
-                    .diff_list_state
+                    .diff_list_state_for_test()
                     .logical_scroll_top()
                     .item_ix
                     > 0
@@ -632,7 +643,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
             assert_eq!(
                 view.detail
                     .read(cx)
-                    .diff_display
+                    .diff_display_for_test()
                     .horizontal_scroll
                     .offset()
                     .x,
@@ -652,7 +663,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert!(
             view.detail
                 .read(cx)
-                .diff_display
+                .diff_display_for_test()
                 .horizontal_scroll
                 .offset()
                 .x
@@ -661,10 +672,12 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
     });
     view.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
-            detail.diff_list_state.scroll_to(gpui::ListOffset {
-                item_ix: 500,
-                offset_in_item: px(0.0),
-            });
+            detail
+                .diff_list_state_for_test()
+                .scroll_to(gpui::ListOffset {
+                    item_ix: 500,
+                    offset_in_item: px(0.0),
+                });
         });
         cx.notify();
     });
@@ -677,7 +690,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert_eq!(
             view.detail
                 .read(cx)
-                .diff_list_state
+                .diff_list_state_for_test()
                 .logical_scroll_top()
                 .item_ix,
             500
@@ -703,7 +716,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert_eq!(
             view.detail
                 .read(cx)
-                .diff_list_state
+                .diff_list_state_for_test()
                 .logical_scroll_top()
                 .item_ix,
             500
@@ -711,7 +724,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert_eq!(
             view.detail
                 .read(cx)
-                .diff_display
+                .diff_display_for_test()
                 .horizontal_scroll
                 .offset()
                 .x,
@@ -720,7 +733,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         assert_eq!(
             view.detail
                 .read(cx)
-                .diff_display
+                .diff_display_for_test()
                 .horizontal_scroll
                 .max_offset()
                 .x,
@@ -729,7 +742,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
         let line = view
             .detail
             .read(cx)
-            .diff_list_state
+            .diff_list_state_for_test()
             .bounds_for_item(500)
             .expect("wrapped line");
         assert!(line.size.height > diff_line_height(view.preferences.value.code_font_size));

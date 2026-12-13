@@ -58,7 +58,7 @@ pub struct AppView {
     /// The app's database. `None` until it opens, and again if it fails.
     storage: Option<SqliteStore>,
     notification_inbox: Entity<notifications::NotificationInbox>,
-    pub(crate) detail: Entity<PullRequestDetailView>,
+    detail: Entity<PullRequestDetailView>,
     auth_generation: u64,
     account: AccountState,
     auth: AuthUiState,
@@ -71,7 +71,7 @@ pub struct AppView {
     /// Which pull request the detail view holds, kept so inbox code can tell which row is
     /// open without reading the detail entity.
     selected_pull_request: Option<PullRequestRef>,
-    pub(crate) pull_request_inbox: PullRequestInboxState,
+    pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
     active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
@@ -156,6 +156,21 @@ impl AppView {
             cx.notify();
             result
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn detail_for_test(&self) -> &Entity<PullRequestDetailView> {
+        &self.detail
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pull_request_inbox_for_test(&self) -> &PullRequestInboxState {
+        &self.pull_request_inbox
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pull_request_inbox_mut_for_test(&mut self) -> &mut PullRequestInboxState {
+        &mut self.pull_request_inbox
     }
 
     fn on_detail_event(

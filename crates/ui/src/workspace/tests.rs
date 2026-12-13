@@ -23,7 +23,7 @@ fn review_thread_index_tracks_edits_removal_and_restored_snapshots(cx: &mut Test
 
     view.update(cx, |view, cx| {
         let mut detail = view.detail.as_mut(cx);
-        let state = &mut detail.selected.reviews;
+        let state = &mut detail.selected_mut_for_test().reviews;
         let first = review_thread(ReviewThreadState::Unresolved);
         let mut second = first.clone();
         second.id = "thread-2".to_string();
@@ -110,7 +110,7 @@ fn benchmark_scroll_review_index(cx: &mut TestAppContext) {
         const REBUILD_ITERATIONS: u32 = 200;
         const CACHED_ITERATIONS: u32 = 200_000;
         let mut detail = view.detail.as_mut(cx);
-        let state = &mut detail.selected.reviews;
+        let state = &mut detail.selected_mut_for_test().reviews;
         for thread_count in [1_000, 10_000] {
             let threads = (1..=thread_count)
                 .map(|line| harbor_domain::ReviewThread {
@@ -200,13 +200,19 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
             .collect::<Vec<_>>();
         let diffs = crate::diff::parse_files(&files);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.replace_diff_files(files, diffs);
+            detail
+                .selected_mut_for_test()
+                .detail
+                .replace_diff_files(files, diffs);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         view.update_detail(cx, |detail, cx| {
             detail.sync_diff_list_items(cx);
@@ -220,7 +226,7 @@ async fn benchmark_workspace_frame(cx: &mut TestAppContext) {
     for tab in [PanelTab::Overview, PanelTab::Diff, PanelTab::Checks] {
         view_entity.update(cx, |view, cx| {
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = tab;
+                detail.set_active_tab_for_test(tab);
             });
             cx.notify();
         });
@@ -376,28 +382,34 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
             view.set_configured_repository(repository.clone(), cx);
             view.update_detail(cx, |detail, _| {
                 detail
-                    .repository_actions_state
+                    .repository_actions_state_mut_for_test()
                     .reset_for_repository(repository);
             });
             view.update_detail(cx, |detail, _| {
-                detail.repository_actions_state.workflows_load.start();
+                detail
+                    .repository_actions_state_mut_for_test()
+                    .workflows_load
+                    .start();
             });
             view.update_detail(cx, |detail, _| {
-                detail.repository_actions_state.runs_load.start();
+                detail
+                    .repository_actions_state_mut_for_test()
+                    .runs_load
+                    .start();
             });
             view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.files_load.start();
+                detail.selected_mut_for_test().detail.files_load.start();
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.checks_load.start();
+                detail.selected_mut_for_test().detail.checks_load.start();
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.start();
+                detail.selected_mut_for_test().detail.commits_load.start();
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.workflows_load.start();
+                detail.selected_mut_for_test().detail.workflows_load.start();
             });
             view.update_detail(cx, |detail, cx| {
                 detail
@@ -409,10 +421,10 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                     });
             });
             view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.start_reviews_load();
+                detail.selected_mut_for_test().reviews.start_reviews_load();
             });
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Diff;
+                detail.set_active_tab_for_test(PanelTab::Diff);
             });
             cx.notify();
         });
@@ -431,7 +443,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     ] {
         view_entity.update(cx, |view, cx| {
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = tab;
+                detail.set_active_tab_for_test(tab);
             });
             cx.notify();
         });
@@ -444,7 +456,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Actions;
+            detail.set_active_tab_for_test(PanelTab::Actions);
         });
         cx.notify();
     });
@@ -545,7 +557,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail
-                    .selected
+                    .selected_mut_for_test()
                     .detail
                     .replace_workflow_runs(vec![crate::test_fixtures::workflow_run()]);
             });
@@ -556,10 +568,10 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
             let mut chunk = harbor_logs::parse_workflow_log(42, &output);
             chunk.run_attempt = Some(1);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.log_chunk = Some(Arc::new(chunk));
+                detail.selected_mut_for_test().detail.log_chunk = Some(Arc::new(chunk));
             });
             view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Logs;
+                detail.set_active_tab_for_test(PanelTab::Logs);
             });
             view.update_detail(cx, |detail, cx| {
                 detail.ensure_workflow_log_view(cx);
@@ -578,7 +590,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
         let scroll = &view
             .detail
             .read(cx)
-            .workflow_log_panel
+            .workflow_log_panel_for_test()
             .view
             .as_ref()
             .unwrap()
@@ -612,7 +624,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
     let offset = view.read_with(cx, |view, cx| {
         view.detail
             .read(cx)
-            .workflow_log_panel
+            .workflow_log_panel_for_test()
             .view
             .as_ref()
             .unwrap()
@@ -644,7 +656,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
         assert_eq!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -660,7 +672,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
         assert_eq!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -719,7 +731,7 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 
     assert!(!view.read_with(cx, |view, _| view.is_overlay_open(Overlay::CommandPalette)));
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Checks)
+        assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Checks)
     });
 }
 

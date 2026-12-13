@@ -245,7 +245,9 @@ mod tests {
         let (view, cx) = init_workspace_with_inbox(cx, api.clone(), vec![pull_request()]);
 
         view.update(cx, |view, cx| {
-            view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Checks);
+            view.update_detail(cx, |detail, _| {
+                detail.set_active_tab_for_test(PanelTab::Checks)
+            });
             view.run_scheduled_selected_pull_request_sync(cx);
         });
         cx.run_until_parked();
@@ -334,7 +336,9 @@ mod tests {
                 view.sync_decision(METADATA, SyncReason::Scheduled),
                 SyncDecision::Backoff(_)
             ));
-            view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Commits);
+            view.update_detail(cx, |detail, _| {
+                detail.set_active_tab_for_test(PanelTab::Commits)
+            });
             view.run_scheduled_selected_pull_request_sync(cx);
         });
         cx.run_until_parked();

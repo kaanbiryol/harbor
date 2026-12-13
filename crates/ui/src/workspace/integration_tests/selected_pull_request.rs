@@ -37,7 +37,14 @@ async fn selected_metadata_refresh_does_not_refetch_files(cx: &mut TestAppContex
             view.pull_request_inbox.pull_requests[0].title,
             "Updated title"
         );
-        assert!(view.detail.read(cx).selected.detail.files().is_empty());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .files()
+                .is_empty()
+        );
     });
 }
 
@@ -48,7 +55,7 @@ async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppCont
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Overview;
+            detail.set_active_tab_for_test(PanelTab::Overview);
         });
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request(cx);
@@ -64,7 +71,7 @@ async fn full_refresh_finishes_commits_required_by_overview(cx: &mut TestAppCont
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .detail
                 .commits_load
                 .is_finished()
@@ -92,7 +99,7 @@ async fn commit_diff_files_receive_syntax_highlights(cx: &mut TestAppContext) {
 
     assert_eq!(api.calls(), vec!["list_commit_files"]);
     view_entity.read_with(cx, |view, cx| {
-        let diff = view.detail.read(cx).selected.detail.diffs()[0]
+        let diff = view.detail.read(cx).selected_for_test().detail.diffs()[0]
             .as_ref()
             .expect("commit patch should be parsed");
         assert!(
@@ -131,7 +138,7 @@ async fn commit_diff_syntax_highlighting_completes_for_all_files(cx: &mut TestAp
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .detail
                 .diffs()
                 .iter()
@@ -167,11 +174,21 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
     );
 
     view_entity.update(cx, |view, cx| {
-        let generation_before = view.detail.read(cx).review_state.review_data_generation();
+        let generation_before = view
+            .detail
+            .read(cx)
+            .review_state_for_test()
+            .review_data_generation();
         view.update_detail(cx, |detail, cx| {
             detail.refresh_selected_pull_request(cx);
         });
-        assert!(view.detail.read(cx).review_state.review_data_generation() > generation_before);
+        assert!(
+            view.detail
+                .read(cx)
+                .review_state_for_test()
+                .review_data_generation()
+                > generation_before
+        );
         view.select_pull_request_row(1, cx);
     });
     cx.run_until_parked();
@@ -182,11 +199,18 @@ async fn ignores_stale_pull_request_detail_results_after_selection_changes(
             view.pull_request_inbox.pull_requests[1].title,
             "Selected detail"
         );
-        assert!(view.detail.read(cx).selected.detail.files().is_empty());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .files()
+                .is_empty()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .reviews
                 .review_threads()
                 .is_empty()
@@ -247,100 +271,118 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(vec![patched_diff_file()], vec![None]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.replace_check_runs(vec![check_run(
-                CheckStatus::Completed,
-                Some(CheckConclusion::Success),
-            )]);
+            detail
+                .selected_mut_for_test()
+                .detail
+                .replace_check_runs(vec![check_run(
+                    CheckStatus::Completed,
+                    Some(CheckConclusion::Success),
+                )]);
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .reviews
                 .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.log_chunk = Some(Arc::new(parse_workflow_log(42, "build")));
+            detail.selected_mut_for_test().detail.log_chunk =
+                Some(Arc::new(parse_workflow_log(42, "build")));
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .collapsed_file_tree_folders
                 .insert("src".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .checks
                 .expanded_groups
                 .insert("build".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .expanded_diff_file_paths
                 .insert("src/lib.rs".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .collapsed_diff_file_paths
                 .insert("src/other.rs".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .reviewed_file_paths
                 .insert("src/lib.rs".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .excluded_file_type_filters
                 .insert("rs".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .show_files_owned_by_current_user = true;
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .changed_files
                 .owned_file_paths
                 .insert("src/lib.rs".to_string());
         });
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Checks;
+            detail.set_active_tab_for_test(PanelTab::Checks);
         });
 
         view.select_pull_request(1, cx);
 
         assert_eq!(view.selected_pull_request_index(), Some(1));
-        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Overview);
-        assert!(view.detail.read(cx).selected.detail.files().is_empty());
-        assert!(view.detail.read(cx).selected.detail.check_runs().is_empty());
+        assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Overview);
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .files()
+                .is_empty()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .check_runs()
+                .is_empty()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .detail
                 .workflow_runs()
                 .is_empty()
@@ -348,16 +390,23 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .reviews
                 .review_threads()
                 .is_empty()
         );
-        assert!(view.detail.read(cx).selected.detail.log_chunk.is_none());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .log_chunk
+                .is_none()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .changed_files
                 .collapsed_file_tree_folders
                 .is_empty()
@@ -365,7 +414,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .checks
                 .expanded_groups
                 .is_empty()
@@ -373,7 +422,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .expanded_diff_file_paths
                 .is_empty()
@@ -381,7 +430,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .collapsed_diff_file_paths
                 .is_empty()
@@ -389,7 +438,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .reviewed_file_paths
                 .is_empty()
@@ -397,7 +446,7 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .excluded_file_type_filters
                 .is_empty()
@@ -406,19 +455,19 @@ async fn selecting_uncached_pull_request_clears_previous_detail_state(cx: &mut T
             !view
                 .detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .show_files_owned_by_current_user
         );
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .owned_file_paths
                 .is_empty()
         );
-        assert!(view.detail.read(cx).diff_list_items.is_empty());
+        assert!(view.detail.read(cx).diff_list_items_for_test().is_empty());
     });
 }
 
@@ -438,48 +487,61 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(vec![patched_diff_file()], vec![None]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.replace_check_runs(vec![check_run(
-                CheckStatus::Completed,
-                Some(CheckConclusion::Success),
-            )]);
+            detail
+                .selected_mut_for_test()
+                .detail
+                .replace_check_runs(vec![check_run(
+                    CheckStatus::Completed,
+                    Some(CheckConclusion::Success),
+                )]);
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .reviews
                 .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.checks_load.succeed();
+            detail.selected_mut_for_test().detail.checks_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.workflows_load.succeed();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .workflows_load
+                .succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.reviews.apply_reviews_success();
+            detail
+                .selected_mut_for_test()
+                .reviews
+                .apply_reviews_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.set_diff_position(0, 3);
+            detail.selected_mut_for_test().set_diff_position(0, 3);
         });
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Checks;
+            detail.set_active_tab_for_test(PanelTab::Checks);
         });
         view.update_detail(cx, |detail, _| {
             detail.cache_current_pull_request_detail_snapshot();
@@ -490,19 +552,45 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
         view.select_pull_request(0, cx);
 
         assert_eq!(view.selected_pull_request_index(), Some(0));
-        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Checks);
+        assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Checks);
         assert_eq!(
             view.update_detail(cx, |detail, _| detail.active_hunk_index()),
             3
         );
-        assert_eq!(view.detail.read(cx).selected.detail.files().len(), 1);
-        assert_eq!(view.detail.read(cx).selected.detail.check_runs().len(), 1);
         assert_eq!(
-            view.detail.read(cx).selected.detail.workflow_runs().len(),
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .files()
+                .len(),
             1
         );
         assert_eq!(
-            view.detail.read(cx).selected.reviews.review_threads().len(),
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .check_runs()
+                .len(),
+            1
+        );
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .workflow_runs()
+                .len(),
+            1
+        );
+        assert_eq!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .reviews
+                .review_threads()
+                .len(),
             1
         );
     });
@@ -528,10 +616,13 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
             detail.cache_current_pull_request_detail_snapshot();
@@ -540,16 +631,16 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
         view.select_pull_request_row(1, cx);
         view.clear_selected_pull_request_detail_state(cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.checks.filter = CheckRunFilter::Failed;
+            detail.selected_mut_for_test().checks.filter = CheckRunFilter::Failed;
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.active_commit_sha = Some("def456".to_string());
+            detail.selected_mut_for_test().active_commit_sha = Some("def456".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail.open_description_edit_for_test();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.merge_bypass_enabled = true;
+            detail.selected_mut_for_test().merge_bypass_enabled = true;
         });
 
         view.select_pull_request(0, cx);
@@ -559,12 +650,24 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
     });
     view_entity.update(cx, |view, cx| {
         assert_eq!(
-            view.detail.read(cx).selected.checks.filter,
+            view.detail.read(cx).selected_for_test().checks.filter,
             CheckRunFilter::All
         );
-        assert!(view.detail.read(cx).selected.active_commit_sha.is_none());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .active_commit_sha
+                .is_none()
+        );
         assert!(!view.detail.read(cx).description_editing());
-        assert!(!view.detail.read(cx).selected.merge_bypass_enabled);
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .selected_for_test()
+                .merge_bypass_enabled
+        );
     });
 }
 
@@ -582,7 +685,7 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
@@ -597,7 +700,7 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
             !view
                 .detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -608,7 +711,7 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
         assert!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -620,7 +723,7 @@ async fn skipped_jobs_do_not_request_logs(cx: &mut TestAppContext) {
         assert!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -643,7 +746,7 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     view.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
@@ -656,8 +759,21 @@ async fn switching_accounts_drops_log_loading_and_rejects_its_result(cx: &mut Te
     cx.run_until_parked();
     assert!(old_logs.send(Ok("old account output".into())).is_err());
     view.read_with(cx, |view, cx| {
-        assert!(view.detail.read(cx).workflow_log_panel.view.is_none());
-        assert!(view.detail.read(cx).selected.detail.log_chunk.is_none());
+        assert!(
+            view.detail
+                .read(cx)
+                .workflow_log_panel_for_test()
+                .view
+                .is_none()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .log_chunk
+                .is_none()
+        );
     });
 }
 
@@ -685,7 +801,7 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
@@ -698,7 +814,7 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
         assert_eq!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -711,7 +827,7 @@ async fn failed_job_opens_its_failed_step(cx: &mut TestAppContext) {
             *view
                 .detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -747,7 +863,7 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
         view.set_inbox_rows(vec![pull_request()], cx);
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![title_run, build_run]);
         });
@@ -767,7 +883,7 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
         let jobs = view
             .detail
             .read(cx)
-            .workflow_log_panel
+            .workflow_log_panel_for_test()
             .view
             .as_ref()
             .unwrap()
@@ -782,7 +898,7 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
         assert_eq!(
             view.detail
                 .read(cx)
-                .workflow_log_panel
+                .workflow_log_panel_for_test()
                 .view
                 .as_ref()
                 .unwrap()
@@ -808,22 +924,26 @@ async fn logs_load_checks_from_other_workflows_without_downloading_their_output(
     ));
     view.update(cx, |view, cx| {
         view.update_detail(cx, |detail, _| {
-            detail.active_tab = PanelTab::Checks;
+            detail.set_active_tab_for_test(PanelTab::Checks);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.workflows_load.succeed();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .workflows_load
+                .succeed();
         });
         view.update_detail(cx, |detail, cx| {
             detail.open_check_logs(84, "Android".into(), cx);
         });
-        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Logs);
+        assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Logs);
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let state = &view
             .detail
             .read(cx)
-            .workflow_log_panel
+            .workflow_log_panel_for_test()
             .view
             .as_ref()
             .unwrap()
@@ -867,7 +987,15 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
             .expect("deliver old files");
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            assert!(!view.detail.read(cx).selected.detail.files().is_empty())
+            assert!(
+                !view
+                    .detail
+                    .read(cx)
+                    .selected_for_test()
+                    .detail
+                    .files()
+                    .is_empty()
+            )
         });
         None
     } else {
@@ -884,11 +1012,25 @@ fn check_head_change(cx: &mut TestAppContext, files_finish_first: bool) {
     view.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request(cx).unwrap().head_sha, "new-head");
         assert_eq!(
-            view.detail.read(cx).selected.detail.files()[0].path,
+            view.detail.read(cx).selected_for_test().detail.files()[0].path,
             "new-head.rs"
         );
-        assert!(!view.detail.read(cx).selected.detail.is_any_loading());
-        assert!(!view.detail.read(cx).selected.reviews.reviews_loading());
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .is_any_loading()
+        );
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .selected_for_test()
+                .reviews
+                .reviews_loading()
+        );
     });
     assert_eq!(
         api.calls()
@@ -913,18 +1055,24 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
         view.select_pull_request_row(1, cx);
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(vec![patched_diff_file()], vec![None]);
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.reviews.apply_reviews_success();
+            detail
+                .selected_mut_for_test()
+                .reviews
+                .apply_reviews_success();
         });
         view.update_detail(cx, |detail, _| {
             detail.cache_current_pull_request_detail_snapshot();
@@ -933,13 +1081,13 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
         view.select_pull_request_row(0, cx);
         view.clear_selected_pull_request_detail_state(cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.active_commit_sha = Some("commit-sha".to_string());
+            detail.selected_mut_for_test().active_commit_sha = Some("commit-sha".to_string());
         });
         view.update_detail(cx, |detail, _| {
             detail.open_description_edit_for_test();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.merge_bypass_enabled = true;
+            detail.selected_mut_for_test().merge_bypass_enabled = true;
         });
         view.select_pull_request(1, cx);
     });
@@ -947,9 +1095,18 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
         assert_eq!(view.status, "Showing cached PR #8 details");
     });
     view_entity.update(cx, |view, cx| {
-        assert_eq!(view.detail.read(cx).selected.active_commit_sha, None);
+        assert_eq!(
+            view.detail.read(cx).selected_for_test().active_commit_sha,
+            None
+        );
         assert!(!view.detail.read(cx).description_editing());
-        assert!(!view.detail.read(cx).selected.merge_bypass_enabled);
+        assert!(
+            !view
+                .detail
+                .read(cx)
+                .selected_for_test()
+                .merge_bypass_enabled
+        );
     });
 }
 
@@ -965,11 +1122,14 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, cx| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
-            detail.selected.detail.apply_details_success();
-            detail.selected.detail.files_load.succeed();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
+            detail.selected_mut_for_test().detail.files_load.succeed();
             detail.cache_current_pull_request_detail_snapshot();
             detail.select_commit("commit-sha".to_string(), cx);
         });
@@ -978,19 +1138,25 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, cx| {
-            assert_eq!(detail.selected.detail.files()[0].path, "src/commit_only.rs");
+            assert_eq!(
+                detail.selected_for_test().detail.files()[0].path,
+                "src/commit_only.rs"
+            );
             // Loaded while the commit was shown, so the cached snapshot does not have it.
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
             detail.open_description_edit_for_test();
 
             detail.show_full_pull_request_diff(cx);
 
-            assert!(detail.selected.active_commit_sha.is_none());
-            assert_eq!(detail.selected.detail.files()[0].path, "src/lib.rs");
-            assert_eq!(detail.selected.detail.workflow_runs().len(), 1);
+            assert!(detail.selected_for_test().active_commit_sha.is_none());
+            assert_eq!(
+                detail.selected_for_test().detail.files()[0].path,
+                "src/lib.rs"
+            );
+            assert_eq!(detail.selected_for_test().detail.workflow_runs().len(), 1);
             assert!(detail.description_editing());
         });
     });
@@ -1052,7 +1218,7 @@ async fn commit_diff_is_not_cached_as_pull_request_detail(cx: &mut TestAppContex
 
     view_entity.update(cx, |view, cx| {
         view.update_detail(cx, |detail, cx| {
-            assert_eq!(detail.selected.detail.files().len(), 1);
+            assert_eq!(detail.selected_for_test().detail.files().len(), 1);
             detail.cache_current_pull_request_detail_snapshot();
             detail.show_full_pull_request_diff(cx);
         });
@@ -1076,7 +1242,7 @@ async fn expired_workflow_logs_report_to_the_error_log(cx: &mut TestAppContext) 
         view.set_inbox_rows(vec![pull_request()], cx);
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });

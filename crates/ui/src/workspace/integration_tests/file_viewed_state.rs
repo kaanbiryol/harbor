@@ -22,7 +22,7 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
         });
@@ -38,7 +38,7 @@ async fn marking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext) 
                 .contains("src/lib.rs")
         );
         assert_eq!(
-            view.detail.read(cx).selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected_for_test().detail.files()[0].viewed_state,
             FileViewedState::Viewed
         );
     });
@@ -59,7 +59,7 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
         let files = vec![file];
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
         });
@@ -79,7 +79,7 @@ async fn unmarking_changed_file_reviewed_syncs_to_github(cx: &mut TestAppContext
                 .contains("src/lib.rs")
         );
         assert_eq!(
-            view.detail.read(cx).selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected_for_test().detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
     });
@@ -98,7 +98,7 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
         });
@@ -124,7 +124,7 @@ async fn failed_mark_changed_file_reviewed_rolls_back(cx: &mut TestAppContext) {
                 .contains("src/lib.rs")
         );
         assert_eq!(
-            view.detail.read(cx).selected.detail.files()[0].viewed_state,
+            view.detail.read(cx).selected_for_test().detail.files()[0].viewed_state,
             FileViewedState::Unviewed
         );
         assert!(
@@ -151,7 +151,7 @@ async fn failed_mark_changed_file_reviewed_is_reported_after_the_selection_moved
         let files = vec![patched_diff_file()];
         view.update_detail(cx, |detail, cx| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
             detail.toggle_changed_file_reviewed(0, cx);
@@ -184,12 +184,12 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
         let files = vec![first_file, second_file];
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(files.clone(), parse_files(&files));
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.set_diff_position(1, 0);
+            detail.selected_mut_for_test().set_diff_position(1, 0);
         });
         view.update_detail(cx, |detail, cx| {
             detail.sync_diff_list_items(cx);
@@ -206,7 +206,7 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .changed_files
                 .collapsed_diff_file_paths
                 .contains("src/a.rs")
@@ -222,7 +222,7 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
             !view
                 .detail
                 .read(cx)
-                .diff_list_items
+                .diff_list_items_for_test()
                 .iter()
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );

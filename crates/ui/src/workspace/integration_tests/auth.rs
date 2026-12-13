@@ -43,21 +43,23 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         view.set_inbox_rows(vec![pull_request], cx);
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_diff_files(vec![patched_diff_file()], Vec::new());
         });
         view.update_detail(cx, |detail, _| {
             detail
-                .selected
+                .selected_mut_for_test()
                 .detail
                 .replace_workflow_runs(vec![workflow_run()]);
         });
         view.update_detail(cx, |detail, _| {
             detail.cache_current_pull_request_detail_snapshot();
-            detail.review_state.start_pending_review_submission();
             detail
-                .review_state
+                .review_state_mut_for_test()
+                .start_pending_review_submission();
+            detail
+                .review_state_mut_for_test()
                 .start_review_thread_action("thread".into());
         });
         view.cache_current_pull_request_inbox_snapshot(cx);
@@ -71,7 +73,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(
             view.detail
                 .read(cx)
-                .account
+                .account_for_test()
                 .detail_cache
                 .get(&detail_key)
                 .is_some()
@@ -86,11 +88,18 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
 
         assert!(view.pull_request_inbox.pull_requests.is_empty());
         assert!(view.current_repository().is_none());
-        assert!(view.detail.read(cx).selected.detail.files().is_empty());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .files()
+                .is_empty()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .detail
                 .workflow_runs()
                 .is_empty()
@@ -99,14 +108,14 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(
             view.detail
                 .read(cx)
-                .account
+                .account_for_test()
                 .detail_cache
                 .get(&detail_key)
                 .is_none()
         );
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_none());
         // The signed-out session drops these requests' results, so nothing else clears them.
-        let review_state = &view.detail.read(cx).review_state;
+        let review_state = &view.detail.read(cx).review_state_for_test();
         assert!(!review_state.is_submitting_pending_review());
         assert!(!review_state.thread_action_running());
         assert!(view.account.login.is_none());

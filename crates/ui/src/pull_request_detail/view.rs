@@ -43,29 +43,29 @@ const OVERVIEW_LIST_OVERDRAW: f32 = 64.0;
 pub(crate) struct PullRequestDetailView {
     pub(super) github_api: Arc<dyn GitHubApi>,
     pub(super) context: DetailContext,
-    pub(crate) account: DetailAccount,
-    pub(crate) workflow_log_panel: WorkflowLogPanelState,
-    pub(crate) diff_display: DiffDisplayState,
+    pub(super) account: DetailAccount,
+    pub(super) workflow_log_panel: WorkflowLogPanelState,
+    pub(super) diff_display: DiffDisplayState,
     pub(super) tasks: DetailTasks,
-    pub(crate) repository_actions_state: RepositoryActionsUiState,
-    pub(crate) review_state: ReviewRuntimeState,
+    pub(super) repository_actions_state: RepositoryActionsUiState,
+    pub(super) review_state: ReviewRuntimeState,
     pub(super) file_list_scroll: UniformListScrollHandle,
-    pub(crate) diff_list_state: ListState,
-    pub(crate) diff_list_items: Arc<[DiffListItem]>,
-    pub(crate) selected: SelectedPullRequestState,
+    pub(super) diff_list_state: ListState,
+    pub(super) diff_list_items: Arc<[DiffListItem]>,
+    pub(super) selected: SelectedPullRequestState,
     pub(super) overview_state: OverviewUiState,
     pub(super) panel_list_state: PanelListState,
     pub(super) regions: Option<DetailRegions>,
     // Owned rather than an inbox row index, so refreshing or paging the inbox never changes
     // which pull request is open, and pull requests outside the inbox need no fake rows.
     pull_request: Option<PullRequest>,
-    pub(crate) active_tab: PanelTab,
-    pub(crate) review_action_comment: ReviewActionCommentDialogState,
+    pub(super) active_tab: PanelTab,
+    pub(super) review_action_comment: ReviewActionCommentDialogState,
     pub(super) overview_comment_input: gpui::Entity<TextareaState>,
     pub(super) overview_comment_owner: DraftOwner,
     pub(super) pull_request_editor: PullRequestEditorState,
-    pub(crate) action_runtime: ActionRuntimeState,
-    pub(crate) header_copy: HeaderCopyFeedback,
+    pub(super) action_runtime: ActionRuntimeState,
+    pub(super) header_copy: HeaderCopyFeedback,
     /// Popovers inside the pull request view; the workspace closes them with its own.
     pub(super) overlay: Option<DetailOverlay>,
     _subscriptions: Vec<Subscription>,
@@ -388,6 +388,83 @@ impl PullRequestDetailView {
     /// Returns to the overview tab without loading its data.
     pub(crate) fn show_overview_tab(&mut self) {
         self.active_tab = PanelTab::Overview;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_active_tab_for_test(&mut self, tab: PanelTab) {
+        self.active_tab = tab;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selected_for_test(&self) -> &SelectedPullRequestState {
+        &self.selected
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selected_mut_for_test(&mut self) -> &mut SelectedPullRequestState {
+        &mut self.selected
+    }
+
+    #[cfg(test)]
+    pub(crate) fn account_for_test(&self) -> &DetailAccount {
+        &self.account
+    }
+
+    #[cfg(test)]
+    pub(crate) fn account_mut_for_test(&mut self) -> &mut DetailAccount {
+        &mut self.account
+    }
+
+    #[cfg(test)]
+    pub(crate) fn workflow_log_panel_for_test(&self) -> &WorkflowLogPanelState {
+        &self.workflow_log_panel
+    }
+
+    #[cfg(test)]
+    pub(crate) fn diff_display_for_test(&self) -> &DiffDisplayState {
+        &self.diff_display
+    }
+
+    #[cfg(test)]
+    pub(crate) fn diff_display_mut_for_test(&mut self) -> &mut DiffDisplayState {
+        &mut self.diff_display
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_state_for_test(&self) -> &ReviewRuntimeState {
+        &self.review_state
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_state_mut_for_test(&mut self) -> &mut ReviewRuntimeState {
+        &mut self.review_state
+    }
+
+    #[cfg(test)]
+    pub(crate) fn repository_actions_state_mut_for_test(
+        &mut self,
+    ) -> &mut RepositoryActionsUiState {
+        &mut self.repository_actions_state
+    }
+
+    #[cfg(test)]
+    pub(crate) fn diff_list_state_for_test(&self) -> &ListState {
+        &self.diff_list_state
+    }
+
+    #[cfg(test)]
+    pub(crate) fn diff_list_items_for_test(&self) -> &Arc<[DiffListItem]> {
+        &self.diff_list_items
+    }
+
+    #[cfg(test)]
+    pub(crate) fn action_runtime_for_test(&self) -> &ActionRuntimeState {
+        &self.action_runtime
+    }
+
+    #[cfg(test)]
+    pub(crate) fn header_copy_for_test(&self) -> &HeaderCopyFeedback {
+        &self.header_copy
     }
 
     /// Applies `patch` to the pull request here, when it is still the open one, and in the

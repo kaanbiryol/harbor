@@ -37,7 +37,7 @@ async fn overview_markdown_state_survives_virtual_row_recreation(cx: &mut TestAp
             assert_eq!(first.entity_id(), reused.entity_id());
             assert_eq!(first.entity_id(), updated.entity_id());
             assert_eq!(
-                view.detail
+                view.detail_for_test()
                     .read(cx)
                     .overview_state
                     .markdown_state_source("comment:1"),
@@ -57,7 +57,7 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
             let mut pull_request = pull_request();
             pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -127,7 +127,7 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -232,7 +232,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             second_pull_request.number = 8;
             second_pull_request.head_sha = "def456".to_string();
             view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -433,7 +433,7 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
             let mut pull_request = pull_request();
             pull_request.body = Some("description paragraph\n\n".repeat(400));
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -474,7 +474,7 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
 
     view_entity.update(cx, |view, cx| {
         assert!(
-            view.detail
+            view.detail_for_test()
                 .read(cx)
                 .overview_state
                 .description_block_count()
@@ -520,7 +520,7 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
                 color: Some("34d399".to_string()),
             }];
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -684,7 +684,10 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
             .is_some()
     );
     view_entity.read_with(cx, |view, cx| {
-        assert_eq!(view.detail.read(cx).active_tab, PanelTab::Overview);
+        assert_eq!(
+            view.detail_for_test().read(cx).active_tab,
+            PanelTab::Overview
+        );
     });
     assert!(
         cx.debug_bounds("pull-request-overview-comment-composer")
@@ -747,7 +750,7 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
                 avatar_url: None,
             }];
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
                 detail.selected.detail.commits_load.succeed();
@@ -791,7 +794,7 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -862,7 +865,7 @@ async fn overview_merge_checklist_stays_on_one_line_per_row(cx: &mut TestAppCont
             pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
             pull_request.base_ref = format!("release/{}", "long-branch-name-".repeat(8));
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
                 detail.selected.detail.commits_load.succeed();
@@ -939,7 +942,7 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
                 })
                 .collect();
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -1006,7 +1009,7 @@ async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
                 detail.selected.detail.commits_load.succeed();
@@ -1030,7 +1033,7 @@ async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
     assert!(api.calls().is_empty(), "{:?}", api.calls());
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.detail
+            view.detail_for_test()
                 .read(cx)
                 .selected_pull_request()
                 .and_then(|pull_request| pull_request.body.as_deref()),
@@ -1065,7 +1068,7 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
             let mut pull_request = pull_request();
             pull_request.body = Some(body.to_string());
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.pull_request_inbox_mut_for_test().set_visible(false);
             view.update_detail(cx, |detail, _| {
                 detail.selected.detail.apply_details_success();
             });
@@ -1089,7 +1092,7 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
     let toggle = |checked: bool, cx: &mut gpui::VisualTestContext| {
         view_entity.update_in(cx, |view, window, cx| {
             assert_eq!(
-                view.detail
+                view.detail_for_test()
                     .read(cx)
                     .overview_state
                     .description_block_count(),
@@ -1104,7 +1107,7 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
                     cx,
                 );
             });
-            view.detail
+            view.detail_for_test()
                 .read(cx)
                 .selected_pull_request()
                 .and_then(|pull_request| pull_request.body.clone())
@@ -1122,7 +1125,9 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].body.as_deref(),
+            view.pull_request_inbox_for_test().pull_requests[0]
+                .body
+                .as_deref(),
             Some(checked_body)
         );
     });
@@ -1132,7 +1137,9 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
 
     view_entity.read_with(cx, |view, _| {
         assert_eq!(
-            view.pull_request_inbox.pull_requests[0].body.as_deref(),
+            view.pull_request_inbox_for_test().pull_requests[0]
+                .body
+                .as_deref(),
             Some(edited_on_github)
         );
     });

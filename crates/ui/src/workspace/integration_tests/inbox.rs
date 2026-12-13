@@ -396,7 +396,7 @@ async fn showing_an_uncached_section_fetches_only_it_and_keeps_the_open_pr(
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .detail
                 .details_load
                 .is_loaded()
@@ -433,7 +433,7 @@ async fn showing_an_uncached_section_fetches_only_it_and_keeps_the_open_pr(
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
                 .detail
                 .details_load
                 .is_loaded()
@@ -1049,13 +1049,19 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.commits_load.succeed();
+            detail.selected_mut_for_test().detail.commits_load.succeed();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.reviews.apply_reviews_success();
+            detail
+                .selected_mut_for_test()
+                .reviews
+                .apply_reviews_success();
         });
         view.refresh_pull_requests(pull_request.repo, cx);
     });
@@ -1069,16 +1075,28 @@ async fn manual_inbox_refresh_forces_enrichment_without_clearing_selected_detail
         ]
     );
     view_entity.read_with(cx, |view, cx| {
-        assert!(view.detail.read(cx).selected.detail.details_ready());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .details_ready()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .detail
                 .commits_load
                 .is_finished()
         );
-        assert!(view.detail.read(cx).selected.reviews.reviews_finished());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .reviews
+                .reviews_finished()
+        );
     });
 }
 
@@ -1096,10 +1114,13 @@ async fn failed_inbox_refresh_keeps_the_open_pull_request_s_details(cx: &mut Tes
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
         });
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         view.refresh_pull_requests(pull_request.repo, cx);
     });
@@ -1107,11 +1128,17 @@ async fn failed_inbox_refresh_keeps_the_open_pull_request_s_details(cx: &mut Tes
 
     view_entity.read_with(cx, |view, cx| {
         assert!(view.pull_request_inbox.load.error().is_some());
-        assert!(view.detail.read(cx).selected.detail.details_ready());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .details_ready()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .detail
                 .files_load
                 .is_finished()
@@ -1135,8 +1162,11 @@ async fn reopening_the_loading_inbox_keeps_the_open_pull_request_s_details(
         view.set_inbox_rows(vec![pull_request.clone()], cx);
         view.select_pull_request_row(0, cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
-            detail.selected.detail.files_load.succeed();
+            detail
+                .selected_mut_for_test()
+                .detail
+                .apply_details_success();
+            detail.selected_mut_for_test().detail.files_load.succeed();
         });
         // Choosing the same repository again while its inbox loads has no snapshot to restore.
         view.pull_request_inbox.start_loading();
@@ -1146,11 +1176,17 @@ async fn reopening_the_loading_inbox_keeps_the_open_pull_request_s_details(
 
     view_entity.read_with(cx, |view, cx| {
         assert_eq!(view.selected_pull_request_number(), Some(7));
-        assert!(view.detail.read(cx).selected.detail.details_ready());
         assert!(
             view.detail
                 .read(cx)
-                .selected
+                .selected_for_test()
+                .detail
+                .details_ready()
+        );
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
                 .detail
                 .files_load
                 .is_finished()
@@ -1263,7 +1299,14 @@ async fn visible_pull_request_rows_prefetch_merge_state_without_selection(cx: &m
                 .failed,
             1
         );
-        assert!(view.detail.read(cx).selected.detail.files().is_empty());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .files()
+                .is_empty()
+        );
     });
     assert_eq!(api.calls(), vec!["enrich_pull_requests_by_node_ids"]);
 }

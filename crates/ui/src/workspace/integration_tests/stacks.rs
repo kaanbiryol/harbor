@@ -57,10 +57,22 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
     cx.run_until_parked();
     entity.read_with(cx, |view, cx| {
         assert_eq!(
-            view.detail.read(cx).selected.detail.stack.as_deref(),
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .stack
+                .as_deref(),
             Some(&stack)
         );
-        assert!(view.detail.read(cx).selected.detail.stack_load.is_loaded());
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .stack_load
+                .is_loaded()
+        );
         assert!(
             view.detail
                 .read(cx)
@@ -81,7 +93,12 @@ async fn metadata_loads_native_stack_and_navigation_can_open_a_member_outside_th
         assert_eq!(view.selected_pull_request(cx).unwrap().number, 7);
         assert_eq!(view.pull_request_inbox.pull_requests.len(), 1);
         assert_eq!(
-            view.detail.read(cx).selected.detail.stack.as_deref(),
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .stack
+                .as_deref(),
             Some(&stack)
         );
     });
@@ -117,7 +134,14 @@ async fn stack_load_results_do_not_leak_to_another_selection(cx: &mut TestAppCon
     cx.run_until_parked();
     assert!(pending.send(Ok(stack)).is_err());
     entity.read_with(cx, |view, cx| {
-        assert!(view.detail.read(cx).selected.detail.stack.is_none())
+        assert!(
+            view.detail
+                .read(cx)
+                .selected_for_test()
+                .detail
+                .stack
+                .is_none()
+        )
     });
 }
 
@@ -161,7 +185,7 @@ async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
                 view.set_inbox_rows(vec![stack.pull_requests[0].clone()], cx);
                 view.pull_request_inbox.set_visible(false);
                 view.update_detail(cx, |detail, cx| {
-                    detail.active_tab = PanelTab::Diff;
+                    detail.set_active_tab_for_test(PanelTab::Diff);
                     detail.refresh_selected_pull_request_metadata_only(cx);
                 });
             });
@@ -226,7 +250,7 @@ async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
                 !view
                     .detail
                     .read(cx)
-                    .action_runtime
+                    .action_runtime_for_test()
                     .pull_request_action_running()
             );
             assert_eq!(
@@ -258,8 +282,8 @@ async fn stack_queue_status_appears_in_the_inbox_and_updates_on_refresh(cx: &mut
             view.set_configured_repository(rows[0].repo.clone(), cx);
             view.set_inbox_rows(rows.clone(), cx);
             view.update_detail(cx, |detail, _| {
-                detail.selected.detail.stack = Some(stack);
-                detail.selected.detail.stack_load.succeed();
+                detail.selected_mut_for_test().detail.stack = Some(stack);
+                detail.selected_mut_for_test().detail.stack_load.succeed();
             });
         });
         view
@@ -270,7 +294,9 @@ async fn stack_queue_status_appears_in_the_inbox_and_updates_on_refresh(cx: &mut
 
     view.update(cx, |view, cx| {
         view.pull_request_inbox.set_visible(false);
-        view.update_detail(cx, |detail, _| detail.active_tab = PanelTab::Diff);
+        view.update_detail(cx, |detail, _| {
+            detail.set_active_tab_for_test(PanelTab::Diff)
+        });
     });
     cx.refresh().unwrap();
     cx.update(|window, cx| window.click("merge-pull-request-stack", cx));
@@ -340,10 +366,10 @@ async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext)
                 view.set_inbox_rows(rows, cx);
                 view.pull_request_inbox.set_visible(false);
                 view.update_detail(cx, |detail, _| {
-                    detail.active_tab = PanelTab::Diff;
+                    detail.set_active_tab_for_test(PanelTab::Diff);
                     if stacked {
-                        detail.selected.detail.stack = Some(Arc::new(stack.clone()));
-                        detail.selected.detail.stack_load.succeed();
+                        detail.selected_mut_for_test().detail.stack = Some(Arc::new(stack.clone()));
+                        detail.selected_mut_for_test().detail.stack_load.succeed();
                     }
                 });
             });
@@ -443,10 +469,10 @@ async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppCon
                 view.set_inbox_rows(vec![draft.clone(), stack.pull_requests[1].clone()], cx);
                 view.pull_request_inbox.set_visible(false);
                 view.update_detail(cx, |detail, cx| {
-                    detail.active_tab = PanelTab::Diff;
+                    detail.set_active_tab_for_test(PanelTab::Diff);
                     if stacked {
-                        detail.selected.detail.stack = Some(Arc::new(stack.clone()));
-                        detail.selected.detail.stack_load.succeed();
+                        detail.selected_mut_for_test().detail.stack = Some(Arc::new(stack.clone()));
+                        detail.selected_mut_for_test().detail.stack_load.succeed();
                     }
                     detail.refresh_selected_pull_request_metadata_only(cx);
                 });
@@ -545,8 +571,8 @@ async fn conflicts_in_a_lower_layer_prevent_enqueueing(cx: &mut TestAppContext) 
     entity.update(cx, |view, cx| {
         view.set_inbox_rows(vec![stack.pull_requests[1].clone()], cx);
         view.update_detail(cx, |detail, _| {
-            detail.selected.detail.stack = Some(Arc::new(stack));
-            detail.selected.detail.stack_load.succeed();
+            detail.selected_mut_for_test().detail.stack = Some(Arc::new(stack));
+            detail.selected_mut_for_test().detail.stack_load.succeed();
         });
         view.update_detail(cx, |detail, cx| {
             detail.run_stack_merge(cx);

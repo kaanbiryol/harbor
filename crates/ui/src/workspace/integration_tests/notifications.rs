@@ -138,7 +138,7 @@ async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestApp
             Some(pull_request.number)
         );
         assert_eq!(
-            view.detail.read(cx).active_tab,
+            view.detail.read(cx).active_tab(),
             crate::actions::PanelTab::Checks
         );
         assert!(view.account.notification_state.click_targets.is_empty());
