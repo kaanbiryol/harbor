@@ -1,73 +1,87 @@
 use std::sync::Arc;
 
-use crate::gpui_component::Root;
 use gpui::{
-    AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px, test::TestWindowExt,
+    Context, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
+    px, test::TestWindowExt,
 };
 use harbor_domain::{
-    Label, MergeQueueState, MergeState, PullRequestComment, PullRequestCommit,
+    Label, MergeQueueState, MergeState, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestMetadataOptions, PullRequestPerson, PullRequestReview, PullRequestReviewState,
     ReviewDecision, ReviewThreadState,
 };
 
 use crate::actions::PanelTab;
+use crate::pull_request_detail::PullRequestDetailView;
 use crate::test_fixtures::{pull_request, review_thread, test_time};
-use crate::workspace::{
-    AppView,
-    test_support::{FakeGitHubApi, init_test_theme, open_workspace_window},
-};
+use crate::test_support::{FakeGitHubApi, open_detail_view, open_detail_window};
+
+/// Opens `pull_request` on the overview tab, with `setup` run before the first frame.
+fn open_overview(
+    cx: &mut TestAppContext,
+    api: Arc<FakeGitHubApi>,
+    pull_request: PullRequest,
+    setup: impl FnOnce(&mut PullRequestDetailView, &mut Context<PullRequestDetailView>),
+) -> (Entity<PullRequestDetailView>, &mut VisualTestContext) {
+    open_detail_window(cx, api, |detail, cx| {
+        detail.set_pull_request(Some(pull_request));
+        detail.active_tab = PanelTab::Overview;
+        setup(detail, cx);
+    })
+}
+
+/// Opens `pull_request` on the overview tab with its details, commits and reviews loaded.
+fn open_loaded_overview(
+    cx: &mut TestAppContext,
+    api: Arc<FakeGitHubApi>,
+    pull_request: PullRequest,
+) -> (Entity<PullRequestDetailView>, &mut VisualTestContext) {
+    open_overview(cx, api, pull_request, |detail, _| {
+        detail.selected.detail.apply_details_success();
+        detail.selected.detail.commits_load.succeed();
+        detail.selected.reviews.apply_reviews_success();
+    })
+}
+
+/// Changes the open pull request the way a refreshed inbox row would.
+fn edit_pull_request(detail: &mut PullRequestDetailView, edit: impl FnOnce(&mut PullRequest)) {
+    let mut pull_request = detail
+        .selected_pull_request()
+        .cloned()
+        .expect("a pull request is open");
+    edit(&mut pull_request);
+    detail.keep_pull_request(Some(pull_request));
+}
 
 #[gpui::test]
 async fn overview_markdown_state_survives_virtual_row_recreation(cx: &mut TestAppContext) {
-    init_test_theme(cx);
+    let (view, cx) = open_detail_view(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(cx, |detail, cx| {
+        let first =
+            detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx);
+        let reused =
+            detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx);
+        let updated =
+            detail.ensure_overview_markdown_state("comment:1".to_string(), "updated body", cx);
 
-    let (_, _) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
-        view.update(cx, |view, cx| {
-            let first = view.update_detail(cx, |detail, cx| {
-                detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx)
-            });
-            let reused = view.update_detail(cx, |detail, cx| {
-                detail.ensure_overview_markdown_state("comment:1".to_string(), "first body", cx)
-            });
-            let updated = view.update_detail(cx, |detail, cx| {
-                detail.ensure_overview_markdown_state("comment:1".to_string(), "updated body", cx)
-            });
-
-            assert_eq!(first.entity_id(), reused.entity_id());
-            assert_eq!(first.entity_id(), updated.entity_id());
-            assert_eq!(
-                view.detail_for_test()
-                    .read(cx)
-                    .overview_state
-                    .markdown_state_source("comment:1"),
-                Some("updated body")
-            );
-        });
-        Root::new(view, window, cx)
+        assert_eq!(first.entity_id(), reused.entity_id());
+        assert_eq!(first.entity_id(), updated.entity_id());
+        assert_eq!(
+            detail.overview_state.markdown_state_source("comment:1"),
+            Some("updated body")
+        );
     });
 }
 
 #[gpui::test]
 async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppContext) {
-    let (_view, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut pull_request = pull_request();
+    pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;
+    let (_view, cx) = open_overview(
+        cx,
+        Arc::new(FakeGitHubApi::default()),
+        pull_request,
+        |detail, _| detail.selected.detail.apply_details_success(),
+    );
 
     cx.refresh().expect("test window should refresh");
     let description_loading = cx
@@ -122,34 +136,20 @@ async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppCon
 
 #[gpui::test]
 async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut TestAppContext) {
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.start_reviews_load();
-            });
-            view.update_detail(cx, |detail, cx| {
-                detail.replace_loaded_review_threads(
-                    vec![review_thread(ReviewThreadState::Unresolved)],
-                    cx,
-                );
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let (view_entity, cx) = open_overview(
+        cx,
+        Arc::new(FakeGitHubApi::default()),
+        pull_request(),
+        |detail, cx| {
+            detail.selected.detail.apply_details_success();
+            detail.selected.detail.commits_load.succeed();
+            detail.selected.reviews.start_reviews_load();
+            detail.replace_loaded_review_threads(
+                vec![review_thread(ReviewThreadState::Unresolved)],
+                cx,
+            );
+        },
+    );
 
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
@@ -170,21 +170,15 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     let loading_logs_tab = cx.debug_bounds("pull-request-panel-tab-Logs").unwrap();
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
-    view_entity.update(cx, |view, cx| {
-        view.update_inbox_row(
-            0,
-            |row| {
-                row.merge_capabilities.queue_state = MergeQueueState::Enabled;
-                row.merge_capabilities.viewer_can_queue = true;
-            },
-            cx,
-        );
-        view.update_detail(cx, |detail, _| {
-            detail
-                .selected
-                .reviews
-                .apply_reviews_failure("Failed to load review history");
+    view_entity.update(cx, |detail, cx| {
+        edit_pull_request(detail, |pull_request| {
+            pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
+            pull_request.merge_capabilities.viewer_can_queue = true;
         });
+        detail
+            .selected
+            .reviews
+            .apply_reviews_failure("Failed to load review history");
         cx.notify();
     });
     cx.refresh()
@@ -222,36 +216,22 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
 
 #[gpui::test]
 async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut TestAppContext) {
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            let mut first_pull_request = pull_request();
-            first_pull_request.body = Some("First description".to_string());
-            let mut second_pull_request = pull_request();
-            second_pull_request.number = 8;
-            second_pull_request.head_sha = "def456".to_string();
-            view.set_inbox_rows(vec![first_pull_request, second_pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.files_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut first_pull_request = pull_request();
+    first_pull_request.body = Some("First description".to_string());
+    let mut second_pull_request = pull_request();
+    second_pull_request.number = 8;
+    second_pull_request.head_sha = "def456".to_string();
+    let (view_entity, cx) = open_overview(
+        cx,
+        Arc::new(FakeGitHubApi::default()),
+        first_pull_request.clone(),
+        |detail, _| {
+            detail.selected.detail.apply_details_success();
+            detail.selected.detail.files_load.succeed();
+            detail.selected.detail.commits_load.succeed();
+            detail.selected.reviews.apply_reviews_success();
+        },
+    );
 
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
@@ -266,27 +246,15 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             .is_some()
     );
 
-    view_entity.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, _| {
-            detail.cache_current_pull_request_detail_snapshot();
-        });
-        view.update_detail(cx, |detail, _| {
-            detail.overview_state.cache_current_content();
-        });
-        view.select_pull_request_row(1, cx);
-        view.clear_selected_pull_request_detail_state(cx);
-        view.update_detail(cx, |detail, _| {
-            detail.selected.detail.details_load.start();
-        });
-        view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.start();
-        });
-        view.update_detail(cx, |detail, _| {
-            detail.selected.detail.commits_load.succeed();
-        });
-        view.update_detail(cx, |detail, _| {
-            detail.selected.reviews.apply_reviews_success();
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.cache_current_pull_request_detail_snapshot();
+        detail.overview_state.cache_current_content();
+        detail.keep_pull_request(Some(second_pull_request.clone()));
+        detail.clear_selected_pull_request_detail_state(cx);
+        detail.selected.detail.details_load.start();
+        detail.selected.detail.files_load.start();
+        detail.selected.detail.commits_load.succeed();
+        detail.selected.reviews.apply_reviews_success();
         cx.notify();
     });
 
@@ -311,20 +279,14 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     );
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_none());
 
-    view_entity.update(cx, |view, cx| {
-        view.update_inbox_row(
-            1,
-            |row| {
-                row.body = Some(
-                    "## Second description\n\nThis content arrives with pull request metadata."
-                        .to_string(),
-                );
-            },
-            cx,
-        );
-        view.update_detail(cx, |detail, _| {
-            detail.selected.detail.apply_details_success();
+    second_pull_request.body = Some(
+        "## Second description\n\nThis content arrives with pull request metadata.".to_string(),
+    );
+    view_entity.update(cx, |detail, cx| {
+        edit_pull_request(detail, |pull_request| {
+            pull_request.body = second_pull_request.body.clone();
         });
+        detail.selected.detail.apply_details_success();
         cx.notify();
     });
 
@@ -351,10 +313,8 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             .is_some()
     );
 
-    view_entity.update(cx, |view, cx| {
-        view.update_detail(cx, |detail, _| {
-            detail.selected.detail.files_load.succeed();
-        });
+    view_entity.update(cx, |detail, cx| {
+        detail.selected.detail.files_load.succeed();
         cx.notify();
     });
     cx.refresh()
@@ -387,8 +347,9 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     );
     assert!(cx.debug_bounds("pull-request-merge-readiness").is_some());
 
-    view_entity.update(cx, |view, cx| {
-        view.select_pull_request(0, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.cache_current_pull_request_detail_snapshot();
+        detail.show_pull_request(first_pull_request, cx);
     });
     cx.refresh()
         .expect("cached overview should render without another parsing turn");
@@ -405,8 +366,9 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
             .is_some()
     );
 
-    view_entity.update(cx, |view, cx| {
-        view.select_pull_request(1, cx);
+    view_entity.update(cx, |detail, cx| {
+        detail.cache_current_pull_request_detail_snapshot();
+        detail.show_pull_request(second_pull_request, cx);
     });
     cx.refresh()
         .expect("second cached overview should render without another parsing turn");
@@ -426,30 +388,10 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
 
 #[gpui::test]
 async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &mut TestAppContext) {
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.body = Some("description paragraph\n\n".repeat(400));
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut pull_request = pull_request();
+    pull_request.body = Some("description paragraph\n\n".repeat(400));
+    let (view_entity, cx) =
+        open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request);
 
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
@@ -472,23 +414,15 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
         "activity should follow the full description in the same list"
     );
 
-    view_entity.update(cx, |view, cx| {
-        assert!(
-            view.detail_for_test()
-                .read(cx)
-                .overview_state
-                .description_block_count()
-                > 100
-        );
-        view.update_detail(cx, |detail, _| {
-            detail
-                .overview_state
-                .list_state
-                .scroll_to(gpui::ListOffset {
-                    item_ix: 101,
-                    offset_in_item: px(0.0),
-                });
-        });
+    view_entity.update(cx, |detail, cx| {
+        assert!(detail.overview_state.description_block_count() > 100);
+        detail
+            .overview_state
+            .list_state
+            .scroll_to(gpui::ListOffset {
+                item_ix: 101,
+                offset_in_item: px(0.0),
+            });
         cx.notify();
     });
     cx.refresh()
@@ -508,85 +442,69 @@ async fn long_overview_descriptions_share_the_virtualized_overview_scroll(cx: &m
 
 #[gpui::test]
 async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestAppContext) {
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.body = Some("## summary\n\n- Adds a focused fixture".to_string());
-            pull_request.unresolved_threads = 5;
-            pull_request.labels = vec![Label {
-                name: "needs-review".to_string(),
-                color: Some("34d399".to_string()),
-            }];
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail
-                    .selected
-                    .detail
-                    .replace_commits(vec![PullRequestCommit {
-                        sha: "abc123".to_string(),
-                        message: "Add commit count".to_string(),
-                        author: "octocat".to_string(),
-                        author_avatar_url: None,
-                        authored_at: Some(test_time()),
-                    }]);
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            let unresolved_thread = review_thread(ReviewThreadState::Unresolved);
-            let mut resolved_thread = review_thread(ReviewThreadState::Resolved);
-            resolved_thread.id = "thread-resolved".to_string();
-            resolved_thread.path = "src/resolved.rs".to_string();
-            resolved_thread.comments[0].id = "comment-resolved".to_string();
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.replace_reviews_and_loaded_threads(
-                    vec![
-                        PullRequestReview {
-                            id: "review-1".to_string(),
-                            node_id: Some("review-node-1".to_string()),
-                            author: "reviewer".to_string(),
-                            author_avatar_url: None,
-                            state: PullRequestReviewState::Approved,
-                            body: None,
-                            submitted_at: Some(test_time()),
-                        },
-                        PullRequestReview {
-                            id: "review-empty".to_string(),
-                            node_id: Some("review-node-empty".to_string()),
-                            author: "reviewer".to_string(),
-                            author_avatar_url: None,
-                            state: PullRequestReviewState::Commented,
-                            body: None,
-                            submitted_at: Some(test_time()),
-                        },
-                    ],
-                    vec![PullRequestComment {
-                        id: "comment-1".to_string(),
+    let mut pull_request = pull_request();
+    pull_request.body = Some("## summary\n\n- Adds a focused fixture".to_string());
+    pull_request.unresolved_threads = 5;
+    pull_request.labels = vec![Label {
+        name: "needs-review".to_string(),
+        color: Some("34d399".to_string()),
+    }];
+    let unresolved_thread = review_thread(ReviewThreadState::Unresolved);
+    let mut resolved_thread = review_thread(ReviewThreadState::Resolved);
+    resolved_thread.id = "thread-resolved".to_string();
+    resolved_thread.path = "src/resolved.rs".to_string();
+    resolved_thread.comments[0].id = "comment-resolved".to_string();
+    let (view_entity, cx) = open_overview(
+        cx,
+        Arc::new(FakeGitHubApi::default()),
+        pull_request,
+        |detail, _| {
+            detail.selected.detail.apply_details_success();
+            detail
+                .selected
+                .detail
+                .replace_commits(vec![PullRequestCommit {
+                    sha: "abc123".to_string(),
+                    message: "Add commit count".to_string(),
+                    author: "octocat".to_string(),
+                    author_avatar_url: None,
+                    authored_at: Some(test_time()),
+                }]);
+            detail.selected.detail.commits_load.succeed();
+            detail.selected.reviews.replace_reviews_and_loaded_threads(
+                vec![
+                    PullRequestReview {
+                        id: "review-1".to_string(),
+                        node_id: Some("review-node-1".to_string()),
                         author: "reviewer".to_string(),
                         author_avatar_url: None,
-                        body: "Looks good".to_string(),
-                        created_at: test_time(),
-                        updated_at: None,
-                    }],
-                    vec![unresolved_thread, resolved_thread],
-                );
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+                        state: PullRequestReviewState::Approved,
+                        body: None,
+                        submitted_at: Some(test_time()),
+                    },
+                    PullRequestReview {
+                        id: "review-empty".to_string(),
+                        node_id: Some("review-node-empty".to_string()),
+                        author: "reviewer".to_string(),
+                        author_avatar_url: None,
+                        state: PullRequestReviewState::Commented,
+                        body: None,
+                        submitted_at: Some(test_time()),
+                    },
+                ],
+                vec![PullRequestComment {
+                    id: "comment-1".to_string(),
+                    author: "reviewer".to_string(),
+                    author_avatar_url: None,
+                    body: "Looks good".to_string(),
+                    created_at: test_time(),
+                    updated_at: None,
+                }],
+                vec![unresolved_thread, resolved_thread],
+            );
+            detail.selected.reviews.apply_reviews_success();
+        },
+    );
 
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
@@ -683,11 +601,8 @@ async fn overview_panel_renders_description_and_editable_metadata(cx: &mut TestA
         cx.debug_bounds("overview-thread-comment-thread-resolved-0")
             .is_some()
     );
-    view_entity.read_with(cx, |view, cx| {
-        assert_eq!(
-            view.detail_for_test().read(cx).active_tab,
-            PanelTab::Overview
-        );
+    view_entity.read_with(cx, |detail, _| {
+        assert_eq!(detail.active_tab, PanelTab::Overview);
     });
     assert!(
         cx.debug_bounds("pull-request-overview-comment-composer")
@@ -741,24 +656,12 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
         ..Default::default()
     }));
     api.push_add_pull_request_assignee(Ok(()));
-    let (view, cx) = open_workspace_window(cx, |window, cx| {
-        cx.new(|cx| {
-            let mut view = AppView::new_with_github_api(api, window, cx);
-            let mut pull_request = pull_request();
-            pull_request.assignees = vec![PullRequestPerson {
-                login: "very-long-github-assignee-name-with-hyphens".into(),
-                avatar_url: None,
-            }];
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-                detail.selected.detail.commits_load.succeed();
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view
-        })
-    });
+    let mut pull_request = pull_request();
+    pull_request.assignees = vec![PullRequestPerson {
+        login: "very-long-github-assignee-name-with-hyphens".into(),
+        avatar_url: None,
+    }];
+    let (view, cx) = open_loaded_overview(cx, api, pull_request);
     cx.refresh().expect("assignee row should render");
     let assignee = cx
         .debug_bounds("pull-request-person-very-long-github-assignee-name-with-hyphens")
@@ -776,8 +679,8 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
     cx.refresh().expect("filtered assignees should render");
     cx.update(|window, cx| window.click("metadata-assignee-choice-0", cx));
     cx.run_until_parked();
-    view.read_with(cx, |view, cx| {
-        let pull_request = view.selected_pull_request(cx).expect("selected PR");
+    view.read_with(cx, |detail, _| {
+        let pull_request = detail.selected_pull_request().expect("selected PR");
         assert!(
             pull_request
                 .assignees
@@ -789,41 +692,27 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
 
 #[gpui::test]
 async fn overview_description_and_activity_scroll_together(cx: &mut TestAppContext) {
-    let (_view, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.replace_commits(
-                    (0..24)
-                        .map(|index| PullRequestCommit {
-                            sha: format!("commit-{index}"),
-                            message: format!("Timeline commit {index}"),
-                            author: "octocat".to_string(),
-                            author_avatar_url: None,
-                            authored_at: Some(test_time()),
-                        })
-                        .collect(),
-                );
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let (_view, cx) = open_overview(
+        cx,
+        Arc::new(FakeGitHubApi::default()),
+        pull_request(),
+        |detail, _| {
+            detail.selected.detail.apply_details_success();
+            detail.selected.detail.replace_commits(
+                (0..24)
+                    .map(|index| PullRequestCommit {
+                        sha: format!("commit-{index}"),
+                        message: format!("Timeline commit {index}"),
+                        author: "octocat".to_string(),
+                        author_avatar_url: None,
+                        authored_at: Some(test_time()),
+                    })
+                    .collect(),
+            );
+            detail.selected.detail.commits_load.succeed();
+            detail.selected.reviews.apply_reviews_success();
+        },
+    );
 
     cx.refresh().expect("test window should refresh");
     let timeline = cx
@@ -852,29 +741,15 @@ async fn overview_description_and_activity_scroll_together(cx: &mut TestAppConte
 
 #[gpui::test]
 async fn overview_merge_checklist_stays_on_one_line_per_row(cx: &mut TestAppContext) {
-    let (_view, cx) = open_workspace_window(cx, |window, cx| {
-        cx.new(|cx| {
-            let mut view =
-                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
-            let mut pull_request = pull_request();
-            pull_request.merge_state = Some(MergeState::Behind);
-            pull_request.review_decision = Some(ReviewDecision::ChangesRequested);
-            pull_request.checks_summary.pending = 2;
-            pull_request.checks_summary.total = 3;
-            pull_request.unresolved_threads = 5;
-            pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
-            pull_request.base_ref = format!("release/{}", "long-branch-name-".repeat(8));
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-                detail.selected.detail.commits_load.succeed();
-                detail.selected.reviews.apply_reviews_success();
-                detail.active_tab = PanelTab::Overview;
-            });
-            view
-        })
-    });
+    let mut pull_request = pull_request();
+    pull_request.merge_state = Some(MergeState::Behind);
+    pull_request.review_decision = Some(ReviewDecision::ChangesRequested);
+    pull_request.checks_summary.pending = 2;
+    pull_request.checks_summary.total = 3;
+    pull_request.unresolved_threads = 5;
+    pull_request.merge_capabilities.queue_state = MergeQueueState::Queued;
+    pull_request.base_ref = format!("release/{}", "long-branch-name-".repeat(8));
+    let (_view, cx) = open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request);
 
     cx.refresh().expect("merge checklist should render");
     for (selector, label_selector, value_selector) in [
@@ -929,36 +804,15 @@ async fn overview_merge_checklist_stays_on_one_line_per_row(cx: &mut TestAppCont
 
 #[gpui::test]
 async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
-    let (_view, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx
-            .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.unresolved_threads = 5;
-            pull_request.labels = (0..24)
-                .map(|index| Label {
-                    name: format!("sidebar-overflow-{index}"),
-                    color: None,
-                })
-                .collect();
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut pull_request = pull_request();
+    pull_request.unresolved_threads = 5;
+    pull_request.labels = (0..24)
+        .map(|index| Label {
+            name: format!("sidebar-overflow-{index}"),
+            color: None,
+        })
+        .collect();
+    let (_view, cx) = open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request);
 
     cx.refresh().expect("test window should refresh");
     let sidebar = cx
@@ -1003,38 +857,21 @@ async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
 ) {
     let body = "- `[ ]` marks an open item\n- [ ] Ship it";
     let api = Arc::new(FakeGitHubApi::default());
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.body = Some(body.to_string());
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-                detail.selected.detail.commits_load.succeed();
-                detail.selected.reviews.apply_reviews_success();
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut pull_request = pull_request();
+    pull_request.body = Some(body.to_string());
+    let (view_entity, cx) = open_loaded_overview(cx, api.clone(), pull_request);
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
 
-    view_entity.update_in(cx, |view, window, cx| {
-        view.update_detail(cx, |detail, cx| {
-            detail.toggle_pull_request_description_task(0, 2..5, true, window, cx);
-        });
+    view_entity.update_in(cx, |detail, window, cx| {
+        detail.toggle_pull_request_description_task(0, 2..5, true, window, cx);
     });
     cx.run_until_parked();
 
     assert!(api.calls().is_empty(), "{:?}", api.calls());
-    view_entity.read_with(cx, |view, cx| {
+    view_entity.read_with(cx, |detail, _| {
         assert_eq!(
-            view.detail_for_test()
-                .read(cx)
+            detail
                 .selected_pull_request()
                 .and_then(|pull_request| pull_request.body.as_deref()),
             Some(body)
@@ -1062,53 +899,31 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
     )));
     let edited_on_github = "Intro\n\n- [ ] first\n- [x] second\n- [ ] third";
     api.push_pull_request_detail(on_github(edited_on_github));
-    let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-        let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
-        view.update(cx, |view, cx| {
-            let mut pull_request = pull_request();
-            pull_request.body = Some(body.to_string());
-            view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox_mut_for_test().set_visible(false);
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.apply_details_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.detail.commits_load.succeed();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.selected.reviews.apply_reviews_success();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail.active_tab = PanelTab::Overview;
-            });
-            cx.notify();
-        });
-        view
-    });
+    let mut pull_request = pull_request();
+    pull_request.body = Some(body.to_string());
+    let (view_entity, cx) = open_loaded_overview(cx, api.clone(), pull_request);
     cx.refresh().expect("test window should refresh");
     cx.run_until_parked();
 
     let second_marker = "- [ ] first\n- ".len();
-    let toggle = |checked: bool, cx: &mut gpui::VisualTestContext| {
-        view_entity.update_in(cx, |view, window, cx| {
-            assert_eq!(
-                view.detail_for_test()
-                    .read(cx)
-                    .overview_state
-                    .description_block_count(),
-                2
+    let toggle = |checked: bool, cx: &mut VisualTestContext| {
+        view_entity.update_in(cx, |detail, window, cx| {
+            assert_eq!(detail.overview_state.description_block_count(), 2);
+            detail.toggle_pull_request_description_task(
+                1,
+                second_marker..second_marker + 3,
+                checked,
+                window,
+                cx,
             );
-            view.update_detail(cx, |detail, cx| {
-                detail.toggle_pull_request_description_task(
-                    1,
-                    second_marker..second_marker + 3,
-                    checked,
-                    window,
-                    cx,
-                );
-            });
-            view.detail_for_test()
-                .read(cx)
+            detail
+                .selected_pull_request()
+                .and_then(|pull_request| pull_request.body.clone())
+        })
+    };
+    let shown_body = |cx: &mut VisualTestContext| {
+        view_entity.read_with(cx, |detail, _| {
+            detail
                 .selected_pull_request()
                 .and_then(|pull_request| pull_request.body.clone())
         })
@@ -1123,26 +938,12 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
     assert_eq!(toggle(false, cx).as_deref(), Some(body));
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(
-            view.pull_request_inbox_for_test().pull_requests[0]
-                .body
-                .as_deref(),
-            Some(checked_body)
-        );
-    });
+    assert_eq!(shown_body(cx).as_deref(), Some(checked_body));
 
     toggle(false, cx);
     cx.run_until_parked();
 
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(
-            view.pull_request_inbox_for_test().pull_requests[0]
-                .body
-                .as_deref(),
-            Some(edited_on_github)
-        );
-    });
+    assert_eq!(shown_body(cx).as_deref(), Some(edited_on_github));
     assert_eq!(
         api.calls(),
         vec![

@@ -4,8 +4,8 @@ mod queues;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
-    AppContext, Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext, Window,
-    div,
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext,
+    VisualTestContext, Window, div,
 };
 
 use harbor_github::GitHubError;
@@ -35,6 +35,37 @@ pub(crate) fn open_detail_view(
     });
 
     (view_entity.expect("detail view should be created"), cx)
+}
+
+/// Opens a pull request detail view as the window's content, so tests can check its layout.
+/// `setup` runs before the first frame.
+pub(crate) fn open_detail_window(
+    cx: &mut TestAppContext,
+    api: Arc<FakeGitHubApi>,
+    setup: impl FnOnce(&mut PullRequestDetailView, &mut Context<PullRequestDetailView>),
+) -> (Entity<PullRequestDetailView>, &mut VisualTestContext) {
+    init_test_theme(cx);
+
+    let mut view_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let detail = cx.new(|cx| {
+            let mut detail = PullRequestDetailView::new(api, window, cx);
+            setup(&mut detail, cx);
+            detail
+        });
+        view_entity = Some(detail.clone());
+        Root::new(cx.new(|_| DetailHarness(detail)), window, cx)
+    });
+
+    (view_entity.expect("detail view should be created"), cx)
+}
+
+struct DetailHarness(Entity<PullRequestDetailView>);
+
+impl Render for DetailHarness {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().flex().child(self.0.clone())
+    }
 }
 
 /// The statuses, errors and inbox requests a detail view reported, which the workspace would

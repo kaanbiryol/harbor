@@ -158,21 +158,6 @@ impl AppView {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn detail_for_test(&self) -> &Entity<PullRequestDetailView> {
-        &self.detail
-    }
-
-    #[cfg(test)]
-    pub(crate) fn pull_request_inbox_for_test(&self) -> &PullRequestInboxState {
-        &self.pull_request_inbox
-    }
-
-    #[cfg(test)]
-    pub(crate) fn pull_request_inbox_mut_for_test(&mut self) -> &mut PullRequestInboxState {
-        &mut self.pull_request_inbox
-    }
-
     fn on_detail_event(
         &mut self,
         _: Entity<PullRequestDetailView>,
