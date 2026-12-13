@@ -60,6 +60,8 @@ Keep GitHub DTOs out of `ui`. Map API responses into stable domain models first.
 - `app` wires crates together and should stay thin.
 - Avoid adding cross-crate dependencies that bypass these boundaries unless there is a clear architectural reason.
 
+Inside `ui`, the workspace reaches `PullRequestDetailView` only through its methods and `PullRequestDetailEvent`; its fields stay private to `pull_request_detail`, and workspace tests use the `_for_test` accessors. `pull_request_detail` never imports `crate::workspace`. Shared widgets live in `ui/src/widgets/`. In `pull_request_detail/`, put feature behaviour (`impl PullRequestDetailView`) at the root, tab rendering in `panels/`, header and dialog rendering in `render/`, state structs in `state/`, loaders in `loading/`, action handlers in `commands/`, and review logic and state in `reviews/`.
+
 ## Performance Requirements
 
 - Initial window should appear in under one second after binary start.
