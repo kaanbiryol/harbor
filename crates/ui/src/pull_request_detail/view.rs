@@ -6,8 +6,7 @@ use gpui::{
     UniformListScrollHandle, Window, px,
 };
 use harbor_domain::{
-    ChecksSummary, Label, MergeQueueState, PullRequest, PullRequestPerson, PullRequestRef,
-    PullRequestStack, RepoId, checks::CheckRunFilter, preferences::AppPreferences,
+    PullRequest, PullRequestRef, RepoId, checks::CheckRunFilter, preferences::AppPreferences,
 };
 use harbor_github::GitHubApi;
 use harbor_storage::AccountCache;
@@ -19,7 +18,8 @@ use crate::{
 };
 
 use super::{
-    ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState,
+    PullRequestPatch, ReviewActionCommentDialogState, ReviewComposerState, ReviewRuntimeState,
+    StackQueueChange,
     cache::{PullRequestDetailCache, PullRequestDetailCacheKey},
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
@@ -96,69 +96,6 @@ pub(crate) struct DetailAccount {
     pub(crate) changed_file_cache: ChangedFileTreeCache,
 }
 
-/// One change to a pull request, as data so the workspace can apply it to its inbox row.
-pub(crate) enum PullRequestPatch {
-    Replace(Box<PullRequest>),
-    Body(Option<String>),
-    ChecksSummary(ChecksSummary),
-    UnresolvedThreads(usize),
-    DraftStatus(bool),
-    Dequeued {
-        head_sha: String,
-    },
-    AutoMergeEnabled {
-        head_sha: String,
-    },
-    AddMetadata {
-        field: PullRequestMetadataField,
-        value: String,
-    },
-}
-
-impl PullRequestPatch {
-    pub(crate) fn apply(&self, pull_request: &mut PullRequest) {
-        match self {
-            Self::Replace(replacement) => *pull_request = replacement.as_ref().clone(),
-            Self::Body(body) => pull_request.body = body.clone(),
-            Self::ChecksSummary(summary) => pull_request.checks_summary = *summary,
-            Self::UnresolvedThreads(count) => pull_request.unresolved_threads = *count,
-            Self::DraftStatus(is_draft) => pull_request.is_draft = *is_draft,
-            Self::Dequeued { head_sha } => {
-                if pull_request.head_sha == *head_sha
-                    && pull_request.merge_capabilities.queue_state == MergeQueueState::Queued
-                {
-                    pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
-                }
-            }
-            Self::AutoMergeEnabled { head_sha } => {
-                if pull_request.head_sha == *head_sha {
-                    pull_request.merge_capabilities.auto_merge_enabled = true;
-                }
-            }
-            Self::AddMetadata { field, value } => match field {
-                PullRequestMetadataField::Reviewer => {
-                    pull_request.requested_reviewers.push(PullRequestPerson {
-                        login: value.clone(),
-                        avatar_url: None,
-                    });
-                }
-                PullRequestMetadataField::Assignee => {
-                    pull_request.assignees.push(PullRequestPerson {
-                        login: value.clone(),
-                        avatar_url: None,
-                    });
-                }
-                PullRequestMetadataField::Label => {
-                    pull_request.labels.push(Label {
-                        name: value.clone(),
-                        color: None,
-                    });
-                }
-            },
-        }
-    }
-}
-
 pub(crate) enum PullRequestDetailEvent {
     Status(String),
     Error(String),
@@ -173,11 +110,8 @@ pub(crate) enum PullRequestDetailEvent {
     /// Something changed on GitHub that the inbox rows may not show yet.
     InboxStale,
     ReloadInbox,
-    StackQueueChanged {
-        repository: RepoId,
-        stack: Arc<PullRequestStack>,
-        queued: bool,
-    },
+    /// A stack entered or left the merge queue; the workspace applies it to its inbox rows.
+    StackQueueChanged(StackQueueChange),
     /// Open a member of the pull request's stack, keeping the stack popover open.
     SelectStackPullRequest(Box<PullRequest>),
     /// Open a link, as an inbox row when it is a loaded pull request.
@@ -488,6 +422,21 @@ impl PullRequestDetailView {
         });
     }
 
+    /// Applies `change` to the pull request here, when it covers it, and to the workspace's
+    /// inbox rows.
+    pub(in crate::pull_request_detail) fn apply_stack_queue_change(
+        &mut self,
+        change: StackQueueChange,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(selected) = self.pull_request.as_mut()
+            && change.apply(selected)
+        {
+            cx.notify();
+        }
+        cx.emit(PullRequestDetailEvent::StackQueueChanged(change));
+    }
+
     pub(crate) fn update_selected_pull_request(
         &mut self,
         patch: PullRequestPatch,
@@ -771,62 +720,5 @@ impl PullRequestDetailView {
 impl SessionEntity for PullRequestDetailView {
     fn session_generation(&self) -> u64 {
         self.context.auth_generation
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use harbor_domain::MergeQueueState;
-
-    use super::PullRequestPatch;
-    use crate::test_fixtures::pull_request;
-
-    #[test]
-    fn dequeue_applies_only_to_the_queued_head() {
-        let mut queued = pull_request();
-        queued.merge_capabilities.queue_state = MergeQueueState::Queued;
-        let patch = PullRequestPatch::Dequeued {
-            head_sha: queued.head_sha.clone(),
-        };
-
-        let mut same_head = queued.clone();
-        patch.apply(&mut same_head);
-        assert_eq!(
-            same_head.merge_capabilities.queue_state,
-            MergeQueueState::Enabled
-        );
-
-        let mut new_head = queued;
-        new_head.head_sha = "new-head".to_string();
-        patch.apply(&mut new_head);
-        assert_eq!(
-            new_head.merge_capabilities.queue_state,
-            MergeQueueState::Queued
-        );
-
-        let mut queue_disabled = pull_request();
-        queue_disabled.merge_capabilities.queue_state = MergeQueueState::Disabled;
-        patch.apply(&mut queue_disabled);
-        assert_eq!(
-            queue_disabled.merge_capabilities.queue_state,
-            MergeQueueState::Disabled
-        );
-    }
-
-    #[test]
-    fn auto_merge_is_enabled_only_on_the_head_it_was_set_for() {
-        let opened = pull_request();
-        let patch = PullRequestPatch::AutoMergeEnabled {
-            head_sha: opened.head_sha.clone(),
-        };
-
-        let mut same_head = opened.clone();
-        patch.apply(&mut same_head);
-        assert!(same_head.merge_capabilities.auto_merge_enabled);
-
-        let mut new_head = opened;
-        new_head.head_sha = "new-head".to_string();
-        patch.apply(&mut new_head);
-        assert!(!new_head.merge_capabilities.auto_merge_enabled);
     }
 }

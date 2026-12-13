@@ -9,7 +9,7 @@ use harbor_domain::{
 
 use crate::pull_request_detail::{
     PullRequestActionKind, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
-    SelectedPullRequestTaskKind,
+    SelectedPullRequestTaskKind, StackQueueChange,
 };
 
 /// A stack and its popover, carried from one member of the stack to the next.
@@ -307,11 +307,10 @@ impl PullRequestDetailView {
                         view.selected.detail.stack_load.reset();
                         view.load_selected_pull_request_stack(cx);
                     }
-                    cx.emit(PullRequestDetailEvent::StackQueueChanged {
-                        repository: pull_request.repo,
-                        stack,
-                        queued: false,
-                    });
+                    view.apply_stack_queue_change(
+                        StackQueueChange::new(pull_request.repo, &stack, false),
+                        cx,
+                    );
                 } else {
                     view.update_pull_request(
                         pull_request,
@@ -387,11 +386,10 @@ impl PullRequestDetailView {
                             }
                         }
                         if outcome == StackMergeOutcome::Enqueued {
-                            cx.emit(PullRequestDetailEvent::StackQueueChanged {
-                                repository,
-                                stack,
-                                queued: true,
-                            });
+                            view.apply_stack_queue_change(
+                                StackQueueChange::new(repository, &stack, true),
+                                cx,
+                            );
                         }
                         view.reload_pull_request_inbox(cx);
                         view.set_status(

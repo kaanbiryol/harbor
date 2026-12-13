@@ -7,6 +7,7 @@ pub(crate) mod diff_display;
 mod loading;
 pub(crate) mod metadata_actions;
 pub(crate) mod panels;
+mod patch;
 mod render;
 mod repository_actions;
 mod reviews;
@@ -28,6 +29,7 @@ pub(crate) use harbor_domain::changed_files::{
     ChangedFileFilters, ChangedFileFolderRow, ChangedFileRow, ChangedFileTreeRow,
     ChangedFileTypeFilter, changed_file_type_filters,
 };
+pub(crate) use patch::{PullRequestPatch, StackQueueChange};
 #[cfg(test)]
 pub(crate) use render::HeaderCopyTarget;
 pub(crate) use reviews::{
@@ -42,5 +44,5 @@ pub(crate) use state::{
     RepositoryActionsTaskKind, SelectedPullRequestTaskKind, overview_model,
 };
 pub(crate) use view::{
-    DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
+    DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView,
 };
