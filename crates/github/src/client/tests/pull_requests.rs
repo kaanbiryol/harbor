@@ -627,6 +627,100 @@ fn lists_pull_request_file_viewed_states_by_path() {
     );
 }
 
+fn file_viewed_states_page(end_cursor: &str, has_next_page: bool, path: &str) -> serde_json::Value {
+    json!({
+        "pageInfo": { "hasNextPage": has_next_page, "endCursor": end_cursor },
+        "totalCount": 250,
+        "nodes": [{ "path": path, "viewerViewedState": "VIEWED" }]
+    })
+}
+
+#[test]
+fn loads_later_file_viewed_state_pages_in_one_query() {
+    let transport = RecordingTransport::default();
+    *transport
+        .graphql_responses
+        .lock()
+        .expect("graphql responses mutex should not be poisoned") = vec![
+        json!({ "data": { "repository": { "pullRequest": {
+            "files": file_viewed_states_page("MTAw", true, "a.rs")
+        } } } }),
+        json!({ "data": { "repository": { "pullRequest": {
+            "page0": file_viewed_states_page("MjAw", true, "b.rs"),
+            "page1": file_viewed_states_page("MjUw", false, "c.rs")
+        } } } }),
+    ];
+    let client = GitHubClient::new(transport.clone());
+
+    let viewed_states = smol::block_on(
+        client.list_pull_request_file_viewed_states(&RepoId::new("acme", "app").pull_request(7)),
+    )
+    .unwrap();
+
+    assert_eq!(
+        viewed_states
+            .into_keys()
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["a.rs", "b.rs", "c.rs"].map(String::from).into()
+    );
+    let graphql_calls = transport
+        .graphql_calls
+        .lock()
+        .expect("graphql calls mutex should not be poisoned");
+    assert_eq!(graphql_calls.len(), 2);
+    assert!(
+        graphql_calls[1]
+            .0
+            .contains("HarborPullRequestFileViewedStatePages")
+    );
+    assert_eq!(
+        graphql_calls[1].1,
+        json!({
+            "owner": "acme",
+            "repo": "app",
+            "number": 7,
+            "first": 100,
+            "after0": "MTAw",
+            "after1": "MjAw",
+        })
+    );
+}
+
+#[test]
+fn follows_file_viewed_state_cursors_that_are_not_file_offsets() {
+    let transport = RecordingTransport::default();
+    *transport
+        .graphql_responses
+        .lock()
+        .expect("graphql responses mutex should not be poisoned") = vec![
+        json!({ "data": { "repository": { "pullRequest": {
+            "files": file_viewed_states_page("opaque-1", true, "a.rs")
+        } } } }),
+        json!({ "data": { "repository": { "pullRequest": {
+            "files": file_viewed_states_page("opaque-2", false, "b.rs")
+        } } } }),
+    ];
+    let client = GitHubClient::new(transport.clone());
+
+    let viewed_states = smol::block_on(
+        client.list_pull_request_file_viewed_states(&RepoId::new("acme", "app").pull_request(7)),
+    )
+    .unwrap();
+
+    assert_eq!(viewed_states.len(), 2);
+    let graphql_calls = transport
+        .graphql_calls
+        .lock()
+        .expect("graphql calls mutex should not be poisoned");
+    assert_eq!(graphql_calls.len(), 2);
+    assert!(
+        graphql_calls[1]
+            .0
+            .contains("HarborPullRequestFileViewedStates(")
+    );
+    assert_eq!(graphql_calls[1].1["after"], json!("opaque-1"));
+}
+
 #[test]
 fn stops_loading_file_viewed_states_at_the_page_limit() {
     let transport = RecordingTransport::default();

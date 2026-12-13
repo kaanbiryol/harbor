@@ -1,10 +1,12 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, iter};
+
+use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 
 use harbor_domain::{
     DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestCommit, PullRequestEnrichment,
     PullRequestRef, RepoId, preferences::InboxSections,
 };
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use crate::{
     ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, PullRequestPage,
@@ -20,6 +22,7 @@ use super::{
         PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
         REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
         UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
+        pull_request_file_viewed_state_pages_query,
     },
 };
 
@@ -341,57 +344,127 @@ where
         .await
     }
 
-    /// The viewer's viewed state of each changed file, by path. These page through GraphQL
-    /// one request at a time, so they load apart from the files themselves.
+    /// The viewer's viewed state of each changed file, by path. These load apart from the
+    /// files themselves, which come from REST.
     pub async fn list_pull_request_file_viewed_states(
         &self,
         pull_request: &PullRequestRef,
     ) -> Result<HashMap<String, FileViewedState>> {
-        let (repository, number) = (&pull_request.repo, pull_request.number);
-        let mut viewed_states = HashMap::new();
-        let mut after = None;
-        let mut pages_loaded = 0;
+        let first_page = self
+            .pull_request_file_viewed_states_page(pull_request, None)
+            .await?;
+        let page_count = first_page
+            .total_count
+            .div_ceil(PULL_REQUEST_FILE_PAGE_SIZE)
+            .min(PULL_REQUEST_FILE_PAGE_LIMIT);
+        // GitHub's file cursors are the unpadded base64 of a file offset, so while the first
+        // page's cursor still has that form, every later page loads in one query. Following
+        // cursors one request at a time takes 15-20s on a 2,000-file pull request.
+        let pages = if first_page.has_next_page
+            && page_count > 1
+            && first_page.end_cursor.as_deref()
+                == Some(file_cursor(PULL_REQUEST_FILE_PAGE_SIZE).as_str())
+        {
+            let later_pages = self
+                .later_pull_request_file_viewed_states_pages(pull_request, page_count)
+                .await?;
+            iter::once(first_page).chain(later_pages).collect()
+        } else {
+            self.follow_pull_request_file_viewed_states_pages(pull_request, first_page)
+                .await?
+        };
 
-        loop {
-            if pages_loaded >= PULL_REQUEST_FILE_PAGE_LIMIT {
+        Ok(pages
+            .into_iter()
+            .flat_map(|page| page.file_states)
+            .map(|file_state| (file_state.path, file_state.viewed_state))
+            .collect())
+    }
+
+    async fn pull_request_file_viewed_states_page(
+        &self,
+        pull_request: &PullRequestRef,
+        after: Option<String>,
+    ) -> Result<dto::PullRequestFileViewedStatesPage> {
+        let response = self
+            .transport
+            .graphql(
+                PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
+                json!({
+                    "owner": pull_request.repo.owner,
+                    "repo": pull_request.repo.name,
+                    "number": pull_request.number,
+                    "first": PULL_REQUEST_FILE_PAGE_SIZE,
+                    "after": after,
+                }),
+            )
+            .await?;
+        dto::pull_request_file_viewed_states_page_from_graphql_value(response)
+    }
+
+    async fn later_pull_request_file_viewed_states_pages(
+        &self,
+        pull_request: &PullRequestRef,
+        page_count: usize,
+    ) -> Result<Vec<dto::PullRequestFileViewedStatesPage>> {
+        let mut variables = Map::new();
+        variables.insert("owner".to_string(), json!(pull_request.repo.owner));
+        variables.insert("repo".to_string(), json!(pull_request.repo.name));
+        variables.insert("number".to_string(), json!(pull_request.number));
+        variables.insert("first".to_string(), json!(PULL_REQUEST_FILE_PAGE_SIZE));
+        for (alias, page) in (1..page_count).enumerate() {
+            variables.insert(
+                format!("after{alias}"),
+                json!(file_cursor(page * PULL_REQUEST_FILE_PAGE_SIZE)),
+            );
+        }
+        let mut response = self
+            .transport
+            .graphql(
+                &pull_request_file_viewed_state_pages_query(page_count - 1),
+                Value::Object(variables),
+            )
+            .await?;
+
+        (0..page_count - 1)
+            .map(|alias| {
+                // Each alias holds what a query for that page alone returns as `files`.
+                let files = response
+                    .pointer_mut(&format!("/data/repository/pullRequest/page{alias}"))
+                    .map(Value::take)
+                    .unwrap_or(Value::Null);
+                dto::pull_request_file_viewed_states_page_from_graphql_value(json!({
+                    "data": { "repository": { "pullRequest": { "files": files } } }
+                }))
+            })
+            .collect()
+    }
+
+    async fn follow_pull_request_file_viewed_states_pages(
+        &self,
+        pull_request: &PullRequestRef,
+        first_page: dto::PullRequestFileViewedStatesPage,
+    ) -> Result<Vec<dto::PullRequestFileViewedStatesPage>> {
+        let mut pages = vec![first_page];
+        while let Some(page) = pages.last().filter(|page| page.has_next_page) {
+            if pages.len() >= PULL_REQUEST_FILE_PAGE_LIMIT {
                 tracing::warn!(
-                    pages_loaded,
+                    pages_loaded = pages.len(),
                     "stopped loading pull request file viewed states; later files show as unviewed"
                 );
                 break;
             }
-            pages_loaded += 1;
-
-            let response = self
-                .transport
-                .graphql(
-                    PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
-                    json!({
-                        "owner": repository.owner,
-                        "repo": repository.name,
-                        "number": number,
-                        "first": PULL_REQUEST_FILE_PAGE_SIZE,
-                        "after": after,
-                    }),
-                )
-                .await?;
-            let page = dto::pull_request_file_viewed_states_page_from_graphql_value(response)?;
-            for file_state in page.file_states {
-                viewed_states.insert(file_state.path, file_state.viewed_state);
-            }
-
-            if !page.has_next_page {
-                break;
-            }
-
-            after = Some(page.end_cursor.ok_or_else(|| {
+            let after = page.end_cursor.clone().ok_or_else(|| {
                 GitHubError::Mapping(
                     "pull request file viewed states page was missing an end cursor".to_string(),
                 )
-            })?);
+            })?;
+            pages.push(
+                self.pull_request_file_viewed_states_page(pull_request, Some(after))
+                    .await?,
+            );
         }
-
-        Ok(viewed_states)
+        Ok(pages)
     }
 
     pub async fn mark_pull_request_file_viewed(
@@ -582,11 +655,7 @@ where
                 json!({"input": {"pullRequestId": pull_request_node_id}}),
             )
             .await?;
-        if response
-            .pointer(draft_path)
-            .and_then(serde_json::Value::as_bool)
-            != Some(is_draft)
-        {
+        if response.pointer(draft_path).and_then(Value::as_bool) != Some(is_draft) {
             return Err(GitHubError::Mapping(
                 "GitHub did not confirm the pull request's draft status changed".into(),
             ));
@@ -671,4 +740,9 @@ fn repository_pull_request_search_query(
         "repo:{} is:pr {mode}{search} sort:created-desc",
         repository.full_name(),
     )
+}
+
+/// GitHub's cursor for the file at `offset`, which the next page of files starts after.
+fn file_cursor(offset: usize) -> String {
+    STANDARD_NO_PAD.encode(offset.to_string())
 }

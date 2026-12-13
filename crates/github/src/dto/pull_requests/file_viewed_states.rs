@@ -28,6 +28,8 @@ struct GraphQlPullRequestFileViewedStatesConnection {
     nodes: Vec<Option<GraphQlPullRequestFileViewedStateNode>>,
     #[serde(default, rename = "pageInfo")]
     page_info: GraphQlPageInfo,
+    #[serde(default, rename = "totalCount")]
+    total_count: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -41,6 +43,7 @@ pub(crate) struct PullRequestFileViewedStatesPage {
     pub(crate) file_states: Vec<PullRequestFileViewedState>,
     pub(crate) has_next_page: bool,
     pub(crate) end_cursor: Option<String>,
+    pub(crate) total_count: usize,
 }
 
 pub(crate) struct PullRequestFileViewedState {
@@ -69,6 +72,7 @@ pub(crate) fn pull_request_file_viewed_states_page_from_graphql_value(
             .collect(),
         has_next_page: pull_request.files.page_info.has_next_page,
         end_cursor: pull_request.files.page_info.end_cursor,
+        total_count: pull_request.files.total_count,
     })
 }
 

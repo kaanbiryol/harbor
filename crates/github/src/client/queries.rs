@@ -306,6 +306,7 @@ query HarborPullRequestFileViewedStates(
           hasNextPage
           endCursor
         }
+        totalCount
         nodes {
           path
           viewerViewedState
@@ -321,6 +322,53 @@ query HarborPullRequestFileViewedStates(
   }
 }
 "#;
+
+/// `page_count` pages of a pull request's file viewed states, each under its own alias, so the
+/// pages after the first load in one request instead of one request per page.
+pub(super) fn pull_request_file_viewed_state_pages_query(page_count: usize) -> String {
+    let variables = (0..page_count)
+        .map(|index| format!(", $after{index}: String!"))
+        .collect::<String>();
+    let pages = (0..page_count)
+        .map(|index| {
+            format!(
+                r#"
+      page{index}: files(first: $first, after: $after{index}) {{
+        pageInfo {{
+          hasNextPage
+          endCursor
+        }}
+        nodes {{
+          path
+          viewerViewedState
+        }}
+      }}"#
+            )
+        })
+        .collect::<String>();
+
+    format!(
+        r#"
+query HarborPullRequestFileViewedStatePages(
+  $owner: String!,
+  $repo: String!,
+  $number: Int!,
+  $first: Int!{variables}
+) {{
+  repository(owner: $owner, name: $repo) {{
+    pullRequest(number: $number) {{{pages}
+    }}
+  }}
+  rateLimit {{
+    cost
+    remaining
+    limit
+    used
+  }}
+}}
+"#
+    )
+}
 
 /// The next comment page of `thread_count` review threads, each under its own alias, so
 /// threads with replies share a request instead of costing one each.
@@ -584,6 +632,10 @@ mod tests {
             ),
             (REPOSITORY_PULL_REQUEST_COUNT_QUERY, vec![]),
             (PULL_REQUEST_FILE_VIEWED_STATES_QUERY, vec![]),
+            (
+                pull_request_file_viewed_state_pages_query(2).as_str(),
+                vec![],
+            ),
         ] {
             let mut spreads = names_after(query, "...");
             spreads.dedup();
