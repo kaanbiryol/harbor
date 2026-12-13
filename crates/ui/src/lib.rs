@@ -6,14 +6,11 @@ mod actions;
 mod async_updates;
 mod date_time;
 mod diff;
-mod dropdown;
-mod file_icons;
 mod icons;
 mod labels;
 mod list_sync;
 mod load_status;
 mod markdown;
-mod palette;
 mod people;
 mod pull_request_detail;
 #[cfg(test)]

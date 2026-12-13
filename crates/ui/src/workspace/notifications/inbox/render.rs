@@ -13,8 +13,10 @@ use harbor_domain::notifications::{
 };
 
 use crate::{
-    date_time::natural_time_label, dropdown::dropdown_menu_surface, icons::Octicon, visual::color,
-    widgets::ImmediateTooltip,
+    date_time::natural_time_label,
+    icons::Octicon,
+    visual::color,
+    widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface},
 };
 
 use super::NotificationInbox;

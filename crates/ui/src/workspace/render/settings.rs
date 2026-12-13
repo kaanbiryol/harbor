@@ -7,8 +7,8 @@ use gpui::{App, Context, Entity, IntoElement, Window, div, prelude::*, px};
 
 use crate::{
     icons::Octicon,
-    palette::{palette_dialog, render_palette_hints, render_palette_title},
     visual::color,
+    widgets::palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
     workspace::{AppView, SettingsSection},
 };
 

@@ -13,9 +13,9 @@ use crate::{
         INBOX_SECTION_REORDER_CONTEXT, MoveInboxSectionDown, MoveInboxSectionUp,
         OpenPullRequestSearch,
     },
-    dropdown::dropdown_menu_surface,
     icons::Octicon,
     visual::color,
+    widgets::dropdown::dropdown_menu_surface,
     workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode, inbox::inbox_mode_label},
 };
 

@@ -3,8 +3,8 @@ use crate::gpui_component::input::Textarea;
 use super::*;
 use crate::async_updates::SessionUpdateExt;
 use crate::icons::Octicon;
-use crate::palette::render_key_hint;
 use crate::pull_request_detail::panels::render_review_markdown_state;
+use crate::widgets::palette_overlay::render_key_hint;
 
 impl PullRequestDetailView {
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {

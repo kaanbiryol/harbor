@@ -13,9 +13,9 @@ use gpui::{
 use harbor_domain::RepoId;
 
 use crate::{
-    dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
     icons::Octicon,
     visual::color,
+    widgets::dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
     workspace::{AppView, RepositorySwitcherChoice, normalized_search_query},
 };
 

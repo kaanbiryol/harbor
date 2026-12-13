@@ -11,11 +11,14 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 
 use crate::{
-    dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
     icons::Octicon,
     people::render_avatar,
     visual::{color, layout},
-    widgets::{ImmediateTooltip, parse_label_color, render_checkbox},
+    widgets::{
+        ImmediateTooltip,
+        dropdown::{dropdown_menu_section, dropdown_menu_separator, dropdown_menu_surface},
+        parse_label_color, render_checkbox,
+    },
     workspace::{AppView, PullRequestFilterFacet, PullRequestFilterOption},
 };
 

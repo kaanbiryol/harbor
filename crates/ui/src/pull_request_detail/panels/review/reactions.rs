@@ -7,11 +7,10 @@ use gpui::{Anchor, AnyElement, Entity, IntoElement, div, prelude::*, px};
 use harbor_domain::{ReactionContent, ReviewComment};
 
 use crate::{
-    dropdown::dropdown_menu_surface,
     icons::Octicon,
     pull_request_detail::{PullRequestDetailView, ReviewReactionAction, review_reaction},
     visual::color,
-    widgets::ImmediateTooltip,
+    widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface},
 };
 
 pub(crate) fn render_review_reactions(

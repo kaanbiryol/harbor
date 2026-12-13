@@ -10,8 +10,8 @@ use gpui::{
 
 use crate::{
     icons::Octicon,
-    palette::{palette_panel, render_palette_hints, render_palette_overlay},
     visual::color,
+    widgets::palette_overlay::{palette_panel, render_palette_hints, render_palette_overlay},
     workspace::{
         AppView, Overlay,
         inbox::{PullRequestSearchScope, inbox_mode_label},

@@ -12,8 +12,8 @@ use crate::{
     actions::{KEY_CONTEXT, RefreshView, ToggleSidebar},
     icons::Octicon,
     load_status::LoadStatus,
-    palette::render_key_hint,
     visual::color,
+    widgets::palette_overlay::render_key_hint,
     workspace::AppView,
 };
 

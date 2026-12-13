@@ -3,7 +3,6 @@ use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 use harbor_domain::{PullRequest, ReviewThread};
 
 use crate::{
-    palette::render_key_hint,
     pull_request_detail::{
         PullRequestDetailView,
         panels::{
@@ -14,6 +13,7 @@ use crate::{
         },
     },
     visual::color,
+    widgets::palette_overlay::render_key_hint,
 };
 
 use super::{thread::*, timeline::*};

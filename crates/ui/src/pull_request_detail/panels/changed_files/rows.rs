@@ -8,11 +8,10 @@ use harbor_domain::DiffFile;
 use crate::labels::leading_truncated_path;
 use crate::{
     async_updates::SessionUpdateExt,
-    file_icons::render_file_icon,
     icons::Octicon,
     pull_request_detail::{ChangedFileFolderRow, ChangedFileRow, PullRequestDetailView},
     visual::{color, layout},
-    widgets::{render_diff_stats, render_file_review_button},
+    widgets::{file_icons::render_file_icon, render_diff_stats, render_file_review_button},
 };
 
 pub(super) fn render_changed_folder_row(

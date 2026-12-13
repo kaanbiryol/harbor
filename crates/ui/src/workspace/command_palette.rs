@@ -8,8 +8,10 @@ use gpui::{
 };
 
 use crate::actions::*;
-use crate::palette::{palette_panel, render_palette_hints, render_palette_overlay};
 use crate::visual::color;
+use crate::widgets::palette_overlay::{
+    palette_panel, render_palette_hints, render_palette_overlay,
+};
 use crate::workspace::AppView;
 
 struct PaletteGroup {

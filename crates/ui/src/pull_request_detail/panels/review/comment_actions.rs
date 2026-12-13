@@ -17,15 +17,17 @@ use super::{
 };
 use crate::widgets::render_inline_error;
 use crate::{
-    dropdown::dropdown_menu_surface,
     icons::Octicon,
-    palette::{palette_dialog, render_palette_hints, render_palette_title},
     people::render_time_metadata,
     pull_request_detail::{
         PullRequestDetailView, ReviewCommentUiError, review_comment_pending_sync,
     },
     visual::color,
-    widgets::ImmediateTooltip,
+    widgets::{
+        ImmediateTooltip,
+        dropdown::dropdown_menu_surface,
+        palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
+    },
 };
 
 pub(crate) struct ReviewCommentContentState<'a> {

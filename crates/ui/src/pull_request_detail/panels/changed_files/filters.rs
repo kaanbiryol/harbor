@@ -7,14 +7,16 @@ use crate::pull_request_detail::DetailOverlay;
 use gpui::{Context, IntoElement, div, prelude::*, px, uniform_list};
 
 use crate::{
-    dropdown::{
-        dropdown_menu_item, dropdown_menu_list_height, dropdown_menu_section,
-        dropdown_menu_separator, dropdown_menu_surface,
-    },
     icons::Octicon,
     pull_request_detail::PullRequestDetailView,
     visual::color,
-    widgets::ImmediateTooltip,
+    widgets::{
+        ImmediateTooltip,
+        dropdown::{
+            dropdown_menu_item, dropdown_menu_list_height, dropdown_menu_section,
+            dropdown_menu_separator, dropdown_menu_surface,
+        },
+    },
 };
 
 impl PullRequestDetailView {

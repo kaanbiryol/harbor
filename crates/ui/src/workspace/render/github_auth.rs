@@ -9,11 +9,10 @@ use gpui::{Anchor, AnyElement, App, Context, Entity, IntoElement, div, prelude::
 
 use crate::{
     actions::SignOutOfGitHub,
-    dropdown::dropdown_menu_surface,
     icons::Octicon,
     people::avatar_url,
     visual::color,
-    widgets::ImmediateTooltip,
+    widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface},
     workspace::{AppView, GitHubAuthSource, GitHubAuthStatus, SignInSurface},
 };
 

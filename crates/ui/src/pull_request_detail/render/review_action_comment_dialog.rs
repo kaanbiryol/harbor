@@ -7,9 +7,9 @@ use gpui::{Context, Window, div, prelude::*, px};
 
 use crate::{
     icons::Octicon,
-    palette::{palette_dialog, render_palette_hints, render_palette_title},
     pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
     visual::color,
+    widgets::palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
 };
 
 impl PullRequestDetailView {

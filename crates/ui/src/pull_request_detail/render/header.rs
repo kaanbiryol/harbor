@@ -28,13 +28,13 @@ use crate::{
     },
     async_updates::{SessionUpdateExt, log_entity_update_error},
     icons::Octicon,
-    palette::render_key_hint,
     people::{link_to_profile, render_avatar},
     pull_request_detail::{
         PullRequestAction, PullRequestActionKind, PullRequestDetailView,
         panels::merge_blocker_summary,
     },
     visual::{color, layout},
+    widgets::palette_overlay::render_key_hint,
 };
 
 impl PullRequestDetailView {

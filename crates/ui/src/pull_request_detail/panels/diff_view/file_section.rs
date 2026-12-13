@@ -3,10 +3,10 @@ use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
 use harbor_domain::DiffFile;
 
 use crate::{
-    file_icons::render_file_icon,
     icons::Octicon,
     pull_request_detail::PullRequestDetailView,
     visual::{color, font},
+    widgets::file_icons::render_file_icon,
 };
 
 use super::{DIFF_FILE_HEADER_HEIGHT, DIFF_ROW_HEIGHT};
