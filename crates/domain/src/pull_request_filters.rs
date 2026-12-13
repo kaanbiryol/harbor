@@ -58,6 +58,50 @@ impl PullRequestFilterSections {
     pub fn is_empty(&self) -> bool {
         self.authors.is_empty() && self.labels.is_empty() && self.assignees.is_empty()
     }
+
+    /// The filter menu's rows for a lowercase `query`: each facet with a matching option gets a
+    /// header row followed by its matching options.
+    pub fn menu_rows(self, query: &str) -> Vec<PullRequestFilterMenuRow> {
+        [self.authors, self.labels, self.assignees]
+            .into_iter()
+            .flat_map(|options| {
+                let mut options = options
+                    .into_iter()
+                    .filter(|option| option.value.to_lowercase().contains(query))
+                    .peekable();
+                let section = options
+                    .peek()
+                    .map(|option| PullRequestFilterMenuRow::Section(option.facet));
+                section
+                    .into_iter()
+                    .chain(options.map(PullRequestFilterMenuRow::Option))
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PullRequestFilterMenuRow {
+    Section(PullRequestFilterFacet),
+    Option(PullRequestFilterOption),
+}
+
+impl PullRequestFilterMenuRow {
+    pub fn option(&self) -> Option<&PullRequestFilterOption> {
+        match self {
+            Self::Section(_) => None,
+            Self::Option(option) => Some(option),
+        }
+    }
+}
+
+/// The index in `rows` of the `ordinal`th option, skipping section headers.
+pub fn filter_menu_option_row(rows: &[PullRequestFilterMenuRow], ordinal: usize) -> Option<usize> {
+    rows.iter()
+        .enumerate()
+        .filter(|(_, row)| row.option().is_some())
+        .nth(ordinal)
+        .map(|(index, _)| index)
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -344,6 +388,42 @@ mod tests {
             filters.github_search_query(),
             "author:\"octocat\" (label:\"bug\" OR label:\"needs \\\"review\\\"\")"
         );
+    }
+
+    #[test]
+    fn menu_rows_head_each_matching_facet_and_skip_empty_ones() {
+        let option = |facet, value: &str| PullRequestFilterOption {
+            facet,
+            value: value.to_string(),
+            count: 1,
+            selected: false,
+        };
+        let sections = PullRequestFilterSections {
+            authors: vec![
+                option(PullRequestFilterFacet::Author, "Mona"),
+                option(PullRequestFilterFacet::Author, "hubot"),
+            ],
+            labels: vec![option(PullRequestFilterFacet::Label, "bug")],
+            assignees: vec![option(PullRequestFilterFacet::Assignee, "monalisa")],
+        };
+
+        let rows = sections.menu_rows("mona");
+
+        assert_eq!(
+            rows,
+            vec![
+                PullRequestFilterMenuRow::Section(PullRequestFilterFacet::Author),
+                PullRequestFilterMenuRow::Option(option(PullRequestFilterFacet::Author, "Mona")),
+                PullRequestFilterMenuRow::Section(PullRequestFilterFacet::Assignee),
+                PullRequestFilterMenuRow::Option(option(
+                    PullRequestFilterFacet::Assignee,
+                    "monalisa"
+                )),
+            ]
+        );
+        assert_eq!(filter_menu_option_row(&rows, 0), Some(1));
+        assert_eq!(filter_menu_option_row(&rows, 1), Some(3));
+        assert_eq!(filter_menu_option_row(&rows, 2), None);
     }
 
     fn pull_request_person(login: &str) -> PullRequestPerson {

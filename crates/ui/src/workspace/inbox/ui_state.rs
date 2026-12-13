@@ -67,6 +67,9 @@ pub(crate) struct InboxUiState {
     pub(crate) search_scroll: UniformListScrollHandle,
     pub(crate) switcher_selection: usize,
     pub(crate) filter_query_input: Entity<InputState>,
+    pub(crate) filter_scroll: UniformListScrollHandle,
+    /// The keyboard-highlighted option in the filter menu, counted among options only.
+    pub(crate) filter_selection: usize,
     pub(crate) filters: PullRequestFilters,
     pub(crate) prefetch_counts: bool,
 }

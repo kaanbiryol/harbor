@@ -8,7 +8,11 @@ use crate::gpui_component::{
     list::ListItem,
     popover::Popover,
 };
-use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, Context, Entity, IntoElement, KeyDownEvent, UniformList,
+    UniformListScrollHandle, div, prelude::*, px, uniform_list,
+};
+use harbor_domain::pull_request_filters::{PullRequestFilterMenuRow, filter_menu_option_row};
 
 use crate::{
     icons::Octicon,
@@ -56,6 +60,7 @@ impl AppView {
                     view.update(cx, |view, cx| {
                         view.set_overlay_open(Overlay::InboxFilters, *open, cx);
                         if *open {
+                            view.reset_pull_request_filter_selection();
                             view.set_status("Pull request filters opened".to_string(), cx);
                         }
                         cx.notify();
@@ -79,38 +84,35 @@ impl AppView {
                 ImmediateTooltip::new("filter-pull-request-inbox-tooltip", tooltip, button)
             })
             .content(move |_, window, popover_cx| {
-                let (sections, label_colors, query) = {
+                let (rows, label_colors, selection, scroll_handle, has_query) = {
                     let view = view.read(popover_cx);
                     (
-                        view.pull_request_filter_sections(),
+                        view.pull_request_filter_menu_rows(popover_cx),
                         view.pull_request_label_colors(),
-                        view.inbox_ui
+                        view.inbox_ui.filter_selection,
+                        view.inbox_ui.filter_scroll.clone(),
+                        !view
+                            .inbox_ui
                             .filter_query_input
                             .read(popover_cx)
                             .value()
                             .trim()
-                            .to_lowercase(),
+                            .is_empty(),
                     )
                 };
                 let menu_max_height = (window.viewport_size().height - px(16.))
                     .max(px(160.))
                     .min(px(520.));
-                let options = [
-                    (PullRequestFilterFacet::Author, sections.authors),
-                    (PullRequestFilterFacet::Label, sections.labels),
-                    (PullRequestFilterFacet::Assignee, sections.assignees),
-                ]
-                .into_iter()
-                .map(|(facet, mut options)| {
-                    options.retain(|option| option.value.to_lowercase().contains(&query));
-                    (facet, options)
-                })
-                .filter(|(_, options)| !options.is_empty())
-                .collect::<Vec<_>>();
+                let highlighted_row = filter_menu_option_row(&rows, selection);
                 let reset_view = view.clone();
 
                 dropdown_menu_surface(popover_cx, 280.0)
+                    .id("pull-request-filter-menu")
                     .debug_selector(|| "pull-request-filter-menu".to_string())
+                    .on_key_down({
+                        let view = view.clone();
+                        move |event, _, cx| handle_pull_request_filter_key(event, &view, cx)
+                    })
                     .max_h(menu_max_height)
                     .flex()
                     .flex_col()
@@ -127,35 +129,23 @@ impl AppView {
                             ),
                     )
                     .child(dropdown_menu_separator())
-                    .child(
-                        div()
-                            .id("pull-request-filter-options")
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .map(|list| {
-                                if options.is_empty() {
-                                    list.child(render_pull_request_filter_empty_row(
-                                        if query.is_empty() {
-                                            "No filters for the loaded pull requests"
-                                        } else {
-                                            "No matching filters"
-                                        },
-                                    ))
-                                } else {
-                                    list.children(options.into_iter().flat_map(
-                                        |(facet, options)| {
-                                            render_pull_request_filter_section(
-                                                facet,
-                                                options,
-                                                &label_colors,
-                                                view.clone(),
-                                            )
-                                        },
-                                    ))
-                                }
-                            }),
-                    )
+                    .map(|menu| {
+                        if rows.is_empty() {
+                            menu.child(render_pull_request_filter_empty_row(if has_query {
+                                "No matching filters"
+                            } else {
+                                "No filters for the loaded pull requests"
+                            }))
+                        } else {
+                            menu.child(render_pull_request_filter_rows(
+                                rows,
+                                highlighted_row,
+                                label_colors,
+                                &scroll_handle,
+                                view.clone(),
+                            ))
+                        }
+                    })
                     .when(has_active_filter, |menu| {
                         menu.child(dropdown_menu_separator()).child(
                             ListItem::new("reset-pull-request-filters")
@@ -234,85 +224,148 @@ impl AppView {
     }
 }
 
-fn render_pull_request_filter_section(
-    facet: PullRequestFilterFacet,
-    options: Vec<PullRequestFilterOption>,
-    label_colors: &HashMap<String, Option<String>>,
-    view: gpui::Entity<AppView>,
-) -> Vec<AnyElement> {
-    let mut elements = Vec::with_capacity(options.len() + 1);
-    elements.push(
-        dropdown_menu_section(facet.section_label())
-            .pt_2()
-            .into_any_element(),
-    );
-    for option in options {
-        let view = view.clone();
-        let value = option.value.clone();
-        let leading = match facet {
-            PullRequestFilterFacet::Author | PullRequestFilterFacet::Assignee => {
-                render_avatar(&option.value, None, 16.)
-            }
-            PullRequestFilterFacet::Label => div()
-                .size(px(8.))
-                .mx(px(4.))
-                .flex_none()
-                .rounded_full()
-                .bg(label_colors
-                    .get(&option.value)
-                    .and_then(|color| color.as_deref())
-                    .and_then(parse_label_color)
-                    .unwrap_or_else(color::text_muted))
-                .into_any_element(),
-        };
+/// Headers and options share one row height so the whole menu is a single virtualized list.
+const FILTER_MENU_ROW_HEIGHT: f32 = 28.;
+const FILTER_MENU_MAX_VISIBLE_ROWS: usize = 14;
 
-        elements.push(
-            ListItem::new(format!(
-                "pull-request-filter-{}-{}",
-                facet.key(),
-                option.value
-            ))
-            .h(layout::scaled(28.))
+fn render_pull_request_filter_rows(
+    rows: Vec<PullRequestFilterMenuRow>,
+    highlighted_row: Option<usize>,
+    label_colors: HashMap<String, Option<String>>,
+    scroll_handle: &UniformListScrollHandle,
+    view: Entity<AppView>,
+) -> UniformList {
+    let list_height = layout::scaled(
+        FILTER_MENU_ROW_HEIGHT * rows.len().min(FILTER_MENU_MAX_VISIBLE_ROWS) as f32,
+    );
+
+    uniform_list(
+        "pull-request-filter-options",
+        rows.len(),
+        move |range, _, _| {
+            range
+                .filter_map(|index| {
+                    Some(match rows.get(index)? {
+                        PullRequestFilterMenuRow::Section(facet) => {
+                            dropdown_menu_section(facet.section_label())
+                                .h(layout::scaled(FILTER_MENU_ROW_HEIGHT))
+                                .flex()
+                                .items_end()
+                                .into_any_element()
+                        }
+                        PullRequestFilterMenuRow::Option(option) => {
+                            render_pull_request_filter_option(
+                                option,
+                                highlighted_row == Some(index),
+                                &label_colors,
+                                view.clone(),
+                            )
+                        }
+                    })
+                })
+                .collect::<Vec<_>>()
+        },
+    )
+    .track_scroll(scroll_handle)
+    .h(list_height)
+    .w_full()
+    .min_h_0()
+}
+
+fn render_pull_request_filter_option(
+    option: &PullRequestFilterOption,
+    highlighted: bool,
+    label_colors: &HashMap<String, Option<String>>,
+    view: Entity<AppView>,
+) -> AnyElement {
+    let facet = option.facet;
+    let value = option.value.clone();
+    let leading = match facet {
+        PullRequestFilterFacet::Author | PullRequestFilterFacet::Assignee => {
+            render_avatar(&option.value, None, 16.)
+        }
+        PullRequestFilterFacet::Label => div()
+            .size(px(8.))
+            .mx(px(4.))
+            .flex_none()
+            .rounded_full()
+            .bg(label_colors
+                .get(&option.value)
+                .and_then(|color| color.as_deref())
+                .and_then(parse_label_color)
+                .unwrap_or_else(color::text_muted))
+            .into_any_element(),
+    };
+
+    ListItem::new(format!(
+        "pull-request-filter-{}-{}",
+        facet.key(),
+        option.value
+    ))
+    .h(layout::scaled(FILTER_MENU_ROW_HEIGHT))
+    .w_full()
+    .min_w_0()
+    .px_2()
+    .py_0()
+    .rounded_xs()
+    .when(highlighted, |item| item.bg(color::row_selected()))
+    .on_click(move |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.toggle_pull_request_filter(facet, value.clone(), cx);
+        });
+    })
+    .child(
+        div()
             .w_full()
             .min_w_0()
-            .px_2()
-            .py_0()
-            .rounded_xs()
-            .on_click(move |_, _, cx| {
-                view.update(cx, |view, cx| {
-                    view.toggle_pull_request_filter(facet, value.clone(), cx);
-                });
-            })
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(render_checkbox(option.selected))
+            .child(leading)
             .child(
                 div()
-                    .w_full()
+                    .flex_1()
                     .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(render_checkbox(option.selected))
-                    .child(leading)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(layout::scaled(13.))
-                            .text_color(color::text_primary())
-                            .child(option.value),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .text_color(color::text_muted())
-                            .child(option.count.to_string()),
-                    ),
+                    .truncate()
+                    .text_size(layout::scaled(13.))
+                    .text_color(color::text_primary())
+                    .child(option.value.clone()),
             )
-            .into_any_element(),
-        );
+            .child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child(option.count.to_string()),
+            ),
+    )
+    .into_any_element()
+}
+
+fn handle_pull_request_filter_key(event: &KeyDownEvent, view: &Entity<AppView>, cx: &mut App) {
+    if event.keystroke.modifiers.modified() {
+        return;
     }
-    elements
+
+    let delta = match event.keystroke.key.as_str() {
+        "up" => -1,
+        "down" => 1,
+        // Handled here so the search field never sees it: its Enter also reports a text change,
+        // which would reset the highlight.
+        "enter" => {
+            cx.stop_propagation();
+            view.update(cx, |view, cx| {
+                view.toggle_highlighted_pull_request_filter(cx);
+            });
+            return;
+        }
+        _ => return,
+    };
+    cx.stop_propagation();
+    view.update(cx, |view, cx| {
+        view.move_pull_request_filter_selection(delta, cx);
+    });
 }
 
 fn render_pull_request_filter_empty_row(label: &'static str) -> impl IntoElement {

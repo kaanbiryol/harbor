@@ -1,12 +1,14 @@
 use crate::workspace::{Overlay, SelectionChange};
 use std::collections::HashMap;
 
-use gpui::{Context, Entity, ScrollStrategy, Window};
+use gpui::{App, Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{
     pull_request_filters::{
-        PullRequestFilterChip, PullRequestFilterFacet, PullRequestFilterSections,
+        PullRequestFilterChip, PullRequestFilterFacet, PullRequestFilterMenuRow,
+        PullRequestFilterSections, filter_menu_option_row,
     },
     pull_request_signals::{PullRequestInboxGroup, pull_request_inbox_group},
+    repository_switcher::next_switcher_index,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -171,8 +173,57 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if matches!(event, InputEvent::Change) {
+            self.reset_pull_request_filter_selection();
             cx.notify();
         }
+    }
+
+    pub(in crate::workspace) fn pull_request_filter_menu_rows(
+        &self,
+        cx: &App,
+    ) -> Vec<PullRequestFilterMenuRow> {
+        let query = self.inbox_ui.filter_query_input.read(cx).value();
+        self.pull_request_filter_sections()
+            .menu_rows(&query.trim().to_lowercase())
+    }
+
+    pub(in crate::workspace) fn reset_pull_request_filter_selection(&mut self) {
+        self.inbox_ui.filter_selection = 0;
+        self.inbox_ui
+            .filter_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    pub(in crate::workspace) fn move_pull_request_filter_selection(
+        &mut self,
+        delta: isize,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = self.pull_request_filter_menu_rows(cx);
+        let option_count = rows.iter().filter(|row| row.option().is_some()).count();
+        self.inbox_ui.filter_selection =
+            next_switcher_index(self.inbox_ui.filter_selection, option_count, delta);
+        if let Some(row) = filter_menu_option_row(&rows, self.inbox_ui.filter_selection) {
+            self.inbox_ui
+                .filter_scroll
+                .scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+        cx.notify();
+    }
+
+    pub(in crate::workspace) fn toggle_highlighted_pull_request_filter(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = self.pull_request_filter_menu_rows(cx);
+        let Some(option) = rows
+            .iter()
+            .filter_map(PullRequestFilterMenuRow::option)
+            .nth(self.inbox_ui.filter_selection)
+        else {
+            return;
+        };
+        self.toggle_pull_request_filter(option.facet, option.value.clone(), cx);
     }
 
     pub(in crate::workspace) fn toggle_pull_request_filter(

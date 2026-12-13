@@ -570,6 +570,54 @@ async fn opening_the_review_dialog_closes_workspace_popovers(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn filter_menu_arrows_move_the_highlight_and_enter_toggles_it(cx: &mut TestAppContext) {
+    use gpui::test::TestWindowExt;
+    use harbor_domain::pull_request_filters::PullRequestFilterMenuRow;
+
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_without_startup_tasks(window, cx))
+    });
+    view.update(cx, |view, cx| {
+        let first = pull_request();
+        let mut second = first.clone();
+        second.number += 1;
+        second.author = "hubot".to_string();
+        view.auth.status = GitHubAuthStatus::SignedIn {
+            login: Some("octocat".to_string()),
+            source: GitHubAuthSource::GhCli,
+        };
+        view.set_configured_repository(first.repo.clone(), cx);
+        view.set_inbox_rows(vec![first, second], cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.click("filter-pull-request-inbox", cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("pull-request-filter-menu").is_some());
+    let second_option = view.read_with(cx, |view, cx| {
+        view.pull_request_filter_menu_rows(cx)
+            .iter()
+            .filter_map(PullRequestFilterMenuRow::option)
+            .nth(1)
+            .cloned()
+            .expect("the menu should list both authors")
+    });
+
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.inbox_ui.filter_selection, 1);
+        assert!(
+            view.inbox_ui
+                .filters
+                .selected(second_option.facet, &second_option.value)
+        );
+        assert_eq!(view.pull_request_filter_count(), 1);
+    });
+}
+
+#[gpui::test]
 async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppContext) {
     let (view, cx) = open_workspace_window(cx, |window, cx| {
         crate::actions::bind_keys(cx);

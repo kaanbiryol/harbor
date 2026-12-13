@@ -157,6 +157,8 @@ impl AppView {
                 search_scroll: UniformListScrollHandle::new(),
                 switcher_selection: 0,
                 filter_query_input: pull_request_filter_query_input,
+                filter_scroll: UniformListScrollHandle::new(),
+                filter_selection: 0,
                 filters: PullRequestFilters::default(),
                 prefetch_counts: start_startup_tasks,
             },
