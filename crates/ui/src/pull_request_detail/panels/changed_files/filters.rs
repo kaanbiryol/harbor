@@ -91,8 +91,7 @@ impl PullRequestDetailView {
                                     .on_click(move |_, _, cx| {
                                         reset_view.update(cx, |view, cx| {
                                             view.reset_changed_file_filters();
-                                            view.ensure_active_file_visible(cx);
-                                            view.sync_diff_list_items(cx);
+                                            view.sync_diff_list_with_visible_active_file(cx);
                                             let visible_count = view.visible_file_indices(cx).len();
                                             view.set_status(
                                                 format!(

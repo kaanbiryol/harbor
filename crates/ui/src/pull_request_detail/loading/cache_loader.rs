@@ -4,6 +4,7 @@ use harbor_domain::{
     CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestReview, ReviewThread,
     WorkflowRun,
 };
+use std::sync::Arc;
 
 use crate::{
     async_updates::SessionUpdateExt,
@@ -111,10 +112,11 @@ impl PullRequestDetailView {
         cached: CachedSelectedPullRequestDetail,
         number: u64,
         cx: &mut Context<Self>,
-    ) -> Option<Vec<DiffFile>> {
+    ) -> Option<Arc<Vec<DiffFile>>> {
         let unfilled = self.selected.unfilled_sections();
         let mut applied_any = false;
         let mut files_for_syntax = None;
+        let mut applied_reviews = false;
 
         if let Some(metadata) = cached.metadata.filter(|_| unfilled.metadata) {
             self.restore_cached_pull_request_metadata(metadata, cx);
@@ -123,11 +125,9 @@ impl PullRequestDetailView {
         }
 
         if let Some((files, diffs)) = cached.files.filter(|_| unfilled.files) {
-            files_for_syntax = Some(files.clone());
             self.selected.detail.replace_diff_files(files, diffs);
             self.sync_reviewed_file_paths_from_files();
-            self.ensure_active_file_visible(cx);
-            self.sync_diff_list_items(cx);
+            files_for_syntax = Some(self.selected.detail.shared_files());
             applied_any = true;
         }
 
@@ -146,9 +146,19 @@ impl PullRequestDetailView {
         if let Some((reviews, comments, threads)) = cached.review_data.filter(|_| unfilled.reviews)
         {
             self.replace_reviews_and_loaded_threads(reviews, comments, threads, cx);
-            self.sync_diff_list_items(cx);
-            self.refresh_owned_file_filters(cx);
+            applied_reviews = true;
             applied_any = true;
+        }
+
+        // Files and review threads both add diff rows, and a large pull request has hundreds
+        // of thousands of them, so the list is synced once for both.
+        if files_for_syntax.is_some() {
+            self.sync_diff_list_with_visible_active_file(cx);
+        } else if applied_reviews {
+            self.sync_diff_list_items(cx);
+        }
+        if applied_reviews {
+            self.refresh_owned_file_filters(cx);
         }
 
         if applied_any {
@@ -202,7 +212,7 @@ mod tests {
                 cx,
             );
 
-            assert_eq!(files_for_syntax, Some(files.clone()));
+            assert_eq!(files_for_syntax.as_deref(), Some(&files));
             assert_eq!(detail.selected.detail.files(), files.as_slice());
             assert_eq!(detail.selected.detail.check_runs(), [loaded_check]);
         });

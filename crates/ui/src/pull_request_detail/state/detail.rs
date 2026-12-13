@@ -90,13 +90,16 @@ impl PullRequestDetailUiState {
         self.workflows_load = sections.workflows;
     }
 
+    /// Returns the replaced files and diffs.
     pub(crate) fn replace_diff_files(
         &mut self,
         files: Vec<DiffFile>,
         diffs: Vec<Option<ParsedDiff>>,
-    ) {
-        self.files = Arc::new(files);
-        self.diffs = Arc::new(diffs);
+    ) -> (Arc<Vec<DiffFile>>, Arc<Vec<Option<ParsedDiff>>>) {
+        (
+            std::mem::replace(&mut self.files, Arc::new(files)),
+            std::mem::replace(&mut self.diffs, Arc::new(diffs)),
+        )
     }
 
     pub(crate) fn restore_diff_files(

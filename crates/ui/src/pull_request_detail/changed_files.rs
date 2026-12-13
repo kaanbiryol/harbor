@@ -155,19 +155,25 @@ impl PullRequestDetailView {
         }
     }
 
-    pub(in crate::pull_request_detail) fn ensure_active_file_visible(
+    /// Syncs the diff list, first selecting the first visible file when the filters hide the
+    /// active one. Large pull requests have hundreds of thousands of diff rows, so callers sync
+    /// once through this rather than again after it.
+    pub(in crate::pull_request_detail) fn sync_diff_list_with_visible_active_file(
         &mut self,
         cx: &mut Context<Self>,
     ) {
         let visible_files = self.visible_file_indices(cx);
-        if visible_files.is_empty() || visible_files.contains(&self.active_file_index()) {
-            return;
-        }
-
-        if let Some(file_index) = visible_files.first().copied() {
+        let reselected_file_index = visible_files
+            .first()
+            .copied()
+            .filter(|_| !visible_files.contains(&self.active_file_index()));
+        if let Some(file_index) = reselected_file_index {
             self.selected.select_file_index(file_index);
             self.review_state.clear_composer();
-            self.sync_diff_list_items(cx);
+        }
+        self.sync_diff_list_items(cx);
+
+        if let Some(file_index) = reselected_file_index {
             if let Some(row_index) = self.file_tree_row_index_for_file(file_index, cx) {
                 self.file_list_scroll
                     .scroll_to_item(row_index, ScrollStrategy::Center);
@@ -277,8 +283,7 @@ impl PullRequestDetailView {
             format!("Collapsed {folder_path}")
         };
 
-        self.ensure_active_file_visible(cx);
-        self.sync_diff_list_items(cx);
+        self.sync_diff_list_with_visible_active_file(cx);
         self.set_status(status, cx);
     }
 
@@ -393,8 +398,7 @@ impl PullRequestDetailView {
             .toggle_file_type_filter(&file_type);
         let visible_count = self.visible_file_indices(cx).len();
 
-        self.ensure_active_file_visible(cx);
-        self.sync_diff_list_items(cx);
+        self.sync_diff_list_with_visible_active_file(cx);
         self.set_status(
             if included {
                 format!("Included {file_type} files ({visible_count} visible)")
@@ -413,8 +417,7 @@ impl PullRequestDetailView {
             .changed_files
             .excluded_file_type_filters
             .clear();
-        self.ensure_active_file_visible(cx);
-        self.sync_diff_list_items(cx);
+        self.sync_diff_list_with_visible_active_file(cx);
         let visible_count = self.visible_file_indices(cx).len();
         self.set_status(
             format!("Included all file types ({visible_count} visible)"),
@@ -427,8 +430,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.selected.changed_files.show_files_owned_by_current_user = false;
-        self.ensure_active_file_visible(cx);
-        self.sync_diff_list_items(cx);
+        self.sync_diff_list_with_visible_active_file(cx);
         let visible_count = self.visible_file_indices(cx).len();
         self.set_status(
             format!("Showing all changed files ({visible_count} visible)"),
@@ -449,8 +451,7 @@ impl PullRequestDetailView {
         }
 
         let showing_owned = self.selected.changed_files.toggle_owned_file_filter();
-        self.ensure_active_file_visible(cx);
-        self.sync_diff_list_items(cx);
+        self.sync_diff_list_with_visible_active_file(cx);
         let visible_count = self.visible_file_indices(cx).len();
 
         self.set_status(
@@ -472,14 +473,18 @@ impl PullRequestDetailView {
             repository_path,
             self.selected.detail.files().is_empty(),
         ) else {
+            let filter_changed = self.has_owned_file_filter_data()
+                || self.selected.changed_files.show_files_owned_by_current_user;
             self.selected.changed_files.owned_file_paths.clear();
             self.selected.changed_files.show_files_owned_by_current_user = false;
-            self.sync_diff_list_items(cx);
+            if filter_changed {
+                self.sync_diff_list_items(cx);
+            }
             cx.notify();
             return;
         };
 
-        let files = self.selected.detail.files().to_vec();
+        let files = self.selected.detail.shared_files();
         let selected_repository = self.current_repository().cloned();
         self.spawn_in_session(
             "failed to update file ownership filters",
@@ -497,21 +502,22 @@ impl PullRequestDetailView {
                     return;
                 }
 
-                match result {
-                    Ok(paths) => {
-                        view.selected.changed_files.owned_file_paths = paths;
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "failed to read CODEOWNERS");
-                        view.selected.changed_files.owned_file_paths.clear();
-                    }
+                let paths = result.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "failed to read CODEOWNERS");
+                    Default::default()
+                });
+                let changed_files = &mut view.selected.changed_files;
+                let mut filter_changed = paths != changed_files.owned_file_paths;
+                changed_files.owned_file_paths = paths;
+                if changed_files.owned_file_paths.is_empty()
+                    && changed_files.show_files_owned_by_current_user
+                {
+                    changed_files.show_files_owned_by_current_user = false;
+                    filter_changed = true;
                 }
-
-                if !view.has_owned_file_filter_data() {
-                    view.selected.changed_files.show_files_owned_by_current_user = false;
+                if filter_changed {
+                    view.sync_diff_list_with_visible_active_file(cx);
                 }
-                view.ensure_active_file_visible(cx);
-                view.sync_diff_list_items(cx);
             },
             cx,
         )

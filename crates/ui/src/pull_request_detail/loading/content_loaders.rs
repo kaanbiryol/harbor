@@ -203,20 +203,16 @@ impl PullRequestDetailView {
                     .await),
                 Err(error) => Err(error),
             };
-            let files_for_syntax = result.as_ref().ok().map(|(files, _)| files.clone());
             let update_detail_key = detail_key.clone();
-            let shown =
+            let shown_files =
                 this.update_in_session_or_log(cx, auth_generation, context, move |view, cx| {
                     if !view.selected_pull_request_matches(&update_detail_key) {
-                        return false;
+                        return None;
                     }
                     view.report_cache_error(cache_error, cx);
-                    apply(view, result, cx)
+                    apply(view, result, cx).then(|| view.selected.detail.shared_files())
                 });
-            if shown != Some(true) {
-                return;
-            }
-            if let Some(files) = files_for_syntax {
+            if let Some(files) = shown_files.flatten() {
                 Self::highlight_diff_files_progressively(
                     &this,
                     cx,
@@ -245,7 +241,9 @@ impl PullRequestDetailView {
                 // Viewed states load after the files, so until then the files keep the ones
                 // already shown.
                 self.selected.detail.copy_viewed_states_to(&mut files);
-                self.selected.detail.replace_diff_files(files, diffs);
+                let replaced = self.selected.detail.replace_diff_files(files, diffs);
+                // Freeing a large pull request's diff takes several milliseconds.
+                cx.background_spawn(async move { drop(replaced) }).detach();
                 self.selected.changed_files.expanded_diff_file_paths.clear();
                 self.selected
                     .changed_files

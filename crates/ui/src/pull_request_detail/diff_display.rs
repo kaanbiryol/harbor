@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, sync::Arc};
+use std::sync::Arc;
 
 use crate::gpui_component::highlighter::HighlightTheme;
 use futures::stream::{FuturesUnordered, StreamExt};
@@ -71,21 +71,20 @@ impl PullRequestDetailView {
         cx: &mut AsyncApp,
         detail_key: PullRequestDetailCacheKey,
         commit_sha: Option<String>,
-        files: Vec<DiffFile>,
+        files: Arc<Vec<DiffFile>>,
         highlight_theme: Arc<HighlightTheme>,
     ) {
         let mut syntax_updated = false;
+        // Files are cloned only as they are highlighted: cloning every patch up front blocks
+        // the UI thread on large pull requests.
         let mut pending_files = files
-            .into_iter()
+            .iter()
             .enumerate()
-            .filter_map(|(file_index, file)| {
-                file.patch.clone().map(|patch| (file_index, file, patch))
-            })
-            .collect::<VecDeque<_>>();
+            .filter(|(_, file)| file.patch.is_some());
         let mut tasks = FuturesUnordered::new();
 
         while tasks.len() < SYNTAX_HIGHLIGHT_CONCURRENCY {
-            let Some((file_index, file, patch)) = pending_files.pop_front() else {
+            let Some((file_index, file)) = pending_files.next() else {
                 break;
             };
             tasks.push(spawn_diff_syntax_task(
@@ -93,21 +92,19 @@ impl PullRequestDetailView {
                 detail_key.clone(),
                 commit_sha.clone(),
                 file_index,
-                file,
-                patch,
+                file.clone(),
                 highlight_theme.clone(),
             ));
         }
 
         while let Some(update) = tasks.next().await {
-            if let Some((file_index, file, patch)) = pending_files.pop_front() {
+            if let Some((file_index, file)) = pending_files.next() {
                 tasks.push(spawn_diff_syntax_task(
                     cx,
                     detail_key.clone(),
                     commit_sha.clone(),
                     file_index,
-                    file,
-                    patch,
+                    file.clone(),
                     highlight_theme.clone(),
                 ));
             }
@@ -221,13 +218,13 @@ fn spawn_diff_syntax_task(
     commit_sha: Option<String>,
     file_index: usize,
     file: DiffFile,
-    patch: String,
     highlight_theme: Arc<HighlightTheme>,
 ) -> Task<DiffSyntaxUpdate> {
     cx.background_spawn(async move {
         let file_path = file.path.clone();
-        let expected_patch = patch.clone();
-        let highlighted_diff = parse_unified_diff_with_syntax(&file, &patch, &highlight_theme);
+        let expected_patch = file.patch.clone().unwrap_or_default();
+        let highlighted_diff =
+            parse_unified_diff_with_syntax(&file, &expected_patch, &highlight_theme);
 
         DiffSyntaxUpdate {
             detail_key,
