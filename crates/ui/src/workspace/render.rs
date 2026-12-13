@@ -118,7 +118,7 @@ impl Render for AppView {
             key_context.add(DIFF_PANEL_CONTEXT);
         }
 
-        div()
+        let element = div()
             .key_context(key_context)
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::select_next))
@@ -213,7 +213,10 @@ impl Render for AppView {
             )
             .when(self.is_overlay_open(Overlay::CommandPalette), |element| {
                 element.child(self.render_command_palette(cx))
-            })
+            });
+        #[cfg(feature = "profiler")]
+        let element = element.child(gpui_fps::fps_monitor(window, cx));
+        element
     }
 }
 

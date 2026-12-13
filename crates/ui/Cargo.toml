@@ -9,12 +9,14 @@ rust-version.workspace = true
 [features]
 default = ["full-languages"]
 full-languages = ["gpui-kit/tree-sitter-languages"]
+profiler = ["dep:gpui-fps"]
 
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
+gpui-fps = { workspace = true, optional = true }
 harbor-domain = { path = "../domain" }
 harbor-git = { path = "../git" }
 harbor-github = { path = "../github" }

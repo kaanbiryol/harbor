@@ -2,6 +2,8 @@ extern crate gpui_kit as gpui;
 
 mod app_icon;
 mod assets;
+#[cfg(feature = "profiler")]
+mod profiler;
 
 use assets::Assets;
 use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
@@ -36,29 +38,33 @@ fn main() {
             cx.background_spawn(
                 async move { SqliteStore::connect(StorageConfig::from_env()?).await },
             );
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitleBar::title_bar_options()),
-                ..Default::default()
-            },
-            |window, cx| {
-                let github_api = Arc::new(GitHubSession::default());
-                let view = cx.new(|cx| AppView::new(github_api, window, cx));
-                let storage_view = view.downgrade();
-                cx.spawn(async move |cx| {
-                    let storage = storage_task.await;
-                    if let Err(error) = storage_view.update(cx, |view, cx| {
-                        view.finish_storage_initialization(storage, cx);
-                    }) {
-                        tracing::warn!(%error, "failed to finish storage initialization");
-                    }
-                })
-                .detach();
-                cx.new(|cx| Root::new(view, window, cx))
-            },
-        )
-        .expect("failed to open application window");
+        #[cfg_attr(not(feature = "profiler"), expect(unused_variables))]
+        let window = cx
+            .open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitleBar::title_bar_options()),
+                    ..Default::default()
+                },
+                |window, cx| {
+                    let github_api = Arc::new(GitHubSession::default());
+                    let view = cx.new(|cx| AppView::new(github_api, window, cx));
+                    let storage_view = view.downgrade();
+                    cx.spawn(async move |cx| {
+                        let storage = storage_task.await;
+                        if let Err(error) = storage_view.update(cx, |view, cx| {
+                            view.finish_storage_initialization(storage, cx);
+                        }) {
+                            tracing::warn!(%error, "failed to finish storage initialization");
+                        }
+                    })
+                    .detach();
+                    cx.new(|cx| Root::new(view, window, cx))
+                },
+            )
+            .expect("failed to open application window");
+        #[cfg(feature = "profiler")]
+        profiler::start(window.into(), cx);
     });
 }
 
