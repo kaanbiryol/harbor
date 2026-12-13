@@ -158,6 +158,7 @@ impl AppView {
 
         self.set_status(format!("Preparing PR #{} worktree", pr.number), cx);
 
+        let number = pr.number;
         let worktree_directory = self.preferences.value.worktree_directory.clone();
         let task = cx.background_spawn(async move {
             harbor_git::create_or_update_pr_worktree_in(
@@ -167,7 +168,6 @@ impl AppView {
                 pr.number,
                 worktree_directory.as_deref(),
             )
-            .map(|path| format!("Prepared PR #{} worktree at {}", pr.number, path.display()))
             .map_err(|error| error.to_string())
         });
 
@@ -176,7 +176,11 @@ impl AppView {
 
             this.update_or_log(cx, "failed to update checkout state", move |view, cx| {
                 match result {
-                    Ok(status) => view.set_status(status, cx),
+                    Ok(path) => view.copy_to_clipboard(
+                        path.display().to_string(),
+                        &format!("PR #{number} worktree path"),
+                        cx,
+                    ),
                     Err(error) => {
                         view.report_error(format!("Failed to prepare PR worktree: {error}"), cx)
                     }
