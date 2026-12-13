@@ -351,3 +351,145 @@ fn optimistic_review_comment(
         reactions: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use harbor_domain::{
+        ReviewCommentRange, ReviewSide, ReviewThread, ReviewThreadState,
+        diff::{DiffLine, DiffLineKind},
+        diff_reviews::ReviewThreadIndex,
+    };
+
+    use super::ReviewData;
+    use crate::{
+        load_status::LoadStatus,
+        test_fixtures::{patched_diff_file, review_thread},
+    };
+
+    fn indexed_review_threads(state: &ReviewData, line: u32) -> Vec<usize> {
+        let file = patched_diff_file();
+        let line = DiffLine::<()> {
+            kind: DiffLineKind::Added,
+            old_line: None,
+            new_line: Some(line),
+            text: String::new(),
+            syntax_highlights: Vec::new(),
+            changed_range: None,
+        };
+        let mut indices = Vec::new();
+        state
+            .review_thread_index()
+            .for_each_thread_for_line(&file, &line, |index| indices.push(index));
+        indices
+    }
+
+    #[test]
+    fn review_thread_index_tracks_edits_removal_and_restored_snapshots() {
+        let mut state = ReviewData::default();
+        let first = review_thread(ReviewThreadState::Unresolved);
+        let mut second = first.clone();
+        second.id = "thread-2".to_string();
+        second.comments[0].id = "comment-2".to_string();
+        state.replace_loaded_review_threads(vec![first, second]);
+        let snapshot = state.shared_review_threads();
+        let original_index = state.review_thread_index();
+        assert!(Arc::ptr_eq(&original_index, &state.review_thread_index()));
+        assert_eq!(indexed_review_threads(&state, 12), [0, 1]);
+
+        state
+            .review_comment_mut("comment-1")
+            .expect("first comment exists")
+            .position
+            .as_mut()
+            .expect("fixture comment has a position")
+            .line = Some(20);
+        assert!(!Arc::ptr_eq(&original_index, &state.review_thread_index()));
+        assert_eq!(indexed_review_threads(&state, 12), [1]);
+        assert_eq!(indexed_review_threads(&state, 20), [0]);
+
+        state.remove_review_comment("comment-1");
+        assert_eq!(indexed_review_threads(&state, 12), [0]);
+        assert!(indexed_review_threads(&state, 20).is_empty());
+
+        let optimistic = state.insert_optimistic_review_thread(
+            1,
+            ReviewCommentRange {
+                path: "src/lib.rs".to_string(),
+                line: 20,
+                side: ReviewSide::Right,
+                start_line: None,
+                start_side: None,
+            },
+            "New comment".to_string(),
+            None,
+        );
+        assert_eq!(indexed_review_threads(&state, 20), [1]);
+        state.remove_review_comment(&optimistic.comment_id);
+        assert!(indexed_review_threads(&state, 20).is_empty());
+
+        state.restore_review_snapshot(
+            Arc::new(Vec::new()),
+            Arc::new(Vec::new()),
+            snapshot,
+            None,
+            LoadStatus::Loaded,
+        );
+        assert_eq!(indexed_review_threads(&state, 12), [0, 1]);
+        assert!(indexed_review_threads(&state, 20).is_empty());
+
+        state.replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Resolved)]);
+        assert_eq!(indexed_review_threads(&state, 12), [0]);
+        state = ReviewData::default();
+        assert!(indexed_review_threads(&state, 12).is_empty());
+    }
+
+    #[test]
+    #[ignore = "manual CPU benchmark: script/test -p harbor-ui benchmark_scroll_review_index -- --ignored --nocapture"]
+    fn benchmark_scroll_review_index() {
+        use std::{hint::black_box, time::Instant};
+
+        const REBUILD_ITERATIONS: u32 = 200;
+        const CACHED_ITERATIONS: u32 = 200_000;
+        let mut state = ReviewData::default();
+        for thread_count in [1_000, 10_000] {
+            let threads = (1..=thread_count)
+                .map(|line| ReviewThread {
+                    comments_complete: true,
+                    is_outdated: false,
+                    id: format!("thread-{line}"),
+                    path: "src/lib.rs".to_string(),
+                    range: Some(ReviewCommentRange {
+                        path: "src/lib.rs".to_string(),
+                        line,
+                        side: ReviewSide::Right,
+                        start_line: None,
+                        start_side: None,
+                    }),
+                    state: ReviewThreadState::Unresolved,
+                    comments: Vec::new(),
+                })
+                .collect();
+            state.replace_loaded_review_threads(threads);
+            black_box(state.review_thread_index());
+
+            let started_at = Instant::now();
+            for _ in 0..REBUILD_ITERATIONS {
+                black_box(Arc::new(ReviewThreadIndex::new(black_box(
+                    state.review_threads(),
+                ))));
+            }
+            let rebuild_time = started_at.elapsed() / REBUILD_ITERATIONS;
+
+            let started_at = Instant::now();
+            for _ in 0..CACHED_ITERATIONS {
+                black_box(black_box(&state).review_thread_index());
+            }
+            let reuse_time = started_at.elapsed() / CACHED_ITERATIONS;
+            println!(
+                "{thread_count} threads: rebuild {rebuild_time:?}, cached {reuse_time:?} per access"
+            );
+        }
+    }
+}
