@@ -10,10 +10,9 @@ use crate::{
 };
 
 use super::{
-    coordinator::{
-        GitHubRequest, GitHubRequestKind, REQUEST_TIMEOUT, RequestCoordinator, run_gh_command,
-    },
+    coordinator::{GitHubRequest, GitHubRequestKind, REQUEST_TIMEOUT, RequestCoordinator},
     errors::map_gh_auth_status_failure,
+    gh_command::run_gh_command,
     graphql_field_arg, graphql_read_key, rest_get_read_key,
 };
 

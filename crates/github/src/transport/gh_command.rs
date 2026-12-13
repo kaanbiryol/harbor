@@ -2,8 +2,14 @@ use std::{
     env,
     ffi::OsStr,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Output, Stdio},
+    time::Duration,
 };
+
+use smol::io::AsyncWriteExt;
+
+use super::errors::map_spawn_error;
+use crate::{GitHubError, Result};
 
 const GH_EXECUTABLE: &str = "gh";
 const HARBOR_GH_PATH_ENV: &str = "HARBOR_GH_PATH";
@@ -13,8 +19,58 @@ const MACOS_GH_PATHS: &[&str] = &[
     "/opt/local/bin/gh",
 ];
 
-pub(super) fn gh_command() -> Command {
+fn gh_command() -> Command {
     Command::new(resolve_gh_executable())
+}
+
+pub(super) fn run_gh_command(
+    args: Vec<String>,
+    input: Option<String>,
+    timeout: Duration,
+) -> Result<Output> {
+    let mut command = gh_command();
+    command.args(args);
+    run_command(command, input, timeout)
+}
+
+/// Runs `command` to completion, or kills it at `timeout` so a hung `gh` cannot hold its
+/// request slot forever.
+fn run_command(command: Command, input: Option<String>, timeout: Duration) -> Result<Output> {
+    let mut command = smol::process::Command::from(command);
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // Dropping the child, at the deadline or after a failed stdin write, kills and reaps it.
+        .kill_on_drop(true);
+    let mut child = command.spawn().map_err(map_spawn_error)?;
+    let stdin = child.stdin.take();
+
+    let output = async move {
+        if let (Some(input), Some(mut stdin)) = (input, stdin) {
+            stdin
+                .write_all(input.as_bytes())
+                .await
+                .map_err(|error| GitHubError::Transport(error.to_string()))?;
+        }
+        child
+            .output()
+            .await
+            .map_err(|error| GitHubError::Transport(error.to_string()))
+    };
+    let deadline = async {
+        smol::Timer::after(timeout).await;
+        Err(GitHubError::Transport(format!(
+            "gh command timed out after {} seconds",
+            timeout.as_secs()
+        )))
+    };
+
+    smol::block_on(smol::future::or(output, deadline))
 }
 
 fn resolve_gh_executable() -> PathBuf {
@@ -105,7 +161,72 @@ fn is_executable_file(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, thread, time::Instant};
+
     use super::*;
+
+    /// A shell that records its process id in `pid_file` before running `script`.
+    fn fake_gh(pid_file: &Path, script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!(r#"echo $$ > "$0"; {script}"#))
+            .arg(pid_file);
+        command
+    }
+
+    /// Waits until the process recorded in `pid_file` has been reaped. A zombie still answers
+    /// `kill -0`, so this also fails for a child that was killed but never waited on.
+    fn assert_process_reaped(pid_file: &Path) {
+        let pid = fs::read_to_string(pid_file).unwrap();
+        let pid = pid.trim();
+        fs::remove_file(pid_file).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+        {
+            assert!(Instant::now() < deadline, "process {pid} is still around");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn hung_gh_command_is_killed_at_its_deadline() {
+        let pid_file = env::temp_dir().join(format!("harbor-hung-gh-{}", std::process::id()));
+        let started_at = Instant::now();
+
+        let result = run_command(
+            fake_gh(&pid_file, "exec sleep 30"),
+            None,
+            Duration::from_millis(500),
+        );
+
+        match result {
+            Err(GitHubError::Transport(message)) => assert!(message.contains("timed out")),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+        assert!(started_at.elapsed() < Duration::from_secs(10));
+        assert_process_reaped(&pid_file);
+    }
+
+    #[test]
+    fn gh_command_that_stops_reading_its_input_is_reaped() {
+        let pid_file =
+            env::temp_dir().join(format!("harbor-closed-stdin-gh-{}", std::process::id()));
+
+        let result = run_command(
+            fake_gh(&pid_file, "exit 0"),
+            Some("x".repeat(1 << 20)),
+            Duration::from_secs(10),
+        );
+
+        assert!(matches!(result, Err(GitHubError::Transport(_))));
+        assert_process_reaped(&pid_file);
+    }
 
     #[test]
     fn resolves_gh_from_path_before_fallbacks() {
