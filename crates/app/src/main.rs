@@ -2,6 +2,7 @@ extern crate gpui_kit as gpui;
 
 mod app_icon;
 mod assets;
+mod demo;
 #[cfg(feature = "profiler")]
 mod profiler;
 
@@ -10,9 +11,9 @@ use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_component::{Root, TitleBar};
 use gpui_kit::component as gpui_component;
 use gpui_reqwest_client as reqwest_client;
-use harbor_github::GitHubSession;
+use harbor_github::{GitHubApi, GitHubSession};
 use harbor_storage::{SqliteStore, StorageConfig};
-use harbor_ui::{AppView, bind_keys, install_theme, set_app_menus};
+use harbor_ui::{AppView, bind_keys, disable_profile_photos, install_theme, set_app_menus};
 use std::sync::Arc;
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -34,10 +35,17 @@ fn main() {
 
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
 
-        let storage_task =
-            cx.background_spawn(
-                async move { SqliteStore::connect(StorageConfig::from_env()?).await },
-            );
+        let demo = demo::enabled();
+        if demo {
+            disable_profile_photos();
+        }
+        let storage_task = cx.background_spawn(async move {
+            if demo {
+                demo::open_storage().await
+            } else {
+                SqliteStore::connect(StorageConfig::from_env()?).await
+            }
+        });
         #[cfg_attr(not(feature = "profiler"), expect(unused_variables))]
         let window = cx
             .open_window(
@@ -47,7 +55,11 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    let github_api = Arc::new(GitHubSession::default());
+                    let github_api: Arc<dyn GitHubApi> = if demo {
+                        Arc::new(demo::DemoGitHubApi::new())
+                    } else {
+                        Arc::new(GitHubSession::default())
+                    };
                     let view = cx.new(|cx| AppView::new(github_api, window, cx));
                     let storage_view = view.downgrade();
                     cx.spawn(async move |cx| {

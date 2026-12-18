@@ -1,16 +1,26 @@
 use crate::gpui_component::{Sizable, StyledExt, avatar::Avatar, tooltip::Tooltip};
 use chrono::{DateTime, Utc};
 use gpui::{AnyElement, Div, ElementId, IntoElement, Rgba, Stateful, div, prelude::*, px};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{
     date_time::{full_time_label_with_edit, natural_time_label_with_edit},
     visual::color,
 };
 
+static PROFILE_PHOTOS_ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Shows initials in place of GitHub profile photos, so made-up people such as the demo
+/// data's never show the photo of a real account that happens to share their login.
+pub fn disable_profile_photos() {
+    PROFILE_PHOTOS_ENABLED.store(false, Ordering::Relaxed);
+}
+
 pub(crate) fn avatar_url(login: &str) -> Option<String> {
     let login = login.trim();
 
-    if login.is_empty()
+    if !PROFILE_PHOTOS_ENABLED.load(Ordering::Relaxed)
+        || login.is_empty()
         || login.eq_ignore_ascii_case("ghost")
         || login.eq_ignore_ascii_case("you")
         || login.chars().any(char::is_whitespace)
@@ -58,6 +68,7 @@ fn avatar_initial(label: &str) -> String {
 
 pub(crate) fn render_avatar(login: &str, avatar_url: Option<&str>, size: f32) -> AnyElement {
     if let Some(avatar_url) = avatar_url
+        .filter(|_| PROFILE_PHOTOS_ENABLED.load(Ordering::Relaxed))
         .map(str::to_string)
         .or_else(|| self::avatar_url(login))
     {

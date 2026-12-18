@@ -1,0 +1,402 @@
+{
+ "141": {
+  "files": [
+   {
+    "path": "README.md",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 4,
+    "deletions": 0,
+    "changes": 4,
+    "patch": "@@ -27,6 +27,8 @@ the first argument.\n \n ```\n interval 30\n+retries 3\n+retry_delay_ms 250\n \n target api       api.internal:443\n target postgres  db.internal:5432   500\n@@ -35,6 +37,8 @@ target postgres  db.internal:5432   500\n | Setting | Meaning |\n | --- | --- |\n | `interval <seconds>` | Time between probe rounds. Defaults to 30. |\n+| `retries <count>` | Extra attempts before a target is reported down. Defaults to 3. |\n+| `retry_delay_ms <ms>` | Wait before the first retry. Doubles on each retry, up to the interval. Defaults to 250. |\n | `target <name> <host:port> [timeout_ms]` | A TCP service to probe. The timeout defaults to 2000 ms. |\n \n ## Status page",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/config.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 38,
+    "deletions": 5,
+    "changes": 43,
+    "patch": "@@ -1,4 +1,6 @@\n-use std::fmt;\n+use std::{fmt, time::Duration};\n+\n+use crate::retry::RetryPolicy;\n \n const DEFAULT_INTERVAL_SECS: u64 = 30;\n const DEFAULT_TIMEOUT_MS: u64 = 2_000;\n@@ -14,6 +16,7 @@ pub struct Target {\n pub struct Config {\n     pub interval_secs: u64,\n     pub targets: Vec<Target>,\n+    pub retry: RetryPolicy,\n }\n \n #[derive(Debug, PartialEq, Eq)]\n@@ -28,12 +31,14 @@ impl fmt::Display for ParseError {\n     }\n }\n \n-/// Parses `interval <seconds>` and `target <name> <host:port> [timeout_ms]`\n-/// lines. Everything after a `#` is a comment.\n+/// Parses `interval <seconds>`, `retries <count>`, `retry_delay_ms <ms>` and\n+/// `target <name> <host:port> [timeout_ms]` lines. Everything after a `#` is\n+/// a comment.\n pub fn parse(source: &str) -> Result<Config, ParseError> {\n     let mut config = Config {\n         interval_secs: DEFAULT_INTERVAL_SECS,\n         targets: Vec::new(),\n+        retry: RetryPolicy::default(),\n     };\n \n     for (index, raw_line) in source.lines().enumerate() {\n@@ -50,6 +55,17 @@ pub fn parse(source: &str) -> Result<Config, ParseError> {\n                     .parse()\n                     .map_err(|_| error(format!(\"`{seconds}` is not a number of seconds\")))?;\n             }\n+            [\"retries\", count] => {\n+                config.retry.attempts = count\n+                    .parse()\n+                    .map_err(|_| error(format!(\"`{count}` is not a retry count\")))?;\n+            }\n+            [\"retry_delay_ms\", delay] => {\n+                let delay: u64 = delay\n+                    .parse()\n+                    .map_err(|_| error(format!(\"`{delay}` is not a delay in ms\")))?;\n+                config.retry.base_delay = Duration::from_millis(delay);\n+            }\n             [\"target\", name, address] => config.targets.push(Target {\n                 name: name.to_string(),\n                 address: address.to_string(),\n@@ -72,6 +88,10 @@ pub fn parse(source: &str) -> Result<Config, ParseError> {\n             message: \"no targets configured\".to_string(),\n         });\n     }\n+\n+    // A retry should never wait longer than a whole probe round.\n+    let interval = Duration::from_secs(config.interval_secs);\n+    config.retry.max_delay = config.retry.max_delay.min(interval);\n     Ok(config)\n }\n \n@@ -99,11 +119,24 @@ mod tests {\n         assert_eq!(config.targets[0].timeout_ms, 500);\n     }\n \n+    #[test]\n+    fn reads_retry_settings() {\n+        let config = parse(\"retries 5\\nretry_delay_ms 100\\ntarget api api.internal:443\\n\").unwrap();\n+        assert_eq!(config.retry.attempts, 5);\n+        assert_eq!(config.retry.base_delay, Duration::from_millis(100));\n+    }\n+\n+    #[test]\n+    fn caps_the_retry_delay_at_the_interval() {\n+        let config = parse(\"interval 2\\ntarget api api.internal:443\\n\").unwrap();\n+        assert_eq!(config.retry.max_delay, Duration::from_secs(2));\n+    }\n+\n     #[test]\n     fn reports_the_line_of_an_unknown_setting() {\n-        let error = parse(\"target api api.internal:443\\nretries 3\\n\").unwrap_err();\n+        let error = parse(\"target api api.internal:443\\ntimeout 3\\n\").unwrap_err();\n         assert_eq!(error.line, 2);\n-        assert_eq!(error.message, \"unknown setting `retries`\");\n+        assert_eq!(error.message, \"unknown setting `timeout`\");\n     }\n \n     #[test]",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/lib.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 1,
+    "deletions": 0,
+    "changes": 1,
+    "patch": "@@ -1,3 +1,4 @@\n pub mod config;\n pub mod probe;\n pub mod report;\n+pub mod retry;",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/main.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 5,
+    "deletions": 1,
+    "changes": 6,
+    "patch": "@@ -22,7 +22,11 @@ fn main() -> ExitCode {\n     };\n \n     loop {\n-        let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n+        let results: Vec<_> = config\n+            .targets\n+            .iter()\n+            .map(|target| probe::run(target, &config.retry))\n+            .collect();\n         print!(\"{}\", report::render(&results));\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/probe.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 38,
+    "deletions": 6,
+    "changes": 44,
+    "patch": "@@ -1,9 +1,10 @@\n use std::{\n     net::{TcpStream, ToSocketAddrs},\n+    thread,\n     time::{Duration, Instant},\n };\n \n-use crate::config::Target;\n+use crate::{config::Target, retry::RetryPolicy};\n \n #[derive(Debug, Clone, PartialEq, Eq)]\n pub enum Status {\n@@ -15,12 +16,30 @@ pub enum Status {\n pub struct ProbeResult {\n     pub name: String,\n     pub status: Status,\n+    /// Connection attempts made, including the first one.\n+    pub attempts: u32,\n }\n \n-pub fn run(target: &Target) -> ProbeResult {\n+/// Probes `target`, retrying a failed connection according to `policy` before\n+/// reporting it as down.\n+pub fn run(target: &Target, policy: &RetryPolicy) -> ProbeResult {\n+    let timeout = Duration::from_millis(target.timeout_ms);\n+    let mut status = check(&target.address, timeout);\n+    let mut attempts = 1;\n+\n+    for retry in 1..=policy.attempts {\n+        if matches!(status, Status::Up { .. }) {\n+            break;\n+        }\n+        thread::sleep(policy.delay(retry));\n+        status = check(&target.address, timeout);\n+        attempts += 1;\n+    }\n+\n     ProbeResult {\n         name: target.name.clone(),\n-        status: check(&target.address, Duration::from_millis(target.timeout_ms)),\n+        status,\n+        attempts,\n     }\n }\n \n@@ -67,20 +86,33 @@ mod tests {\n         }\n     }\n \n+    fn instant_retries(attempts: u32) -> RetryPolicy {\n+        RetryPolicy {\n+            attempts,\n+            base_delay: Duration::ZERO,\n+            max_delay: Duration::ZERO,\n+        }\n+    }\n+\n     #[test]\n     fn reports_a_listening_port_as_up() {\n         let listener = TcpListener::bind(\"127.0.0.1:0\").unwrap();\n-        let result = run(&target(listener.local_addr().unwrap().to_string()));\n+        let result = run(\n+            &target(listener.local_addr().unwrap().to_string()),\n+            &instant_retries(2),\n+        );\n         assert!(matches!(result.status, Status::Up { .. }));\n+        assert_eq!(result.attempts, 1);\n     }\n \n     #[test]\n-    fn reports_a_closed_port_as_down() {\n+    fn retries_a_closed_port_before_reporting_it_down() {\n         let address = TcpListener::bind(\"127.0.0.1:0\")\n             .unwrap()\n             .local_addr()\n             .unwrap();\n-        let result = run(&target(address.to_string()));\n+        let result = run(&target(address.to_string()), &instant_retries(2));\n         assert!(matches!(result.status, Status::Down { .. }));\n+        assert_eq!(result.attempts, 3);\n     }\n }",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/report.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 7,
+    "deletions": 2,
+    "changes": 9,
+    "patch": "@@ -13,7 +13,10 @@ pub fn render(results: &[ProbeResult]) -> String {\n             Status::Up { latency } => {\n                 format!(\"{:width$}  UP    {} ms\\n\", result.name, latency.as_millis())\n             }\n-            Status::Down { reason } => format!(\"{:width$}  DOWN  {reason}\\n\", result.name),\n+            Status::Down { reason } => format!(\n+                \"{:width$}  DOWN  {reason} (after {} attempts)\\n\",\n+                result.name, result.attempts\n+            ),\n         };\n         output.push_str(&line);\n     }\n@@ -34,17 +37,19 @@ mod tests {\n                 status: Status::Up {\n                     latency: Duration::from_millis(12),\n                 },\n+                attempts: 1,\n             },\n             ProbeResult {\n                 name: \"postgres\".to_string(),\n                 status: Status::Down {\n                     reason: \"connection refused\".to_string(),\n                 },\n+                attempts: 4,\n             },\n         ];\n         assert_eq!(\n             render(&results),\n-            \"api       UP    12 ms\\npostgres  DOWN  connection refused\\n\"\n+            \"api       UP    12 ms\\npostgres  DOWN  connection refused (after 4 attempts)\\n\"\n         );\n     }\n }",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/retry.rs",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 57,
+    "deletions": 0,
+    "changes": 57,
+    "patch": "@@ -0,0 +1,57 @@\n+use std::time::Duration;\n+\n+/// How many times a failed probe is retried, and how long to wait in between.\n+#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n+pub struct RetryPolicy {\n+    pub attempts: u32,\n+    pub base_delay: Duration,\n+    pub max_delay: Duration,\n+}\n+\n+impl Default for RetryPolicy {\n+    fn default() -> Self {\n+        Self {\n+            attempts: 3,\n+            base_delay: Duration::from_millis(250),\n+            max_delay: Duration::from_secs(5),\n+        }\n+    }\n+}\n+\n+impl RetryPolicy {\n+    pub fn none() -> Self {\n+        Self {\n+            attempts: 0,\n+            ..Self::default()\n+        }\n+    }\n+\n+    /// The wait before retry `attempt`, counting from 1. The delay doubles on\n+    /// every attempt so a struggling service gets room to recover.\n+    pub fn delay(&self, attempt: u32) -> Duration {\n+        let factor = 2u32.saturating_pow(attempt.saturating_sub(1));\n+        self.base_delay.saturating_mul(factor).min(self.max_delay)\n+    }\n+}\n+\n+#[cfg(test)]\n+mod tests {\n+    use super::*;\n+\n+    #[test]\n+    fn doubles_the_delay_on_each_attempt() {\n+        let policy = RetryPolicy::default();\n+        assert_eq!(policy.delay(1), Duration::from_millis(250));\n+        assert_eq!(policy.delay(2), Duration::from_millis(500));\n+        assert_eq!(policy.delay(3), Duration::from_secs(1));\n+    }\n+\n+    #[test]\n+    fn caps_the_delay_at_max_delay() {\n+        let policy = RetryPolicy {\n+            attempts: 10,\n+            ..RetryPolicy::default()\n+        };\n+        assert_eq!(policy.delay(10), Duration::from_secs(5));\n+    }\n+}",
+    "viewed_state": "Unviewed"
+   }
+  ],
+  "commit_files": [
+   [
+    {
+     "path": "src/lib.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 1,
+     "deletions": 0,
+     "changes": 1,
+     "patch": "@@ -1,3 +1,4 @@\n pub mod config;\n pub mod probe;\n pub mod report;\n+pub mod retry;",
+     "viewed_state": "Unviewed"
+    },
+    {
+     "path": "src/retry.rs",
+     "previous_path": null,
+     "status": "Added",
+     "additions": 57,
+     "deletions": 0,
+     "changes": 57,
+     "patch": "@@ -0,0 +1,57 @@\n+use std::time::Duration;\n+\n+/// How many times a failed probe is retried, and how long to wait in between.\n+#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n+pub struct RetryPolicy {\n+    pub attempts: u32,\n+    pub base_delay: Duration,\n+    pub max_delay: Duration,\n+}\n+\n+impl Default for RetryPolicy {\n+    fn default() -> Self {\n+        Self {\n+            attempts: 3,\n+            base_delay: Duration::from_millis(250),\n+            max_delay: Duration::from_secs(5),\n+        }\n+    }\n+}\n+\n+impl RetryPolicy {\n+    pub fn none() -> Self {\n+        Self {\n+            attempts: 0,\n+            ..Self::default()\n+        }\n+    }\n+\n+    /// The wait before retry `attempt`, counting from 1. The delay doubles on\n+    /// every attempt so a struggling service gets room to recover.\n+    pub fn delay(&self, attempt: u32) -> Duration {\n+        let factor = 2u32.saturating_pow(attempt.saturating_sub(1));\n+        self.base_delay.saturating_mul(factor).min(self.max_delay)\n+    }\n+}\n+\n+#[cfg(test)]\n+mod tests {\n+    use super::*;\n+\n+    #[test]\n+    fn doubles_the_delay_on_each_attempt() {\n+        let policy = RetryPolicy::default();\n+        assert_eq!(policy.delay(1), Duration::from_millis(250));\n+        assert_eq!(policy.delay(2), Duration::from_millis(500));\n+        assert_eq!(policy.delay(3), Duration::from_secs(1));\n+    }\n+\n+    #[test]\n+    fn caps_the_delay_at_max_delay() {\n+        let policy = RetryPolicy {\n+            attempts: 10,\n+            ..RetryPolicy::default()\n+        };\n+        assert_eq!(policy.delay(10), Duration::from_secs(5));\n+    }\n+}",
+     "viewed_state": "Unviewed"
+    }
+   ],
+   [
+    {
+     "path": "src/main.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 7,
+     "deletions": 2,
+     "changes": 9,
+     "patch": "@@ -1,6 +1,6 @@\n use std::{env, fs, process::ExitCode, thread, time::Duration};\n \n-use beacon::{config, probe, report};\n+use beacon::{config, probe, report, retry::RetryPolicy};\n \n fn main() -> ExitCode {\n     let path = env::args()\n@@ -20,9 +20,14 @@ fn main() -> ExitCode {\n             return ExitCode::FAILURE;\n         }\n     };\n+    let policy = RetryPolicy::default();\n \n     loop {\n-        let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n+        let results: Vec<_> = config\n+            .targets\n+            .iter()\n+            .map(|target| probe::run(target, &policy))\n+            .collect();\n         print!(\"{}\", report::render(&results));\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }",
+     "viewed_state": "Unviewed"
+    },
+    {
+     "path": "src/probe.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 38,
+     "deletions": 6,
+     "changes": 44,
+     "patch": "@@ -1,9 +1,10 @@\n use std::{\n     net::{TcpStream, ToSocketAddrs},\n+    thread,\n     time::{Duration, Instant},\n };\n \n-use crate::config::Target;\n+use crate::{config::Target, retry::RetryPolicy};\n \n #[derive(Debug, Clone, PartialEq, Eq)]\n pub enum Status {\n@@ -15,12 +16,30 @@ pub enum Status {\n pub struct ProbeResult {\n     pub name: String,\n     pub status: Status,\n+    /// Connection attempts made, including the first one.\n+    pub attempts: u32,\n }\n \n-pub fn run(target: &Target) -> ProbeResult {\n+/// Probes `target`, retrying a failed connection according to `policy` before\n+/// reporting it as down.\n+pub fn run(target: &Target, policy: &RetryPolicy) -> ProbeResult {\n+    let timeout = Duration::from_millis(target.timeout_ms);\n+    let mut status = check(&target.address, timeout);\n+    let mut attempts = 1;\n+\n+    for retry in 1..=policy.attempts {\n+        if matches!(status, Status::Up { .. }) {\n+            break;\n+        }\n+        thread::sleep(policy.delay(retry));\n+        status = check(&target.address, timeout);\n+        attempts += 1;\n+    }\n+\n     ProbeResult {\n         name: target.name.clone(),\n-        status: check(&target.address, Duration::from_millis(target.timeout_ms)),\n+        status,\n+        attempts,\n     }\n }\n \n@@ -67,20 +86,33 @@ mod tests {\n         }\n     }\n \n+    fn instant_retries(attempts: u32) -> RetryPolicy {\n+        RetryPolicy {\n+            attempts,\n+            base_delay: Duration::ZERO,\n+            max_delay: Duration::ZERO,\n+        }\n+    }\n+\n     #[test]\n     fn reports_a_listening_port_as_up() {\n         let listener = TcpListener::bind(\"127.0.0.1:0\").unwrap();\n-        let result = run(&target(listener.local_addr().unwrap().to_string()));\n+        let result = run(\n+            &target(listener.local_addr().unwrap().to_string()),\n+            &instant_retries(2),\n+        );\n         assert!(matches!(result.status, Status::Up { .. }));\n+        assert_eq!(result.attempts, 1);\n     }\n \n     #[test]\n-    fn reports_a_closed_port_as_down() {\n+    fn retries_a_closed_port_before_reporting_it_down() {\n         let address = TcpListener::bind(\"127.0.0.1:0\")\n             .unwrap()\n             .local_addr()\n             .unwrap();\n-        let result = run(&target(address.to_string()));\n+        let result = run(&target(address.to_string()), &instant_retries(2));\n         assert!(matches!(result.status, Status::Down { .. }));\n+        assert_eq!(result.attempts, 3);\n     }\n }",
+     "viewed_state": "Unviewed"
+    },
+    {
+     "path": "src/report.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 7,
+     "deletions": 2,
+     "changes": 9,
+     "patch": "@@ -13,7 +13,10 @@ pub fn render(results: &[ProbeResult]) -> String {\n             Status::Up { latency } => {\n                 format!(\"{:width$}  UP    {} ms\\n\", result.name, latency.as_millis())\n             }\n-            Status::Down { reason } => format!(\"{:width$}  DOWN  {reason}\\n\", result.name),\n+            Status::Down { reason } => format!(\n+                \"{:width$}  DOWN  {reason} (after {} attempts)\\n\",\n+                result.name, result.attempts\n+            ),\n         };\n         output.push_str(&line);\n     }\n@@ -34,17 +37,19 @@ mod tests {\n                 status: Status::Up {\n                     latency: Duration::from_millis(12),\n                 },\n+                attempts: 1,\n             },\n             ProbeResult {\n                 name: \"postgres\".to_string(),\n                 status: Status::Down {\n                     reason: \"connection refused\".to_string(),\n                 },\n+                attempts: 4,\n             },\n         ];\n         assert_eq!(\n             render(&results),\n-            \"api       UP    12 ms\\npostgres  DOWN  connection refused\\n\"\n+            \"api       UP    12 ms\\npostgres  DOWN  connection refused (after 4 attempts)\\n\"\n         );\n     }\n }",
+     "viewed_state": "Unviewed"
+    }
+   ],
+   [
+    {
+     "path": "src/config.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 38,
+     "deletions": 5,
+     "changes": 43,
+     "patch": "@@ -1,4 +1,6 @@\n-use std::fmt;\n+use std::{fmt, time::Duration};\n+\n+use crate::retry::RetryPolicy;\n \n const DEFAULT_INTERVAL_SECS: u64 = 30;\n const DEFAULT_TIMEOUT_MS: u64 = 2_000;\n@@ -14,6 +16,7 @@ pub struct Target {\n pub struct Config {\n     pub interval_secs: u64,\n     pub targets: Vec<Target>,\n+    pub retry: RetryPolicy,\n }\n \n #[derive(Debug, PartialEq, Eq)]\n@@ -28,12 +31,14 @@ impl fmt::Display for ParseError {\n     }\n }\n \n-/// Parses `interval <seconds>` and `target <name> <host:port> [timeout_ms]`\n-/// lines. Everything after a `#` is a comment.\n+/// Parses `interval <seconds>`, `retries <count>`, `retry_delay_ms <ms>` and\n+/// `target <name> <host:port> [timeout_ms]` lines. Everything after a `#` is\n+/// a comment.\n pub fn parse(source: &str) -> Result<Config, ParseError> {\n     let mut config = Config {\n         interval_secs: DEFAULT_INTERVAL_SECS,\n         targets: Vec::new(),\n+        retry: RetryPolicy::default(),\n     };\n \n     for (index, raw_line) in source.lines().enumerate() {\n@@ -50,6 +55,17 @@ pub fn parse(source: &str) -> Result<Config, ParseError> {\n                     .parse()\n                     .map_err(|_| error(format!(\"`{seconds}` is not a number of seconds\")))?;\n             }\n+            [\"retries\", count] => {\n+                config.retry.attempts = count\n+                    .parse()\n+                    .map_err(|_| error(format!(\"`{count}` is not a retry count\")))?;\n+            }\n+            [\"retry_delay_ms\", delay] => {\n+                let delay: u64 = delay\n+                    .parse()\n+                    .map_err(|_| error(format!(\"`{delay}` is not a delay in ms\")))?;\n+                config.retry.base_delay = Duration::from_millis(delay);\n+            }\n             [\"target\", name, address] => config.targets.push(Target {\n                 name: name.to_string(),\n                 address: address.to_string(),\n@@ -72,6 +88,10 @@ pub fn parse(source: &str) -> Result<Config, ParseError> {\n             message: \"no targets configured\".to_string(),\n         });\n     }\n+\n+    // A retry should never wait longer than a whole probe round.\n+    let interval = Duration::from_secs(config.interval_secs);\n+    config.retry.max_delay = config.retry.max_delay.min(interval);\n     Ok(config)\n }\n \n@@ -99,11 +119,24 @@ mod tests {\n         assert_eq!(config.targets[0].timeout_ms, 500);\n     }\n \n+    #[test]\n+    fn reads_retry_settings() {\n+        let config = parse(\"retries 5\\nretry_delay_ms 100\\ntarget api api.internal:443\\n\").unwrap();\n+        assert_eq!(config.retry.attempts, 5);\n+        assert_eq!(config.retry.base_delay, Duration::from_millis(100));\n+    }\n+\n+    #[test]\n+    fn caps_the_retry_delay_at_the_interval() {\n+        let config = parse(\"interval 2\\ntarget api api.internal:443\\n\").unwrap();\n+        assert_eq!(config.retry.max_delay, Duration::from_secs(2));\n+    }\n+\n     #[test]\n     fn reports_the_line_of_an_unknown_setting() {\n-        let error = parse(\"target api api.internal:443\\nretries 3\\n\").unwrap_err();\n+        let error = parse(\"target api api.internal:443\\ntimeout 3\\n\").unwrap_err();\n         assert_eq!(error.line, 2);\n-        assert_eq!(error.message, \"unknown setting `retries`\");\n+        assert_eq!(error.message, \"unknown setting `timeout`\");\n     }\n \n     #[test]",
+     "viewed_state": "Unviewed"
+    },
+    {
+     "path": "src/main.rs",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 2,
+     "deletions": 3,
+     "changes": 5,
+     "patch": "@@ -1,6 +1,6 @@\n use std::{env, fs, process::ExitCode, thread, time::Duration};\n \n-use beacon::{config, probe, report, retry::RetryPolicy};\n+use beacon::{config, probe, report};\n \n fn main() -> ExitCode {\n     let path = env::args()\n@@ -20,13 +20,12 @@ fn main() -> ExitCode {\n             return ExitCode::FAILURE;\n         }\n     };\n-    let policy = RetryPolicy::default();\n \n     loop {\n         let results: Vec<_> = config\n             .targets\n             .iter()\n-            .map(|target| probe::run(target, &policy))\n+            .map(|target| probe::run(target, &config.retry))\n             .collect();\n         print!(\"{}\", report::render(&results));\n         thread::sleep(Duration::from_secs(config.interval_secs));",
+     "viewed_state": "Unviewed"
+    }
+   ],
+   [
+    {
+     "path": "README.md",
+     "previous_path": null,
+     "status": "Modified",
+     "additions": 4,
+     "deletions": 0,
+     "changes": 4,
+     "patch": "@@ -27,6 +27,8 @@ the first argument.\n \n ```\n interval 30\n+retries 3\n+retry_delay_ms 250\n \n target api       api.internal:443\n target postgres  db.internal:5432   500\n@@ -35,6 +37,8 @@ target postgres  db.internal:5432   500\n | Setting | Meaning |\n | --- | --- |\n | `interval <seconds>` | Time between probe rounds. Defaults to 30. |\n+| `retries <count>` | Extra attempts before a target is reported down. Defaults to 3. |\n+| `retry_delay_ms <ms>` | Wait before the first retry. Doubles on each retry, up to the interval. Defaults to 250. |\n | `target <name> <host:port> [timeout_ms]` | A TCP service to probe. The timeout defaults to 2000 ms. |\n \n ## Status page",
+     "viewed_state": "Unviewed"
+    }
+   ]
+  ]
+ },
+ "140": {
+  "files": [
+   {
+    "path": "src/alerts.rs",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 83,
+    "deletions": 0,
+    "changes": 83,
+    "patch": "@@ -0,0 +1,83 @@\n+use crate::probe::{ProbeResult, Status};\n+\n+/// Returns a Slack message for every target whose status changed between two\n+/// probe rounds. Targets that are new in `current` are not reported.\n+pub fn transitions(previous: &[ProbeResult], current: &[ProbeResult]) -> Vec<String> {\n+    current\n+        .iter()\n+        .filter(|result| {\n+            previous.iter().any(|earlier| {\n+                earlier.name == result.name && is_up(&earlier.status) != is_up(&result.status)\n+            })\n+        })\n+        .map(message)\n+        .collect()\n+}\n+\n+pub fn message(result: &ProbeResult) -> String {\n+    match &result.status {\n+        Status::Up { latency } => format!(\n+            \":large_green_circle: *{}* is back up ({} ms)\",\n+            result.name,\n+            latency.as_millis()\n+        ),\n+        Status::Down { reason } => format!(\":red_circle: *{}* went down: {reason}\", result.name),\n+    }\n+}\n+\n+fn is_up(status: &Status) -> bool {\n+    matches!(status, Status::Up { .. })\n+}\n+\n+#[cfg(test)]\n+mod tests {\n+    use std::time::Duration;\n+\n+    use super::*;\n+\n+    fn up(name: &str) -> ProbeResult {\n+        ProbeResult {\n+            name: name.to_string(),\n+            status: Status::Up {\n+                latency: Duration::from_millis(18),\n+            },\n+        }\n+    }\n+\n+    fn down(name: &str) -> ProbeResult {\n+        ProbeResult {\n+            name: name.to_string(),\n+            status: Status::Down {\n+                reason: \"connection refused\".to_string(),\n+            },\n+        }\n+    }\n+\n+    #[test]\n+    fn reports_only_targets_that_changed() {\n+        let previous = [up(\"api\"), up(\"postgres\")];\n+        let current = [up(\"api\"), down(\"postgres\")];\n+        assert_eq!(transitions(&previous, &current).len(), 1);\n+    }\n+\n+    #[test]\n+    fn skips_targets_without_a_previous_round() {\n+        assert!(transitions(&[], &[down(\"redis\")]).is_empty());\n+    }\n+\n+    #[test]\n+    fn message_for_a_recovered_target() {\n+        assert_eq!(\n+            message(&up(\"api\")),\n+            \":large_green_circle: *api* is back up (18 ms)\"\n+        );\n+    }\n+\n+    #[test]\n+    fn message_for_a_down_target() {\n+        assert_eq!(\n+            message(&down(\"postgres\")),\n+            \":red_circle: *postgres* is down: connection refused\"\n+        );\n+    }\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/lib.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 1,
+    "deletions": 0,
+    "changes": 1,
+    "patch": "@@ -1,3 +1,4 @@\n+pub mod alerts;\n pub mod config;\n pub mod probe;\n pub mod report;",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/main.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 6,
+    "deletions": 1,
+    "changes": 7,
+    "patch": "@@ -1,6 +1,6 @@\n use std::{env, fs, process::ExitCode, thread, time::Duration};\n \n-use beacon::{config, probe, report};\n+use beacon::{alerts, config, probe, report};\n \n fn main() -> ExitCode {\n     let path = env::args()\n@@ -21,9 +21,14 @@ fn main() -> ExitCode {\n         }\n     };\n \n+    let mut previous = Vec::new();\n     loop {\n         let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n         print!(\"{}\", report::render(&results));\n+        for alert in alerts::transitions(&previous, &results) {\n+            eprintln!(\"{alert}\");\n+        }\n+        previous = results;\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }\n }",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "139": {
+  "files": [
+   {
+    "path": "web/history.css",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 31,
+    "deletions": 0,
+    "changes": 31,
+    "patch": "@@ -0,0 +1,31 @@\n+.history {\n+  display: flex;\n+  align-items: center;\n+  gap: 8px;\n+}\n+\n+.history__cells {\n+  display: flex;\n+  gap: 2px;\n+  padding: 0;\n+  list-style: none;\n+}\n+\n+.history__cells li {\n+  width: 4px;\n+  height: 16px;\n+  border-radius: 1px;\n+}\n+\n+.history__cells .is-up {\n+  background: #2da44e;\n+}\n+\n+.history__cells .is-down {\n+  background: #cf222e;\n+}\n+\n+.history__uptime {\n+  color: #57606a;\n+  font-size: 12px;\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "web/history.tsx",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 37,
+    "deletions": 0,
+    "changes": 37,
+    "patch": "@@ -0,0 +1,37 @@\n+import { useEffect, useState } from \"react\";\n+\n+type HistoryEntry = { up: boolean; latency_ms?: number };\n+\n+const HISTORY_URL = \"http://127.0.0.1:9177/history\";\n+\n+/** A strip of the last probes for one target, one cell per probe. */\n+export function HistoryStrip({ target }: { target: string }) {\n+  const [entries, setEntries] = useState<HistoryEntry[]>([]);\n+\n+  useEffect(() => {\n+    const controller = new AbortController();\n+    fetch(`${HISTORY_URL}/${encodeURIComponent(target)}`, { signal: controller.signal })\n+      .then((response) => response.json())\n+      .then(setEntries)\n+      .catch(() => setEntries([]));\n+    return () => controller.abort();\n+  }, [target]);\n+\n+  const upCount = entries.filter((entry) => entry.up).length;\n+  const uptime = entries.length === 0 ? null : (upCount / entries.length) * 100;\n+\n+  return (\n+    <div className=\"history\">\n+      <ol className=\"history__cells\">\n+        {entries.map((entry, index) => (\n+          <li\n+            key={index}\n+            className={entry.up ? \"is-up\" : \"is-down\"}\n+            title={entry.up ? `${entry.latency_ms} ms` : \"down\"}\n+          />\n+        ))}\n+      </ol>\n+      {uptime !== null && <span className=\"history__uptime\">{uptime.toFixed(1)}%</span>}\n+    </div>\n+  );\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "web/status.tsx",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 3,
+    "deletions": 0,
+    "changes": 3,
+    "patch": "@@ -1,4 +1,6 @@\n+import \"./history.css\";\n import \"./status.css\";\n+import { HistoryStrip } from \"./history\";\n \n export type TargetStatus = {\n   name: string;\n@@ -24,6 +26,7 @@ export function StatusPage({ targets }: { targets: TargetStatus[] }) {\n         {targets.map((target) => (\n           <li key={target.name} className={target.up ? \"is-up\" : \"is-down\"}>\n             <span className=\"status__name\">{target.name}</span>\n+            <HistoryStrip target={target.name} />\n             <span className=\"status__detail\">\n               {target.up ? `${target.latencyMs} ms` : target.reason}\n             </span>",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "138": {
+  "files": [
+   {
+    "path": "src/http.rs",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 73,
+    "deletions": 0,
+    "changes": 73,
+    "patch": "@@ -0,0 +1,73 @@\n+use std::{\n+    io::{BufRead, BufReader, Write},\n+    net::TcpListener,\n+    sync::{Arc, Mutex},\n+};\n+\n+use crate::{history::History, probe::Status};\n+\n+/// Answers `GET /history/<target>` with the target's recent results as JSON.\n+pub fn serve(listener: TcpListener, history: Arc<Mutex<History>>) -> std::io::Result<()> {\n+    for stream in listener.incoming() {\n+        let mut stream = stream?;\n+        let mut request_line = String::new();\n+        BufReader::new(&stream).read_line(&mut request_line)?;\n+\n+        let path = request_line.split_whitespace().nth(1).unwrap_or(\"/\");\n+        let (status, body) = match history.lock() {\n+            Ok(history) => respond(path, &history),\n+            Err(_) => (\"500 Internal Server Error\", String::new()),\n+        };\n+        write!(\n+            stream,\n+            \"HTTP/1.1 {status}\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\n\\r\\n{body}\",\n+            body.len()\n+        )?;\n+    }\n+    Ok(())\n+}\n+\n+fn respond(path: &str, history: &History) -> (&'static str, String) {\n+    let Some(name) = path.strip_prefix(\"/history/\") else {\n+        return (\"404 Not Found\", String::new());\n+    };\n+    let entries: Vec<String> = history\n+        .recent(name)\n+        .map(|result| match &result.status {\n+            Status::Up { latency } => {\n+                format!(r#\"{{\"up\":true,\"latency_ms\":{}}}\"#, latency.as_millis())\n+            }\n+            Status::Down { .. } => r#\"{\"up\":false}\"#.to_string(),\n+        })\n+        .collect();\n+    (\"200 OK\", format!(\"[{}]\", entries.join(\",\")))\n+}\n+\n+#[cfg(test)]\n+mod tests {\n+    use std::time::Duration;\n+\n+    use crate::probe::ProbeResult;\n+\n+    use super::*;\n+\n+    #[test]\n+    fn returns_recent_results_as_json() {\n+        let mut history = History::new(10);\n+        history.record(ProbeResult {\n+            name: \"api\".to_string(),\n+            status: Status::Up {\n+                latency: Duration::from_millis(9),\n+            },\n+        });\n+        assert_eq!(\n+            respond(\"/history/api\", &history),\n+            (\"200 OK\", r#\"[{\"up\":true,\"latency_ms\":9}]\"#.to_string())\n+        );\n+    }\n+\n+    #[test]\n+    fn rejects_other_paths() {\n+        assert_eq!(respond(\"/\", &History::new(10)).0, \"404 Not Found\");\n+    }\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/lib.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 1,
+    "deletions": 0,
+    "changes": 1,
+    "patch": "@@ -1,4 +1,5 @@\n pub mod config;\n pub mod history;\n+pub mod http;\n pub mod probe;\n pub mod report;",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/main.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 32,
+    "deletions": 5,
+    "changes": 37,
+    "patch": "@@ -1,6 +1,15 @@\n-use std::{env, fs, process::ExitCode, thread, time::Duration};\n+use std::{\n+    env, fs,\n+    net::TcpListener,\n+    process::ExitCode,\n+    sync::{Arc, Mutex},\n+    thread,\n+    time::Duration,\n+};\n \n-use beacon::{config, history::History, probe, report};\n+use beacon::{config, history::History, http, probe, report};\n+\n+const HISTORY_ADDRESS: &str = \"127.0.0.1:9177\";\n \n fn main() -> ExitCode {\n     let path = env::args()\n@@ -21,12 +30,30 @@ fn main() -> ExitCode {\n         }\n     };\n \n-    let mut history = History::new(100);\n+    let history = Arc::new(Mutex::new(History::new(100)));\n+    let listener = match TcpListener::bind(HISTORY_ADDRESS) {\n+        Ok(listener) => listener,\n+        Err(error) => {\n+            eprintln!(\"beacon: cannot listen on {HISTORY_ADDRESS}: {error}\");\n+            return ExitCode::FAILURE;\n+        }\n+    };\n+    thread::spawn({\n+        let history = Arc::clone(&history);\n+        move || {\n+            if let Err(error) = http::serve(listener, history) {\n+                eprintln!(\"beacon: history server stopped: {error}\");\n+            }\n+        }\n+    });\n+\n     loop {\n         let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n         print!(\"{}\", report::render(&results));\n-        for result in results {\n-            history.record(result);\n+        if let Ok(mut history) = history.lock() {\n+            for result in results {\n+                history.record(result);\n+            }\n         }\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "137": {
+  "files": [
+   {
+    "path": "src/history.rs",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 70,
+    "deletions": 0,
+    "changes": 70,
+    "patch": "@@ -0,0 +1,70 @@\n+use std::collections::{HashMap, VecDeque};\n+\n+use crate::probe::ProbeResult;\n+\n+/// Keeps the most recent results for each target, dropping the oldest once a\n+/// target has `capacity` entries.\n+pub struct History {\n+    capacity: usize,\n+    results: HashMap<String, VecDeque<ProbeResult>>,\n+}\n+\n+impl History {\n+    pub fn new(capacity: usize) -> Self {\n+        Self {\n+            capacity,\n+            results: HashMap::new(),\n+        }\n+    }\n+\n+    pub fn record(&mut self, result: ProbeResult) {\n+        let entries = self.results.entry(result.name.clone()).or_default();\n+        if entries.len() == self.capacity {\n+            entries.pop_front();\n+        }\n+        entries.push_back(result);\n+    }\n+\n+    /// Results for `name`, oldest first.\n+    pub fn recent(&self, name: &str) -> impl Iterator<Item = &ProbeResult> {\n+        self.results.get(name).into_iter().flatten()\n+    }\n+}\n+\n+#[cfg(test)]\n+mod tests {\n+    use crate::probe::Status;\n+\n+    use super::*;\n+\n+    fn down(name: &str, reason: &str) -> ProbeResult {\n+        ProbeResult {\n+            name: name.to_string(),\n+            status: Status::Down {\n+                reason: reason.to_string(),\n+            },\n+        }\n+    }\n+\n+    #[test]\n+    fn drops_the_oldest_result_when_full() {\n+        let mut history = History::new(2);\n+        history.record(down(\"api\", \"first\"));\n+        history.record(down(\"api\", \"second\"));\n+        history.record(down(\"api\", \"third\"));\n+\n+        let reasons: Vec<_> = history\n+            .recent(\"api\")\n+            .map(|result| match &result.status {\n+                Status::Down { reason } => reason.as_str(),\n+                Status::Up { .. } => \"up\",\n+            })\n+            .collect();\n+        assert_eq!(reasons, [\"second\", \"third\"]);\n+    }\n+\n+    #[test]\n+    fn has_no_results_for_an_unknown_target() {\n+        assert_eq!(History::new(10).recent(\"api\").count(), 0);\n+    }\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/lib.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 1,
+    "deletions": 0,
+    "changes": 1,
+    "patch": "@@ -1,3 +1,4 @@\n pub mod config;\n+pub mod history;\n pub mod probe;\n pub mod report;",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/main.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 5,
+    "deletions": 1,
+    "changes": 6,
+    "patch": "@@ -1,6 +1,6 @@\n use std::{env, fs, process::ExitCode, thread, time::Duration};\n \n-use beacon::{config, probe, report};\n+use beacon::{config, history::History, probe, report};\n \n fn main() -> ExitCode {\n     let path = env::args()\n@@ -21,9 +21,13 @@ fn main() -> ExitCode {\n         }\n     };\n \n+    let mut history = History::new(100);\n     loop {\n         let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n         print!(\"{}\", report::render(&results));\n+        for result in results {\n+            history.record(result);\n+        }\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }\n }",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "136": {
+  "files": [
+   {
+    "path": "src/config.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 10,
+    "deletions": 0,
+    "changes": 10,
+    "patch": "@@ -49,6 +49,9 @@ pub fn parse(source: &str) -> Result<Config, ParseError> {\n                 config.interval_secs = seconds\n                     .parse()\n                     .map_err(|_| error(format!(\"`{seconds}` is not a number of seconds\")))?;\n+                if config.interval_secs == 0 {\n+                    return Err(error(\"interval must be at least 1 second\".to_string()));\n+                }\n             }\n             [\"target\", name, address] => config.targets.push(Target {\n                 name: name.to_string(),\n@@ -106,6 +109,13 @@ mod tests {\n         assert_eq!(error.message, \"unknown setting `retries`\");\n     }\n \n+    #[test]\n+    fn rejects_a_zero_interval() {\n+        let error = parse(\"interval 0\\ntarget api api.internal:443\\n\").unwrap_err();\n+        assert_eq!(error.line, 1);\n+        assert_eq!(error.message, \"interval must be at least 1 second\");\n+    }\n+\n     #[test]\n     fn requires_at_least_one_target() {\n         assert_eq!(",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "135": {
+  "files": [
+   {
+    "path": "web/sparkline.tsx",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 34,
+    "deletions": 0,
+    "changes": 34,
+    "patch": "@@ -0,0 +1,34 @@\n+type SparklineProps = {\n+  values: number[];\n+  width?: number;\n+  height?: number;\n+};\n+\n+/** A tiny inline chart of recent latencies, newest on the right. */\n+export function Sparkline({ values, width = 120, height = 28 }: SparklineProps) {\n+  if (values.length < 2) {\n+    return null;\n+  }\n+\n+  const max = Math.max(...values);\n+  const step = width / (values.length - 1);\n+  const points = values\n+    .map((value, index) => {\n+      const x = index * step;\n+      const y = height - (value / max) * height;\n+      return `${x.toFixed(1)},${y.toFixed(1)}`;\n+    })\n+    .join(\" \");\n+\n+  return (\n+    <svg\n+      className=\"sparkline\"\n+      width={width}\n+      height={height}\n+      viewBox={`0 0 ${width} ${height}`}\n+      aria-label={`Latency over the last ${values.length} probes`}\n+    >\n+      <polyline points={points} fill=\"none\" strokeWidth={1.5} />\n+    </svg>\n+  );\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "web/status.css",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 8,
+    "deletions": 0,
+    "changes": 8,
+    "patch": "@@ -29,3 +29,11 @@\n   color: #57606a;\n   font-variant-numeric: tabular-nums;\n }\n+\n+.sparkline polyline {\n+  stroke: #0969da;\n+}\n+\n+.is-down .sparkline polyline {\n+  stroke: #cf222e;\n+}",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "web/status.tsx",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 3,
+    "deletions": 0,
+    "changes": 3,
+    "patch": "@@ -1,10 +1,12 @@\n import \"./status.css\";\n+import { Sparkline } from \"./sparkline\";\n \n export type TargetStatus = {\n   name: string;\n   up: boolean;\n   latencyMs?: number;\n   reason?: string;\n+  recentLatenciesMs?: number[];\n };\n \n export function StatusPage({ targets }: { targets: TargetStatus[] }) {\n@@ -24,6 +26,7 @@ export function StatusPage({ targets }: { targets: TargetStatus[] }) {\n         {targets.map((target) => (\n           <li key={target.name} className={target.up ? \"is-up\" : \"is-down\"}>\n             <span className=\"status__name\">{target.name}</span>\n+            <Sparkline values={target.recentLatenciesMs ?? []} />\n             <span className=\"status__detail\">\n               {target.up ? `${target.latencyMs} ms` : target.reason}\n             </span>",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "134": {
+  "files": [
+   {
+    "path": "src/main.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 11,
+    "deletions": 3,
+    "changes": 14,
+    "patch": "@@ -3,8 +3,12 @@ use std::{env, fs, process::ExitCode, thread, time::Duration};\n use beacon::{config, probe, report};\n \n fn main() -> ExitCode {\n-    let path = env::args()\n-        .nth(1)\n+    let arguments: Vec<String> = env::args().skip(1).collect();\n+    let json = arguments.iter().any(|argument| argument == \"--json\");\n+    let path = arguments\n+        .iter()\n+        .find(|argument| !argument.starts_with(\"--\"))\n+        .cloned()\n         .unwrap_or_else(|| \"beacon.conf\".to_string());\n     let source = match fs::read_to_string(&path) {\n         Ok(source) => source,\n@@ -23,7 +27,11 @@ fn main() -> ExitCode {\n \n     loop {\n         let results: Vec<_> = config.targets.iter().map(probe::run).collect();\n-        print!(\"{}\", report::render(&results));\n+        if json {\n+            print!(\"{}\", report::render_json(&results));\n+        } else {\n+            print!(\"{}\", report::render(&results));\n+        }\n         thread::sleep(Duration::from_secs(config.interval_secs));\n     }\n }",
+    "viewed_state": "Unviewed"
+   },
+   {
+    "path": "src/report.rs",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 52,
+    "deletions": 10,
+    "changes": 62,
+    "patch": "@@ -10,29 +10,56 @@ pub fn render(results: &[ProbeResult]) -> String {\n     let mut output = String::new();\n     for result in results {\n         let line = match &result.status {\n-            Status::Up { latency } => {\n-                format!(\"{:width$}  up    {} ms\\n\", result.name, latency.as_millis())\n-            }\n+            Status::Up { latency } => format!(\n+                \"{:width$}  up    {:.1} ms\\n\",\n+                result.name,\n+                latency.as_secs_f64() * 1000.0\n+            ),\n             Status::Down { reason } => format!(\"{:width$}  down  {reason}\\n\", result.name),\n         };\n         output.push_str(&line);\n     }\n     output\n }\n \n+/// Renders one JSON object per line so the output can be piped into `jq` or a\n+/// log shipper.\n+pub fn render_json(results: &[ProbeResult]) -> String {\n+    let mut output = String::new();\n+    for result in results {\n+        let fields = match &result.status {\n+            Status::Up { latency } => format!(\n+                r#\"\"status\":\"up\",\"latency_ms\":{:.1}\"#,\n+                latency.as_secs_f64() * 1000.0\n+            ),\n+            Status::Down { reason } => {\n+                format!(r#\"\"status\":\"down\",\"reason\":\"{}\"\"#, escape(reason))\n+            }\n+        };\n+        output.push_str(&format!(\n+            \"{{\\\"name\\\":\\\"{}\\\",{fields}}}\\n\",\n+            escape(&result.name)\n+        ));\n+    }\n+    output\n+}\n+\n+fn escape(value: &str) -> String {\n+    value.replace('\\\\', \"\\\\\\\\\").replace('\"', \"\\\\\\\"\")\n+}\n+\n #[cfg(test)]\n mod tests {\n     use std::time::Duration;\n \n     use super::*;\n \n-    #[test]\n-    fn pads_names_into_a_column() {\n-        let results = [\n+    fn results() -> [ProbeResult; 2] {\n+        [\n             ProbeResult {\n                 name: \"api\".to_string(),\n                 status: Status::Up {\n-                    latency: Duration::from_millis(12),\n+                    latency: Duration::from_micros(12_400),\n                 },\n             },\n             ProbeResult {\n@@ -41,10 +68,25 @@ mod tests {\n                     reason: \"connection refused\".to_string(),\n                 },\n             },\n-        ];\n+        ]\n+    }\n+\n+    #[test]\n+    fn pads_names_into_a_column() {\n+        assert_eq!(\n+            render(&results()),\n+            \"api       up    12.4 ms\\npostgres  down  connection refused\\n\"\n+        );\n+    }\n+\n+    #[test]\n+    fn renders_one_json_object_per_line() {\n         assert_eq!(\n-            render(&results),\n-            \"api       up    12 ms\\npostgres  down  connection refused\\n\"\n+            render_json(&results()),\n+            concat!(\n+                \"{\\\"name\\\":\\\"api\\\",\\\"status\\\":\\\"up\\\",\\\"latency_ms\\\":12.4}\\n\",\n+                \"{\\\"name\\\":\\\"postgres\\\",\\\"status\\\":\\\"down\\\",\\\"reason\\\":\\\"connection refused\\\"}\\n\",\n+            )\n         );\n     }\n }",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "132": {
+  "files": [
+   {
+    "path": "examples/beacon.toml",
+    "previous_path": null,
+    "status": "Added",
+    "additions": 11,
+    "deletions": 0,
+    "changes": 11,
+    "patch": "@@ -0,0 +1,11 @@\n+# Sketch of a TOML config format. Not read by beacon yet.\n+interval = 30\n+\n+[[target]]\n+name = \"api\"\n+address = \"api.internal:443\"\n+\n+[[target]]\n+name = \"postgres\"\n+address = \"db.internal:5432\"\n+timeout_ms = 500",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ },
+ "131": {
+  "files": [
+   {
+    "path": "README.md",
+    "previous_path": null,
+    "status": "Modified",
+    "additions": 16,
+    "deletions": 0,
+    "changes": 16,
+    "patch": "@@ -4,6 +4,22 @@ A small uptime checker for TCP services. Beacon connects to each target on an\n interval and prints which ones are up, how long the connection took, and why a\n target is down.\n \n+## Quickstart\n+\n+Build beacon and point it at a config file:\n+\n+```\n+cargo build --release\n+./target/release/beacon beacon.conf\n+```\n+\n+Each round prints one line per target:\n+\n+```\n+api       UP    12 ms\n+postgres  DOWN  connection refused\n+```\n+\n ## Configuration\n \n Beacon reads `beacon.conf` from the working directory, or the path passed as",
+    "viewed_state": "Unviewed"
+   }
+  ]
+ }
+}

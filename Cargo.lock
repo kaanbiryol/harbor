@@ -3485,8 +3485,11 @@ dependencies = [
 name = "harbor-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
  "gpui-kit",
  "gpui-pre-reqwest-client",
+ "harbor-domain",
  "harbor-github",
  "harbor-storage",
  "harbor-ui",
@@ -3496,6 +3499,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "rust-embed",
  "rustls",
+ "serde",
  "serde_json",
  "tracing",
  "tracing-subscriber",

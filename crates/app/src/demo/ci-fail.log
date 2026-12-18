@@ -1,0 +1,483 @@
+build	Output	2026-12-18T12:56:39.8096193Z Current runner version: '2.338.2'
+build	Output	2026-12-18T12:56:39.8129627Z ##[group]Runner Image Provisioner
+build	Output	2026-12-18T12:56:39.8131074Z Hosted Compute Agent
+build	Output	2026-12-18T12:56:39.8131872Z Version: 20261207.648
+build	Output	2026-12-18T12:56:39.8132692Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+build	Output	2026-12-18T12:56:39.8133751Z Build Date: 2026-12-07T12:11:09Z
+build	Output	2026-12-18T12:56:39.8134689Z Worker ID: {c9a40741-054a-4d23-b1fc-d3aa5e8ea848}
+build	Output	2026-12-18T12:56:39.8135622Z Region: eastus2
+build	Output	2026-12-18T12:56:39.8136533Z Cloud: Azure
+build	Output	2026-12-18T12:56:39.8137300Z ##[endgroup]
+build	Output	2026-12-18T12:56:39.8139003Z ##[group]Operating System
+build	Output	2026-12-18T12:56:39.8139912Z Ubuntu
+build	Output	2026-12-18T12:56:39.8140773Z 26.04.1
+build	Output	2026-12-18T12:56:39.8141584Z LTS
+build	Output	2026-12-18T12:56:39.8142285Z ##[endgroup]
+build	Output	2026-12-18T12:56:39.8143138Z ##[group]Runner Image
+build	Output	2026-12-18T12:56:39.8143964Z Image: ubuntu-26.04
+build	Output	2026-12-18T12:56:39.8144765Z Version: 20261214.36.1
+build	Output	2026-12-18T12:56:39.8146516Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+build	Output	2026-12-18T12:56:39.8148641Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+build	Output	2026-12-18T12:56:39.8149974Z ##[endgroup]
+build	Output	2026-12-18T12:56:39.8151854Z ##[group]GITHUB_TOKEN Permissions
+build	Output	2026-12-18T12:56:39.8154486Z Contents: read
+build	Output	2026-12-18T12:56:39.8155259Z Metadata: read
+build	Output	2026-12-18T12:56:39.8156092Z Packages: read
+build	Output	2026-12-18T12:56:39.8156917Z ##[endgroup]
+build	Output	2026-12-18T12:56:39.8159473Z Secret source: Actions
+build	Output	2026-12-18T12:56:39.8160886Z Cache mode: write
+build	Output	2026-12-18T12:56:39.8162223Z Prepare workflow directory
+build	Output	2026-12-18T12:56:39.8646783Z Prepare all required actions
+build	Output	2026-12-18T12:56:39.8706516Z Getting action download info
+build	Output	2026-12-18T12:56:40.1083953Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+build	Output	2026-12-18T12:56:40.7724093Z Complete job name: build
+build	Output	2026-12-18T12:56:40.8874604Z ##[group]Run actions/checkout@v4
+build	Output	2026-12-18T12:56:40.8875568Z with:
+build	Output	2026-12-18T12:56:40.8876219Z   repository: beacon-dev/beacon
+build	Output	2026-12-18T12:56:40.8879726Z   token: ***
+build	Output	2026-12-18T12:56:40.8880340Z   ssh-strict: true
+build	Output	2026-12-18T12:56:40.8881106Z   ssh-user: git
+build	Output	2026-12-18T12:56:40.8881727Z   persist-credentials: true
+build	Output	2026-12-18T12:56:40.8882368Z   clean: true
+build	Output	2026-12-18T12:56:40.8882979Z   sparse-checkout-cone-mode: true
+build	Output	2026-12-18T12:56:40.8883639Z   fetch-depth: 1
+build	Output	2026-12-18T12:56:40.8884226Z   fetch-tags: false
+build	Output	2026-12-18T12:56:40.8884823Z   show-progress: true
+build	Output	2026-12-18T12:56:40.8885414Z   lfs: false
+build	Output	2026-12-18T12:56:40.8885996Z   submodules: false
+build	Output	2026-12-18T12:56:40.8886600Z   set-safe-directory: true
+build	Output	2026-12-18T12:56:40.8887241Z   allow-unsafe-pr-checkout: false
+build	Output	2026-12-18T12:56:40.8888132Z env:
+build	Output	2026-12-18T12:56:40.8888704Z   CARGO_TERM_COLOR: always
+build	Output	2026-12-18T12:56:40.8889329Z ##[endgroup]
+build	Output	2026-12-18T12:56:40.9962749Z Syncing repository: beacon-dev/beacon
+build	Output	2026-12-18T12:56:41.0003299Z ##[group]Getting Git version info
+build	Output	2026-12-18T12:56:41.0022131Z Working directory is '/home/runner/work/beacon/beacon'
+build	Output	2026-12-18T12:56:41.0053426Z [command]/usr/bin/git version
+build	Output	2026-12-18T12:56:41.0055328Z git version 2.56.1
+build	Output	2026-12-18T12:56:41.0058846Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.0069029Z Temporarily overriding HOME='/home/runner/work/_temp/70dd61eb-1aed-4a85-8c66-2b396f702b18' before making global git config changes
+build	Output	2026-12-18T12:56:41.0071341Z Adding repository directory to the temporary git global config as a safe directory
+build	Output	2026-12-18T12:56:41.0088120Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+build	Output	2026-12-18T12:56:41.1136087Z Deleting the contents of '/home/runner/work/beacon/beacon'
+build	Output	2026-12-18T12:56:41.1138916Z ##[group]Initializing the repository
+build	Output	2026-12-18T12:56:41.1141683Z [command]/usr/bin/git init /home/runner/work/beacon/beacon
+build	Output	2026-12-18T12:56:41.2164846Z hint: Using 'master' as the name for the initial branch. This default branch name
+build	Output	2026-12-18T12:56:41.2191960Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+build	Output	2026-12-18T12:56:41.2194141Z hint: to use in all of your new repositories, which will suppress this warning,
+build	Output	2026-12-18T12:56:41.2197013Z hint: call:
+build	Output	2026-12-18T12:56:41.2211789Z hint:
+build	Output	2026-12-18T12:56:41.2213127Z hint: 	git config --global init.defaultBranch <name>
+build	Output	2026-12-18T12:56:41.2214900Z hint:
+build	Output	2026-12-18T12:56:41.2216337Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+build	Output	2026-12-18T12:56:41.2222401Z hint: 'development'. The just-created branch can be renamed via this command:
+build	Output	2026-12-18T12:56:41.2224088Z hint:
+build	Output	2026-12-18T12:56:41.2225855Z hint: 	git branch -m <name>
+build	Output	2026-12-18T12:56:41.2229797Z hint:
+build	Output	2026-12-18T12:56:41.2255741Z hint: Disable this message with "git config set advice.defaultBranchName false"
+build	Output	2026-12-18T12:56:41.2257704Z Initialized empty Git repository in /home/runner/work/beacon/beacon/.git/
+build	Output	2026-12-18T12:56:41.2261730Z [command]/usr/bin/git remote add origin https://github.com/beacon-dev/beacon
+build	Output	2026-12-18T12:56:41.2264612Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.2266120Z ##[group]Disabling automatic garbage collection
+build	Output	2026-12-18T12:56:41.2267334Z [command]/usr/bin/git config --local gc.auto 0
+build	Output	2026-12-18T12:56:41.2309042Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.2310915Z ##[group]Setting up auth
+build	Output	2026-12-18T12:56:41.2344747Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+build	Output	2026-12-18T12:56:41.2411886Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+build	Output	2026-12-18T12:56:41.2944665Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+build	Output	2026-12-18T12:56:41.3013442Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+build	Output	2026-12-18T12:56:41.3540974Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+build	Output	2026-12-18T12:56:41.3607313Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+build	Output	2026-12-18T12:56:41.3941256Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+build	Output	2026-12-18T12:56:41.3944137Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.3945451Z ##[group]Fetching the repository
+build	Output	2026-12-18T12:56:41.3947547Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +593f66129586219cdbc13125bf5660d268118722:refs/remotes/pull/95/merge
+build	Output	2026-12-18T12:56:41.7471374Z From https://github.com/beacon-dev/beacon
+build	Output	2026-12-18T12:56:41.7472604Z  * [new ref]         593f66129586219cdbc13125bf5660d268118722 -> pull/95/merge
+build	Output	2026-12-18T12:56:41.7474937Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.7475977Z ##[group]Determining the checkout info
+build	Output	2026-12-18T12:56:41.7477085Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.7477745Z [command]/usr/bin/git sparse-checkout disable
+build	Output	2026-12-18T12:56:41.7493222Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+build	Output	2026-12-18T12:56:41.7528991Z ##[group]Checking out the ref
+build	Output	2026-12-18T12:56:41.7532861Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/95/merge
+build	Output	2026-12-18T12:56:41.7620165Z Note: switching to 'refs/remotes/pull/95/merge'.
+build	Output	2026-12-18T12:56:41.7621743Z 
+build	Output	2026-12-18T12:56:41.7622700Z You are in 'detached HEAD' state. You can look around, make experimental
+build	Output	2026-12-18T12:56:41.7624057Z changes and commit them, and you can discard any commits you make in this
+build	Output	2026-12-18T12:56:41.7625556Z state without impacting any branches by switching back to a branch.
+build	Output	2026-12-18T12:56:41.7626441Z 
+build	Output	2026-12-18T12:56:41.7627325Z If you want to create a new branch to retain commits you create, you may
+build	Output	2026-12-18T12:56:41.7629773Z do so (now or later) by using -c with the switch command. Example:
+build	Output	2026-12-18T12:56:41.7630353Z 
+build	Output	2026-12-18T12:56:41.7631039Z   git switch -c <new-branch-name>
+build	Output	2026-12-18T12:56:41.7631440Z 
+build	Output	2026-12-18T12:56:41.7631653Z Or undo this operation with:
+build	Output	2026-12-18T12:56:41.7632035Z 
+build	Output	2026-12-18T12:56:41.7632223Z   git switch -
+build	Output	2026-12-18T12:56:41.7632503Z 
+build	Output	2026-12-18T12:56:41.7633045Z Turn off this advice by setting config variable advice.detachedHead to false
+build	Output	2026-12-18T12:56:41.7633909Z 
+build	Output	2026-12-18T12:56:41.7634890Z HEAD is now at 593f661 Merge ca70c23ff612605a26159058dcf4bedf2102dfb3 into ab5ffc6256c9c89f5932528f5000468030bf4497
+build	Output	2026-12-18T12:56:41.7659828Z ##[endgroup]
+build	Output	2026-12-18T12:56:41.7706161Z [command]/usr/bin/git log -1 --format=%H
+build	Output	2026-12-18T12:56:41.7846390Z 593f66129586219cdbc13125bf5660d268118722
+build	Output	2026-12-18T12:56:41.8008970Z ##[group]Run cargo build --locked
+build	Output	2026-12-18T12:56:41.8009781Z [36;1mcargo build --locked[0m
+build	Output	2026-12-18T12:56:41.8048980Z shell: /usr/bin/bash -e {0}
+build	Output	2026-12-18T12:56:41.8049610Z env:
+build	Output	2026-12-18T12:56:41.8050080Z   CARGO_TERM_COLOR: always
+build	Output	2026-12-18T12:56:41.8050792Z ##[endgroup]
+build	Output	2026-12-18T12:56:46.6299280Z [1m[92m   Compiling[0m beacon v0.3.0 (/home/runner/work/beacon/beacon/beacon)
+build	Output	2026-12-18T12:57:00.1304570Z [1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 17.44s
+build	Output	2026-12-18T12:57:00.1627643Z Post job cleanup.
+build	Output	2026-12-18T12:57:00.2415779Z [command]/usr/bin/git version
+build	Output	2026-12-18T12:57:00.2471485Z git version 2.56.1
+build	Output	2026-12-18T12:57:00.2588051Z Temporarily overriding HOME='/home/runner/work/_temp/4ffe2778-6632-4196-bc26-e0b8ec6a7343' before making global git config changes
+build	Output	2026-12-18T12:57:00.2589254Z Adding repository directory to the temporary git global config as a safe directory
+build	Output	2026-12-18T12:57:00.2590319Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+build	Output	2026-12-18T12:57:00.2593741Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+build	Output	2026-12-18T12:57:00.2623547Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+build	Output	2026-12-18T12:57:00.3040290Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+build	Output	2026-12-18T12:57:00.3074731Z http.https://github.com/.extraheader
+build	Output	2026-12-18T12:57:00.3086739Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+build	Output	2026-12-18T12:57:00.3149181Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+build	Output	2026-12-18T12:57:00.3613706Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+build	Output	2026-12-18T12:57:00.3670771Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+build	Output	2026-12-18T12:57:00.4409151Z Cleaning up orphan processes
+build	Output	2026-12-18T12:57:00.4723975Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+test	Output	2026-12-18T12:56:39.0060671Z Current runner version: '2.338.2'
+test	Output	2026-12-18T12:56:39.0091332Z ##[group]Runner Image Provisioner
+test	Output	2026-12-18T12:56:39.0092387Z Hosted Compute Agent
+test	Output	2026-12-18T12:56:39.0093036Z Version: 20261207.648
+test	Output	2026-12-18T12:56:39.0093791Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+test	Output	2026-12-18T12:56:39.0094581Z Build Date: 2026-12-07T12:11:09Z
+test	Output	2026-12-18T12:56:39.0095307Z Worker ID: {b7c7f70d-4e84-431e-8a0f-50ceb24abefb}
+test	Output	2026-12-18T12:56:39.0096109Z Region: centralus
+test	Output	2026-12-18T12:56:39.0096704Z Cloud: Azure
+test	Output	2026-12-18T12:56:39.0097324Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.0099001Z ##[group]Operating System
+test	Output	2026-12-18T12:56:39.0099989Z Ubuntu
+test	Output	2026-12-18T12:56:39.0100587Z 26.04.1
+test	Output	2026-12-18T12:56:39.0101188Z LTS
+test	Output	2026-12-18T12:56:39.0101781Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.0102386Z ##[group]Runner Image
+test	Output	2026-12-18T12:56:39.0103028Z Image: ubuntu-26.04
+test	Output	2026-12-18T12:56:39.0103670Z Version: 20261214.36.1
+test	Output	2026-12-18T12:56:39.0105104Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+test	Output	2026-12-18T12:56:39.0106754Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+test	Output	2026-12-18T12:56:39.0107778Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.0109449Z ##[group]GITHUB_TOKEN Permissions
+test	Output	2026-12-18T12:56:39.0111913Z Contents: read
+test	Output	2026-12-18T12:56:39.0112635Z Metadata: read
+test	Output	2026-12-18T12:56:39.0113235Z Packages: read
+test	Output	2026-12-18T12:56:39.0113807Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.0116188Z Secret source: Actions
+test	Output	2026-12-18T12:56:39.0117229Z Cache mode: write
+test	Output	2026-12-18T12:56:39.0118051Z Prepare workflow directory
+test	Output	2026-12-18T12:56:39.0616931Z Prepare all required actions
+test	Output	2026-12-18T12:56:39.0674659Z Getting action download info
+test	Output	2026-12-18T12:56:39.4561803Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+test	Output	2026-12-18T12:56:39.7369277Z Complete job name: test
+test	Output	2026-12-18T12:56:39.8568360Z ##[group]Run actions/checkout@v4
+test	Output	2026-12-18T12:56:39.8570424Z with:
+test	Output	2026-12-18T12:56:39.8571273Z   repository: beacon-dev/beacon
+test	Output	2026-12-18T12:56:39.8574862Z   token: ***
+test	Output	2026-12-18T12:56:39.8575356Z   ssh-strict: true
+test	Output	2026-12-18T12:56:39.8575855Z   ssh-user: git
+test	Output	2026-12-18T12:56:39.8576329Z   persist-credentials: true
+test	Output	2026-12-18T12:56:39.8576847Z   clean: true
+test	Output	2026-12-18T12:56:39.8577321Z   sparse-checkout-cone-mode: true
+test	Output	2026-12-18T12:56:39.8577845Z   fetch-depth: 1
+test	Output	2026-12-18T12:56:39.8578382Z   fetch-tags: false
+test	Output	2026-12-18T12:56:39.8578858Z   show-progress: true
+test	Output	2026-12-18T12:56:39.8579577Z   lfs: false
+test	Output	2026-12-18T12:56:39.8580090Z   submodules: false
+test	Output	2026-12-18T12:56:39.8580569Z   set-safe-directory: true
+test	Output	2026-12-18T12:56:39.8581136Z   allow-unsafe-pr-checkout: false
+test	Output	2026-12-18T12:56:39.8582055Z env:
+test	Output	2026-12-18T12:56:39.8582508Z   CARGO_TERM_COLOR: always
+test	Output	2026-12-18T12:56:39.8583009Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.9675087Z Syncing repository: beacon-dev/beacon
+test	Output	2026-12-18T12:56:39.9677455Z ##[group]Getting Git version info
+test	Output	2026-12-18T12:56:39.9678706Z Working directory is '/home/runner/work/beacon/beacon'
+test	Output	2026-12-18T12:56:39.9905497Z [command]/usr/bin/git version
+test	Output	2026-12-18T12:56:39.9906507Z git version 2.56.1
+test	Output	2026-12-18T12:56:39.9908990Z ##[endgroup]
+test	Output	2026-12-18T12:56:39.9915249Z Temporarily overriding HOME='/home/runner/work/_temp/d67faa35-a184-46eb-81a8-e637af69d7da' before making global git config changes
+test	Output	2026-12-18T12:56:39.9917088Z Adding repository directory to the temporary git global config as a safe directory
+test	Output	2026-12-18T12:56:39.9918745Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+test	Output	2026-12-18T12:56:39.9963410Z Deleting the contents of '/home/runner/work/beacon/beacon'
+test	Output	2026-12-18T12:56:39.9965380Z ##[group]Initializing the repository
+test	Output	2026-12-18T12:56:39.9982770Z [command]/usr/bin/git init /home/runner/work/beacon/beacon
+test	Output	2026-12-18T12:56:40.0616933Z hint: Using 'master' as the name for the initial branch. This default branch name
+test	Output	2026-12-18T12:56:40.1494313Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+test	Output	2026-12-18T12:56:40.1501364Z hint: to use in all of your new repositories, which will suppress this warning,
+test	Output	2026-12-18T12:56:40.1504604Z hint: call:
+test	Output	2026-12-18T12:56:40.1505281Z hint:
+test	Output	2026-12-18T12:56:40.1506044Z hint: 	git config --global init.defaultBranch <name>
+test	Output	2026-12-18T12:56:40.1506831Z hint:
+test	Output	2026-12-18T12:56:40.1507708Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+test	Output	2026-12-18T12:56:40.1508984Z hint: 'development'. The just-created branch can be renamed via this command:
+test	Output	2026-12-18T12:56:40.1510276Z hint:
+test	Output	2026-12-18T12:56:40.1510855Z hint: 	git branch -m <name>
+test	Output	2026-12-18T12:56:40.1511495Z hint:
+test	Output	2026-12-18T12:56:40.1512372Z hint: Disable this message with "git config set advice.defaultBranchName false"
+test	Output	2026-12-18T12:56:40.1513905Z Initialized empty Git repository in /home/runner/work/beacon/beacon/.git/
+test	Output	2026-12-18T12:56:40.1516663Z [command]/usr/bin/git remote add origin https://github.com/beacon-dev/beacon
+test	Output	2026-12-18T12:56:40.1518894Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.1520360Z ##[group]Disabling automatic garbage collection
+test	Output	2026-12-18T12:56:40.1521367Z [command]/usr/bin/git config --local gc.auto 0
+test	Output	2026-12-18T12:56:40.1523510Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.1524484Z ##[group]Setting up auth
+test	Output	2026-12-18T12:56:40.1525699Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+test	Output	2026-12-18T12:56:40.1527870Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+test	Output	2026-12-18T12:56:40.1530873Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+test	Output	2026-12-18T12:56:40.1534252Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+test	Output	2026-12-18T12:56:40.1537430Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+test	Output	2026-12-18T12:56:40.1539975Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+test	Output	2026-12-18T12:56:40.1641414Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+test	Output	2026-12-18T12:56:40.2217075Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.2219651Z ##[group]Fetching the repository
+test	Output	2026-12-18T12:56:40.2226506Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +593f66129586219cdbc13125bf5660d268118722:refs/remotes/pull/95/merge
+test	Output	2026-12-18T12:56:40.6786302Z From https://github.com/beacon-dev/beacon
+test	Output	2026-12-18T12:56:40.6788367Z  * [new ref]         593f66129586219cdbc13125bf5660d268118722 -> pull/95/merge
+test	Output	2026-12-18T12:56:40.6797223Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.6798966Z ##[group]Determining the checkout info
+test	Output	2026-12-18T12:56:40.6801073Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.6802290Z [command]/usr/bin/git sparse-checkout disable
+test	Output	2026-12-18T12:56:40.6813970Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+test	Output	2026-12-18T12:56:40.6839301Z ##[group]Checking out the ref
+test	Output	2026-12-18T12:56:40.6841330Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/95/merge
+test	Output	2026-12-18T12:56:40.6899315Z Note: switching to 'refs/remotes/pull/95/merge'.
+test	Output	2026-12-18T12:56:40.6900527Z 
+test	Output	2026-12-18T12:56:40.6904685Z You are in 'detached HEAD' state. You can look around, make experimental
+test	Output	2026-12-18T12:56:40.6907208Z changes and commit them, and you can discard any commits you make in this
+test	Output	2026-12-18T12:56:40.6909978Z state without impacting any branches by switching back to a branch.
+test	Output	2026-12-18T12:56:40.6911378Z 
+test	Output	2026-12-18T12:56:40.6912555Z If you want to create a new branch to retain commits you create, you may
+test	Output	2026-12-18T12:56:40.6914798Z do so (now or later) by using -c with the switch command. Example:
+test	Output	2026-12-18T12:56:40.6918137Z 
+test	Output	2026-12-18T12:56:40.6919514Z   git switch -c <new-branch-name>
+test	Output	2026-12-18T12:56:40.6920815Z 
+test	Output	2026-12-18T12:56:40.6921575Z Or undo this operation with:
+test	Output	2026-12-18T12:56:40.6922755Z 
+test	Output	2026-12-18T12:56:40.6923488Z   git switch -
+test	Output	2026-12-18T12:56:40.6924687Z 
+test	Output	2026-12-18T12:56:40.6925966Z Turn off this advice by setting config variable advice.detachedHead to false
+test	Output	2026-12-18T12:56:40.6927684Z 
+test	Output	2026-12-18T12:56:40.6929681Z HEAD is now at 593f661 Merge ca70c23ff612605a26159058dcf4bedf2102dfb3 into ab5ffc6256c9c89f5932528f5000468030bf4497
+test	Output	2026-12-18T12:56:40.6937892Z ##[endgroup]
+test	Output	2026-12-18T12:56:40.6947206Z [command]/usr/bin/git log -1 --format=%H
+test	Output	2026-12-18T12:56:40.6965689Z 593f66129586219cdbc13125bf5660d268118722
+test	Output	2026-12-18T12:56:40.7197960Z ##[group]Run cargo test --locked
+test	Output	2026-12-18T12:56:40.7199414Z [36;1mcargo test --locked[0m
+test	Output	2026-12-18T12:56:40.7229788Z shell: /usr/bin/bash -e {0}
+test	Output	2026-12-18T12:56:40.7230964Z env:
+test	Output	2026-12-18T12:56:40.7231905Z   CARGO_TERM_COLOR: always
+test	Output	2026-12-18T12:56:40.7233072Z ##[endgroup]
+test	Output	2026-12-18T12:56:45.6859274Z [1m[92m   Compiling[0m beacon v0.3.0 (/home/runner/work/beacon/beacon/beacon)
+test	Output	2026-12-18T12:56:55.5124244Z [1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 13.57s
+test	Output	2026-12-18T12:56:55.5455228Z [1m[92m     Running[0m unittests src/lib.rs (target/debug/build/beacon/a8c84bcd840afafd/out/beacon-a8c84bcd840afafd)
+test	Output	2026-12-18T12:56:55.5479184Z 
+test	Output	2026-12-18T12:56:55.5480580Z running 11 tests
+test	Output	2026-12-18T12:56:55.5490314Z test alerts::tests::message_for_a_down_target ... FAILED
+test	Output	2026-12-18T12:56:55.5491985Z [1m[91merror[0m: test failed, to rerun pass `--lib`
+test	Output	2026-12-18T12:56:55.5498131Z test alerts::tests::message_for_a_recovered_target ... ok
+test	Output	2026-12-18T12:56:55.5498868Z test alerts::tests::reports_only_targets_that_changed ... ok
+test	Output	2026-12-18T12:56:55.5499670Z test alerts::tests::skips_targets_without_a_previous_round ... ok
+test	Output	2026-12-18T12:56:55.5500196Z test config::tests::ignores_comments_and_blank_lines ... ok
+test	Output	2026-12-18T12:56:55.5500646Z test config::tests::parses_targets_with_default_timeout ... ok
+test	Output	2026-12-18T12:56:55.5501014Z test config::tests::reports_the_line_of_an_unknown_setting ... ok
+test	Output	2026-12-18T12:56:55.5501390Z test config::tests::requires_at_least_one_target ... ok
+test	Output	2026-12-18T12:56:55.5501742Z test probe::tests::reports_a_closed_port_as_down ... ok
+test	Output	2026-12-18T12:56:55.5502134Z test probe::tests::reports_a_listening_port_as_up ... ok
+test	Output	2026-12-18T12:56:55.5502495Z test report::tests::pads_names_into_a_column ... ok
+test	Output	2026-12-18T12:56:55.5502723Z 
+test	Output	2026-12-18T12:56:55.5502827Z failures:
+test	Output	2026-12-18T12:56:55.5502966Z 
+test	Output	2026-12-18T12:56:55.5503152Z ---- alerts::tests::message_for_a_down_target stdout ----
+test	Output	2026-12-18T12:56:55.5503360Z 
+test	Output	2026-12-18T12:56:55.5503582Z thread 'alerts::tests::message_for_a_down_target' (2037) panicked at src/alerts.rs:78:9:
+test	Output	2026-12-18T12:56:55.5503979Z assertion `left == right` failed
+test	Output	2026-12-18T12:56:55.5504351Z   left: ":red_circle: *postgres* went down: connection refused"
+test	Output	2026-12-18T12:56:55.5504726Z  right: ":red_circle: *postgres* is down: connection refused"
+test	Output	2026-12-18T12:56:55.5505130Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test	Output	2026-12-18T12:56:55.5505391Z 
+test	Output	2026-12-18T12:56:55.5505397Z 
+test	Output	2026-12-18T12:56:55.5505577Z failures:
+test	Output	2026-12-18T12:56:55.5505857Z     alerts::tests::message_for_a_down_target
+test	Output	2026-12-18T12:56:55.5506030Z 
+test	Output	2026-12-18T12:56:55.5506262Z test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test	Output	2026-12-18T12:56:55.5506576Z 
+test	Output	2026-12-18T12:56:55.5676323Z ##[error]Process completed with exit code 101.
+test	Output	2026-12-18T12:56:55.5793695Z Post job cleanup.
+test	Output	2026-12-18T12:56:55.6560580Z [command]/usr/bin/git version
+test	Output	2026-12-18T12:56:55.6620314Z git version 2.56.1
+test	Output	2026-12-18T12:56:55.6672876Z Temporarily overriding HOME='/home/runner/work/_temp/5c7d396f-21d0-4c4f-84ba-01c87c5f694c' before making global git config changes
+test	Output	2026-12-18T12:56:55.6674029Z Adding repository directory to the temporary git global config as a safe directory
+test	Output	2026-12-18T12:56:55.6675143Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+test	Output	2026-12-18T12:56:55.6722208Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+test	Output	2026-12-18T12:56:55.6778831Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+test	Output	2026-12-18T12:56:55.7138930Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+test	Output	2026-12-18T12:56:55.7184900Z http.https://github.com/.extraheader
+test	Output	2026-12-18T12:56:55.7192415Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+test	Output	2026-12-18T12:56:55.7271853Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+test	Output	2026-12-18T12:56:55.7549915Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+test	Output	2026-12-18T12:56:55.7620243Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+test	Output	2026-12-18T12:56:55.8073326Z Cleaning up orphan processes
+test	Output	2026-12-18T12:56:55.8330506Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+lint	Output	2026-12-18T12:56:39.2220367Z Current runner version: '2.338.2'
+lint	Output	2026-12-18T12:56:39.2251991Z ##[group]Runner Image Provisioner
+lint	Output	2026-12-18T12:56:39.2253032Z Hosted Compute Agent
+lint	Output	2026-12-18T12:56:39.2253944Z Version: 20261207.648
+lint	Output	2026-12-18T12:56:39.2254859Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+lint	Output	2026-12-18T12:56:39.2255860Z Build Date: 2026-12-07T12:11:09Z
+lint	Output	2026-12-18T12:56:39.2256946Z Worker ID: {4ffe239d-e09e-4271-be25-56f08e3d9d10}
+lint	Output	2026-12-18T12:56:39.2257912Z Region: eastus2
+lint	Output	2026-12-18T12:56:39.2258710Z Cloud: Azure
+lint	Output	2026-12-18T12:56:39.2259472Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.2261278Z ##[group]Operating System
+lint	Output	2026-12-18T12:56:39.2262146Z Ubuntu
+lint	Output	2026-12-18T12:56:39.2262801Z 26.04.1
+lint	Output	2026-12-18T12:56:39.2263452Z LTS
+lint	Output	2026-12-18T12:56:39.2264135Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.2264877Z ##[group]Runner Image
+lint	Output	2026-12-18T12:56:39.2265808Z Image: ubuntu-26.04
+lint	Output	2026-12-18T12:56:39.2266570Z Version: 20261214.36.1
+lint	Output	2026-12-18T12:56:39.2268309Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+lint	Output	2026-12-18T12:56:39.2270596Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+lint	Output	2026-12-18T12:56:39.2271953Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.2273549Z ##[group]GITHUB_TOKEN Permissions
+lint	Output	2026-12-18T12:56:39.2276159Z Contents: read
+lint	Output	2026-12-18T12:56:39.2277034Z Metadata: read
+lint	Output	2026-12-18T12:56:39.2277846Z Packages: read
+lint	Output	2026-12-18T12:56:39.2278668Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.2281370Z Secret source: Actions
+lint	Output	2026-12-18T12:56:39.2282714Z Cache mode: write
+lint	Output	2026-12-18T12:56:39.2283637Z Prepare workflow directory
+lint	Output	2026-12-18T12:56:39.2782892Z Prepare all required actions
+lint	Output	2026-12-18T12:56:39.2842160Z Getting action download info
+lint	Output	2026-12-18T12:56:39.5456920Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+lint	Output	2026-12-18T12:56:39.7243337Z Complete job name: lint
+lint	Output	2026-12-18T12:56:39.7945947Z ##[group]Run actions/checkout@v4
+lint	Output	2026-12-18T12:56:39.7946646Z with:
+lint	Output	2026-12-18T12:56:39.7947052Z   repository: beacon-dev/beacon
+lint	Output	2026-12-18T12:56:39.7950598Z   token: ***
+lint	Output	2026-12-18T12:56:39.7950988Z   ssh-strict: true
+lint	Output	2026-12-18T12:56:39.7951366Z   ssh-user: git
+lint	Output	2026-12-18T12:56:39.7951751Z   persist-credentials: true
+lint	Output	2026-12-18T12:56:39.7952161Z   clean: true
+lint	Output	2026-12-18T12:56:39.7952542Z   sparse-checkout-cone-mode: true
+lint	Output	2026-12-18T12:56:39.7952978Z   fetch-depth: 1
+lint	Output	2026-12-18T12:56:39.7953350Z   fetch-tags: false
+lint	Output	2026-12-18T12:56:39.7953735Z   show-progress: true
+lint	Output	2026-12-18T12:56:39.7954116Z   lfs: false
+lint	Output	2026-12-18T12:56:39.7954473Z   submodules: false
+lint	Output	2026-12-18T12:56:39.7954853Z   set-safe-directory: true
+lint	Output	2026-12-18T12:56:39.7955287Z   allow-unsafe-pr-checkout: false
+lint	Output	2026-12-18T12:56:39.7955862Z env:
+lint	Output	2026-12-18T12:56:39.7956213Z   CARGO_TERM_COLOR: always
+lint	Output	2026-12-18T12:56:39.7956610Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.9104933Z Syncing repository: beacon-dev/beacon
+lint	Output	2026-12-18T12:56:39.9110763Z ##[group]Getting Git version info
+lint	Output	2026-12-18T12:56:39.9120880Z Working directory is '/home/runner/work/beacon/beacon'
+lint	Output	2026-12-18T12:56:39.9123454Z [command]/usr/bin/git version
+lint	Output	2026-12-18T12:56:39.9124358Z git version 2.56.1
+lint	Output	2026-12-18T12:56:39.9130649Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.9135783Z Temporarily overriding HOME='/home/runner/work/_temp/83621f15-968a-4316-a374-abf97343a7ba' before making global git config changes
+lint	Output	2026-12-18T12:56:39.9137630Z Adding repository directory to the temporary git global config as a safe directory
+lint	Output	2026-12-18T12:56:39.9139322Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+lint	Output	2026-12-18T12:56:39.9142024Z Deleting the contents of '/home/runner/work/beacon/beacon'
+lint	Output	2026-12-18T12:56:39.9143552Z ##[group]Initializing the repository
+lint	Output	2026-12-18T12:56:39.9144601Z [command]/usr/bin/git init /home/runner/work/beacon/beacon
+lint	Output	2026-12-18T12:56:39.9288059Z hint: Using 'master' as the name for the initial branch. This default branch name
+lint	Output	2026-12-18T12:56:39.9297147Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+lint	Output	2026-12-18T12:56:39.9298634Z hint: to use in all of your new repositories, which will suppress this warning,
+lint	Output	2026-12-18T12:56:39.9299573Z hint: call:
+lint	Output	2026-12-18T12:56:39.9300284Z hint:
+lint	Output	2026-12-18T12:56:39.9300942Z hint: 	git config --global init.defaultBranch <name>
+lint	Output	2026-12-18T12:56:39.9301991Z hint:
+lint	Output	2026-12-18T12:56:39.9302730Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+lint	Output	2026-12-18T12:56:39.9303894Z hint: 'development'. The just-created branch can be renamed via this command:
+lint	Output	2026-12-18T12:56:39.9318055Z hint:
+lint	Output	2026-12-18T12:56:39.9318620Z hint: 	git branch -m <name>
+lint	Output	2026-12-18T12:56:39.9319229Z hint:
+lint	Output	2026-12-18T12:56:39.9320235Z hint: Disable this message with "git config set advice.defaultBranchName false"
+lint	Output	2026-12-18T12:56:39.9331609Z Initialized empty Git repository in /home/runner/work/beacon/beacon/.git/
+lint	Output	2026-12-18T12:56:39.9335705Z [command]/usr/bin/git remote add origin https://github.com/beacon-dev/beacon
+lint	Output	2026-12-18T12:56:39.9442475Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.9445170Z ##[group]Disabling automatic garbage collection
+lint	Output	2026-12-18T12:56:39.9446053Z [command]/usr/bin/git config --local gc.auto 0
+lint	Output	2026-12-18T12:56:39.9474013Z ##[endgroup]
+lint	Output	2026-12-18T12:56:39.9475239Z ##[group]Setting up auth
+lint	Output	2026-12-18T12:56:39.9476620Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+lint	Output	2026-12-18T12:56:39.9625303Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+lint	Output	2026-12-18T12:56:40.0024766Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+lint	Output	2026-12-18T12:56:40.0051285Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+lint	Output	2026-12-18T12:56:40.0300033Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+lint	Output	2026-12-18T12:56:40.0323286Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+lint	Output	2026-12-18T12:56:40.0567196Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+lint	Output	2026-12-18T12:56:40.0754511Z ##[endgroup]
+lint	Output	2026-12-18T12:56:40.0756022Z ##[group]Fetching the repository
+lint	Output	2026-12-18T12:56:40.0763849Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +593f66129586219cdbc13125bf5660d268118722:refs/remotes/pull/95/merge
+lint	Output	2026-12-18T12:56:40.3409596Z From https://github.com/beacon-dev/beacon
+lint	Output	2026-12-18T12:56:40.3411614Z  * [new ref]         593f66129586219cdbc13125bf5660d268118722 -> pull/95/merge
+lint	Output	2026-12-18T12:56:40.3416555Z ##[endgroup]
+lint	Output	2026-12-18T12:56:40.3417997Z ##[group]Determining the checkout info
+lint	Output	2026-12-18T12:56:40.3420259Z ##[endgroup]
+lint	Output	2026-12-18T12:56:40.3423436Z [command]/usr/bin/git sparse-checkout disable
+lint	Output	2026-12-18T12:56:40.3479251Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+lint	Output	2026-12-18T12:56:40.3509396Z ##[group]Checking out the ref
+lint	Output	2026-12-18T12:56:40.3513015Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/95/merge
+lint	Output	2026-12-18T12:56:40.3597377Z Note: switching to 'refs/remotes/pull/95/merge'.
+lint	Output	2026-12-18T12:56:40.3598371Z 
+lint	Output	2026-12-18T12:56:40.3599816Z You are in 'detached HEAD' state. You can look around, make experimental
+lint	Output	2026-12-18T12:56:40.3601070Z changes and commit them, and you can discard any commits you make in this
+lint	Output	2026-12-18T12:56:40.3602222Z state without impacting any branches by switching back to a branch.
+lint	Output	2026-12-18T12:56:40.3603059Z 
+lint	Output	2026-12-18T12:56:40.3603887Z If you want to create a new branch to retain commits you create, you may
+lint	Output	2026-12-18T12:56:40.3611190Z do so (now or later) by using -c with the switch command. Example:
+lint	Output	2026-12-18T12:56:40.3613585Z 
+lint	Output	2026-12-18T12:56:40.3614582Z   git switch -c <new-branch-name>
+lint	Output	2026-12-18T12:56:40.3615790Z 
+lint	Output	2026-12-18T12:56:40.3616585Z Or undo this operation with:
+lint	Output	2026-12-18T12:56:40.3617584Z 
+lint	Output	2026-12-18T12:56:40.3619681Z   git switch -
+lint	Output	2026-12-18T12:56:40.3620288Z 
+lint	Output	2026-12-18T12:56:40.3620844Z Turn off this advice by setting config variable advice.detachedHead to false
+lint	Output	2026-12-18T12:56:40.3621598Z 
+lint	Output	2026-12-18T12:56:40.3622452Z HEAD is now at 593f661 Merge ca70c23ff612605a26159058dcf4bedf2102dfb3 into ab5ffc6256c9c89f5932528f5000468030bf4497
+lint	Output	2026-12-18T12:56:40.3625021Z ##[endgroup]
+lint	Output	2026-12-18T12:56:40.3655687Z [command]/usr/bin/git log -1 --format=%H
+lint	Output	2026-12-18T12:56:40.3679342Z 593f66129586219cdbc13125bf5660d268118722
+lint	Output	2026-12-18T12:56:40.3878562Z ##[group]Run cargo fmt --check
+lint	Output	2026-12-18T12:56:40.3879193Z [36;1mcargo fmt --check[0m
+lint	Output	2026-12-18T12:56:40.3916096Z shell: /usr/bin/bash -e {0}
+lint	Output	2026-12-18T12:56:40.3916620Z env:
+lint	Output	2026-12-18T12:56:40.3917073Z   CARGO_TERM_COLOR: always
+lint	Output	2026-12-18T12:56:40.3917547Z ##[endgroup]
+lint	Output	2026-12-18T12:56:43.0373088Z ##[group]Run cargo clippy --all-targets --locked -- -D warnings
+lint	Output	2026-12-18T12:56:43.0373569Z [36;1mcargo clippy --all-targets --locked -- -D warnings[0m
+lint	Output	2026-12-18T12:56:43.0408650Z shell: /usr/bin/bash -e {0}
+lint	Output	2026-12-18T12:56:43.0408915Z env:
+lint	Output	2026-12-18T12:56:43.0409136Z   CARGO_TERM_COLOR: always
+lint	Output	2026-12-18T12:56:43.0409381Z ##[endgroup]
+lint	Output	2026-12-18T12:56:44.2329930Z [1m[92m    Checking[0m beacon v0.3.0 (/home/runner/work/beacon/beacon/beacon)
+lint	Output	2026-12-18T12:56:49.7292663Z [1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 6.52s
+lint	Output	2026-12-18T12:56:49.7548610Z Post job cleanup.
+lint	Output	2026-12-18T12:56:49.8416481Z [command]/usr/bin/git version
+lint	Output	2026-12-18T12:56:49.8480588Z git version 2.56.1
+lint	Output	2026-12-18T12:56:49.8537836Z Temporarily overriding HOME='/home/runner/work/_temp/56805c7c-a5dd-49b2-a150-4a5a469ed359' before making global git config changes
+lint	Output	2026-12-18T12:56:49.8545766Z Adding repository directory to the temporary git global config as a safe directory
+lint	Output	2026-12-18T12:56:49.8546900Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/beacon/beacon
+lint	Output	2026-12-18T12:56:49.8605177Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+lint	Output	2026-12-18T12:56:49.8662215Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+lint	Output	2026-12-18T12:56:49.9067625Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+lint	Output	2026-12-18T12:56:49.9104007Z http.https://github.com/.extraheader
+lint	Output	2026-12-18T12:56:49.9146544Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+lint	Output	2026-12-18T12:56:49.9170106Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+lint	Output	2026-12-18T12:56:49.9610254Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+lint	Output	2026-12-18T12:56:49.9663210Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+lint	Output	2026-12-18T12:56:50.0039624Z Cleaning up orphan processes
+lint	Output	2026-12-18T12:56:50.0346261Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
