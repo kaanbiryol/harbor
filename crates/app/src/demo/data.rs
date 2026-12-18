@@ -19,6 +19,7 @@ const DEVON: &str = "devon-ortiz";
 const SAM: &str = "sam-whitfield";
 const PRIYA: &str = "priya-nair";
 const TOMAS: &str = "tomas-kral";
+pub(super) const PEOPLE: [&str; 6] = [VIEWER, LENA, DEVON, SAM, PRIYA, TOMAS];
 
 const CI_WORKFLOW_ID: u64 = 4_210_771;
 const STACK_NUMBER: u64 = 12;
@@ -267,10 +268,7 @@ impl DemoData {
         }
         workflow_runs.sort_by_key(|run| std::cmp::Reverse(run.created_at));
 
-        let people = [VIEWER, LENA, DEVON, SAM, PRIYA, TOMAS]
-            .into_iter()
-            .map(person)
-            .collect::<Vec<_>>();
+        let people = PEOPLE.into_iter().map(person).collect::<Vec<_>>();
         Self {
             pull_requests,
             workflows: vec![Workflow {

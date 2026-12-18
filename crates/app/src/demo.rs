@@ -28,6 +28,13 @@ use std::{collections::HashMap, io, path::PathBuf};
 
 use data::{DemoData, DemoPullRequest};
 
+/// The bundled illustration for each demo person: DiceBear's Notionists style, which is CC0.
+pub(crate) fn avatar_path(login: &str) -> Option<String> {
+    data::PEOPLE
+        .contains(&login)
+        .then(|| format!("demo/avatars/{login}.png"))
+}
+
 pub(crate) fn enabled() -> bool {
     std::env::var_os("HARBOR_DEMO").is_some_and(|value| !value.is_empty() && value != "0")
 }

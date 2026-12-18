@@ -13,7 +13,7 @@ use gpui_kit::component as gpui_component;
 use gpui_reqwest_client as reqwest_client;
 use harbor_github::{GitHubApi, GitHubSession};
 use harbor_storage::{SqliteStore, StorageConfig};
-use harbor_ui::{AppView, bind_keys, disable_profile_photos, install_theme, set_app_menus};
+use harbor_ui::{AppView, bind_keys, install_theme, set_app_menus, set_profile_photo_source};
 use std::sync::Arc;
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -37,7 +37,7 @@ fn main() {
 
         let demo = demo::enabled();
         if demo {
-            disable_profile_photos();
+            set_profile_photo_source(demo::avatar_path);
         }
         let storage_task = cx.background_spawn(async move {
             if demo {

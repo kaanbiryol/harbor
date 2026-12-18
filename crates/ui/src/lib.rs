@@ -22,7 +22,7 @@ mod widgets;
 mod workspace;
 
 pub use actions::{bind_keys, set_app_menus};
-pub use people::disable_profile_photos;
+pub use people::set_profile_photo_source;
 pub use visual::install_theme;
 pub use workspace::{AppView, DockBadge, GitHubAuthSource};
 
