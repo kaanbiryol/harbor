@@ -123,7 +123,12 @@ impl PullRequestDetailView {
             review_threads: self.diff_review_threads(),
             review_composer: self.review_state.review_composer_state.inline_composer(),
         });
-        if sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, next_items) {
+        // GPUI drops every height hint on a list's first layout, so hinting a list that was
+        // never laid out only costs a full pass over its rows.
+        let laid_out = self.diff_list_state.viewport_bounds().size.width > px(0.0);
+        if sync_diff_list_state(&self.diff_list_state, &mut self.diff_list_items, next_items)
+            && laid_out
+        {
             hint_diff_row_heights(
                 &self.diff_list_state,
                 self.context.preferences.code_font_size,
