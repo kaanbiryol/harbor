@@ -1,6 +1,6 @@
 use crate::gpui_component::{Icon, Sizable, StyledExt, clipboard::Clipboard};
 use gpui::{AnyElement, Entity, IntoElement, div, prelude::*, px};
-use harbor_domain::DiffFile;
+use harbor_domain::{DiffFile, FileStatus};
 
 use crate::{
     icons::Octicon,
@@ -153,7 +153,14 @@ pub(super) fn render_diff_file_section_header(
         .into_any_element()
 }
 
-pub(super) fn render_diff_unavailable_row(row_index: usize) -> impl IntoElement {
+/// GitHub sends no patch for a file renamed without changes, which has no diff to show,
+/// nor for files past its diff size limits.
+fn is_renamed_without_changes(file: &DiffFile) -> bool {
+    file.status == FileStatus::Renamed && file.additions == 0 && file.deletions == 0
+}
+
+pub(super) fn render_diff_unavailable_row(row_index: usize, file: &DiffFile) -> impl IntoElement {
+    let renamed_without_changes = is_renamed_without_changes(file);
     div()
         .id(format!("diff-unavailable-{row_index}"))
         .h(px(DIFF_ROW_HEIGHT))
@@ -163,7 +170,42 @@ pub(super) fn render_diff_unavailable_row(row_index: usize) -> impl IntoElement 
         .px_2()
         .bg(color::content_background())
         .font_family(font::UI)
-        .text_color(color::warning())
+        .text_color(if renamed_without_changes {
+            color::text_muted()
+        } else {
+            color::warning()
+        })
         .whitespace_nowrap()
-        .child("Diff unavailable via GitHub API. Local checkout fallback will be added.")
+        .child(if renamed_without_changes {
+            "Renamed without changes."
+        } else {
+            "Diff unavailable via GitHub API. Local checkout fallback will be added."
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_fixtures::patched_diff_file;
+
+    #[test]
+    fn only_renames_with_no_line_changes_count_as_renamed_without_changes() {
+        let renamed = DiffFile {
+            status: FileStatus::Renamed,
+            additions: 0,
+            deletions: 0,
+            patch: None,
+            ..patched_diff_file()
+        };
+        assert!(is_renamed_without_changes(&renamed));
+        assert!(!is_renamed_without_changes(&DiffFile {
+            additions: 3,
+            ..renamed.clone()
+        }));
+        // GitHub reports files past its diff limits with zero changes and no patch too.
+        assert!(!is_renamed_without_changes(&DiffFile {
+            status: FileStatus::Added,
+            ..renamed
+        }));
+    }
 }

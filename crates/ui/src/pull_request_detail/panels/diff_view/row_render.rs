@@ -93,9 +93,10 @@ pub(super) fn render_diff_list_item(
             thread_id,
             ..
         } => render_review_thread_item(files, diffs, *file_index, thread_id, row_state),
-        DiffListItem::DiffUnavailable { .. } => {
-            render_diff_unavailable_row(item_index).into_any_element()
-        }
+        DiffListItem::DiffUnavailable { file_index } => match files.get(*file_index) {
+            Some(file) => render_diff_unavailable_row(item_index, file).into_any_element(),
+            None => div().into_any_element(),
+        },
     }
 }
 
