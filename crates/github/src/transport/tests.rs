@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::coordinator::{GitHubRequest, GitHubRequestKind};
-use super::errors::{map_gh_auth_status_failure, map_http_failure};
+use super::errors::{is_connection_failure, map_gh_auth_status_failure, map_http_failure};
 use super::*;
 
 #[test]
@@ -285,6 +285,14 @@ fn gh_auth_status_distinguishes_connection_failures_from_missing_auth() {
         map_gh_auth_status_failure(b"", b"You are not logged in. To log in, run: gh auth login"),
         GitHubError::UnauthenticatedCli
     ));
+}
+
+#[test]
+fn recognizes_a_failed_http_connection() {
+    assert!(is_connection_failure(
+        "Service Error: client error (Connect)"
+    ));
+    assert!(!is_connection_failure("Service Error: operation timed out"));
 }
 
 #[test]

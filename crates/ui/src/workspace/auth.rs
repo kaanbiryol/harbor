@@ -3,6 +3,7 @@ pub(super) mod oauth;
 pub(super) mod state;
 
 use gpui::{AppContext, Context, ScrollStrategy, Window};
+use harbor_github::GitHubError;
 use harbor_storage::{AccountCache, SqliteStore};
 
 use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace::AppView};
@@ -15,6 +16,12 @@ use super::{
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
 pub(super) const GITHUB_OAUTH_CLIENT_ID_ENV: &str = "HARBOR_GITHUB_OAUTH_CLIENT_ID";
 const DEFAULT_GITHUB_OAUTH_CLIENT_ID: &str = "Ov23liH046TDAFHhtJEU";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AccountLookup {
+    Initial,
+    Retry,
+}
 
 impl AppView {
     pub(in crate::workspace) fn auth_status(&self) -> &GitHubAuthStatus {
@@ -297,7 +304,7 @@ impl AppView {
         // would hold back the first notification and Dock badge check for up to a minute.
         self.tasks.clear_sync_task();
         self.ensure_sync_loop(cx);
-        self.refresh_authenticated_github_user(cx);
+        self.refresh_authenticated_github_user(AccountLookup::Initial, cx);
     }
 
     pub(super) fn show_github_sign_in_required(&mut self, cx: &mut Context<Self>) {
@@ -330,14 +337,29 @@ impl AppView {
         self.storage().map(|store| store.for_account(account))
     }
 
-    fn refresh_authenticated_github_user(&self, cx: &mut Context<Self>) {
+    /// Looks the account up again after an earlier lookup failed, for example because GitHub
+    /// was unreachable at launch. Without an account the disk cache stays disabled.
+    pub(super) fn retry_account_lookup(&mut self, cx: &mut Context<Self>) {
+        if matches!(
+            self.auth.status,
+            GitHubAuthStatus::SignedIn { login: None, .. }
+        ) && self.github_api.has_auth()
+            && !self.account.login_lookup_running
+        {
+            self.refresh_authenticated_github_user(AccountLookup::Retry, cx);
+        }
+    }
+
+    fn refresh_authenticated_github_user(&mut self, lookup: AccountLookup, cx: &mut Context<Self>) {
         let github_api = self.github_api.clone();
+        self.account.login_lookup_running = true;
 
         self.spawn_in_session(
             "failed to update github account state",
             async move { github_api.current_user().await },
-            |view, result, cx| match result {
+            move |view, result, cx| match result {
                 Ok(login) => {
+                    view.account.login_lookup_running = false;
                     if let GitHubAuthStatus::SignedIn { source, .. } = view.auth.status {
                         if !view.github_api.has_auth() {
                             view.repository_state.finish_loading();
@@ -353,9 +375,21 @@ impl AppView {
                     }
                 }
                 Err(error) => {
-                    if matches!(view.auth.status, GitHubAuthStatus::SignedIn { .. }) {
-                        tracing::warn!(%error, "failed to load signed-in github account");
-                        view.load_repository_preferences(cx);
+                    view.account.login_lookup_running = false;
+                    tracing::warn!(%error, ?lookup, "failed to load signed-in github account");
+                    // A failed retry stays quiet: the first failure was already shown, and the
+                    // workspace was already loaded without an account.
+                    if lookup == AccountLookup::Retry
+                        || !matches!(view.auth.status, GitHubAuthStatus::SignedIn { .. })
+                    {
+                        return;
+                    }
+                    view.load_repository_preferences(cx);
+                    // Being offline is not worth an entry in the error log: the lookup is
+                    // retried with every sync, and the status bar already says it.
+                    if matches!(error, GitHubError::ConnectionUnavailable) {
+                        view.set_status("Can’t reach GitHub. Retrying…".to_string(), cx);
+                    } else {
                         view.report_error(
                             format!(
                                 "Could not identify GitHub account; disk cache disabled: {error}"

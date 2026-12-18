@@ -106,8 +106,21 @@ pub(super) fn map_octocrab_error(error: octocrab::Error) -> GitHubError {
                 }
             }
         }
-        _ => GitHubError::Transport(error.to_string()),
+        _ => {
+            let message = error.to_string();
+            if is_connection_failure(&message) {
+                GitHubError::ConnectionUnavailable
+            } else {
+                GitHubError::Transport(message)
+            }
+        }
     }
+}
+
+/// hyper reports a failed DNS lookup, TCP connect or TLS handshake as `client error (Connect)`,
+/// which octocrab wraps without a typed variant.
+pub(super) fn is_connection_failure(message: &str) -> bool {
+    message.contains("client error (Connect)")
 }
 
 pub(super) fn map_http_failure(

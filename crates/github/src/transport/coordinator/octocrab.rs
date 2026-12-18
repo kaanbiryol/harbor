@@ -198,7 +198,10 @@ fn is_transient_failure(response: &Result<OctocrabResponse>) -> bool {
             response.status,
             StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
         ),
-        Err(error) => matches!(error, GitHubError::Transport(_)),
+        Err(error) => matches!(
+            error,
+            GitHubError::Transport(_) | GitHubError::ConnectionUnavailable
+        ),
     }
 }
 

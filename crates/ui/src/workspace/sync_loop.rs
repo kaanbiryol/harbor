@@ -26,6 +26,7 @@ impl AppView {
                 cx.background_executor().timer(delay).await;
 
                 if let Err(error) = this.update(cx, |view, cx| {
+                    view.retry_account_lookup(cx);
                     view.run_scheduled_involved_pull_request_check(cx);
                     view.run_scheduled_active_inbox_sync(cx);
                     view.run_scheduled_selected_pull_request_sync(cx);

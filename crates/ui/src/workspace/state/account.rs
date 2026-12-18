@@ -7,6 +7,7 @@ use crate::workspace::notifications::NotificationState;
 #[derive(Default)]
 pub(crate) struct AccountState {
     pub(crate) login: Option<String>,
+    pub(crate) login_lookup_running: bool,
     pub(crate) inbox_cache: PullRequestInboxCache,
     pub(crate) notification_state: NotificationState,
 }

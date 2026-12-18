@@ -171,6 +171,39 @@ async fn sign_in_stays_loading_until_account_resolves(cx: &mut TestAppContext) {
     drop(account);
 }
 
+#[gpui::test]
+async fn unreachable_github_retries_the_account_lookup_without_logging_an_error(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_current_user(Err(GitHubError::ConnectionUnavailable));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    view_entity.update(cx, |view, cx| {
+        view.finish_authenticated_github_sign_in(GitHubAuthSource::GhCli, cx);
+    });
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert!(view.account.login.is_none());
+        assert!(
+            !view
+                .error_log
+                .entries()
+                .any(|entry| entry.message.contains("Could not identify GitHub account"))
+        );
+    });
+
+    api.push_current_user(Ok("octocat".to_string()));
+    view_entity.update(cx, |view, cx| view.retry_account_lookup(cx));
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.account.login.as_deref(), Some("octocat"));
+        assert_eq!(
+            view.auth.status,
+            signed_in("octocat", GitHubAuthSource::GhCli)
+        );
+    });
+}
+
 fn signed_in(login: &str, source: GitHubAuthSource) -> GitHubAuthStatus {
     GitHubAuthStatus::SignedIn {
         login: Some(login.to_string()),
