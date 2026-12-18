@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
+# Builds target/macos/Harbor.app. `--demo` adds demo mode, which
+# `open --env HARBOR_DEMO=1 target/macos/Harbor.app` starts.
 set -euo pipefail
+
+features="full-languages"
+if [[ "${1:-}" == "--demo" ]]; then
+    features="$features,demo"
+fi
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
     echo "macOS packaging must run on macOS." >&2
@@ -33,7 +40,7 @@ executable_path="$macos_dir/Harbor"
 zip_path="$target_dir/Harbor-${version}-macos-arm64.zip"
 
 MACOSX_DEPLOYMENT_TARGET="$minimum_macos_version" \
-    cargo build -p harbor-app --bin harbor --release --locked --features full-languages --target "$rust_target"
+    cargo build -p harbor-app --bin harbor --release --locked --features "$features" --target "$rust_target"
 
 rm -rf "$app_dir" "$zip_path"
 mkdir -p "$macos_dir" "$resources_dir" "$licenses_dir/ibm-plex-sans" "$licenses_dir/lilex"

@@ -2,6 +2,7 @@ extern crate gpui_kit as gpui;
 
 mod app_icon;
 mod assets;
+#[cfg(feature = "demo")]
 mod demo;
 #[cfg(feature = "profiler")]
 mod profiler;
@@ -13,8 +14,8 @@ use gpui_kit::component as gpui_component;
 use gpui_reqwest_client as reqwest_client;
 use harbor_github::{GitHubApi, GitHubSession};
 use harbor_storage::{SqliteStore, StorageConfig};
-use harbor_ui::{AppView, bind_keys, install_theme, set_app_menus, set_profile_photo_source};
-use std::sync::Arc;
+use harbor_ui::{AppView, bind_keys, install_theme, set_app_menus};
+use std::{future::Future, pin::Pin, sync::Arc};
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[allow(clippy::expect_used, reason = "the app cannot start without these")]
@@ -35,17 +36,8 @@ fn main() {
 
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
 
-        let demo = demo::enabled();
-        if demo {
-            set_profile_photo_source(demo::avatar_path);
-        }
-        let storage_task = cx.background_spawn(async move {
-            if demo {
-                demo::open_storage().await
-            } else {
-                SqliteStore::connect(StorageConfig::from_env()?).await
-            }
-        });
+        let (github_api, storage) = backend();
+        let storage_task = cx.background_spawn(storage);
         #[cfg_attr(not(feature = "profiler"), expect(unused_variables))]
         let window = cx
             .open_window(
@@ -55,11 +47,6 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    let github_api: Arc<dyn GitHubApi> = if demo {
-                        Arc::new(demo::DemoGitHubApi::new())
-                    } else {
-                        Arc::new(GitHubSession::default())
-                    };
                     let view = cx.new(|cx| AppView::new(github_api, window, cx));
                     let storage_view = view.downgrade();
                     cx.spawn(async move |cx| {
@@ -78,6 +65,25 @@ fn main() {
         #[cfg(feature = "profiler")]
         profiler::start(window.into(), cx);
     });
+}
+
+type StorageFuture = Pin<Box<dyn Future<Output = harbor_storage::Result<SqliteStore>> + Send>>;
+
+/// The GitHub backend and the store to open: made-up data under `HARBOR_DEMO=1` in builds
+/// with the `demo` feature, the real ones otherwise.
+fn backend() -> (Arc<dyn GitHubApi>, StorageFuture) {
+    #[cfg(feature = "demo")]
+    if demo::enabled() {
+        harbor_ui::set_profile_photo_source(demo::avatar_path);
+        return (
+            Arc::new(demo::DemoGitHubApi::new()),
+            Box::pin(demo::open_storage()),
+        );
+    }
+    (
+        Arc::new(GitHubSession::default()),
+        Box::pin(async { SqliteStore::connect(StorageConfig::from_env()?).await }),
+    )
 }
 
 fn install_rustls_provider() {

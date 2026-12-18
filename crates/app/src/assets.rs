@@ -7,6 +7,7 @@ use std::borrow::Cow;
 #[include = "icons/**/*.svg"]
 struct HarborUiAssets;
 
+#[cfg(feature = "demo")]
 #[derive(RustEmbed)]
 #[folder = "src/demo/avatars"]
 #[prefix = "demo/avatars/"]
@@ -20,7 +21,12 @@ impl AssetSource for Assets {
             return Ok(None);
         }
 
-        if let Some(asset) = HarborUiAssets::get(path).or_else(|| DemoAvatars::get(path)) {
+        if let Some(asset) = HarborUiAssets::get(path) {
+            return Ok(Some(asset.data));
+        }
+
+        #[cfg(feature = "demo")]
+        if let Some(asset) = DemoAvatars::get(path) {
             return Ok(Some(asset.data));
         }
 
