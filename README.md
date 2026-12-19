@@ -8,6 +8,20 @@ It is designed for fast review workflows: repository switching, pull request
 inboxes, changed file navigation, diff review threads, pending review
 submission, workflow runs, logs, checks, local PR worktrees, and editor handoff.
 
+## Screenshots
+
+The pull request inbox, grouped by what needs your attention:
+
+![The pull request inbox](media/harbor-inbox.png)
+
+A pull request overview with reviewers and the merge checklist:
+
+![A pull request overview with reviewers and the merge checklist](media/harbor-overview.png)
+
+Workflow logs, opened at the failing test:
+
+![A failing test in the workflow logs](media/harbor-logs.png)
+
 ## Status
 
 Harbor is early software. The core app builds and has a growing test suite, but
