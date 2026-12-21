@@ -3,9 +3,9 @@ mod filters;
 mod header;
 mod page_footer;
 pub(super) mod pull_request_row;
+mod repository_sidebar;
 mod search;
 mod search_rows;
-mod views_sidebar;
 
 use gpui::{Context, Entity, IntoElement, StyleRefinement, div, prelude::*};
 

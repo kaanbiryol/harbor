@@ -38,7 +38,7 @@ impl SqliteStore {
              FROM recent_repositories
              WHERE pinned = 1
              ORDER BY
-                last_opened_at DESC,
+                sidebar_position ASC,
                 owner ASC,
                 name ASC",
         )
@@ -73,10 +73,20 @@ impl SqliteStore {
     }
 
     pub async fn set_repository_pinned(&self, repository: &RepoId, pinned: bool) -> Result<()> {
+        // A newly pinned repository goes to the end of the sidebar; one already pinned stays put.
         sqlx::query(
-            "INSERT INTO recent_repositories (owner, name, pinned, last_opened_at)
-             VALUES (?1, ?2, ?3, unixepoch())
+            "INSERT INTO recent_repositories (owner, name, pinned, last_opened_at, sidebar_position)
+             VALUES (
+                ?1, ?2, ?3, unixepoch(),
+                (SELECT COALESCE(MAX(sidebar_position) + 1, 0)
+                 FROM recent_repositories
+                 WHERE pinned = 1)
+             )
              ON CONFLICT(owner, name) DO UPDATE SET
+                sidebar_position = CASE
+                    WHEN recent_repositories.pinned = 1 THEN recent_repositories.sidebar_position
+                    ELSE excluded.sidebar_position
+                END,
                 pinned = excluded.pinned,
                 last_opened_at = unixepoch()",
         )
@@ -97,6 +107,25 @@ impl SqliteStore {
             .await?;
         }
 
+        Ok(())
+    }
+
+    /// Saves the sidebar order of the pinned repositories, first to last.
+    pub async fn set_pinned_repository_order(&self, repositories: &[RepoId]) -> Result<()> {
+        let mut transaction = self.pool.begin().await?;
+        for (position, repository) in (0_i64..).zip(repositories) {
+            sqlx::query(
+                "UPDATE recent_repositories
+                 SET sidebar_position = ?3
+                 WHERE owner = ?1 AND name = ?2",
+            )
+            .bind(&repository.owner)
+            .bind(&repository.name)
+            .bind(position)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
         Ok(())
     }
 

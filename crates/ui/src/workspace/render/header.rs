@@ -12,12 +12,6 @@ use crate::{
 };
 
 impl AppView {
-    fn header_repository_label(&self) -> String {
-        self.current_repository()
-            .map(|repository| repository.name.clone())
-            .unwrap_or_else(|| "repository".to_string())
-    }
-
     pub(super) fn render_title_bar(
         &self,
         window: &mut Window,

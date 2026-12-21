@@ -16,7 +16,7 @@ impl WorkspaceRegions {
             inbox_sidebar: cx.new(|cx| {
                 WorkspaceRegion::new(
                     &workspace,
-                    |view, cx| view.render_inbox_views_sidebar(cx).into_any_element(),
+                    |view, cx| view.render_repository_sidebar(cx).into_any_element(),
                     cx,
                 )
             }),

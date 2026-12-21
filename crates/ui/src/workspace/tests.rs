@@ -374,7 +374,7 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
     cx.refresh()
         .expect("workspace should render before storage is ready");
     assert!(cx.debug_bounds("pull-request-inbox-loading").is_some());
-    assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
+    assert!(cx.debug_bounds("repository-sidebar").is_some());
 }
 
 #[gpui::test]

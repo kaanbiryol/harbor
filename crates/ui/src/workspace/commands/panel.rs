@@ -23,7 +23,7 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.inbox_ui.sidebar_visible = !self.inbox_ui.sidebar_visible;
+        self.inbox_ui.sidebar_collapsed = !self.inbox_ui.sidebar_collapsed;
         cx.notify();
     }
 

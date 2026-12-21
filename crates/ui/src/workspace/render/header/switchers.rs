@@ -2,7 +2,7 @@ use crate::workspace::Overlay;
 use std::collections::HashSet;
 
 use crate::gpui_component::{
-    Disableable, Icon, Sizable, StyledExt,
+    Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     popover::{Popover, PopoverState},
@@ -31,7 +31,6 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let view = cx.entity().clone();
-        let repository_label = self.header_repository_label();
         let repository_search_value = self
             .repository_state
             .repository_search_input
@@ -65,21 +64,12 @@ impl AppView {
         });
 
         let repository_switcher_trigger = Button::new("repository-switcher")
-            .accessibility_label("Switch repository")
-            .small()
-            .compact()
-            .dropdown_caret(!repository_switcher_disabled)
-            .disabled(repository_switcher_disabled)
+            .accessibility_label("Open repository")
+            .tooltip("Open repository")
+            .icon(Octicon::Plus)
+            .xsmall()
             .ghost()
-            .child(
-                div()
-                    .debug_selector(|| "repository-switcher-label".to_string())
-                    .min_w_0()
-                    .truncate()
-                    .font_medium()
-                    .text_color(color::text_primary())
-                    .child(repository_label),
-            );
+            .disabled(repository_switcher_disabled);
 
         Popover::new("repository-switcher-popover")
             .appearance(false)

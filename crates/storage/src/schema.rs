@@ -2,7 +2,7 @@ use sqlx::{Sqlite, Transaction};
 
 use crate::{Result, SqliteStore, StorageError};
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 impl SqliteStore {
     pub(super) async fn initialize_schema(&self) -> Result<()> {
@@ -59,6 +59,34 @@ impl SqliteStore {
                 .await?;
         }
 
+        if schema_version < 5 {
+            Self::migrate_to_v5(transaction).await?;
+            sqlx::query("PRAGMA user_version = 5")
+                .execute(&mut **transaction)
+                .await?;
+        }
+
+        Ok(())
+    }
+
+    async fn migrate_to_v5(transaction: &mut Transaction<'_, Sqlite>) -> Result<()> {
+        // A database rolled back to an older version can already have the column.
+        let has_column = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pragma_table_info('recent_repositories')
+             WHERE name = 'sidebar_position'",
+        )
+        .fetch_one(&mut **transaction)
+        .await?
+            > 0;
+        if !has_column {
+            // Existing pins share position 0 and fall back to name order until one is dragged.
+            sqlx::query(
+                "ALTER TABLE recent_repositories
+                 ADD COLUMN sidebar_position INTEGER NOT NULL DEFAULT 0",
+            )
+            .execute(&mut **transaction)
+            .await?;
+        }
         Ok(())
     }
 

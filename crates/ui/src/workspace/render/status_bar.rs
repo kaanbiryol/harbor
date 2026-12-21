@@ -25,11 +25,11 @@ const SHOW_STATUS_BAR_RATE_LIMITS: bool = true;
 
 impl AppView {
     pub(super) fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let sidebar_visible = self.inbox_ui.sidebar_visible;
-        let sidebar_toggle_tooltip = if sidebar_visible {
-            "Hide sidebar"
+        let sidebar_collapsed = self.inbox_ui.sidebar_collapsed;
+        let sidebar_toggle_tooltip = if sidebar_collapsed {
+            "Expand sidebar"
         } else {
-            "Show sidebar"
+            "Collapse sidebar"
         };
         let rate_limit_indicator = if SHOW_STATUS_BAR_RATE_LIMITS {
             let rate_limits = self.github_api.latest_rate_limits();
@@ -51,10 +51,10 @@ impl AppView {
                         .ghost()
                         .small()
                         .compact()
-                        .icon(if sidebar_visible {
-                            Octicon::SidebarCollapse
-                        } else {
+                        .icon(if sidebar_collapsed {
                             Octicon::SidebarExpand
+                        } else {
+                            Octicon::SidebarCollapse
                         })
                         .tooltip_with_action(
                             sidebar_toggle_tooltip,

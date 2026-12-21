@@ -13,6 +13,10 @@ pub enum PullRequestListFilter {
     FailingChecks,
     ReadyToMerge,
     Drafts,
+    /// The viewer's open pull requests with failing checks.
+    AuthoredFailingChecks,
+    /// The viewer's open pull requests that are approved with passing checks.
+    AuthoredReadyToMerge,
 }
 
 impl PullRequestListFilter {

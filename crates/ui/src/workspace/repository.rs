@@ -66,6 +66,14 @@ impl AppView {
                         }, cx);
                     }
 
+                    let current_repository = view.current_repository().cloned();
+                    let repositories = view
+                        .repository_state
+                        .pinned_repositories()
+                        .filter(|repository| Some(*repository) != current_repository.as_ref())
+                        .cloned()
+                        .collect();
+                    view.prefetch_repository_signals(repositories, cx);
                     view.refresh_repositories_from_github(cx);
                 }
                 Err(error) => {
@@ -145,9 +153,12 @@ impl AppView {
                 self.set_repository_local_path(repository.id, local_path, cx);
             }
         }
-        for repository in pinned_repositories.into_iter().rev() {
-            self.repository_state.set_pinned(repository.id, true);
-        }
+        self.repository_state.restore_pinned(
+            pinned_repositories
+                .into_iter()
+                .map(|repository| repository.id)
+                .collect(),
+        );
     }
 
     pub(in crate::workspace) fn toggle_repository_pin(
@@ -157,6 +168,9 @@ impl AppView {
     ) {
         let pinned = !self.repository_state.is_pinned(&repository);
         self.repository_state.set_pinned(repository.clone(), pinned);
+        if pinned {
+            self.prefetch_repository_signals(vec![repository.clone()], cx);
+        }
         let Some(store) = self.storage() else {
             cx.notify();
             return;
@@ -193,6 +207,41 @@ impl AppView {
         )
         .detach();
         cx.notify();
+    }
+
+    pub(in crate::workspace) fn move_pinned_repository(
+        &mut self,
+        repository: &RepoId,
+        target: &RepoId,
+        cx: &mut Context<Self>,
+    ) {
+        if !self
+            .repository_state
+            .move_pinned_repository(repository, target)
+        {
+            return;
+        }
+        cx.notify();
+        let Some(store) = self.storage() else {
+            return;
+        };
+        let order = self
+            .repository_state
+            .pinned_repositories()
+            .cloned()
+            .collect::<Vec<_>>();
+
+        self.spawn_in_session(
+            "failed to save the repository order",
+            async move { store.set_pinned_repository_order(&order).await },
+            |view, result, cx| {
+                if let Err(error) = result {
+                    view.report_error(format!("Failed to save the repository order: {error}"), cx);
+                }
+            },
+            cx,
+        )
+        .detach();
     }
 
     pub(in crate::workspace) fn record_selected_repository(

@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::gpui_component::skeleton::Skeleton;
 use gpui::{
     AnyElement, App, Bounds, Context, Empty, Entity, IntoElement, Pixels, Point, StyleRefinement,
-    UniformListDecoration, Window, div, prelude::*, px, uniform_list,
+    UniformListDecoration, WeakEntity, Window, div, prelude::*, px, uniform_list,
 };
 use harbor_domain::pull_request_signals::PullRequestInboxGroup;
 
@@ -139,8 +139,10 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let list_rows = self.pull_request_inbox_list_rows();
-        let section_headers = InboxSectionHeaders(
-            list_rows
+        let workspace = cx.entity().downgrade();
+        let section_headers = InboxSectionHeaders {
+            view: workspace.clone(),
+            headers: list_rows
                 .iter()
                 .enumerate()
                 .filter_map(|(index, row)| match *row {
@@ -148,7 +150,7 @@ impl AppView {
                     PullRequestInboxListRow::PullRequest(_) => None,
                 })
                 .collect(),
-        );
+        };
         uniform_list(
             "pull-request-inbox-rows",
             list_rows.len(),
@@ -164,7 +166,7 @@ impl AppView {
                 for row in visible_rows {
                     match *row {
                         PullRequestInboxListRow::Group(group, count) => {
-                            elements.push(render_pull_request_group_row(group, count));
+                            elements.push(render_pull_request_group_row(group, count, &workspace));
                         }
                         PullRequestInboxListRow::PullRequest(index) => {
                             if let Some(pr) = view.pull_request_inbox.rows().get(index) {
@@ -187,7 +189,10 @@ impl AppView {
     }
 }
 
-struct InboxSectionHeaders(Vec<(usize, PullRequestInboxGroup, usize)>);
+struct InboxSectionHeaders {
+    view: WeakEntity<AppView>,
+    headers: Vec<(usize, PullRequestInboxGroup, usize)>,
+}
 
 impl UniformListDecoration for InboxSectionHeaders {
     fn compute(
@@ -201,9 +206,11 @@ impl UniformListDecoration for InboxSectionHeaders {
         _: &mut App,
     ) -> AnyElement {
         let next = self
-            .0
+            .headers
             .partition_point(|&(index, _, _)| index <= visible_range.start);
-        let Some(&(index, group, count)) = next.checked_sub(1).and_then(|index| self.0.get(index))
+        let Some(&(index, group, count)) = next
+            .checked_sub(1)
+            .and_then(|index| self.headers.get(index))
         else {
             return Empty.into_any_element();
         };
@@ -213,9 +220,12 @@ impl UniformListDecoration for InboxSectionHeaders {
         }
 
         // GPUI positions the decoration at the scrolled content origin.
-        let top = self.0.get(next).map_or(scroll_top, |&(next_index, _, _)| {
-            scroll_top.min(item_height * (next_index - 1))
-        });
+        let top = self
+            .headers
+            .get(next)
+            .map_or(scroll_top, |&(next_index, _, _)| {
+                scroll_top.min(item_height * (next_index - 1))
+            });
         div()
             .relative()
             .size_full()
@@ -227,7 +237,7 @@ impl UniformListDecoration for InboxSectionHeaders {
                     .right_0()
                     .block_mouse_except_scroll()
                     .debug_selector(move || format!("sticky-inbox-section-{group:?}"))
-                    .child(render_pull_request_group_row(group, count)),
+                    .child(render_pull_request_group_row(group, count, &self.view)),
             )
             .into_any_element()
     }
@@ -399,7 +409,7 @@ mod tests {
 
     #[gpui::test]
     fn inbox_section_headers_pin_and_push_each_other_out(cx: &mut TestAppContext) {
-        let (_, cx) = open_workspace_window(cx, |window, cx| {
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
             cx.new(|cx| {
                 let mut view =
                     AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx);
@@ -446,9 +456,6 @@ mod tests {
         assert!(cx.debug_bounds(review).is_none());
         scroll(cx, -height * 2.0);
         assert_eq!(cx.debug_bounds(review).unwrap().top(), list.top());
-        cx.simulate_click(scroll_position, Modifiers::none());
-        cx.refresh().expect("inbox should remain visible");
-        assert!(cx.debug_bounds("pull-request-inbox-list").is_some());
 
         scroll(cx, -height * 10.5);
         assert_eq!(
@@ -460,6 +467,56 @@ mod tests {
         assert!(cx.debug_bounds(authored).is_none());
         scroll(cx, -height * 2.0);
         assert_eq!(cx.debug_bounds(authored).unwrap().top(), list.top());
+
+        // The pinned header takes the click instead of the row beneath it, and opens its view.
+        cx.simulate_click(scroll_position, Modifiers::none());
+        view.read_with(cx, |view, _| {
+            assert_eq!(
+                view.pull_request_inbox.mode(),
+                PullRequestInboxMode::Authored
+            );
+        });
+    }
+
+    #[gpui::test]
+    async fn pinned_repositories_keep_their_place_until_dragged(cx: &mut TestAppContext) {
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
+            })
+        });
+        let [alpha, beta, gamma] = ["alpha", "beta", "gamma"].map(|name| RepoId::new("acme", name));
+        let sidebar_order = |cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.repository_state
+                    .sidebar_repositories()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        };
+        view.update(cx, |view, cx| {
+            view.repository_state
+                .restore_pinned(vec![alpha.clone(), beta.clone(), gamma.clone()]);
+            // Opening a repository makes it the most recent one, which must not reorder pins.
+            view.record_selected_repository(gamma.clone(), cx);
+            cx.notify();
+        });
+        cx.refresh().expect("render the sidebar");
+        assert_eq!(
+            sidebar_order(cx),
+            [alpha.clone(), beta.clone(), gamma.clone()]
+        );
+
+        let gamma_row = cx
+            .debug_bounds("repository-sidebar-acme/gamma")
+            .expect("gamma row");
+        let alpha_row = cx
+            .debug_bounds("repository-sidebar-acme/alpha")
+            .expect("alpha row");
+        let (from, to) = (gamma_row.center(), alpha_row.center());
+        cx.update(|window, cx| window.drag(from, to, cx));
+        cx.run_until_parked();
+        assert_eq!(sidebar_order(cx), [gamma, alpha, beta]);
     }
 
     #[gpui::test]
@@ -503,7 +560,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn sidebar_button_and_shortcut_toggle_the_views_sidebar(cx: &mut TestAppContext) {
+    async fn sidebar_button_and_shortcut_collapse_the_sidebar_to_a_rail(cx: &mut TestAppContext) {
         let (_, cx) = open_workspace_window(cx, |window, cx| {
             crate::bind_keys(cx);
             cx.new(|cx| {
@@ -513,17 +570,24 @@ mod tests {
                 view
             })
         });
-        cx.refresh().expect("test window should refresh");
-        assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
+        let sidebar_width = |cx: &mut gpui::VisualTestContext| {
+            cx.refresh().expect("test window should refresh");
+            cx.debug_bounds("repository-sidebar")
+                .expect("the sidebar should always render")
+                .size
+                .width
+        };
+        let expanded = sidebar_width(cx);
+        assert!(cx.debug_bounds("repository-sidebar-heading").is_some());
 
         cx.simulate_keystrokes("cmd-[");
-        cx.refresh().expect("test window should refresh");
-        assert!(cx.debug_bounds("pull-request-views-sidebar").is_none());
+        let collapsed = sidebar_width(cx);
+        assert!(collapsed < expanded);
+        assert!(cx.debug_bounds("repository-sidebar-heading").is_none());
         assert!(cx.debug_bounds("pull-request-inbox").is_some());
 
         cx.update(|window, cx| window.click("toggle-sidebar", cx));
-        cx.refresh().expect("test window should refresh");
-        assert!(cx.debug_bounds("pull-request-views-sidebar").is_some());
+        assert_eq!(sidebar_width(cx), expanded);
     }
 
     #[gpui::test]

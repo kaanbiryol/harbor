@@ -46,7 +46,7 @@ actions!(
         SelectLogsPanel,
         /// Toggles the pull request inbox panel.
         TogglePullRequestInbox,
-        /// Shows or hides the sidebar beside the pull request inbox.
+        /// Shrinks the repository sidebar to a rail, or expands it again.
         ToggleSidebar,
         /// Toggles the repository switcher.
         ToggleRepositorySwitcher,

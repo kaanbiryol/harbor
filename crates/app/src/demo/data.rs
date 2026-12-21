@@ -38,6 +38,15 @@ pub(super) fn repository() -> RepoId {
     RepoId::new("beacon-dev", "beacon")
 }
 
+/// The demo repository and the empty ones pinned beside it in the repository sidebar.
+pub(super) fn pinned_repositories() -> Vec<RepoId> {
+    vec![
+        repository(),
+        RepoId::new("beacon-dev", "beacon-agent"),
+        RepoId::new("beacon-dev", "status-site"),
+    ]
+}
+
 pub(super) struct DemoData {
     pub(super) pull_requests: Vec<DemoPullRequest>,
     pub(super) workflows: Vec<Workflow>,

@@ -14,7 +14,7 @@ use crate::{
         OpenPullRequestSearch,
     },
     icons::Octicon,
-    visual::color,
+    visual::{color, layout},
     widgets::dropdown::dropdown_menu_surface,
     workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode, inbox::inbox_mode_label},
 };
@@ -75,26 +75,7 @@ impl AppView {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .child(
-                                div()
-                                    .font_medium()
-                                    .text_color(color::text_primary())
-                                    .child(self.pull_request_inbox_label(current_mode)),
-                            )
-                            .children(self.pull_request_inbox_mode_count(current_mode).map(
-                                |count| {
-                                    div()
-                                        .text_color(color::text_muted())
-                                        .child(count.to_string())
-                                },
-                            )),
-                    )
+                    .child(self.render_inbox_view_chips(current_mode, cx))
                     .child(
                         div()
                             .flex_none()
@@ -127,6 +108,73 @@ impl AppView {
             .when(self.has_active_pull_request_filters(), |element| {
                 element.child(self.render_pull_request_filter_chips(cx))
             })
+    }
+
+    /// The views offered as chips. Review requests and the viewer's own pull requests are
+    /// All open sections, opened from their section headers, so they only get a chip while open.
+    fn inbox_view_chip_modes(
+        &self,
+        current_mode: PullRequestInboxMode,
+    ) -> impl Iterator<Item = PullRequestInboxMode> {
+        PullRequestInboxMode::ALL.into_iter().filter(move |&mode| {
+            mode == current_mode
+                || !matches!(
+                    mode,
+                    PullRequestInboxMode::NeedsReview | PullRequestInboxMode::Authored
+                )
+        })
+    }
+
+    fn render_inbox_view_chips(
+        &self,
+        current_mode: PullRequestInboxMode,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .id("pull-request-views")
+            .flex()
+            .items_center()
+            .gap_1()
+            .min_w_0()
+            .overflow_x_scroll()
+            .children(self.inbox_view_chip_modes(current_mode).map(|mode| {
+                let selected = mode == current_mode;
+                let label = if mode == PullRequestInboxMode::Open {
+                    self.pull_request_inbox_label(mode)
+                } else {
+                    inbox_mode_label(mode)
+                };
+                div()
+                    .id(("pull-request-view", mode as usize))
+                    .flex_none()
+                    .h(layout::scaled(24.))
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .px_2p5()
+                    .rounded(px(12.))
+                    .text_sm()
+                    .cursor_pointer()
+                    .text_color(if selected {
+                        color::text_primary()
+                    } else {
+                        color::text_secondary()
+                    })
+                    .when(selected, |element| {
+                        element.font_medium().bg(color::row_selected())
+                    })
+                    .hover(|style| style.bg(color::row_hover()))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.select_pull_request_inbox_mode(mode, cx);
+                    }))
+                    .child(label)
+                    .children(self.pull_request_inbox_mode_count(mode).map(|count| {
+                        div()
+                            .font_normal()
+                            .text_color(color::text_muted())
+                            .child(count.to_string())
+                    }))
+            }))
     }
 
     fn render_inbox_display_options(&self, cx: &mut Context<Self>) -> impl IntoElement {

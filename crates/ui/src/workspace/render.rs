@@ -9,6 +9,9 @@ use crate::actions::*;
 use crate::visual::{color, font, layout};
 use crate::{pull_request_detail::PullRequestDetailView, workspace::AppView};
 
+const REPOSITORY_SIDEBAR_WIDTH: f32 = 200.;
+const REPOSITORY_RAIL_WIDTH: f32 = 48.;
+
 mod auth_gate;
 mod auth_gate_signed_out;
 mod auth_preview;
@@ -79,16 +82,18 @@ impl Render for AppView {
                 .min_h_0()
                 .min_w_0()
                 .overflow_hidden()
-                .when(self.inbox_ui.sidebar_visible, |element| {
-                    element.child(
-                        inbox_sidebar.cached(
-                            StyleRefinement::default()
-                                .w(layout::scaled(220.))
-                                .flex_none()
-                                .h_full(),
-                        ),
-                    )
-                })
+                .child(
+                    inbox_sidebar.cached(
+                        StyleRefinement::default()
+                            .w(layout::scaled(if self.inbox_ui.sidebar_collapsed {
+                                REPOSITORY_RAIL_WIDTH
+                            } else {
+                                REPOSITORY_SIDEBAR_WIDTH
+                            }))
+                            .flex_none()
+                            .h_full(),
+                    ),
+                )
                 .child(
                     div()
                         .flex()

@@ -1,0 +1,380 @@
+use crate::gpui_component::{
+    Icon, Sizable,
+    button::{Button, ButtonVariants},
+    tooltip::Tooltip,
+};
+use gpui::{Context, Div, IntoElement, Render, Stateful, Window, div, prelude::*, px};
+use harbor_domain::RepoId;
+
+use crate::{
+    icons::Octicon,
+    visual::{color, layout},
+    workspace::{AppView, state::RepositorySignals},
+};
+
+const REPOSITORY_ROW_GROUP: &str = "repository-sidebar-row";
+
+impl AppView {
+    pub(in crate::workspace) fn render_repository_sidebar(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let collapsed = self.inbox_ui.sidebar_collapsed;
+        let current_repository = self.current_repository();
+        let rows = self
+            .repository_state
+            .sidebar_repositories()
+            .map(|repository| {
+                let current = current_repository == Some(repository);
+                let signals = self
+                    .account
+                    .repository_signals
+                    .get(repository)
+                    .copied()
+                    .unwrap_or_default();
+                if collapsed {
+                    self.render_repository_rail_tile(repository, current, signals, cx)
+                } else {
+                    self.render_repository_sidebar_row(repository, current, signals, cx)
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let sidebar = div()
+            .debug_selector(|| "repository-sidebar".to_string())
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(color::content_background())
+            .border_r_1()
+            .border_color(color::border());
+
+        if collapsed {
+            return sidebar
+                .items_center()
+                .gap_3()
+                .py_3()
+                .children(rows)
+                .child(div().flex_1())
+                .child(self.render_repository_switcher(cx));
+        }
+
+        sidebar
+            .gap_0p5()
+            .p_2()
+            .child(
+                div()
+                    .debug_selector(|| "repository-sidebar-heading".to_string())
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pl_2()
+                    .pb_1()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child("Repositories")
+                    .child(self.render_repository_switcher(cx)),
+            )
+            .children(rows)
+    }
+
+    fn render_repository_sidebar_row(
+        &self,
+        repository: &RepoId,
+        current: bool,
+        signals: RepositorySignals,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let pinned = self.repository_state.is_pinned(repository);
+        let pin_label = if pinned {
+            "Unpin repository"
+        } else {
+            "Pin repository"
+        };
+
+        self.repository_item(repository, signals, cx)
+            .group(REPOSITORY_ROW_GROUP)
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .py_1p5()
+            .rounded(px(6.))
+            .when(current, |element| element.bg(color::row_selected()))
+            .hover(|style| style.bg(color::row_hover()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_sm()
+                            .text_color(if current {
+                                color::text_primary()
+                            } else {
+                                color::text_secondary()
+                            })
+                            .child(repository.name.clone()),
+                    )
+                    .child(render_signals(signals)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .opacity(0.)
+                    .group_hover(REPOSITORY_ROW_GROUP, |style| style.opacity(1.))
+                    .child(
+                        Button::new(format!("repository-sidebar-pin-{}", repository.full_name()))
+                            .accessibility_label(pin_label)
+                            .xsmall()
+                            .ghost()
+                            .icon(if pinned {
+                                Octicon::PinSlash
+                            } else {
+                                Octicon::Pin
+                            })
+                            .tooltip(pin_label)
+                            .on_click(cx.listener({
+                                let repository = repository.clone();
+                                move |view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.toggle_repository_pin(repository.clone(), cx);
+                                }
+                            })),
+                    ),
+            )
+    }
+
+    fn render_repository_rail_tile(
+        &self,
+        repository: &RepoId,
+        current: bool,
+        signals: RepositorySignals,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let status_dot = if signals.failing > 0 {
+            Some(color::danger())
+        } else if signals.ready > 0 {
+            Some(color::success())
+        } else {
+            None
+        };
+
+        self.repository_item(repository, signals, cx)
+            .relative()
+            .flex_none()
+            .size(layout::scaled(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(8.))
+            .bg(color::row_hover())
+            .text_xs()
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(if current {
+                color::text_primary()
+            } else {
+                color::text_secondary()
+            })
+            .when(current, |element| {
+                element.border_1().border_color(color::text_primary())
+            })
+            .hover(|style| style.bg(color::row_selected()))
+            .child(repository_initials(&repository.name))
+            .when(signals.review_requests > 0, |element| {
+                element.child(
+                    div()
+                        .absolute()
+                        .top(px(-6.))
+                        .right(px(-8.))
+                        .min_w(px(15.))
+                        .h(px(15.))
+                        .px(px(4.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(color::warning())
+                        .text_color(color::content_background())
+                        .text_size(px(10.))
+                        .child(signals.review_requests.to_string()),
+                )
+            })
+            .when_some(status_dot, |element, dot| {
+                element.child(
+                    div()
+                        .absolute()
+                        .bottom(px(-3.))
+                        .right(px(-3.))
+                        .size(px(8.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(color::content_background())
+                        .bg(dot),
+                )
+            })
+    }
+
+    /// The element both sidebar sizes start from: it opens the repository, spells out its
+    /// signals on hover, and, when pinned, drags to a new place among the pins.
+    fn repository_item(
+        &self,
+        repository: &RepoId,
+        signals: RepositorySignals,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let tooltip = repository_tooltip(repository, signals);
+        let item = div()
+            .id(format!("repository-sidebar-{}", repository.full_name()))
+            .debug_selector({
+                let repository = repository.full_name();
+                move || format!("repository-sidebar-{repository}")
+            })
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_click(cx.listener({
+                let repository = repository.clone();
+                move |view, _, _, cx| {
+                    view.select_repository_from_switcher(repository.clone(), cx);
+                }
+            }));
+        if !self.repository_state.is_pinned(repository) {
+            return item;
+        }
+
+        item.on_drag(
+            DraggedRepository(repository.clone()),
+            |dragged, _, _, cx| cx.new(|_| dragged.clone()),
+        )
+        .drag_over::<DraggedRepository>({
+            let repository = repository.clone();
+            move |style, dragged, _, _| {
+                if dragged.0 == repository {
+                    style
+                } else {
+                    style.bg(color::row_selected_active())
+                }
+            }
+        })
+        .on_drop(cx.listener({
+            let repository = repository.clone();
+            move |view, dragged: &DraggedRepository, _, cx| {
+                view.move_pinned_repository(&dragged.0, &repository, cx);
+            }
+        }))
+    }
+}
+
+/// A pinned repository being dragged to a new place in the sidebar.
+#[derive(Clone)]
+struct DraggedRepository(RepoId);
+
+impl Render for DraggedRepository {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(color::border_strong())
+            .bg(color::elevated_background())
+            .text_sm()
+            .text_color(color::text_primary())
+            .child(self.0.name.clone())
+    }
+}
+
+fn render_signals(signals: RepositorySignals) -> Div {
+    let signal = |icon, count: usize, tint| {
+        (count > 0).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_0p5()
+                .text_color(tint)
+                .child(Icon::new(icon).xsmall())
+                .child(count.to_string())
+        })
+    };
+    let items = [
+        signal(Octicon::Eye, signals.review_requests, color::warning()),
+        signal(Octicon::XCircle, signals.failing, color::danger()),
+        signal(Octicon::CheckCircle, signals.ready, color::success()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_xs()
+        .text_color(color::text_muted())
+        .when(items.is_empty(), |element| element.child("All clear"))
+        .children(items)
+}
+
+fn repository_tooltip(repository: &RepoId, signals: RepositorySignals) -> String {
+    let summary = [
+        (signals.review_requests, "to review"),
+        (signals.failing, "failing"),
+        (signals.ready, "ready to merge"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, label)| format!("{count} {label}"))
+    .collect::<Vec<_>>();
+
+    if summary.is_empty() {
+        format!("{} · all clear", repository.full_name())
+    } else {
+        format!("{} · {}", repository.full_name(), summary.join(" · "))
+    }
+}
+
+/// The first letter of each word in a repository name, such as "BA" for "beacon-agent".
+fn repository_initials(name: &str) -> String {
+    name.split(['-', '_', '.', ' '])
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repository_initials_take_the_first_letter_of_up_to_two_words() {
+        assert_eq!(repository_initials("beacon"), "B");
+        assert_eq!(repository_initials("beacon-agent"), "BA");
+        assert_eq!(repository_initials("status_site_v2"), "SS");
+        assert_eq!(repository_initials(""), "");
+    }
+
+    #[test]
+    fn repository_tooltip_lists_only_signals_that_need_the_viewer() {
+        let repository = RepoId::new("beacon-dev", "beacon");
+        assert_eq!(
+            repository_tooltip(
+                &repository,
+                RepositorySignals {
+                    review_requests: 2,
+                    failing: 0,
+                    ready: 1,
+                }
+            ),
+            "beacon-dev/beacon · 2 to review · 1 ready to merge"
+        );
+        assert_eq!(
+            repository_tooltip(&repository, RepositorySignals::default()),
+            "beacon-dev/beacon · all clear"
+        );
+    }
+}

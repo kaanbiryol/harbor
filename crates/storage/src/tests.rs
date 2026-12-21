@@ -18,7 +18,7 @@ fn initializes_schema_at_current_version() {
         .await
         .expect("connect sqlite store");
 
-        assert_eq!(schema_version(&store).await, 4);
+        assert_eq!(schema_version(&store).await, 5);
 
         cleanup_database(database_path);
     });
@@ -53,7 +53,7 @@ fn upgrades_unversioned_database_without_losing_data() {
             .await
             .expect("load repositories after migration");
 
-        assert_eq!(schema_version(&migrated_store).await, 4);
+        assert_eq!(schema_version(&migrated_store).await, 5);
         assert_eq!(repositories.len(), 1);
         assert_eq!(repositories[0].id, repository);
 
@@ -71,7 +71,7 @@ fn rejects_database_from_newer_harbor_version() {
         let store = SqliteStore::connect(config.clone())
             .await
             .expect("connect sqlite store");
-        sqlx::query("PRAGMA user_version = 5")
+        sqlx::query("PRAGMA user_version = 6")
             .execute(&store.pool)
             .await
             .expect("set newer schema version");
@@ -85,8 +85,8 @@ fn rejects_database_from_newer_harbor_version() {
         assert!(matches!(
             error,
             StorageError::UnsupportedSchemaVersion {
-                found: 5,
-                supported: 4
+                found: 6,
+                supported: 5
             }
         ));
 
@@ -118,6 +118,60 @@ fn persists_only_pinned_repositories_for_the_switcher() {
         assert_eq!(repositories[0].id, repository);
         assert!(repositories[0].pinned);
         assert_eq!(repositories[0].local_path, None);
+
+        cleanup_database(database_path);
+    });
+}
+
+#[test]
+fn keeps_pinned_repositories_in_their_saved_sidebar_order() {
+    smol::block_on(async {
+        let database_path = test_database_path("pinned-repository-order");
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .expect("connect sqlite store");
+        let [first, second, third] = ["zeta", "alpha", "mid"].map(|name| RepoId::new("acme", name));
+        for repository in [&first, &second, &third] {
+            store
+                .set_repository_pinned(repository, true)
+                .await
+                .expect("pin repository");
+        }
+        let pinned_order = || async {
+            store
+                .pinned_repositories()
+                .await
+                .expect("load pinned repositories")
+                .into_iter()
+                .map(|repository| repository.id)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            pinned_order().await,
+            [first.clone(), second.clone(), third.clone()]
+        );
+
+        store
+            .record_repository(&third)
+            .await
+            .expect("open repository");
+        store
+            .set_repository_pinned(&second, true)
+            .await
+            .expect("pin an already pinned repository");
+        assert_eq!(
+            pinned_order().await,
+            [first.clone(), second.clone(), third.clone()]
+        );
+
+        store
+            .set_pinned_repository_order(&[third.clone(), first.clone(), second.clone()])
+            .await
+            .expect("save sidebar order");
+        assert_eq!(pinned_order().await, [third, first, second]);
 
         cleanup_database(database_path);
     });
@@ -611,7 +665,7 @@ fn version_three_migration_drops_sync_state_and_unowned_cache_rows() {
 
         let migrated = SqliteStore::connect(config).await.unwrap();
 
-        assert_eq!(schema_version(&migrated).await, 4);
+        assert_eq!(schema_version(&migrated).await, 5);
         let leftovers = sqlx::query_scalar::<_, i64>(
             "SELECT (SELECT COUNT(*) FROM pull_request_detail_cache WHERE account = '')
                 + (SELECT COUNT(*) FROM http_cache_validators WHERE account = '')

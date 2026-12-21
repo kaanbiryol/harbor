@@ -1,7 +1,10 @@
 use gpui::Context;
 use harbor_domain::{RepoId, preferences::InboxSections};
+use harbor_github::{GitHubError, PullRequestListFilter};
 
-use crate::workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode};
+use crate::workspace::{
+    AppView, PullRequestInboxCacheKey, PullRequestInboxMode, state::RepositorySignals,
+};
 
 impl AppView {
     pub(super) fn prefetch_pull_request_inbox_counts(
@@ -42,7 +45,7 @@ impl AppView {
 
                 (repo, counts, errors)
             },
-            |view, (repo, counts, errors), _| {
+            |view, (repo, counts, errors), cx| {
                 for (mode, error) in errors {
                     tracing::warn!(
                         repository = %repo.full_name(),
@@ -57,6 +60,54 @@ impl AppView {
                         .inbox_cache
                         .insert_count(PullRequestInboxCacheKey::new(repo.clone(), mode), count);
                 }
+                // After the inbox counts, so the two never race for the same requests.
+                view.prefetch_repository_signals(vec![repo], cx);
+            },
+            cx,
+        )
+        .detach();
+    }
+}
+
+impl AppView {
+    pub(in crate::workspace) fn prefetch_repository_signals(
+        &mut self,
+        repositories: Vec<RepoId>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.inbox_ui.prefetch_counts || repositories.is_empty() {
+            return;
+        }
+
+        let github_api = self.github_api_for_request();
+        self.spawn_in_session(
+            "failed to update repository signals",
+            async move {
+                let mut signals = Vec::with_capacity(repositories.len());
+                for repository in repositories {
+                    let count =
+                        |filter| github_api.count_repository_pull_requests(&repository, filter);
+                    let counts = async {
+                        Ok::<_, GitHubError>(RepositorySignals {
+                            review_requests: count(PullRequestListFilter::NeedsReview).await?,
+                            failing: count(PullRequestListFilter::AuthoredFailingChecks).await?,
+                            ready: count(PullRequestListFilter::AuthoredReadyToMerge).await?,
+                        })
+                    }
+                    .await;
+                    match counts {
+                        Ok(counts) => signals.push((repository, counts)),
+                        Err(error) => tracing::warn!(
+                            repository = %repository.full_name(),
+                            %error,
+                            "failed to load repository signals"
+                        ),
+                    }
+                }
+                signals
+            },
+            |view, signals, _| {
+                view.account.repository_signals.extend(signals);
             },
             cx,
         )

@@ -9,7 +9,10 @@ use harbor_github::{ConditionalFetch, PullRequestPage, PullRequestPageCursor};
 use crate::{
     actions::OpenMarkdownLink,
     test_fixtures::pull_request,
-    workspace::{PullRequestInboxCacheKey, PullRequestInboxMode, test_support::FakeGitHubApi},
+    workspace::{
+        PullRequestInboxCacheKey, PullRequestInboxMode, state::RepositorySignals,
+        test_support::FakeGitHubApi,
+    },
 };
 
 use super::{enqueue_successful_detail_load, github_error, init_workspace_service_test};
@@ -945,8 +948,9 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
 ) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
-    // One count per view, in `PullRequestInboxMode::ALL` order; closed is last.
-    for count in [1, 2, 3, 5, 6, 7, 4] {
+    // One count per view, in `PullRequestInboxMode::ALL` order; closed is last. Then the
+    // repository's sidebar signals: review requests, failing, ready.
+    for count in [1, 2, 3, 5, 6, 7, 4, 2, 1, 0] {
         api.push_pull_request_count(Ok(count));
     }
     api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
@@ -978,6 +982,14 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             view.account.inbox_cache.snapshot_count(&needs_review_key),
             Some(2)
         );
+        assert_eq!(
+            view.account.repository_signals.get(&pull_request.repo),
+            Some(&RepositorySignals {
+                review_requests: 2,
+                failing: 1,
+                ready: 0,
+            })
+        );
         assert!(view.account.inbox_cache.snapshot(&closed_key).is_none());
         assert!(
             view.account
@@ -993,12 +1005,62 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             .iter()
             .filter(|call| call.as_str() == "count_repository_pull_requests")
             .count(),
-        PullRequestInboxMode::ALL.len()
+        PullRequestInboxMode::ALL.len() + 3
     );
     assert!(
         !calls
             .iter()
             .any(|call| call.as_str() == "list_repository_pull_requests")
+    );
+}
+
+#[gpui::test]
+async fn pinned_repository_joins_the_sidebar_with_its_signals(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    // Review requests, the viewer's failing pull requests, then their ready ones.
+    for count in [2, 1, 3] {
+        api.push_pull_request_count(Ok(count));
+    }
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    let open_repository = harbor_domain::RepoId::new("harbor", "harbor-fixtures");
+    let pinned_repository = harbor_domain::RepoId::new("harbor", "beacon");
+
+    view_entity.update(cx, |view, cx| {
+        view.inbox_ui.prefetch_counts = true;
+        view.set_configured_repository(open_repository.clone(), cx);
+        view.toggle_repository_pin(pinned_repository.clone(), cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(
+            view.repository_state
+                .sidebar_repositories()
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![pinned_repository.clone(), open_repository.clone()]
+        );
+        assert_eq!(
+            view.account.repository_signals.get(&pinned_repository),
+            Some(&RepositorySignals {
+                review_requests: 2,
+                failing: 1,
+                ready: 3,
+            })
+        );
+        assert!(
+            !view
+                .account
+                .repository_signals
+                .contains_key(&open_repository)
+        );
+    });
+    assert_eq!(
+        api.calls()
+            .iter()
+            .filter(|call| call.as_str() == "count_repository_pull_requests")
+            .count(),
+        3
     );
 }
 

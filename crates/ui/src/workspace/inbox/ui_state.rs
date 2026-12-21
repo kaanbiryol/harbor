@@ -60,7 +60,8 @@ impl PullRequestSearchScope {
 /// list scroll position.
 pub(crate) struct InboxUiState {
     pub(crate) list_scroll: UniformListScrollHandle,
-    pub(crate) sidebar_visible: bool,
+    /// Whether the repository sidebar is shrunk to a rail of repository tiles.
+    pub(crate) sidebar_collapsed: bool,
     pub(crate) search: PullRequestSearchState,
     pub(crate) search_scope: PullRequestSearchScope,
     pub(crate) search_input: Entity<InputState>,

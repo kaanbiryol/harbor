@@ -701,7 +701,9 @@ fn pull_request_rest_state(filter: PullRequestListFilter) -> &'static str {
         | PullRequestListFilter::Authored
         | PullRequestListFilter::FailingChecks
         | PullRequestListFilter::ReadyToMerge
-        | PullRequestListFilter::Drafts => "open",
+        | PullRequestListFilter::Drafts
+        | PullRequestListFilter::AuthoredFailingChecks
+        | PullRequestListFilter::AuthoredReadyToMerge => "open",
     }
 }
 
@@ -727,6 +729,12 @@ fn repository_pull_request_search_query(
             "is:open archived:false draft:false review:approved status:success"
         }
         PullRequestListFilter::Drafts => "is:open archived:false draft:true",
+        PullRequestListFilter::AuthoredFailingChecks => {
+            "is:open archived:false author:@me status:failure"
+        }
+        PullRequestListFilter::AuthoredReadyToMerge => {
+            "is:open archived:false author:@me draft:false review:approved status:success"
+        }
     };
 
     let query = query.trim();

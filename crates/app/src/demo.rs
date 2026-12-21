@@ -53,9 +53,9 @@ pub(crate) async fn open_storage() -> harbor_storage::Result<SqliteStore> {
     store
         .save_github_auth_source(GitHubAuthSource::GhCli)
         .await?;
-    store
-        .set_repository_pinned(&data::repository(), true)
-        .await?;
+    for repository in data::pinned_repositories() {
+        store.set_repository_pinned(&repository, true).await?;
+    }
     store.record_repository(&data::repository()).await?;
     Ok(store)
 }
@@ -93,7 +93,15 @@ impl DemoGitHubApi {
             })
     }
 
-    fn page(&self, filter: PullRequestListFilter, query: Option<&str>) -> PullRequestPage {
+    fn page(
+        &self,
+        repository: &RepoId,
+        filter: PullRequestListFilter,
+        query: Option<&str>,
+    ) -> PullRequestPage {
+        if *repository != data::repository() {
+            return PullRequestPage::default();
+        }
         let words = query
             .unwrap_or_default()
             .split_whitespace()
@@ -136,6 +144,12 @@ impl DemoGitHubApi {
                     && pull_request.merge_state == Some(MergeState::Clean)
             }
             PullRequestListFilter::Drafts => open && pull_request.is_draft,
+            PullRequestListFilter::AuthoredFailingChecks => {
+                self.matches(pull_request, PullRequestListFilter::FailingChecks) && authored
+            }
+            PullRequestListFilter::AuthoredReadyToMerge => {
+                self.matches(pull_request, PullRequestListFilter::ReadyToMerge) && authored
+            }
         }
     }
 
@@ -214,43 +228,43 @@ impl GitHubAuthApi for DemoGitHubApi {
 impl PullRequestInboxSource for DemoGitHubApi {
     async fn list_repository_pull_request_page(
         &self,
-        _repository: &RepoId,
+        repository: &RepoId,
         filter: PullRequestListFilter,
         _cursor: Option<PullRequestPageCursor>,
         _page_size: usize,
     ) -> Result<PullRequestPage> {
-        Ok(self.page(filter, None))
+        Ok(self.page(repository, filter, None))
     }
 
     async fn search_repository_pull_request_page(
         &self,
-        _repository: &RepoId,
+        repository: &RepoId,
         filter: PullRequestListFilter,
         query: &str,
         _cursor: Option<PullRequestPageCursor>,
         _page_size: usize,
     ) -> Result<PullRequestPage> {
-        Ok(self.page(filter, Some(query)))
+        Ok(self.page(repository, filter, Some(query)))
     }
 
     async fn count_repository_pull_requests(
         &self,
-        _repository: &RepoId,
+        repository: &RepoId,
         filter: PullRequestListFilter,
     ) -> Result<usize> {
-        Ok(self.page(filter, None).pull_requests.len())
+        Ok(self.page(repository, filter, None).pull_requests.len())
     }
 
     async fn list_open_pull_request_sections(
         &self,
-        _repository: &RepoId,
+        repository: &RepoId,
         sections: InboxSections,
         filter_query: &str,
         _page_size: usize,
     ) -> Result<OpenPullRequestSections> {
         let section = |enabled: bool, filter| {
             if enabled {
-                self.page(filter, Some(filter_query))
+                self.page(repository, filter, Some(filter_query))
             } else {
                 PullRequestPage::default()
             }
@@ -264,14 +278,14 @@ impl PullRequestInboxSource for DemoGitHubApi {
 
     async fn list_repository_pull_requests_light_page(
         &self,
-        _repository: &RepoId,
+        repository: &RepoId,
         filter: PullRequestListFilter,
         _cursor: Option<PullRequestPageCursor>,
         _page_size: usize,
         _validator: Option<HttpCacheValidator>,
     ) -> Result<ConditionalFetch<PullRequestPage>> {
         Ok(ConditionalFetch::Modified {
-            value: self.page(filter, None),
+            value: self.page(repository, filter, None),
             validator: None,
         })
     }
@@ -315,7 +329,11 @@ impl PullRequestInboxSource for DemoGitHubApi {
 
     async fn count_review_requests(&self) -> Result<usize> {
         Ok(self
-            .page(PullRequestListFilter::NeedsReview, None)
+            .page(
+                &data::repository(),
+                PullRequestListFilter::NeedsReview,
+                None,
+            )
             .pull_requests
             .len())
     }
@@ -385,7 +403,7 @@ impl PullRequestContentSource for DemoGitHubApi {
 impl GitHubRepositoryApi for DemoGitHubApi {
     async fn list_repositories(&self) -> Result<RepositoryList> {
         Ok(RepositoryList {
-            repositories: vec![data::repository()],
+            repositories: data::pinned_repositories(),
             possibly_limited: false,
         })
     }

@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-};
+use std::{collections::HashMap, path::PathBuf};
 
 use crate::gpui_component::input::InputState;
 use gpui::Entity;
@@ -9,7 +6,8 @@ use harbor_domain::RepoId;
 
 pub(crate) struct RepositoryUiState {
     repositories: Vec<RepoId>,
-    pinned_repositories: HashSet<RepoId>,
+    /// In the order the sidebar lists them, which only the user's drags change.
+    pinned_repositories: Vec<RepoId>,
     pub(crate) repository_switcher_selection: usize,
     pub(crate) repository_search_input: Entity<InputState>,
     configured_repo: Option<RepoId>,
@@ -25,7 +23,7 @@ impl RepositoryUiState {
     pub(crate) fn new(repository_search_input: Entity<InputState>, is_loading: bool) -> Self {
         Self {
             repositories: Vec::new(),
-            pinned_repositories: HashSet::new(),
+            pinned_repositories: Vec::new(),
             repository_switcher_selection: 0,
             repository_search_input,
             configured_repo: None,
@@ -45,9 +43,17 @@ impl RepositoryUiState {
     }
 
     pub(crate) fn pinned_repositories(&self) -> impl Iterator<Item = &RepoId> {
-        self.repositories
-            .iter()
-            .filter(|repository| self.is_pinned(repository))
+        self.pinned_repositories.iter()
+    }
+
+    /// The repositories the inbox sidebar lists: the pinned ones, then the open one when it is
+    /// not pinned.
+    pub(crate) fn sidebar_repositories(&self) -> impl Iterator<Item = &RepoId> {
+        self.pinned_repositories().chain(
+            self.configured_repo
+                .iter()
+                .filter(|repository| !self.is_pinned(repository)),
+        )
     }
 
     pub(crate) fn configured_repo(&self) -> Option<&RepoId> {
@@ -136,10 +142,44 @@ impl RepositoryUiState {
 
     pub(crate) fn set_pinned(&mut self, repository: RepoId, pinned: bool) {
         if pinned {
-            self.pinned_repositories.insert(repository.clone());
+            if !self.is_pinned(&repository) {
+                self.pinned_repositories.push(repository.clone());
+            }
             self.remember_repository(repository);
         } else {
-            self.pinned_repositories.remove(&repository);
+            self.pinned_repositories
+                .retain(|existing| existing != &repository);
+        }
+    }
+
+    /// Restores the stored pins, given in sidebar order.
+    pub(crate) fn restore_pinned(&mut self, repositories: Vec<RepoId>) {
+        for repository in repositories.iter().rev() {
+            self.remember_repository(repository.clone());
+        }
+        self.pinned_repositories = repositories;
+    }
+
+    /// Moves a pinned repository to where `target` sits. Returns whether the order changed.
+    pub(crate) fn move_pinned_repository(&mut self, repository: &RepoId, target: &RepoId) -> bool {
+        let from = self
+            .pinned_repositories
+            .iter()
+            .position(|existing| existing == repository);
+        let to = self
+            .pinned_repositories
+            .iter()
+            .position(|existing| existing == target);
+        match (from, to) {
+            (Some(from), Some(to)) if from < to => {
+                self.pinned_repositories[from..=to].rotate_left(1);
+                true
+            }
+            (Some(from), Some(to)) if from > to => {
+                self.pinned_repositories[to..=from].rotate_right(1);
+                true
+            }
+            _ => false,
         }
     }
 

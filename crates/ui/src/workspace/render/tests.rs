@@ -323,7 +323,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn fullscreen_repository_title_keeps_left_inset(cx: &mut TestAppContext) {
+async fn fullscreen_repository_heading_keeps_left_inset(cx: &mut TestAppContext) {
     let (_view, cx) = open_workspace_window(cx, |window, cx| {
         window.toggle_fullscreen();
         let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
@@ -342,11 +342,11 @@ async fn fullscreen_repository_title_keeps_left_inset(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     let bounds = cx
-        .debug_bounds("repository-switcher-label")
-        .expect("repository label should render");
+        .debug_bounds("repository-sidebar-heading")
+        .expect("repository sidebar heading should render");
     assert!(
         bounds.origin.x >= px(8.),
-        "fullscreen repository title should keep a visible left inset"
+        "fullscreen repository heading should keep a visible left inset"
     );
 }
 
