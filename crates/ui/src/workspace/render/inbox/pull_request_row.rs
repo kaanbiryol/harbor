@@ -3,7 +3,10 @@ use crate::gpui_component::{
     menu::{ContextMenuExt, PopupMenuItem},
     tooltip::Tooltip,
 };
-use gpui::{AnyElement, Context, IntoElement, Role, SharedString, WeakEntity, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, IntoElement, Length, Role, SharedString, Stateful, WeakEntity, div,
+    prelude::*, px,
+};
 use harbor_domain::{
     PullRequest, PullRequestState, ReviewDecision,
     pull_request_signals::{
@@ -75,7 +78,9 @@ fn pull_request_state_color(pr: &PullRequest) -> gpui::Rgba {
 
 fn pull_request_group_color(group: PullRequestInboxGroup) -> gpui::Rgba {
     match group {
-        PullRequestInboxGroup::NeedsYourReview => color::warning(),
+        PullRequestInboxGroup::NeedsYourReview | PullRequestInboxGroup::CommentsToAddress => {
+            color::warning()
+        }
         PullRequestInboxGroup::NeedsAttention | PullRequestInboxGroup::FailingChecks => {
             color::danger()
         }
@@ -101,7 +106,7 @@ fn group_inbox_mode(group: PullRequestInboxGroup) -> Option<PullRequestInboxMode
 pub(super) fn render_pull_request_group_row(
     group: PullRequestInboxGroup,
     count: usize,
-    view: &WeakEntity<AppView>,
+    view: Option<&WeakEntity<AppView>>,
 ) -> AnyElement {
     let row = div()
         .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
@@ -133,7 +138,7 @@ pub(super) fn render_pull_request_group_row(
                 .child(count.to_string()),
         );
 
-    let Some(mode) = group_inbox_mode(group) else {
+    let (Some(view), Some(mode)) = (view, group_inbox_mode(group)) else {
         return row.into_any_element();
     };
     let view = view.clone();
@@ -151,12 +156,17 @@ pub(super) fn render_pull_request_group_row(
         .into_any_element()
 }
 
-pub(super) fn render_pull_request_row(
+/// A row without its behavior. `source` tells where the pull request comes from: its branch, or
+/// its repository in a list across repositories. `time_width` lines the rows up.
+pub(super) fn pull_request_row(
     index: usize,
     pr: &PullRequest,
+    source: String,
+    time_label: Option<String>,
+    time_width: Length,
     selected: bool,
     cx: &mut Context<AppView>,
-) -> AnyElement {
+) -> Stateful<Div> {
     let signal = pull_request_row_signal(pr);
     let queued_status = PullRequestMergeQueueStatus::Queued;
     let queued = pull_request_merge_queue_status(pr) == Some(queued_status);
@@ -176,12 +186,6 @@ pub(super) fn render_pull_request_row(
     let check_indicator = pr.checks_summary.outcome();
     let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
         .then_some(pr.unresolved_threads);
-    let date_label = pr
-        .created_at
-        .as_ref()
-        .or(pr.updated_at.as_ref())
-        .map(|time| month_day_label(*time));
-    let view = cx.weak_entity();
 
     div()
         .id(("pr-row", index))
@@ -204,9 +208,6 @@ pub(super) fn render_pull_request_row(
                 style.bg(color::row_hover())
             }
         })
-        .on_click(cx.listener(move |view, _, _, cx| {
-            view.open_pull_request(index, cx);
-        }))
         .child(
             div()
                 .debug_selector(|| format!("pr-number-{}", pr.number))
@@ -308,7 +309,7 @@ pub(super) fn render_pull_request_row(
                 .text_xs()
                 .text_color(color::text_muted())
                 .font_family(cx.theme().mono_font_family.clone())
-                .child(pr.head_ref.clone()),
+                .child(source),
         )
         .child(
             div()
@@ -334,48 +335,72 @@ pub(super) fn render_pull_request_row(
         .child(
             div()
                 .flex_none()
-                .w(px(48.))
+                .w(time_width)
                 .flex()
                 .justify_end()
+                .whitespace_nowrap()
                 .text_xs()
                 .text_color(color::text_muted())
-                .children(date_label),
+                .children(time_label),
         )
-        .context_menu(move |menu, _, _| {
-            let context = "failed to run pull request context menu item";
-            let open_view = view.clone();
-            let link_view = view.clone();
-            let branch_view = view.clone();
-            let checkout_view = view.clone();
-            menu.item(
-                PopupMenuItem::new("Open in Browser").on_click(move |_, _, cx| {
-                    open_view.update_or_log(cx, context, |view, cx| {
-                        view.open_pull_request_at(index, cx)
-                    });
-                }),
-            )
-            .item(PopupMenuItem::new("Copy Link").on_click(move |_, _, cx| {
-                link_view.update_or_log(cx, context, |view, cx| {
-                    view.copy_pull_request_link_at(index, cx)
+}
+
+pub(super) fn render_pull_request_row(
+    index: usize,
+    pr: &PullRequest,
+    selected: bool,
+    cx: &mut Context<AppView>,
+) -> AnyElement {
+    let view = cx.weak_entity();
+
+    let date_label = pr.created_at.or(pr.updated_at).map(month_day_label);
+
+    pull_request_row(
+        index,
+        pr,
+        pr.head_ref.clone(),
+        date_label,
+        px(48.).into(),
+        selected,
+        cx,
+    )
+    .on_click(cx.listener(move |view, _, _, cx| {
+        view.open_pull_request(index, cx);
+    }))
+    .context_menu(move |menu, _, _| {
+        let context = "failed to run pull request context menu item";
+        let open_view = view.clone();
+        let link_view = view.clone();
+        let branch_view = view.clone();
+        let checkout_view = view.clone();
+        menu.item(
+            PopupMenuItem::new("Open in Browser").on_click(move |_, _, cx| {
+                open_view
+                    .update_or_log(cx, context, |view, cx| view.open_pull_request_at(index, cx));
+            }),
+        )
+        .item(PopupMenuItem::new("Copy Link").on_click(move |_, _, cx| {
+            link_view.update_or_log(cx, context, |view, cx| {
+                view.copy_pull_request_link_at(index, cx)
+            });
+        }))
+        .item(
+            PopupMenuItem::new("Copy Branch Name").on_click(move |_, _, cx| {
+                branch_view.update_or_log(cx, context, |view, cx| {
+                    view.copy_pull_request_branch_at(index, cx)
                 });
-            }))
-            .item(
-                PopupMenuItem::new("Copy Branch Name").on_click(move |_, _, cx| {
-                    branch_view.update_or_log(cx, context, |view, cx| {
-                        view.copy_pull_request_branch_at(index, cx)
-                    });
-                }),
-            )
-            .separator()
-            .item(
-                PopupMenuItem::new("Check Out Locally").on_click(move |_, window, cx| {
-                    checkout_view.update_or_log(cx, context, |view, cx| {
-                        view.checkout_pull_request_at(index, window, cx)
-                    });
-                }),
-            )
-        })
-        .into_any_element()
+            }),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new("Check Out Locally").on_click(move |_, window, cx| {
+                checkout_view.update_or_log(cx, context, |view, cx| {
+                    view.checkout_pull_request_at(index, window, cx)
+                });
+            }),
+        )
+    })
+    .into_any_element()
 }
 
 #[cfg(test)]

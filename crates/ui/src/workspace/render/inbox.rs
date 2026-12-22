@@ -1,5 +1,6 @@
 mod body;
 mod filters;
+mod for_you;
 mod header;
 mod page_footer;
 pub(super) mod pull_request_row;

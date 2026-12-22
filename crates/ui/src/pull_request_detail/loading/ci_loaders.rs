@@ -69,11 +69,10 @@ impl PullRequestDetailView {
                 match refresh.result {
                     Ok(check_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestChecks, cx);
-                        let count = check_runs.len();
                         view.apply_check_runs(check_runs, cx);
                         view.selected.detail.checks_load.succeed();
 
-                        view.set_status(format!("Loaded {count} check runs for PR #{number}"), cx);
+                        cx.notify();
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestChecks, cx);
@@ -120,13 +119,9 @@ impl PullRequestDetailView {
                 match refresh.result {
                     Ok(workflow_runs) => {
                         view.mark_sync_success(SyncTarget::SelectedPullRequestWorkflows, cx);
-                        let count = workflow_runs.len();
                         view.selected.detail.replace_workflow_runs(workflow_runs);
                         view.selected.detail.workflows_load.succeed();
-                        view.set_status(
-                            format!("Loaded {count} workflow runs for PR #{number}"),
-                            cx,
-                        );
+                        cx.notify();
                         view.on_workflow_runs_loaded(cx);
                     }
                     Err(error) => {

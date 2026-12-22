@@ -68,7 +68,7 @@ impl PullRequestDetailView {
                 input.set_value(body, window, cx);
                 input.focus(window, cx);
             });
-        self.set_status("Editing pull request description".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn cancel_pull_request_description_edit(
@@ -87,7 +87,7 @@ impl PullRequestDetailView {
         self.pull_request_editor
             .description_input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.set_status("Cancelled pull request description edit".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn save_pull_request_description(

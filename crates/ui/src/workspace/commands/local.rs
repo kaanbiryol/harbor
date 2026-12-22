@@ -71,7 +71,7 @@ impl AppView {
         let repo_name = repository.name.clone();
         let path_for_status = path.display().to_string();
 
-        self.set_status(
+        self.set_progress_status(
             format!(
                 "Validating local checkout for {} at {path_for_status}",
                 repository.full_name()
@@ -156,7 +156,7 @@ impl AppView {
             return;
         };
 
-        self.set_status(format!("Preparing PR #{} worktree", pr.number), cx);
+        self.set_progress_status(format!("Preparing PR #{} worktree", pr.number), cx);
 
         let number = pr.number;
         let worktree_directory = self.preferences.value.worktree_directory.clone();

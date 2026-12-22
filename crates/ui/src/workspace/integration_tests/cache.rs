@@ -195,9 +195,6 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
         );
         assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Diff);
     });
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.status, "Showing cached PR #7 details");
-    });
     cx.run_until_parked();
 
     assert!(api.calls().is_empty());
@@ -441,10 +438,6 @@ async fn cached_inbox_restore_brings_back_selection_without_refetch(cx: &mut Tes
             view.update_detail(cx, |detail, _| detail.active_hunk_index()),
             2
         );
-        assert_eq!(
-            view.status,
-            "Showing cached open pull requests from acme/app"
-        );
     });
     cx.run_until_parked();
 
@@ -598,10 +591,6 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
             vec![cached_pull_request.clone()]
         );
         assert!(view.pull_request_inbox.load.is_loading());
-        assert_eq!(
-            view.status,
-            "Showing cached open pull requests from acme/app"
-        );
     });
     cx.run_until_parked();
 
@@ -610,7 +599,6 @@ async fn repository_load_restores_in_memory_snapshot_before_refresh(cx: &mut Tes
             view.pull_request_inbox.rows(),
             vec![refreshed_pull_request.clone()]
         );
-        assert_eq!(view.status, "Loaded 1 open pull requests from acme/app");
         assert!(!view.pull_request_inbox.load.is_loading());
     });
     assert_eq!(

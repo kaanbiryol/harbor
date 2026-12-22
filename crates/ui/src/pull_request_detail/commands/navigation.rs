@@ -210,17 +210,7 @@ impl PullRequestDetailView {
             self.scroll_diff_list_to_item(item_index);
         }
 
-        let path = self
-            .selected
-            .detail
-            .files()
-            .get(file_index)
-            .map(|file| file.path.as_str())
-            .unwrap_or("selected file");
-        self.set_status(
-            format!("Selected diff section {} in {path}", hunk_index + 1),
-            cx,
-        );
+        cx.notify();
     }
 
     pub(crate) fn copy_active_file_path(
@@ -251,24 +241,18 @@ impl PullRequestDetailView {
 
         let Some(file) = self.active_file() else {
             cx.open_url(&format!("{}/files", pr.url));
-            self.set_status(
-                format!("Opened GitHub files view for PR #{}", pr.number),
-                cx,
-            );
             return;
         };
 
         let url = github_file_url(pr, file).unwrap_or_else(|| format!("{}/files", pr.url));
-        let path = file.path.clone();
+        let removed_path = (file.status == FileStatus::Removed).then(|| file.path.clone());
         cx.open_url(&url);
-        self.set_status(
-            if file.status == FileStatus::Removed {
-                format!("Opened GitHub files view because {path} was removed")
-            } else {
-                format!("Opened {path} on GitHub")
-            },
-            cx,
-        );
+        if let Some(path) = removed_path {
+            self.set_status(
+                format!("Opened GitHub files view because {path} was removed"),
+                cx,
+            );
+        }
     }
 
     pub(crate) fn open_markdown_link(
@@ -310,7 +294,6 @@ impl PullRequestDetailView {
         };
         let url = github_file_url(pr, file).unwrap_or_else(|| format!("{}/files", pr.url));
         cx.open_url(&url);
-        self.set_status(format!("Opened {} on GitHub", file.path), cx);
     }
 }
 

@@ -8,8 +8,12 @@ pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 /// Set while the main screen shows the repository's Actions, where the selected pull request is
 /// out of sight and its shortcuts must not act on it.
 pub(crate) const REPOSITORY_ACTIONS_CONTEXT: &str = "RepositoryActions";
-const PULL_REQUEST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions";
-const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !Input";
+/// Set while the main screen shows the viewer's pull requests across repositories. Moving and
+/// opening work on that list; the selected pull request is out of sight there too.
+pub(crate) const FOR_YOU_CONTEXT: &str = "ForYou";
+const PULL_REQUEST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !ForYou";
+const LIST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !Input";
+const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !ForYou && !Input";
 pub(crate) const DIFF_PANEL_CONTEXT: &str = "DiffPanel";
 const DIFF_PANEL_KEY_BINDING_CONTEXT: &str = "HarborWorkspace && DiffPanel && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
@@ -165,16 +169,16 @@ pub fn bind_keys(cx: &mut App) {
             Some(PULL_REQUEST_CONTEXT),
         ),
         KeyBinding::new("cmd-,", OpenSettings, Some(KEY_CONTEXT)),
-        KeyBinding::new("down", SelectNextPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("down", SelectNextPullRequest, Some(LIST_CONTEXT)),
         KeyBinding::new("cmd-k", OpenCommandPalette, Some(KEY_CONTEXT)),
-        KeyBinding::new("j", SelectNextPullRequest, Some(KEY_BINDING_CONTEXT)),
-        KeyBinding::new("k", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
-        KeyBinding::new("enter", OpenSelectedPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("j", SelectNextPullRequest, Some(LIST_CONTEXT)),
+        KeyBinding::new("k", SelectPreviousPullRequest, Some(LIST_CONTEXT)),
+        KeyBinding::new("enter", OpenSelectedPullRequest, Some(LIST_CONTEXT)),
         KeyBinding::new("c", CheckoutPullRequest, Some(KEY_BINDING_CONTEXT)),
         // Approve and merge go through a dialog so a stray keypress cannot act on its own.
-        KeyBinding::new("a", OpenApproveCommentDialog, Some(KEY_BINDING_CONTEXT)),
-        KeyBinding::new("m", ConfirmMergePullRequest, Some(KEY_BINDING_CONTEXT)),
-        KeyBinding::new("up", SelectPreviousPullRequest, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("a", OpenApproveCommentDialog, Some(LIST_CONTEXT)),
+        KeyBinding::new("m", ConfirmMergePullRequest, Some(LIST_CONTEXT)),
+        KeyBinding::new("up", SelectPreviousPullRequest, Some(LIST_CONTEXT)),
         KeyBinding::new(
             "up",
             MoveInboxSectionUp,

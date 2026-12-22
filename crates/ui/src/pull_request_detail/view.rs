@@ -144,6 +144,8 @@ impl PullRequestDetailView {
         let review_comment_edit_input = textarea((2, 6), "Edit comment", window, cx);
         let pending_review_body_input = textarea((2, 6), "Review summary", window, cx);
         let review_action_comment_input = textarea((3, 8), "Review comment", window, cx);
+        // Escape closes this field's dialog, which clearing the text would keep it from reaching.
+        review_action_comment_input.update(cx, |input, _| input.set_clean_on_escape(false));
         let overview_comment_input = textarea((1, 12), "Leave a comment…", window, cx);
         let pull_request_description_input =
             textarea((3, 24), "Pull request description", window, cx);
@@ -495,14 +497,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.selected.merge_bypass_enabled = enabled;
-        self.set_status(
-            if enabled {
-                "Merge requirement bypass enabled"
-            } else {
-                "Merge requirement bypass disabled"
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn expanded_check_groups(&self) -> &HashSet<String> {
@@ -518,11 +513,11 @@ impl PullRequestDetailView {
         filter: CheckRunFilter,
         cx: &mut Context<Self>,
     ) {
-        let filter = self.selected.checks.toggle_filter(filter);
+        self.selected.checks.toggle_filter(filter);
         self.panel_list_state
             .checks
             .scroll_to(ListOffset::default());
-        self.set_status(filter.status_message(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn toggle_check_group(
@@ -530,12 +525,8 @@ impl PullRequestDetailView {
         group_name: String,
         cx: &mut Context<Self>,
     ) {
-        let status = if self.selected.checks.toggle_group(&group_name) {
-            format!("Expanded {group_name} checks")
-        } else {
-            format!("Collapsed {group_name} checks")
-        };
-        self.set_status(status, cx);
+        self.selected.checks.toggle_group(&group_name);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn github_api_for_request(&self) -> Arc<dyn GitHubApi> {

@@ -7,7 +7,7 @@ use harbor_storage::SqliteStore;
 use harbor_sync::{ActivityState, SyncPolicy};
 
 use super::{
-    AppView, AuthUiState, PullRequestDetailView, PullRequestFilters, SettingsUiState,
+    AppView, AuthUiState, MainView, PullRequestDetailView, PullRequestFilters, SettingsUiState,
     inbox::{InboxUiState, PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState},
     notifications::NotificationInbox,
     repository_actions::RepositoryActionsUiState,
@@ -117,12 +117,6 @@ impl AppView {
             view.ensure_sync_loop(cx);
             cx.notify();
         }));
-        let status = if start_startup_tasks {
-            "Initializing local storage...".to_string()
-        } else {
-            "Ready".to_string()
-        };
-
         let mut view = Self {
             focus_handle: cx.focus_handle(),
             github_api,
@@ -161,10 +155,12 @@ impl AppView {
                 filters: PullRequestFilters::default(),
                 prefetch_counts: start_startup_tasks,
             },
+            main_view: MainView::default(),
             repository_actions: RepositoryActionsUiState::new(),
             command_palette,
             active_overlay: None,
-            status,
+            status: String::new(),
+            status_expiry: None,
             pending_error_toasts: Vec::new(),
             error_log: Default::default(),
             _subscriptions: subscriptions,
@@ -186,7 +182,7 @@ impl AppView {
         match storage {
             Ok(store) => {
                 self.set_storage(store, cx);
-                self.set_status("Loading saved workspace state…".to_string(), cx);
+                cx.notify();
                 self.load_preferences(cx);
             }
             Err(error) => {

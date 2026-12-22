@@ -19,6 +19,7 @@ impl SyncRuntimeState {
                     | SyncTarget::ActiveInboxLight
                     | SyncTarget::InvolvedPullRequests
                     | SyncTarget::RepositoryActions
+                    | SyncTarget::ForYou
             )
         });
     }

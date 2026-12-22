@@ -1,6 +1,6 @@
 use crate::gpui_component::input::{InputEvent, TextareaState};
 use gpui::{App, Context, Entity, Window};
-use harbor_domain::{PullRequest, ReviewCommentRange, ReviewSide};
+use harbor_domain::{PullRequest, ReviewCommentRange};
 
 use crate::{
     actions::PanelTab,
@@ -72,19 +72,6 @@ pub(crate) fn review_range_from_targets(
     }
 
     Ok(range)
-}
-
-fn review_comment_range_label(range: &ReviewCommentRange) -> String {
-    let side = match range.side {
-        ReviewSide::Left => "left",
-        ReviewSide::Right => "right",
-    };
-
-    if let Some(start_line) = range.start_line {
-        format!("{side} lines {start_line}-{}", range.line)
-    } else {
-        format!("{side} line {}", range.line)
-    }
 }
 
 pub(crate) struct ReviewComposerState {
@@ -271,7 +258,7 @@ impl PullRequestDetailView {
             .start_line_selection(target);
         self.review_state.clear_review_comment_error();
         self.active_tab = PanelTab::Diff;
-        self.set_status("Started review line selection".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn extend_review_line_selection(
@@ -300,8 +287,6 @@ impl PullRequestDetailView {
 
         match review_composer_from_selection(&selection.anchor, &selection.current) {
             Ok(composer) => {
-                let range = composer.range.clone();
-                let label = review_comment_range_label(&range);
                 self.review_state
                     .review_composer_state
                     .comment_input
@@ -313,7 +298,6 @@ impl PullRequestDetailView {
                     .review_composer_state
                     .open_inline(composer, selection);
                 self.review_state.clear_review_comment_error();
-                self.set_status(format!("Opened review composer for {label}"), cx);
             }
             Err(message) => {
                 self.review_state.review_composer_state.clear();
@@ -338,7 +322,7 @@ impl PullRequestDetailView {
                 input.set_value("", window, cx);
             });
         self.sync_diff_list_items(cx);
-        self.set_status("Cancelled review comment".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn on_review_input_event(
@@ -430,6 +414,8 @@ impl PullRequestDetailView {
 
 #[cfg(test)]
 mod tests {
+    use harbor_domain::ReviewSide;
+
     use super::*;
 
     #[test]

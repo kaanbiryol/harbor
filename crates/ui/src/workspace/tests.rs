@@ -9,7 +9,8 @@ use crate::{
     actions::{ClosePanel, ToggleRepositorySwitcher},
     test_fixtures::pull_request,
     workspace::test_support::{
-        FakeGitHubApi, init_test_theme, init_workspace_with_inbox, open_workspace_window,
+        FakeGitHubApi, init_test_theme, init_workspace_service_test, init_workspace_with_inbox,
+        open_workspace_window,
     },
 };
 use gpui::{AppContext, ScrollDelta, ScrollEvent, TestAppContext, point, px};
@@ -315,7 +316,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
 
     view_entity.update(cx, |view, cx| {
         view.pull_request_inbox.set_visible(true);
-        view.repository_actions.visible = true;
+        view.main_view = MainView::Actions;
         cx.notify();
     });
     cx.refresh()
@@ -362,7 +363,6 @@ async fn app_view_starts_before_storage_is_ready(cx: &mut TestAppContext) {
             assert!(view.storage().is_none());
             assert!(view.repository_state.error().is_none());
             assert!(view.repository_state.is_loading());
-            assert_eq!(view.status, "Initializing local storage...");
         });
 
     cx.refresh()
@@ -765,5 +765,31 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
     view.read_with(cx, |view, _| {
         assert!(view.pull_request_inbox.is_visible());
         assert_eq!(view.selected_pull_request_index(), Some(1));
+    });
+}
+
+#[gpui::test]
+async fn status_messages_leave_on_their_own_but_progress_stays(cx: &mut TestAppContext) {
+    let (view_entity, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+
+    view_entity.update(cx, |view, cx| view.set_status("Copied link", cx));
+    cx.executor().advance_clock(STATUS_DURATION / 2);
+    view_entity.update(cx, |view, cx| view.set_status("Copied branch", cx));
+    cx.executor().advance_clock(STATUS_DURATION / 2);
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| assert_eq!(view.status, "Copied branch"));
+
+    cx.executor().advance_clock(STATUS_DURATION);
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| assert_eq!(view.status, ""));
+
+    view_entity.update(cx, |view, cx| {
+        view.set_status("Copied link", cx);
+        view.set_progress_status("Preparing PR #7 worktree", cx);
+    });
+    cx.executor().advance_clock(STATUS_DURATION * 2);
+    cx.run_until_parked();
+    view_entity.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Preparing PR #7 worktree");
     });
 }

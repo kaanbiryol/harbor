@@ -3,9 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use gpui::{Context, ScrollStrategy};
 use harbor_domain::{PullRequest, RepoId};
 
-use super::inbox::{
-    PullRequestInboxPagination, PullRequestRowEnrichmentKey, inbox_mode_status_label,
-};
+use super::inbox::{PullRequestInboxPagination, PullRequestRowEnrichmentKey};
 use crate::workspace::{AppView, PullRequestInboxMode, SelectionChange};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -193,14 +191,7 @@ impl AppView {
         self.change_selection(SelectionChange::Restore(selected), cx);
 
         self.scroll_selected_pull_request_into_view(ScrollStrategy::Center);
-        self.set_status(
-            format!(
-                "Showing cached {} from {}",
-                inbox_mode_status_label(key.mode),
-                key.repository.full_name()
-            ),
-            cx,
-        );
+        cx.notify();
         true
     }
 }

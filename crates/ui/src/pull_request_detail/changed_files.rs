@@ -235,13 +235,7 @@ impl PullRequestDetailView {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        if let Some(path) = self
-            .selected
-            .detail
-            .files()
-            .get(index)
-            .map(|file| file.path.clone())
-        {
+        if self.selected.detail.files().get(index).is_some() {
             self.selected.select_file_index(index);
             self.active_tab = PanelTab::Diff;
             self.review_state.clear_composer();
@@ -253,7 +247,6 @@ impl PullRequestDetailView {
             if let Some(item_index) = self.diff_item_index_for_file(index) {
                 self.scroll_diff_list_to_item(item_index);
             }
-            self.set_status(format!("Selected {path}"), cx);
         }
 
         cx.notify();
@@ -266,13 +259,7 @@ impl PullRequestDetailView {
         };
 
         let path = file.path.clone();
-        let status = if self.selected.changed_files.toggle_diff_section(&path) {
-            format!("Expanded {path}")
-        } else {
-            format!("Collapsed {path}")
-        };
-        self.set_status(status, cx);
-
+        self.selected.changed_files.toggle_diff_section(&path);
         self.sync_diff_list_items(cx);
         cx.notify();
     }
@@ -282,14 +269,9 @@ impl PullRequestDetailView {
         folder_path: String,
         cx: &mut Context<Self>,
     ) {
-        let status = if self.selected.changed_files.toggle_folder(&folder_path) {
-            format!("Expanded {folder_path}")
-        } else {
-            format!("Collapsed {folder_path}")
-        };
-
+        self.selected.changed_files.toggle_folder(&folder_path);
         self.sync_diff_list_with_visible_active_file(cx);
-        self.set_status(status, cx);
+        cx.notify();
     }
 
     pub(crate) fn toggle_changed_file_reviewed(
@@ -378,18 +360,8 @@ impl PullRequestDetailView {
         )
         .detach();
 
-        let reviewed_count = self.reviewed_file_count();
-        let total_count = self.selected.detail.files().len();
-
         self.sync_diff_list_items(cx);
-        self.set_status(
-            if reviewed {
-                format!("Marked {path} as reviewed ({reviewed_count}/{total_count})")
-            } else {
-                format!("Marked {path} as unreviewed ({reviewed_count}/{total_count})")
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn toggle_changed_file_type_filter(
@@ -397,21 +369,11 @@ impl PullRequestDetailView {
         file_type: String,
         cx: &mut Context<Self>,
     ) {
-        let included = self
-            .selected
+        self.selected
             .changed_files
             .toggle_file_type_filter(&file_type);
-        let visible_count = self.visible_file_indices(cx).len();
-
         self.sync_diff_list_with_visible_active_file(cx);
-        self.set_status(
-            if included {
-                format!("Included {file_type} files ({visible_count} visible)")
-            } else {
-                format!("Excluded {file_type} files ({visible_count} visible)")
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn include_all_changed_file_types(
@@ -423,11 +385,7 @@ impl PullRequestDetailView {
             .excluded_file_type_filters
             .clear();
         self.sync_diff_list_with_visible_active_file(cx);
-        let visible_count = self.visible_file_indices(cx).len();
-        self.set_status(
-            format!("Included all file types ({visible_count} visible)"),
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn show_all_changed_files(
@@ -436,11 +394,7 @@ impl PullRequestDetailView {
     ) {
         self.selected.changed_files.show_files_owned_by_current_user = false;
         self.sync_diff_list_with_visible_active_file(cx);
-        let visible_count = self.visible_file_indices(cx).len();
-        self.set_status(
-            format!("Showing all changed files ({visible_count} visible)"),
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn toggle_files_owned_by_current_user_filter(
@@ -455,18 +409,9 @@ impl PullRequestDetailView {
             return;
         }
 
-        let showing_owned = self.selected.changed_files.toggle_owned_file_filter();
+        self.selected.changed_files.toggle_owned_file_filter();
         self.sync_diff_list_with_visible_active_file(cx);
-        let visible_count = self.visible_file_indices(cx).len();
-
-        self.set_status(
-            if showing_owned {
-                format!("Showing {visible_count} files owned by you")
-            } else {
-                format!("Showing {visible_count} changed files")
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(crate) fn refresh_owned_file_filters(&mut self, cx: &mut Context<Self>) {

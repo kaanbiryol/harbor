@@ -481,9 +481,6 @@ async fn selecting_cached_pull_request_restores_detail_without_refetch(cx: &mut 
             1
         );
     });
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.status, "Showing cached PR #7 details");
-    });
     cx.run_until_parked();
 
     assert!(api.calls().is_empty());
@@ -531,9 +528,6 @@ async fn restoring_cached_pull_request_does_not_keep_previous_selection_ui(
         });
 
         view.select_pull_request(0, cx);
-    });
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.status, "Showing cached PR #7 details");
     });
     view_entity.update(cx, |view, cx| {
         assert_eq!(
@@ -647,9 +641,6 @@ async fn selecting_cached_pull_request_clears_selection_scoped_state(cx: &mut Te
             detail.selected_mut_for_test().merge_bypass_enabled = true;
         });
         view.select_pull_request(1, cx);
-    });
-    view_entity.read_with(cx, |view, _| {
-        assert_eq!(view.status, "Showing cached PR #8 details");
     });
     view_entity.update(cx, |view, cx| {
         assert_eq!(

@@ -30,7 +30,6 @@ impl AppView {
             },
             |view, result, cx| match result {
                 Ok((store, load)) => {
-                    let repository_count = load.pinned_repositories.len();
                     let last_selected_repository = load.last_selected_repository.clone();
                     view.set_storage(store, cx);
 
@@ -47,23 +46,11 @@ impl AppView {
                     if let Some(repository) = view.repository_state.configured_repo_cloned() {
                         view.record_selected_repository(repository, cx);
                     } else if let Some(repository) = last_selected_repository {
-                        view.set_status(format!("Opening last repository {}", repository.full_name()), cx);
                         view.load_repository_pull_requests_from_cache(
                             repository,
                             view.pull_request_inbox.mode(),
                             cx,
                         );
-                    } else if !view.repository_state.has_configured_repo()
-                        && !view.pull_request_inbox.load.is_loading()
-                        && view.pull_request_inbox.rows().is_empty()
-                    {
-                        view.set_status(if repository_count == 0 {
-                            "Loading repositories…".to_string()
-                        } else {
-                            format!(
-                                "Loaded {repository_count} pinned repositories. Choose one from the header or type owner/repo"
-                            )
-                        }, cx);
                     }
 
                     let current_repository = view.current_repository().cloned();
@@ -97,7 +84,6 @@ impl AppView {
                 view.repository_state.finish_loading();
 
                 let repository_error = load.repository_error.clone();
-                let repository_notice = load.repository_notice.clone();
                 if let Some(error) = load.repository_error {
                     view.repository_state.set_error(error);
                 } else if let Some(notice) = load.repository_notice {
@@ -114,27 +100,20 @@ impl AppView {
                     && !view.pull_request_inbox.load.is_loading()
                     && view.pull_request_inbox.rows().is_empty()
                 {
-                    view.set_status(match (repository_count, repository_error, repository_notice) {
-                        (0, Some(error), _) => error,
-                        (0, None, _) => {
-                            "No repositories found. Type owner/repo to open a repository".to_string()
-                        }
-                        (count, Some(_), _) => {
-                            format!(
-                                "Loaded {count} pinned repositories; GitHub refresh failed. Choose one from the header or type owner/repo"
-                            )
-                        }
-                        (count, None, Some(_)) => {
-                            format!(
-                                "Loaded {count} repositories, including pins. Type owner/repo to open another repository"
-                            )
-                        }
-                        (count, None, None) => {
-                            format!(
-                                "Loaded {count} repositories. Choose one from the header or type owner/repo"
-                            )
-                        }
-                    }, cx);
+                    let status = match (repository_count, repository_error) {
+                        (0, Some(error)) => Some(error),
+                        (0, None) => Some(
+                            "No repositories found. Type owner/repo to open a repository"
+                                .to_string(),
+                        ),
+                        (_, Some(_)) => Some(
+                            "GitHub refresh failed; showing pinned repositories only".to_string(),
+                        ),
+                        (_, None) => None,
+                    };
+                    if let Some(status) = status {
+                        view.set_status(status, cx);
+                    }
                 }
             },
             cx,
@@ -282,7 +261,7 @@ impl AppView {
         let github_api = self.github_api_for_request();
         let requested_repository = repository.clone();
         self.repository_state.start_loading();
-        self.set_status(format!("Opening repository {}", repository.full_name()), cx);
+        self.set_progress_status(format!("Opening repository {}", repository.full_name()), cx);
 
         let task = self.spawn_in_session(
             "failed to update repository lookup state",
@@ -293,6 +272,7 @@ impl AppView {
                     Ok(repository) => {
                         view.repository_state.clear_error();
                         view.repository_state.clear_notice();
+                        view.status.clear();
                         view.load_pull_requests(repository, cx);
                     }
                     Err(error) => {

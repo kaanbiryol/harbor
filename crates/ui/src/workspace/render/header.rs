@@ -1,14 +1,14 @@
 mod repository_switcher_rows;
 mod switchers;
 
-use crate::gpui_component::{Sizable, StyledExt, TitleBar, button::Button, tooltip::Tooltip};
-use gpui::{Anchor, Context, IntoElement, Window, div, prelude::*, px};
+use crate::gpui_component::{Sizable, TitleBar, button::Button, tooltip::Tooltip};
+use gpui::{Context, IntoElement, Window, div, prelude::*, px};
 
 use crate::{
     actions::{ClosePanel, SelectNextPullRequest, SelectPreviousPullRequest},
     icons::Octicon,
     visual::color,
-    workspace::{AppView, inbox::inbox_mode_label},
+    workspace::{AppView, MainView, inbox::inbox_mode_label},
 };
 
 impl AppView {
@@ -18,24 +18,11 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let is_fullscreen = window.is_fullscreen();
-        let show_auth_control = self.github_auth_gate_visible();
-        let is_pull_request_open = !show_auth_control && self.is_pull_request_open();
-        let left_controls = div()
-            .flex()
-            .h_full()
-            .min_w_0()
-            .items_center()
-            .gap_1()
-            .when(show_auth_control, |element| {
-                element.child(
-                    div()
-                        .when(!is_fullscreen, |element| element.pl_2())
-                        .font_medium()
-                        .text_color(color::text_secondary())
-                        .child("Harbor"),
-                )
-            })
-            .when(is_pull_request_open, |element| {
+        let show_auth_gate = self.github_auth_gate_visible();
+        let is_pull_request_open = !show_auth_gate && self.is_pull_request_open();
+        let left_controls = div().flex().h_full().min_w_0().items_center().gap_1().when(
+            is_pull_request_open,
+            |element| {
                 element
                     .pl_2()
                     .gap_2()
@@ -54,10 +41,11 @@ impl AppView {
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_panel(&ClosePanel, window, cx);
                             }))
-                            .child(if self.repository_actions.visible {
-                                "Actions"
-                            } else {
-                                inbox_mode_label(self.pull_request_inbox.mode())
+                            .child(match self.main_view {
+                                MainView::PullRequests => {
+                                    inbox_mode_label(self.pull_request_inbox.mode())
+                                }
+                                main_view => main_view.label(),
                             }),
                     )
                     .children(self.selected_pull_request(cx).map(|pr| {
@@ -116,7 +104,8 @@ impl AppView {
                                     ),
                             )
                     }))
-            });
+            },
+        );
 
         TitleBar::new()
             .bg(color::app_background())
@@ -133,21 +122,12 @@ impl AppView {
                     .gap_3()
                     .pr_2()
                     .child(left_controls)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when(show_auth_control, |element| {
-                                element.child(self.render_github_auth_control(Anchor::TopRight, cx))
-                            })
-                            .when(
-                                !show_auth_control
-                                    && self.notification_checks_enabled()
-                                    && self.github_api.has_auth(),
-                                |element| element.child(self.notification_inbox.clone()),
-                            ),
-                    ),
+                    .child(div().flex().items_center().gap_2().when(
+                        !show_auth_gate
+                            && self.notification_checks_enabled()
+                            && self.github_api.has_auth(),
+                        |element| element.child(self.notification_inbox.clone()),
+                    )),
             )
     }
 }

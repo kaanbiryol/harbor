@@ -92,7 +92,7 @@ impl PullRequestDetailView {
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
         if head_changed {
-            self.reset_selected_pull_request_detail_state(detail_key.pull_request().number, cx);
+            self.reset_selected_pull_request_detail_state(cx);
         }
         self.selected.detail.apply_details_success();
         self.load_selected_pull_request_stack(cx);
@@ -153,7 +153,7 @@ impl PullRequestDetailView {
             return;
         }
 
-        self.reset_selected_pull_request_detail_state(detail_key.pull_request().number, cx);
+        self.reset_selected_pull_request_detail_state(cx);
         if fetch_policy == PullRequestDetailFetchPolicy::PreferCache {
             self.spawn_cached_selected_pull_request_detail_loader(detail_key.clone(), cx);
         }
@@ -237,13 +237,10 @@ impl PullRequestDetailView {
         }
     }
 
-    fn reset_selected_pull_request_detail_state(&mut self, number: u64, cx: &mut Context<Self>) {
+    fn reset_selected_pull_request_detail_state(&mut self, cx: &mut Context<Self>) {
         self.clear_selected_pull_request_detail_state(cx);
         self.sync_diff_list_items(cx);
-        self.set_status(
-            format!("Loading PR #{number} details and changed files"),
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn spawn_selected_pull_request_load<T: Send + 'static>(
@@ -293,7 +290,8 @@ impl PullRequestDetailView {
             | SyncTarget::ActiveInboxLight
             | SyncTarget::SelectedPullRequestMetadata
             | SyncTarget::InvolvedPullRequests
-            | SyncTarget::RepositoryActions => {}
+            | SyncTarget::RepositoryActions
+            | SyncTarget::ForYou => {}
         }
         self.load_active_panel_data_if_needed(cx);
     }

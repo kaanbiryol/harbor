@@ -5,14 +5,13 @@ use harbor_domain::{
     RepoId,
     preferences::{InboxLayout, InboxSections},
 };
-use harbor_sync::PullRequestInboxPageInfo;
 
 use crate::workspace::{
     AppView, Overlay, PullRequestInboxCacheKey, PullRequestInboxMode, SelectionChange,
 };
 
 mod filters;
-pub(crate) use filters::PullRequestInboxListRow;
+pub(crate) use filters::{PullRequestInboxListRow, group_list_rows};
 mod pagination;
 mod prefetch_counts;
 mod prefetch_visible_rows;
@@ -288,45 +287,9 @@ impl AppView {
             self.update_detail(cx, |detail, cx| detail.reset_for_inbox_reload(cx));
         }
 
-        self.set_status(pull_request_inbox_loading_status(&repo, mode), cx);
+        cx.notify();
 
         self.spawn_pull_request_inbox_refresh(key, cx);
-    }
-}
-
-pub(super) fn pull_request_inbox_loading_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-) -> String {
-    format!(
-        "Loading {} from {}",
-        inbox_mode_status_label(mode),
-        repository.full_name()
-    )
-}
-
-pub(super) fn pull_request_inbox_loaded_status(
-    repository: &RepoId,
-    mode: PullRequestInboxMode,
-    count: usize,
-    page_info: &PullRequestInboxPageInfo,
-) -> String {
-    match page_info.total_count {
-        Some(total_count) if count < total_count => format!(
-            "Loaded {count} of {total_count} {} from {}",
-            inbox_mode_status_label(mode),
-            repository.full_name()
-        ),
-        _ if page_info.has_next_page() => format!(
-            "Loaded first {count} {} from {}",
-            inbox_mode_status_label(mode),
-            repository.full_name()
-        ),
-        _ => format!(
-            "Loaded {count} {} from {}",
-            inbox_mode_status_label(mode),
-            repository.full_name()
-        ),
     }
 }
 
@@ -339,47 +302,4 @@ pub(super) fn pull_request_inbox_failed_status(
         inbox_mode_status_label(mode),
         repository.full_name()
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use harbor_github::PullRequestPageCursor;
-
-    use super::*;
-
-    #[test]
-    fn formats_pull_request_inbox_refresh_statuses() {
-        let repository = RepoId::new("acme", "app");
-        let mode = PullRequestInboxMode::Open;
-        let partial_page = PullRequestInboxPageInfo {
-            total_count: Some(12),
-            next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-        };
-        let paged_without_total = PullRequestInboxPageInfo {
-            total_count: None,
-            next_cursor: Some(PullRequestPageCursor::RestPage(2)),
-        };
-        let complete_page = PullRequestInboxPageInfo::default();
-
-        assert_eq!(
-            pull_request_inbox_loading_status(&repository, mode),
-            "Loading open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &partial_page),
-            "Loaded 10 of 12 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &paged_without_total),
-            "Loaded first 10 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_loaded_status(&repository, mode, 10, &complete_page),
-            "Loaded 10 open pull requests from acme/app"
-        );
-        assert_eq!(
-            pull_request_inbox_failed_status(&repository, mode),
-            "Failed to load open pull requests from acme/app"
-        );
-    }
 }

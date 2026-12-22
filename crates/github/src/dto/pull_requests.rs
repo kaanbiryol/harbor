@@ -12,8 +12,10 @@ use crate::{GitHubError, Result};
 mod file_viewed_states;
 mod search;
 mod stacks;
+mod viewer;
 pub(crate) use search::*;
 pub(crate) use stacks::*;
+pub(crate) use viewer::*;
 
 pub(crate) use file_viewed_states::*;
 

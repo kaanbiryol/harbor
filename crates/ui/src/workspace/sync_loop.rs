@@ -3,7 +3,10 @@ use std::time::Duration;
 use gpui::{App, Context};
 use harbor_sync::{SyncDecision, SyncReason, SyncTarget};
 
-use crate::{actions::PanelTab, workspace::AppView};
+use crate::{
+    actions::PanelTab,
+    workspace::{AppView, MainView},
+};
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
@@ -31,6 +34,7 @@ impl AppView {
                     view.run_scheduled_active_inbox_sync(cx);
                     view.run_scheduled_selected_pull_request_sync(cx);
                     view.run_scheduled_repository_actions_sync(cx);
+                    view.run_scheduled_for_you_sync(cx);
                 }) {
                     tracing::warn!(%error, "failed to run scheduled sync");
                     break;
@@ -113,8 +117,9 @@ impl AppView {
 
     fn next_sync_delay(&self, cx: &App) -> Duration {
         let involved_delay = self.involved_pull_request_check_decision().loop_delay();
+        let for_you_delay = self.for_you_sync_decision().loop_delay();
         if !self.repository_state.has_configured_repo() {
-            return IDLE_SYNC_LOOP_DELAY.min(involved_delay);
+            return IDLE_SYNC_LOOP_DELAY.min(involved_delay).min(for_you_delay);
         }
 
         let active_inbox_delay = self
@@ -125,6 +130,7 @@ impl AppView {
         active_inbox_delay
             .min(selected_delay)
             .min(involved_delay)
+            .min(for_you_delay)
             .min(self.repository_actions_sync_decision().loop_delay())
     }
 
@@ -139,7 +145,7 @@ impl AppView {
 
     fn repository_actions_sync_decision(&self) -> SyncDecision {
         // A refresh replaces the pages the user loaded with the first one.
-        if !self.is_repository_actions_open()
+        if !self.is_main_view_open(MainView::Actions)
             || self.repository_actions.repository().is_none()
             || self.repository_actions.has_appended_runs()
             || self.repository_actions.more_runs_load.is_loading()
@@ -147,6 +153,20 @@ impl AppView {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(SyncTarget::RepositoryActions, SyncReason::Scheduled)
+    }
+
+    pub(in crate::workspace) fn run_scheduled_for_you_sync(&mut self, cx: &mut Context<Self>) {
+        if self.for_you_sync_decision() == SyncDecision::RunNow {
+            self.refresh_for_you(cx);
+        }
+    }
+
+    fn for_you_sync_decision(&self) -> SyncDecision {
+        // The sidebar counts these whatever is on screen.
+        if !self.github_api.has_auth() {
+            return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
+        }
+        self.sync_decision(SyncTarget::ForYou, SyncReason::Scheduled)
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {

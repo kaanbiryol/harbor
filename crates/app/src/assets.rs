@@ -5,6 +5,7 @@ use std::borrow::Cow;
 #[derive(RustEmbed)]
 #[folder = "../ui/assets"]
 #[include = "icons/**/*.svg"]
+#[include = "harbor.png"]
 struct HarborUiAssets;
 
 #[cfg(feature = "demo")]

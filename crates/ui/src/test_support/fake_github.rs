@@ -21,7 +21,7 @@ use harbor_github::{
     GitHubReviewApi, GitHubReviewMutationApi, GitHubWorkflowApi, GitHubWorkflowMutationApi,
     HttpCacheValidator, OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource,
     PullRequestInboxSource, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
-    RepositoryList, Result, WorkflowRunPage,
+    RepositoryList, Result, ViewerPullRequest, ViewerPullRequests, WorkflowRunPage,
 };
 
 use super::queues::{FakeQueue, pop_result, push_pending_result, push_result};
@@ -66,6 +66,7 @@ pub(crate) struct FakeGitHubApi {
     open_pull_request_sections: FakeQueue<OpenPullRequestSections>,
     open_inbox_requests: Arc<Mutex<Vec<(InboxSections, String)>>>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
+    viewer_pull_requests: FakeQueue<ViewerPullRequests>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
     notification_threads: FakeQueue<ConditionalFetch<Vec<NotificationThread>>>,
     review_request_counts: FakeQueue<usize>,
@@ -286,6 +287,29 @@ impl FakeGitHubApi {
         result: Result<ConditionalFetch<Vec<NotificationThread>>>,
     ) {
         push_result(&self.notification_threads, result);
+    }
+
+    /// The viewer's review requests and own pull requests, across repositories.
+    pub(crate) fn push_viewer_pull_requests(
+        &self,
+        result: Result<(Vec<PullRequest>, Vec<PullRequest>)>,
+    ) {
+        let list = |pull_requests: Vec<PullRequest>| {
+            pull_requests
+                .into_iter()
+                .map(|pull_request| ViewerPullRequest {
+                    waiting_since: pull_request.updated_at,
+                    pull_request,
+                })
+                .collect()
+        };
+        push_result(
+            &self.viewer_pull_requests,
+            result.map(|(review_requested, authored)| ViewerPullRequests {
+                review_requested: list(review_requested),
+                authored: list(authored),
+            }),
+        );
     }
 
     pub(crate) fn push_involved_pull_requests(&self, result: Result<Vec<PullRequest>>) {

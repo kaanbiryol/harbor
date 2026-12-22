@@ -4,10 +4,7 @@ use gpui::{Context, ScrollStrategy, Window};
 use harbor_domain::PullRequestRef;
 use harbor_github::PullRequestPage;
 
-use crate::workspace::{
-    AppView, Overlay,
-    inbox::{PullRequestSearchScope, inbox_mode_status_label},
-};
+use crate::workspace::{AppView, Overlay, inbox::PullRequestSearchScope};
 
 const PULL_REQUEST_SEARCH_DEBOUNCE: Duration = Duration::from_millis(250);
 const PULL_REQUEST_SEARCH_PAGE_SIZE: usize = 25;
@@ -29,13 +26,7 @@ impl AppView {
             input.set_placeholder(scope.placeholder(), window, cx);
             input.focus(window, cx);
         });
-        self.set_status(
-            match scope {
-                PullRequestSearchScope::Loaded => "Search loaded pull requests",
-                PullRequestSearchScope::GitHub => "Search GitHub pull requests",
-            },
-            cx,
-        );
+        cx.notify();
         self.schedule_pull_request_search(cx);
     }
 
@@ -83,10 +74,7 @@ impl AppView {
         let request_id = self.inbox_ui.search.start(query.clone());
         let github_api = self.github_api_for_request();
         self.inbox_ui.switcher_selection = 0;
-        self.set_status(
-            format!("Searching {} on GitHub…", inbox_mode_status_label(mode)),
-            cx,
-        );
+        cx.notify();
 
         let executor = cx.background_executor().clone();
 
@@ -118,18 +106,8 @@ impl AppView {
 
                 match result {
                     Ok(page) => {
-                        let result_count = page.pull_requests.len();
-                        let total_count = page.total_count;
                         view.inbox_ui.search.apply_success(page);
-                        view.set_status(
-                            match total_count {
-                                Some(total_count) => {
-                                    format!("Found {total_count} matching pull requests")
-                                }
-                                None => format!("Found {result_count} matching pull requests"),
-                            },
-                            cx,
-                        );
+                        cx.notify();
                     }
                     Err(error) => {
                         view.inbox_ui.search.apply_failure(error.to_string());
@@ -151,11 +129,10 @@ impl AppView {
         query: String,
         cx: &mut Context<Self>,
     ) {
-        let label = format!("{}#{}", pull_request.repo.full_name(), pull_request.number);
         let request_id = self.inbox_ui.search.start(query.clone());
         let github_api = self.github_api_for_request();
         self.inbox_ui.switcher_selection = 0;
-        self.set_status(format!("Looking up {label}…"), cx);
+        cx.notify();
 
         let task = self.spawn_in_session(
             "failed to update linked pull request lookup",
@@ -172,7 +149,7 @@ impl AppView {
                             total_count: Some(1),
                             next_cursor: None,
                         });
-                        view.set_status(format!("Found {label}"), cx);
+                        cx.notify();
                     }
                     Err(error) => {
                         view.inbox_ui.search.apply_failure(error.to_string());

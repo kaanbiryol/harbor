@@ -73,11 +73,6 @@ impl WorkspaceTasks {
         self.auth_task = Some(task);
     }
 
-    #[cfg(test)]
-    pub(crate) fn has_auth_task(&self) -> bool {
-        self.auth_task.is_some()
-    }
-
     pub(crate) fn sync_task_running(&self) -> bool {
         self.sync_task.is_some()
     }

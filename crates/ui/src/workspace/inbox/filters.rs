@@ -20,6 +20,23 @@ pub(crate) enum PullRequestInboxListRow {
 use crate::gpui_component::input::{InputEvent, InputState};
 use crate::workspace::AppView;
 
+/// Puts a header before each run of pull requests in the same group.
+pub(crate) fn group_list_rows(
+    grouped: &[(PullRequestInboxGroup, usize)],
+) -> Vec<PullRequestInboxListRow> {
+    let mut rows = Vec::with_capacity(grouped.len() + 8);
+    for run in grouped.chunk_by(|(group, _), (next, _)| group == next) {
+        if let Some((group, _)) = run.first() {
+            rows.push(PullRequestInboxListRow::Group(*group, run.len()));
+        }
+        rows.extend(
+            run.iter()
+                .map(|(_, index)| PullRequestInboxListRow::PullRequest(*index)),
+        );
+    }
+    rows
+}
+
 impl AppView {
     pub(in crate::workspace) fn has_active_pull_request_filters(&self) -> bool {
         self.inbox_ui.filters.has_active_filter()
@@ -116,22 +133,7 @@ impl AppView {
         &self,
     ) -> Vec<PullRequestInboxListRow> {
         let grouped = self.grouped_visible_pull_requests();
-        let mut rows = Vec::with_capacity(grouped.len() + 8);
-        for (position, (group, index)) in grouped.iter().enumerate() {
-            let starts_group = position == 0
-                || grouped
-                    .get(position - 1)
-                    .is_some_and(|(previous, _)| previous != group);
-            if starts_group {
-                let count = grouped[position..]
-                    .iter()
-                    .take_while(|(next, _)| next == group)
-                    .count();
-                rows.push(PullRequestInboxListRow::Group(*group, count));
-            }
-            rows.push(PullRequestInboxListRow::PullRequest(*index));
-        }
-        rows
+        group_list_rows(&grouped)
     }
 
     pub(in crate::workspace) fn selected_pull_request_list_position(&self) -> usize {

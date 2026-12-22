@@ -114,15 +114,13 @@ impl WorkflowLogView {
         let Some(run) = self.selected_workflow_run_for_logs().cloned() else {
             let message = "No workflow run is available for the selected PR head";
             self.state.apply_log_failure(message);
-            self.status = message.to_string();
-            self.publish(cx);
+            self.publish(message, cx);
             cx.notify();
             return;
         };
 
         if self.state.is_loading() {
-            self.status = format!("Already loading logs for {}", run.label());
-            self.publish(cx);
+            self.publish(format!("Already loading logs for {}", run.label()), cx);
             cx.notify();
             return;
         }
@@ -142,8 +140,7 @@ impl WorkflowLogView {
             self.state.selected_section = section;
         }
         self.state.start_loading();
-        self.status = format!("Loading logs for {}", run.label());
-        self.publish(cx);
+        self.publish(format!("Loading logs for {}", run.label()), cx);
         cx.notify();
         let run_id = run.id;
         let run_label = run.label().to_string();
@@ -207,7 +204,7 @@ impl WorkflowLogView {
                     return;
                 }
 
-                match log_result {
+                let status = match log_result {
                     Ok(mut chunk) => {
                         chunk.run_attempt = run_attempt;
                         // Logs parsed without their jobs lack step sections, so they load again.
@@ -218,9 +215,10 @@ impl WorkflowLogView {
                         }
                         view.filter_workflow_logs_with_scroll(!refresh, cx);
                         if jobs_loaded {
-                            view.status = format!("Loaded logs for {run_label}");
+                            // Takes the loading message away.
+                            String::new()
                         } else {
-                            view.status = format!("Loaded logs for {run_label}, but jobs failed");
+                            format!("Loaded logs for {run_label}, but jobs failed")
                         }
                     }
                     Err(error) => {
@@ -230,9 +228,9 @@ impl WorkflowLogView {
                         cx.notify();
                         return;
                     }
-                }
+                };
 
-                view.publish(cx);
+                view.publish(status, cx);
                 cx.notify();
             })
             .unwrap_or_else(|error| tracing::debug!(%error, "failed to update workflow log state"));
@@ -374,19 +372,19 @@ impl WorkflowLogView {
                 })
                 .await;
             this.update(cx, |view, cx| {
-                match result {
+                let status = match result {
                     Ok(Some(text)) => {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                        view.status = "Logs copied".into();
+                        "Logs copied"
                     }
-                    Ok(None) => view.status = "Logs downloaded".into(),
+                    Ok(None) => "Logs downloaded",
                     Err(error) => {
                         view.publish_error(format!("Failed to download logs: {error}"), cx);
                         cx.notify();
                         return;
                     }
-                }
-                view.publish(cx);
+                };
+                view.publish(status, cx);
                 cx.notify();
             })
             .unwrap_or_else(|error| tracing::debug!(%error, "failed to report log export"));

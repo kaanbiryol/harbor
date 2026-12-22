@@ -99,13 +99,7 @@ impl PullRequestDetailView {
             return;
         };
         self.mark_active_inbox_stale(cx);
-        self.set_status(
-            format!(
-                "Refreshing review data for PR #{}",
-                detail_key.pull_request().number
-            ),
-            cx,
-        );
+        cx.notify();
         self.spawn_review_data_loader(detail_key, ReviewDataLoadMode::Refresh, cx);
     }
 
@@ -279,20 +273,23 @@ impl PullRequestDetailView {
         self.sync_diff_list_items(cx);
         self.refresh_owned_file_filters(cx);
         let number = target.detail_key.pull_request().number;
-        let status = match (reviews_loaded, thread_count) {
-            (true, Some(thread_count)) => {
-                mode.loaded_review_data_status(number, thread_count, review_error.is_some())
-            }
-            (false, Some(thread_count)) => mode.loaded_threads_only_status(number, thread_count),
-            (true, None) => mode.loaded_reviews_only_status(number),
-            (false, None) => mode.failed_status(number),
-        };
-        self.set_status(status, cx);
         if let Some(error) = review_error {
+            let status = match (reviews_loaded, thread_count) {
+                (true, Some(thread_count)) => {
+                    mode.loaded_with_warnings_status(number, thread_count)
+                }
+                (false, Some(thread_count)) => {
+                    mode.loaded_threads_only_status(number, thread_count)
+                }
+                (true, None) => mode.loaded_reviews_only_status(number),
+                (false, None) => mode.failed_status(number),
+            };
+            self.set_status(status, cx);
             self.selected.reviews.apply_reviews_failure(error);
         } else {
             self.selected.reviews.apply_reviews_success();
         }
+        cx.notify();
     }
 }
 
@@ -310,25 +307,14 @@ pub(in crate::pull_request_detail) enum ReviewDataLoadMode {
 }
 
 impl ReviewDataLoadMode {
-    fn loaded_review_data_status(
-        self,
-        number: u64,
-        thread_count: usize,
-        has_warnings: bool,
-    ) -> String {
-        match (self, has_warnings) {
-            (Self::Initial, false) => {
-                format!("Loaded review history and {thread_count} threads for PR #{number}")
-            }
-            (Self::Initial, true) => {
+    fn loaded_with_warnings_status(self, number: u64, thread_count: usize) -> String {
+        match self {
+            Self::Initial => {
                 format!(
                     "Loaded {thread_count} review threads for PR #{number}, with review warnings"
                 )
             }
-            (Self::Refresh, false) => {
-                format!("Refreshed review data and {thread_count} threads for PR #{number}")
-            }
-            (Self::Refresh, true) => {
+            Self::Refresh => {
                 format!(
                     "Refreshed review data and {thread_count} threads for PR #{number}, with warnings"
                 )

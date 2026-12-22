@@ -449,3 +449,40 @@ fn inbox_group_keeps_drafts_and_finished_pull_requests_apart() {
         PullRequestInboxGroup::Closed
     );
 }
+
+#[test]
+fn authored_pull_requests_need_the_viewer_only_when_they_can_act() {
+    let mut pr = pull_request();
+    assert_eq!(
+        authored_pull_request_needing_viewer(&pr),
+        Some(PullRequestInboxGroup::ReadyToMerge)
+    );
+
+    pr.merge_capabilities.queue_state = MergeQueueState::Queued;
+    assert_eq!(authored_pull_request_needing_viewer(&pr), None);
+
+    pr.checks_summary.failed = 1;
+    assert_eq!(
+        authored_pull_request_needing_viewer(&pr),
+        Some(PullRequestInboxGroup::FailingChecks)
+    );
+
+    pr.is_draft = true;
+    assert_eq!(authored_pull_request_needing_viewer(&pr), None);
+
+    let mut waiting = pull_request();
+    waiting.review_decision = Some(ReviewDecision::ReviewRequired);
+    assert_eq!(authored_pull_request_needing_viewer(&waiting), None);
+
+    waiting.unresolved_threads = 1;
+    let mut approved = pull_request();
+    approved.unresolved_threads = 1;
+    for pr in [&waiting, &approved] {
+        assert_eq!(
+            authored_pull_request_needing_viewer(pr),
+            Some(PullRequestInboxGroup::CommentsToAddress)
+        );
+    }
+    approved.merge_capabilities.queue_state = MergeQueueState::Queued;
+    assert_eq!(authored_pull_request_needing_viewer(&approved), None);
+}

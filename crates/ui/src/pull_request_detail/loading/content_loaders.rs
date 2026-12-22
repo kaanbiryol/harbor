@@ -44,7 +44,7 @@ impl PullRequestDetailView {
                 match refresh.result {
                     Ok(detail) => {
                         view.apply_pull_request_metadata(detail, cx);
-                        view.set_status(format!("Loaded PR #{number} details"), cx);
+                        cx.notify();
                     }
                     Err(error) => {
                         view.mark_sync_failure(SyncTarget::SelectedPullRequestMetadata, cx);
@@ -237,7 +237,6 @@ impl PullRequestDetailView {
         let shown = result.is_ok();
         match result {
             Ok((mut files, diffs)) => {
-                let count = files.len();
                 // Viewed states load after the files, so until then the files keep the ones
                 // already shown.
                 self.selected.detail.copy_viewed_states_to(&mut files);
@@ -262,7 +261,7 @@ impl PullRequestDetailView {
                     .scroll_to_item(row_index, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
                 self.selected.detail.files_load.succeed();
-                self.set_status(format!("Loaded {count} changed files for PR #{number}"), cx);
+                cx.notify();
             }
             // A failed refresh keeps the files already shown.
             Err(error) if !self.selected.detail.files().is_empty() => {

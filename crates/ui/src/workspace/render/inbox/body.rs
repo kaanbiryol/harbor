@@ -140,17 +140,7 @@ impl AppView {
     ) -> impl IntoElement {
         let list_rows = self.pull_request_inbox_list_rows();
         let workspace = cx.entity().downgrade();
-        let section_headers = InboxSectionHeaders {
-            view: workspace.clone(),
-            headers: list_rows
-                .iter()
-                .enumerate()
-                .filter_map(|(index, row)| match *row {
-                    PullRequestInboxListRow::Group(group, count) => Some((index, group, count)),
-                    PullRequestInboxListRow::PullRequest(_) => None,
-                })
-                .collect(),
-        };
+        let section_headers = InboxSectionHeaders::new(&list_rows, Some(workspace.clone()));
         uniform_list(
             "pull-request-inbox-rows",
             list_rows.len(),
@@ -166,7 +156,11 @@ impl AppView {
                 for row in visible_rows {
                     match *row {
                         PullRequestInboxListRow::Group(group, count) => {
-                            elements.push(render_pull_request_group_row(group, count, &workspace));
+                            elements.push(render_pull_request_group_row(
+                                group,
+                                count,
+                                Some(&workspace),
+                            ));
                         }
                         PullRequestInboxListRow::PullRequest(index) => {
                             if let Some(pr) = view.pull_request_inbox.rows().get(index) {
@@ -189,9 +183,29 @@ impl AppView {
     }
 }
 
-struct InboxSectionHeaders {
-    view: WeakEntity<AppView>,
+pub(super) struct InboxSectionHeaders {
+    view: Option<WeakEntity<AppView>>,
     headers: Vec<(usize, PullRequestInboxGroup, usize)>,
+}
+
+impl InboxSectionHeaders {
+    /// `view` makes the headers open their section's inbox view.
+    pub(super) fn new(
+        list_rows: &[PullRequestInboxListRow],
+        view: Option<WeakEntity<AppView>>,
+    ) -> Self {
+        Self {
+            view,
+            headers: list_rows
+                .iter()
+                .enumerate()
+                .filter_map(|(index, row)| match *row {
+                    PullRequestInboxListRow::Group(group, count) => Some((index, group, count)),
+                    PullRequestInboxListRow::PullRequest(_) => None,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl UniformListDecoration for InboxSectionHeaders {
@@ -237,7 +251,11 @@ impl UniformListDecoration for InboxSectionHeaders {
                     .right_0()
                     .block_mouse_except_scroll()
                     .debug_selector(move || format!("sticky-inbox-section-{group:?}"))
-                    .child(render_pull_request_group_row(group, count, &self.view)),
+                    .child(render_pull_request_group_row(
+                        group,
+                        count,
+                        self.view.as_ref(),
+                    )),
             )
             .into_any_element()
     }
@@ -289,7 +307,7 @@ fn render_pull_request_inbox_empty_state(
         .into_any_element()
 }
 
-fn render_pull_request_inbox_loading() -> AnyElement {
+pub(super) fn render_pull_request_inbox_loading() -> AnyElement {
     div()
         .debug_selector(|| "pull-request-inbox-loading".to_string())
         .flex_1()

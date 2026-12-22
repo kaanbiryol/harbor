@@ -13,22 +13,18 @@ use crate::{
     people::avatar_url,
     visual::color,
     widgets::{ImmediateTooltip, dropdown::dropdown_menu_surface},
-    workspace::{AppView, GitHubAuthSource, GitHubAuthStatus, SignInSurface},
+    workspace::{AppView, GitHubAuthSource, GitHubAuthStatus},
 };
 
 impl AppView {
-    pub(super) fn render_github_auth_control(
-        &self,
-        anchor: Anchor,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    pub(super) fn render_github_auth_control(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().clone();
         let status = self.auth_status().clone();
         let trigger = render_github_auth_trigger(&status);
 
         Popover::new("github-auth-popover")
             .appearance(false)
-            .anchor(anchor)
+            .anchor(Anchor::BottomRight)
             .open(self.github_auth_popover_open())
             .on_open_change({
                 let view = view.clone();
@@ -82,114 +78,24 @@ fn render_github_auth_popover(
     cx: &App,
 ) -> AnyElement {
     match status {
-        GitHubAuthStatus::SigningIn {
-            user_code,
-            verification_uri,
-        } => render_github_device_code_popover(user_code, verification_uri, view, cx)
-            .into_any_element(),
         GitHubAuthStatus::SignedIn { login, source } => {
             render_github_account_popover(login, source, view, cx).into_any_element()
         }
-        GitHubAuthStatus::SignedOut => {
-            render_github_message_popover("Choose a GitHub sign-in method to continue.", false, cx)
-                .into_any_element()
-        }
-        GitHubAuthStatus::MissingClientId => render_github_message_popover(
-            "Set HARBOR_GITHUB_OAUTH_CLIENT_ID to sign in with GitHub.",
-            true,
-            cx,
-        )
-        .into_any_element(),
         GitHubAuthStatus::Failed(error) => {
-            render_github_message_popover(error, true, cx).into_any_element()
+            render_github_error_popover(error, cx).into_any_element()
         }
-        GitHubAuthStatus::Loading => div().into_any_element(),
+        // Signing in has the window to itself, without the status bar this opens from.
+        GitHubAuthStatus::Loading
+        | GitHubAuthStatus::SignedOut
+        | GitHubAuthStatus::MissingClientId
+        | GitHubAuthStatus::SigningIn { .. } => div().into_any_element(),
     }
 }
 
-fn render_github_device_code_popover(
-    user_code: String,
-    verification_uri: String,
-    view: Entity<AppView>,
-    cx: &App,
-) -> impl IntoElement {
-    let mut content = div().p_3().flex().flex_col().gap_2();
-
-    content = content
-        .child(
-            div()
-                .text_sm()
-                .text_color(color::text_muted())
-                .child("Enter this GitHub device code in your browser."),
-        )
-        .child(
-            div()
-                .px_2()
-                .py_2()
-                .bg(color::app_background())
-                .text_lg()
-                .font_semibold()
-                .child(user_code),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(color::text_muted())
-                .truncate()
-                .child(verification_uri),
-        )
-        .child(
-            div()
-                .flex()
-                .gap_2()
-                .child(
-                    Button::new("copy-github-device-code")
-                        .accessibility_label("Copy device code")
-                        .small()
-                        .child("Copy")
-                        .on_click({
-                            let view = view.clone();
-                            move |_, _, cx| {
-                                view.update(cx, |view, cx| {
-                                    view.copy_github_device_code(SignInSurface::Gate, cx);
-                                });
-                            }
-                        }),
-                )
-                .child(
-                    Button::new("open-github-device-code")
-                        .accessibility_label("Open GitHub verification page")
-                        .small()
-                        .child("Open")
-                        .on_click({
-                            let view = view.clone();
-                            move |_, _, cx| {
-                                view.update(cx, |view, cx| {
-                                    view.open_github_device_verification(SignInSurface::Gate, cx);
-                                });
-                            }
-                        }),
-                ),
-        );
-
-    dropdown_menu_surface(cx, 300.0).child(content)
-}
-
-fn render_github_message_popover(
-    message: impl Into<String>,
-    is_error: bool,
-    cx: &App,
-) -> impl IntoElement {
-    dropdown_menu_surface(cx, 300.0).p_3().child(
-        div()
-            .text_sm()
-            .text_color(if is_error {
-                color::danger()
-            } else {
-                color::text_muted()
-            })
-            .child(message.into()),
-    )
+fn render_github_error_popover(error: String, cx: &App) -> impl IntoElement {
+    dropdown_menu_surface(cx, 300.0)
+        .p_3()
+        .child(div().text_sm().text_color(color::danger()).child(error))
 }
 
 fn render_github_account_popover(

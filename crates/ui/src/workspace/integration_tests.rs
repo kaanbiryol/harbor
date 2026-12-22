@@ -12,6 +12,7 @@ mod auth;
 mod cache;
 mod file_viewed_state;
 mod focus;
+mod for_you;
 mod inbox;
 mod notifications;
 mod repository_actions;

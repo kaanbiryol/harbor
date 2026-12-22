@@ -102,7 +102,6 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
 ) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_view(cx, api.clone());
-    let reports = DetailReports::record(&view, cx);
 
     view.update(cx, |detail, cx| {
         let mut first_file = patched_diff_file();
@@ -133,7 +132,6 @@ async fn toggling_diff_file_section_does_not_select_file_or_sync_reviewed_state(
                 .any(|item| matches!(item, DiffListItem::Line { file_index: 0, .. }))
         );
     });
-    assert_eq!(reports.status(), "Collapsed src/a.rs");
     cx.run_until_parked();
 
     assert!(api.calls().is_empty());

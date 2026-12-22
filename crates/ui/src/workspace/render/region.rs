@@ -8,6 +8,7 @@ pub(crate) struct WorkspaceRegions {
     // The refresh spinner requests animation frames without invalidating the rows.
     pub(super) inbox_header: Entity<WorkspaceRegion<AppView>>,
     pub(super) inbox_rows: Entity<WorkspaceRegion<AppView>>,
+    pub(super) for_you_rows: Entity<WorkspaceRegion<AppView>>,
     pub(super) workflows: Entity<WorkspaceRegion<AppView>>,
     pub(super) workflow_runs: Entity<WorkspaceRegion<AppView>>,
 }
@@ -37,6 +38,13 @@ impl WorkspaceRegions {
                 WorkspaceRegion::new(
                     &workspace,
                     |view, cx| view.render_pull_request_inbox_rows(cx).into_any_element(),
+                    cx,
+                )
+            }),
+            for_you_rows: cx.new(|cx| {
+                WorkspaceRegion::new(
+                    &workspace,
+                    |view, cx| view.render_for_you_rows(cx).into_any_element(),
                     cx,
                 )
             }),

@@ -36,7 +36,7 @@ impl PullRequestDetailView {
             });
         self.sync_diff_list_items(cx);
         self.remeasure_overview_thread_item(&overview_thread_id);
-        self.set_status("Opened review thread reply".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn open_review_thread_quote_reply(
@@ -55,7 +55,7 @@ impl PullRequestDetailView {
                 input.set_value(quoted_body, window, cx);
                 input.focus(window, cx);
             });
-        self.set_status("Opened quoted review reply".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn cancel_review_thread_reply(
@@ -80,7 +80,7 @@ impl PullRequestDetailView {
         if let Some(thread_id) = overview_thread_id.as_deref() {
             self.remeasure_overview_thread_item(thread_id);
         }
-        self.set_status("Cancelled review thread reply".to_string(), cx);
+        cx.notify();
     }
 
     fn reject_review_thread_reply(

@@ -106,6 +106,11 @@ impl PullRequestInboxSource for FakeGitHubApi {
         .await
     }
 
+    async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests> {
+        self.respond(&self.viewer_pull_requests, "list_viewer_pull_requests")
+            .await
+    }
+
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {
         self.respond(&self.involved_pull_requests, "list_involved_pull_requests")
             .await

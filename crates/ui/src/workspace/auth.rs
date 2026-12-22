@@ -9,8 +9,9 @@ use harbor_storage::{AccountCache, SqliteStore};
 use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace::AppView};
 
 use super::{
-    AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, SelectionChange,
-    SignInSurface, repository_actions::RepositoryActionsUiState, state::AccountState,
+    AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, MainView,
+    SelectionChange, SignInSurface, repository_actions::RepositoryActionsUiState,
+    state::AccountState,
 };
 
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
@@ -59,11 +60,7 @@ impl AppView {
         self.auth.popover_open
             && matches!(
                 self.auth.status,
-                GitHubAuthStatus::SigningIn { .. }
-                    | GitHubAuthStatus::SignedOut
-                    | GitHubAuthStatus::MissingClientId
-                    | GitHubAuthStatus::Failed(_)
-                    | GitHubAuthStatus::SignedIn { .. }
+                GitHubAuthStatus::Failed(_) | GitHubAuthStatus::SignedIn { .. }
             )
     }
 
@@ -120,23 +117,6 @@ impl AppView {
 
     pub(in crate::workspace) fn dismiss_github_auth_popover(&mut self, cx: &mut Context<Self>) {
         self.auth.popover_open = false;
-        if self.github_api.has_auth() {
-            cx.notify();
-            return;
-        }
-
-        match &self.auth.status {
-            GitHubAuthStatus::SigningIn { .. } => {
-                self.set_status("Waiting for GitHub authorization".to_string(), cx);
-            }
-            GitHubAuthStatus::MissingClientId | GitHubAuthStatus::Failed(_) => {
-                self.auth.status = GitHubAuthStatus::SignedOut;
-                self.show_github_sign_in_required(cx);
-            }
-            GitHubAuthStatus::Loading
-            | GitHubAuthStatus::SignedOut
-            | GitHubAuthStatus::SignedIn { .. } => {}
-        }
         cx.notify();
     }
 
@@ -410,6 +390,7 @@ impl AppView {
         self.notification_inbox
             .update(cx, |inbox, cx| inbox.reset(cx));
         self.tasks.cancel_account_tasks();
+        self.main_view = MainView::default();
         self.repository_actions = RepositoryActionsUiState::new();
         self.sync_runtime.clear();
         self.clear_pull_request_search();
@@ -519,43 +500,6 @@ mod tests {
         assert_eq!(delete_failure(KEYCHAIN_ITEM_NOT_FOUND), None);
         // errSecAuthFailed
         assert!(delete_failure(-25293).is_some());
-    }
-
-    #[gpui::test]
-    async fn dismissing_github_auth_popover_keeps_pending_sign_in(cx: &mut TestAppContext) {
-        let (view_entity, cx) = open_workspace_window(cx, |window, cx| {
-            let view = cx.new(|cx| AppView::new_without_startup_tasks(window, cx));
-            view.update(cx, |view, cx| {
-                view.auth.status = GitHubAuthStatus::SigningIn {
-                    user_code: "8F0B-1F01".to_string(),
-                    verification_uri: "https://github.com/login/device".to_string(),
-                };
-                view.auth.popover_open = true;
-                view.tasks
-                    .set_auth_task(cx.spawn(async move |_view, _cx| {}));
-
-                view.dismiss_github_auth_popover(cx);
-
-                assert_eq!(
-                    view.auth.status,
-                    GitHubAuthStatus::SigningIn {
-                        user_code: "8F0B-1F01".to_string(),
-                        verification_uri: "https://github.com/login/device".to_string(),
-                    }
-                );
-                assert!(!view.github_auth_popover_open());
-                assert!(view.tasks.has_auth_task());
-                assert_eq!(view.status, "Waiting for GitHub authorization");
-            });
-            view
-        });
-
-        view_entity.read_with(cx, |view, _| {
-            assert!(matches!(
-                view.auth.status,
-                GitHubAuthStatus::SigningIn { .. }
-            ));
-        });
     }
 
     #[gpui::test]

@@ -4,7 +4,7 @@ mod panel;
 use gpui::{ClipboardItem, Context, Window};
 
 use crate::actions::*;
-use crate::workspace::AppView;
+use crate::workspace::{AppView, MainView};
 
 impl AppView {
     pub(super) fn select_next(
@@ -13,6 +13,10 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.main_view == MainView::ForYou {
+            self.step_for_you(1, cx);
+            return;
+        }
         let visible_indices = self.visible_pull_request_indices();
         if !visible_indices.is_empty() {
             let selected = self.selected_pull_request_index();
@@ -35,6 +39,10 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.main_view == MainView::ForYou {
+            self.step_for_you(-1, cx);
+            return;
+        }
         let visible_indices = self.visible_pull_request_indices();
         if !visible_indices.is_empty() {
             let selected = self.selected_pull_request_index();
@@ -59,10 +67,16 @@ impl AppView {
         self.retry_account_lookup(cx);
         if self.is_pull_request_open() {
             self.update_detail(cx, |detail, cx| detail.refresh_selected_pull_request(cx));
-        } else if self.repository_actions.visible {
-            self.refresh_repository_actions(cx);
-        } else if !self.pull_request_inbox.load.is_loading() {
-            self.reload_pull_request_inbox(cx);
+            return;
+        }
+        match self.main_view {
+            MainView::ForYou => self.refresh_for_you(cx),
+            MainView::Actions => self.refresh_repository_actions(cx),
+            MainView::PullRequests => {
+                if !self.pull_request_inbox.load.is_loading() {
+                    self.reload_pull_request_inbox(cx);
+                }
+            }
         }
     }
 
@@ -78,9 +92,7 @@ impl AppView {
         };
 
         let url = pr.url.clone();
-        let number = pr.number;
         cx.open_url(&url);
-        self.set_status(format!("Opened PR #{number} in browser"), cx);
     }
 
     pub(in crate::workspace) fn copy_to_clipboard(
@@ -102,7 +114,6 @@ impl AppView {
             return;
         };
         cx.open_url(&pr.url);
-        self.set_status(format!("Opened PR #{} in browser", pr.number), cx);
     }
 
     pub(in crate::workspace) fn copy_pull_request_link_at(
@@ -167,6 +178,12 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_main_view_open(MainView::ForYou) {
+            if let Some(index) = self.account.for_you.selected_index() {
+                self.open_for_you_pull_request(index, cx);
+            }
+            return;
+        }
         if self.pull_request_inbox.is_visible()
             && let Some(pull_request) = self.selected_pull_request(cx).cloned()
         {

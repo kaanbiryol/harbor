@@ -83,7 +83,7 @@ impl PullRequestDetailView {
         self.review_action_comment.input.update(cx, |input, cx| {
             input.focus(window, cx);
         });
-        self.set_status(format!("Opened {}", target.title().to_lowercase()), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn close_review_action_comment_dialog(
@@ -91,7 +91,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.review_action_comment.open = None;
-        self.set_status("Closed comment dialog".to_string(), cx);
+        cx.notify();
     }
 
     /// Closes the review dialog where no `Window` is at hand, such as a background sign-out.

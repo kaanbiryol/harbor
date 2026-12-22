@@ -61,7 +61,7 @@ impl AppView {
                         view.set_overlay_open(Overlay::InboxFilters, *open, cx);
                         if *open {
                             view.reset_pull_request_filter_selection();
-                            view.set_status("Pull request filters opened".to_string(), cx);
+                            cx.notify();
                         }
                         cx.notify();
                     });

@@ -87,7 +87,7 @@ impl AppView {
 
                         view.set_overlay_open(Overlay::RepositorySwitcher, *open, cx);
                         if *open {
-                            view.set_status("Repository search opened".to_string(), cx);
+                            cx.notify();
                             view.repository_state.repository_search_input.update(
                                 cx,
                                 |input, cx| {

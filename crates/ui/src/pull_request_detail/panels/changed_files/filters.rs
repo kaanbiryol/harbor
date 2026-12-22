@@ -92,13 +92,7 @@ impl PullRequestDetailView {
                                         reset_view.update(cx, |view, cx| {
                                             view.reset_changed_file_filters();
                                             view.sync_diff_list_with_visible_active_file(cx);
-                                            let visible_count = view.visible_file_indices(cx).len();
-                                            view.set_status(
-                                                format!(
-                                                    "Reset file filters ({visible_count} visible)"
-                                                ),
-                                                cx,
-                                            );
+                                            cx.notify();
                                         });
                                     })
                                     .child("Reset"),

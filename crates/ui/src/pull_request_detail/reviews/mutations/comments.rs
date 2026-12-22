@@ -33,7 +33,7 @@ impl PullRequestDetailView {
             });
         self.sync_diff_list_items(cx);
         self.remeasure_overview_thread_item_for_comment(&comment_id);
-        self.set_status("Opened review comment editor".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::pull_request_detail) fn cancel_review_comment_edit(
@@ -58,7 +58,7 @@ impl PullRequestDetailView {
         if let Some(comment_id) = active_comment_id {
             self.remeasure_overview_thread_item_for_comment(&comment_id);
         }
-        self.set_status("Cancelled review comment edit".to_string(), cx);
+        cx.notify();
     }
 
     fn reject_review_comment_edit(

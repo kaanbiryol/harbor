@@ -135,16 +135,6 @@ impl CheckRunFilter {
         }
     }
 
-    pub fn status_message(self) -> &'static str {
-        match self {
-            Self::All => "Showing all checks",
-            Self::Passed => "Showing passed checks",
-            Self::Failed => "Showing failed checks",
-            Self::Pending => "Showing pending checks",
-            Self::Skipped => "Showing skipped checks",
-        }
-    }
-
     pub fn empty_message(self) -> &'static str {
         match self {
             Self::All => "No check runs found for this PR head",

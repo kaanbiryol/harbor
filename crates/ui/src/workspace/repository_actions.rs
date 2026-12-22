@@ -9,16 +9,10 @@ use harbor_sync::SyncTarget;
 
 use crate::{
     actions::{PanelTab, SelectActionsPanel},
-    workspace::AppView,
+    workspace::{AppView, MainView},
 };
 
 impl AppView {
-    /// Whether the main screen shows the repository's Actions. An open pull request covers
-    /// them, as it covers the inbox.
-    pub(in crate::workspace) fn is_repository_actions_open(&self) -> bool {
-        self.repository_actions.visible && !self.is_pull_request_open()
-    }
-
     /// Goes to the Actions of what is on screen: the open pull request, or the repository.
     pub(in crate::workspace) fn select_actions(
         &mut self,
@@ -29,26 +23,8 @@ impl AppView {
         if self.is_pull_request_open() {
             self.select_panel_tab(PanelTab::Actions, cx);
         } else {
-            self.show_repository_actions(true, cx);
+            self.show_main_view(MainView::Actions, cx);
         }
-    }
-
-    /// Switches the main screen between the repository's Actions and the pull request inbox.
-    pub(in crate::workspace) fn show_repository_actions(
-        &mut self,
-        visible: bool,
-        cx: &mut Context<Self>,
-    ) {
-        if self.github_auth_gate_visible() || self.repository_actions.visible == visible {
-            return;
-        }
-
-        self.close_transient_ui(cx);
-        self.repository_actions.visible = visible;
-        if visible && let Some(repository) = self.current_repository().cloned() {
-            self.switch_repository_actions(repository, cx);
-        }
-        cx.notify();
     }
 
     /// Points Actions at `repository`, loading it only while Actions are on the main screen.
@@ -62,7 +38,7 @@ impl AppView {
             self.sync_runtime
                 .clear_target(SyncTarget::RepositoryActions);
         }
-        if self.repository_actions.visible {
+        if self.main_view == MainView::Actions {
             self.load_repository_actions_if_needed(cx);
         }
     }
@@ -115,10 +91,7 @@ impl AppView {
 
     fn spawn_repository_workflows_loader(&mut self, repository: RepoId, cx: &mut Context<Self>) {
         self.repository_actions.workflows_load.start();
-        self.set_status(
-            format!("Loading workflows for {}", repository.full_name()),
-            cx,
-        );
+        cx.notify();
         let github_api = self.github_api_for_request();
 
         let task = self.spawn_in_session(
@@ -134,14 +107,10 @@ impl AppView {
 
                 match result {
                     Ok(workflows) => {
-                        let count = workflows.len();
                         view.repository_actions.replace_workflows(workflows);
                         view.repository_actions.workflows_load.succeed();
-                        if view.repository_actions.visible {
-                            view.set_status(
-                                format!("Loaded {count} workflows for {}", repository.full_name()),
-                                cx,
-                            );
+                        if view.main_view == MainView::Actions {
+                            cx.notify();
                             // A selected workflow that no longer exists falls back to all runs.
                             view.load_repository_actions_if_needed(cx);
                         }
@@ -150,7 +119,7 @@ impl AppView {
                         view.repository_actions
                             .workflows_load
                             .fail(error.to_string());
-                        if view.repository_actions.visible {
+                        if view.main_view == MainView::Actions {
                             view.set_status(
                                 format!("Failed to load workflows for {}", repository.full_name()),
                                 cx,
@@ -172,13 +141,7 @@ impl AppView {
         self.repository_actions.runs_load.start();
         self.mark_sync_attempt(SyncTarget::RepositoryActions);
         let workflow_id = self.repository_actions.selected_workflow_id();
-        self.set_status(
-            match self.repository_actions.selected_workflow() {
-                Some(workflow) => format!("Loading runs for {}", workflow.name),
-                None => format!("Loading workflow runs for {}", repository.full_name()),
-            },
-            cx,
-        );
+        cx.notify();
         let github_api = self.github_api_for_request();
 
         let task = self.spawn_in_session(
@@ -198,11 +161,6 @@ impl AppView {
 
                 match result {
                     Ok(page) => {
-                        let count = page.workflow_runs.len();
-                        let first_run = page
-                            .workflow_runs
-                            .first()
-                            .map(|run| run.label().to_string());
                         view.repository_actions.replace_workflow_runs(
                             page.workflow_runs,
                             page.total_count,
@@ -210,20 +168,14 @@ impl AppView {
                         );
                         view.repository_actions.runs_load.succeed();
                         view.mark_sync_success(SyncTarget::RepositoryActions);
-                        if view.repository_actions.visible {
-                            view.set_status(
-                                first_run.map_or_else(
-                                    || format!("Loaded {count} workflow runs"),
-                                    |run| format!("Loaded {count} workflow runs; latest: {run}"),
-                                ),
-                                cx,
-                            );
+                        if view.main_view == MainView::Actions {
+                            cx.notify();
                         }
                     }
                     Err(error) => {
                         view.repository_actions.runs_load.fail(error.to_string());
                         view.mark_sync_failure(SyncTarget::RepositoryActions);
-                        if view.repository_actions.visible {
+                        if view.main_view == MainView::Actions {
                             view.set_status(
                                 format!(
                                     "Failed to load workflow runs for {}",
@@ -265,13 +217,7 @@ impl AppView {
         let workflow_id = self.repository_actions.selected_workflow_id();
         let github_api = self.github_api_for_request();
         self.repository_actions.more_runs_load.start();
-        self.set_status(
-            match self.repository_actions.selected_workflow() {
-                Some(workflow) => format!("Loading more runs for {}", workflow.name),
-                None => format!("Loading more workflow runs for {}", repository.full_name()),
-            },
-            cx,
-        );
+        cx.notify();
 
         let task = self.spawn_in_session(
             "failed to append repository workflow runs",
@@ -292,19 +238,13 @@ impl AppView {
 
                 match result {
                     Ok(result_page) => {
-                        let appended_count = view.repository_actions.append_workflow_runs(
+                        view.repository_actions.append_workflow_runs(
                             result_page.workflow_runs,
                             result_page.total_count,
                             result_page.next_page,
                         );
                         view.repository_actions.more_runs_load.succeed();
-                        view.set_status(
-                            format!(
-                                "Loaded {appended_count} more workflow runs; {} loaded",
-                                view.repository_actions.workflow_runs().len()
-                            ),
-                            cx,
-                        );
+                        cx.notify();
                     }
                     Err(error) => {
                         view.repository_actions

@@ -3,7 +3,7 @@ use gpui::{Context, Window};
 use harbor_domain::RepoId;
 
 use crate::actions::*;
-use crate::workspace::{AppView, inbox::PullRequestSearchScope};
+use crate::workspace::{AppView, MainView, inbox::PullRequestSearchScope};
 
 impl AppView {
     pub(in crate::workspace) fn toggle_pull_request_inbox(
@@ -12,12 +12,15 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.is_repository_actions_open() {
-            self.show_repository_actions(false, cx);
+        if !self.is_pull_request_open() && self.main_view != MainView::PullRequests {
+            self.show_main_view(MainView::PullRequests, cx);
             return;
         }
         self.pull_request_inbox.toggle_visible();
         self.close_transient_ui(cx);
+        if self.is_main_view_open(MainView::ForYou) {
+            self.refresh_for_you(cx);
+        }
         cx.notify();
     }
 
@@ -55,14 +58,7 @@ impl AppView {
                 });
             self.reset_repository_switcher_selection(cx);
         }
-        self.set_status(
-            if is_open {
-                "Repository switcher opened".to_string()
-            } else {
-                "Repository switcher closed".to_string()
-            },
-            cx,
-        );
+        cx.notify();
     }
 
     pub(in crate::workspace) fn open_pull_request_search(
@@ -87,7 +83,7 @@ impl AppView {
             input.focus(window, cx);
         });
         self.reset_pull_request_switcher_selection(cx);
-        self.set_status("Pull request search opened".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::workspace) fn close_panel(
@@ -112,17 +108,21 @@ impl AppView {
         {
             self.pull_request_inbox.set_visible(true);
             self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);
+            // What was done to the pull request may have taken it off the list.
+            if self.main_view == MainView::ForYou {
+                self.refresh_for_you(cx);
+            }
             cx.notify();
             return;
         }
-        if !transient_ui_open && workspace_has_focus && self.is_repository_actions_open() {
-            self.show_repository_actions(false, cx);
+        if !transient_ui_open && workspace_has_focus && self.main_view != MainView::PullRequests {
+            self.show_main_view(MainView::PullRequests, cx);
             return;
         }
 
         self.settings.open = false;
         self.close_transient_ui(cx);
-        self.set_status("Closed transient UI".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::workspace) fn select_repository_from_switcher(
@@ -130,9 +130,12 @@ impl AppView {
         repository: RepoId,
         cx: &mut Context<Self>,
     ) {
-        let selected_repository = repository.full_name();
+        // Actions follow the repository; the list across repositories does not.
+        if self.main_view == MainView::ForYou {
+            self.show_main_view(MainView::PullRequests, cx);
+        }
         if self.repository_state.configured_repo() == Some(&repository) {
-            self.set_status(format!("Selected repository {selected_repository}"), cx);
+            cx.notify();
             return;
         }
 

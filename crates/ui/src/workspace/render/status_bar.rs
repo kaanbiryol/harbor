@@ -6,7 +6,7 @@ use crate::gpui_component::{
     status_bar::StatusBar,
     tooltip::Tooltip,
 };
-use gpui::{Anchor, Context, IntoElement, SharedString, div, prelude::*};
+use gpui::{Context, IntoElement, SharedString, div, prelude::*};
 
 use crate::{
     actions::{KEY_CONTEXT, RefreshView, ToggleSidebar},
@@ -14,7 +14,7 @@ use crate::{
     load_status::LoadStatus,
     visual::color,
     widgets::palette_overlay::render_key_hint,
-    workspace::AppView,
+    workspace::{AppView, MainView},
 };
 
 use super::rate_limits::{
@@ -51,11 +51,7 @@ impl AppView {
                         .ghost()
                         .small()
                         .compact()
-                        .icon(if sidebar_collapsed {
-                            Octicon::SidebarExpand
-                        } else {
-                            Octicon::SidebarCollapse
-                        })
+                        .icon(Icon::new(Octicon::Sidebar).text_color(color::text_muted()))
                         .tooltip_with_action(
                             sidebar_toggle_tooltip,
                             &ToggleSidebar,
@@ -67,21 +63,23 @@ impl AppView {
                 )
             })
             .child(self.render_status_message(cx))
-            .when(self.is_inbox_open(), |element| {
-                element.right(render_inbox_key_hints())
-            })
+            .when(
+                self.is_main_view_open(MainView::PullRequests)
+                    || self.is_main_view_open(MainView::ForYou),
+                |element| element.right(render_list_key_hints(self.main_view)),
+            )
             .when_some(self.render_error_log_control(cx), |element, control| {
                 element.right(control)
             })
             .when_some(rate_limit_indicator, |element, indicator| {
                 element.right(render_rate_limit_indicator(indicator))
             })
-            .right(self.render_github_auth_control(Anchor::BottomRight, cx))
+            .right(self.render_github_auth_control(cx))
     }
 
     fn render_status_message(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let inbox_load = self
-            .is_inbox_open()
+            .is_main_view_open(MainView::PullRequests)
             .then_some(&self.pull_request_inbox.load);
         let (message, refreshing, inbox_error) = match inbox_load {
             Some(LoadStatus::Loading) => ("Refreshing inbox…", true, None),
@@ -136,7 +134,7 @@ impl AppView {
     }
 }
 
-fn render_inbox_key_hints() -> impl IntoElement {
+fn render_list_key_hints(main_view: MainView) -> impl IntoElement {
     let hint = |keys: &[&'static str], label: &'static str| {
         div()
             .flex()
@@ -155,13 +153,16 @@ fn render_inbox_key_hints() -> impl IntoElement {
         .pr_2()
         .text_xs()
         .text_color(color::text_muted())
-        .child(hint(&["J", "K"], "Move"))
+        .child(hint(&["↑", "↓"], "Move"))
         .child(hint(&["↵"], "Open"))
         .child(hint(&["A"], "Approve"))
         .child(hint(&["M"], "Merge"))
-        .child(hint(&["C"], "Check out"))
-        .child(hint(&["⌘O"], "Open on GitHub"))
-        .child(hint(&["⌘P"], "Search"))
+        .when(main_view == MainView::PullRequests, |element| {
+            element
+                .child(hint(&["C"], "Check out"))
+                .child(hint(&["⌘O"], "Open on GitHub"))
+                .child(hint(&["⌘P"], "Search"))
+        })
         .child(hint(&["⌘K"], "Commands"))
 }
 

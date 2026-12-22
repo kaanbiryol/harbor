@@ -9,10 +9,10 @@ use harbor_sync::{
     detect_pull_request_changes, refresh_pull_request_inbox,
 };
 
-use super::{
-    inbox_mode_status_label, pull_request_inbox_failed_status, pull_request_inbox_loaded_status,
+use super::pull_request_inbox_failed_status;
+use crate::workspace::{
+    AppView, MainView, PullRequestInboxCacheKey, PullRequestInboxMode, SelectionChange,
 };
-use crate::workspace::{AppView, PullRequestInboxCacheKey, PullRequestInboxMode, SelectionChange};
 
 struct InboxRefreshContext {
     key: PullRequestInboxCacheKey,
@@ -137,22 +137,13 @@ impl AppView {
             }
             Ok(PullRequestInboxRefresh::NotModified) => {
                 self.account.inbox_cache.clear_row_enrichment_attempts();
-                self.set_status(
-                    format!(
-                        "{} from {} unchanged",
-                        inbox_mode_status_label(mode),
-                        repo.full_name()
-                    ),
-                    cx,
-                );
+                cx.notify();
             }
             Ok(PullRequestInboxRefresh::Modified {
                 pull_requests,
                 page_info,
                 enrichment_error,
             }) => {
-                let count = pull_requests.len();
-                let status = pull_request_inbox_loaded_status(&repo, mode, count, &page_info);
                 let change_events = detect_pull_request_changes(
                     &previous_pull_requests,
                     &pull_requests,
@@ -164,12 +155,12 @@ impl AppView {
                         .inbox_cache
                         .mark_rows_enriched(&key, self.pull_request_inbox.rows());
                 }
-                self.set_status(
-                    enrichment_error
-                        .map(|error| format!("{status}; rich refresh failed: {error}"))
-                        .unwrap_or(status),
-                    cx,
-                );
+                if let Some(error) = enrichment_error {
+                    self.set_status(
+                        format!("Refreshing pull request details failed: {error}"),
+                        cx,
+                    );
+                }
                 self.handle_pull_request_change_events(change_events, cx);
             }
             Err(error) => {
@@ -180,7 +171,7 @@ impl AppView {
                 } else {
                     // A pull request opened from search, a link or a notification stays open,
                     // as on a successful refresh.
-                    if !self.is_pull_request_open() {
+                    if !self.is_pull_request_open() && self.main_view != MainView::ForYou {
                         self.change_selection(SelectionChange::Clear, cx);
                     }
                     self.inbox_ui
@@ -227,16 +218,7 @@ impl AppView {
         if had_pending {
             self.pull_request_inbox.set_visible(false);
         }
-        let info = self.pull_request_inbox.page_info();
-        self.set_status(
-            pull_request_inbox_loaded_status(
-                key.repository(),
-                key.mode(),
-                self.pull_request_inbox.page_row_indices().count(),
-                info,
-            ),
-            cx,
-        );
+        cx.notify();
     }
 
     /// Installs the first page of an inbox. `key` is the current inbox, which
@@ -248,8 +230,10 @@ impl AppView {
         page_info: PullRequestInboxPageInfo,
         cx: &mut Context<Self>,
     ) {
-        // An open pull request stays open whether or not the refreshed rows include it.
+        // An open pull request stays open whether or not the refreshed rows include it, and For
+        // you may have a dialog open on the selected one.
         let keep_previous = self.is_pull_request_open()
+            || self.main_view == MainView::ForYou
             || (self.pull_request_inbox.pagination().current_page() == 1
                 && !self.has_active_pull_request_filters());
 

@@ -29,10 +29,6 @@ impl PullRequestDetailView {
             return;
         };
         cx.open_url(&format!("{}/commits/{sha}", pr.url));
-        self.set_status(
-            format!("Opened commit {} on GitHub", short_commit_sha(sha)),
-            cx,
-        );
     }
 
     pub(in crate::pull_request_detail) fn copy_commit_sha(

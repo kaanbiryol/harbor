@@ -9,7 +9,7 @@ use harbor_domain::RepoId;
 use crate::{
     icons::Octicon,
     visual::{color, layout},
-    workspace::{AppView, state::RepositorySignals},
+    workspace::{AppView, MainView, state::RepositorySignals},
 };
 
 const REPOSITORY_ROW_GROUP: &str = "repository-sidebar-row";
@@ -20,7 +20,9 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let collapsed = self.inbox_ui.sidebar_collapsed;
-        let current_repository = self.current_repository();
+        let current_repository = self
+            .current_repository()
+            .filter(|_| self.main_view != MainView::ForYou);
         let rows = self
             .repository_state
             .sidebar_repositories()
@@ -82,15 +84,20 @@ impl AppView {
             .children(rows)
     }
 
-    /// Switches the main screen between the current repository's pull requests and Actions.
-    fn render_main_view_items(&self, cx: &mut Context<Self>) -> [Stateful<Div>; 2] {
+    fn render_main_view_items(&self, cx: &mut Context<Self>) -> [Stateful<Div>; 3] {
         let collapsed = self.inbox_ui.sidebar_collapsed;
-        [
-            (false, "Pull requests", Octicon::GitPullRequest),
-            (true, "Actions", Octicon::Play),
-        ]
-        .map(|(actions, label, icon)| {
-            let current = self.repository_actions.visible == actions;
+        MainView::ALL.map(|main_view| {
+            let label = main_view.label();
+            let icon = match main_view {
+                MainView::ForYou => Octicon::Person,
+                MainView::PullRequests => Octicon::GitPullRequest,
+                MainView::Actions => Octicon::Play,
+            };
+            let current = self.main_view == main_view;
+            let count = match main_view {
+                MainView::ForYou => self.account.for_you.rows().len(),
+                MainView::PullRequests | MainView::Actions => 0,
+            };
             div()
                 .id(label)
                 .debug_selector(move || format!("main-view-{label}"))
@@ -108,17 +115,33 @@ impl AppView {
                 .when(current, |element| element.bg(color::row_selected()))
                 .hover(|style| style.bg(color::row_hover()))
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    view.show_repository_actions(actions, cx);
+                    view.show_main_view(main_view, cx);
                 }))
                 .child(Icon::new(icon).small())
                 .map(|element| {
                     if collapsed {
                         element
+                            .relative()
                             .size(layout::scaled(28.))
                             .justify_center()
+                            .when(count > 0, |element| element.child(render_rail_badge(count)))
                             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
                     } else {
-                        element.gap_2().px_2().py_1p5().child(label)
+                        element
+                            .gap_2()
+                            .px_2()
+                            .py_1p5()
+                            .child(label)
+                            .when(count > 0, |element| {
+                                element.child(
+                                    div()
+                                        .debug_selector(move || format!("for-you-count-{count}"))
+                                        .ml_auto()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child(count.to_string()),
+                                )
+                            })
                     }
                 })
         })
@@ -241,23 +264,7 @@ impl AppView {
             })
             .child(repository_initials(&repository.name))
             .when(signals.review_requests > 0, |element| {
-                element.child(
-                    div()
-                        .absolute()
-                        .top(px(-6.))
-                        .right(px(-8.))
-                        .min_w(px(15.))
-                        .h(px(15.))
-                        .px(px(4.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(color::warning())
-                        .text_color(color::content_background())
-                        .text_size(px(10.))
-                        .child(signals.review_requests.to_string()),
-                )
+                element.child(render_rail_badge(signals.review_requests))
             })
             .when_some(status_dot, |element, dot| {
                 element.child(
@@ -322,6 +329,24 @@ impl AppView {
             }
         }))
     }
+}
+
+fn render_rail_badge(count: usize) -> Div {
+    div()
+        .absolute()
+        .top(px(-6.))
+        .right(px(-8.))
+        .min_w(px(15.))
+        .h(px(15.))
+        .px(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(color::warning())
+        .text_color(color::content_background())
+        .text_size(px(10.))
+        .child(count.to_string())
 }
 
 /// A pinned repository being dragged to a new place in the sidebar.

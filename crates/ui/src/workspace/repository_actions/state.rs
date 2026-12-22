@@ -7,8 +7,6 @@ const LIST_OVERDRAW: f32 = 160.;
 
 /// The main screen's Actions view: the current repository's workflows and their runs.
 pub(crate) struct RepositoryActionsUiState {
-    /// Whether the main screen shows Actions instead of the pull request inbox.
-    pub(crate) visible: bool,
     repository: Option<RepoId>,
     workflows: Vec<Workflow>,
     workflow_runs: Vec<WorkflowRun>,
@@ -27,7 +25,6 @@ pub(crate) struct RepositoryActionsUiState {
 impl RepositoryActionsUiState {
     pub(crate) fn new() -> Self {
         Self {
-            visible: false,
             repository: None,
             workflows: Vec::new(),
             workflow_runs: Vec::new(),
@@ -54,7 +51,6 @@ impl RepositoryActionsUiState {
         }
 
         *self = Self {
-            visible: self.visible,
             repository: Some(repository),
             ..Self::new()
         };
@@ -124,8 +120,7 @@ impl RepositoryActionsUiState {
         workflow_runs: Vec<WorkflowRun>,
         total_count: usize,
         next_page: Option<usize>,
-    ) -> usize {
-        let previous_count = self.workflow_runs.len();
+    ) {
         let mut existing_ids = self
             .workflow_runs
             .iter()
@@ -139,7 +134,6 @@ impl RepositoryActionsUiState {
         self.workflow_run_total_count = Some(total_count);
         self.next_workflow_run_page = next_page;
         self.has_appended_runs = true;
-        self.workflow_runs.len() - previous_count
     }
 
     fn clear_workflow_runs(&mut self) {
@@ -213,10 +207,8 @@ mod tests {
         second_run.id += 1;
         state.replace_workflow_runs(vec![first_run.clone()], 250, Some(2));
 
-        let appended_count =
-            state.append_workflow_runs(vec![first_run, second_run.clone()], 250, Some(3));
+        state.append_workflow_runs(vec![first_run, second_run.clone()], 250, Some(3));
 
-        assert_eq!(appended_count, 1);
         assert_eq!(state.workflow_runs(), &[workflow_run(), second_run]);
         assert_eq!(state.workflow_run_total_count(), Some(250));
         assert_eq!(state.next_workflow_run_page(), Some(3));

@@ -39,7 +39,7 @@ impl AppView {
                     move |_, _, cx| {
                         on_close_view.update(cx, |view, cx| {
                             view.settings.open = false;
-                            view.set_status("Closed settings".to_string(), cx);
+                            cx.notify();
                         });
                     }
                 })

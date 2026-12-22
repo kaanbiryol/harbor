@@ -13,7 +13,7 @@ use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 use crate::{
     ConditionalFetch, GitHubRateLimitStatus, HttpCacheValidator, OpenPullRequestSections,
     PullRequestListFilter, PullRequestPage, PullRequestPageCursor, RepositoryList, Result,
-    WorkflowRunPage,
+    ViewerPullRequests, WorkflowRunPage,
 };
 
 #[async_trait]
@@ -62,6 +62,9 @@ pub trait PullRequestInboxSource: Send + Sync {
         &self,
         node_ids: &[String],
     ) -> Result<Vec<PullRequestEnrichment>>;
+
+    /// The viewer's review requests and own open pull requests, across repositories.
+    async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests>;
 
     /// The most recently updated pull requests the viewer is involved in, across repositories.
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>>;

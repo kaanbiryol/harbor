@@ -83,8 +83,7 @@ impl PullRequestDetailView {
                                     return None;
                                 }
                             };
-                            let number = update_detail_key.pull_request().number;
-                            view.apply_stored_pull_request_detail(cached, number, cx)
+                            view.apply_stored_pull_request_detail(cached, cx)
                         },
                     )
                     .flatten();
@@ -110,7 +109,6 @@ impl PullRequestDetailView {
     fn apply_stored_pull_request_detail(
         &mut self,
         cached: CachedSelectedPullRequestDetail,
-        number: u64,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Vec<DiffFile>>> {
         let unfilled = self.selected.unfilled_sections();
@@ -162,7 +160,7 @@ impl PullRequestDetailView {
         }
 
         if applied_any {
-            self.set_status(format!("Showing cached PR #{number} details"), cx);
+            cx.notify();
         }
 
         files_for_syntax
@@ -180,14 +178,13 @@ mod tests {
     use crate::{
         actions::PanelTab,
         test_fixtures::{check_run, patched_diff_file, pull_request, review_thread},
-        test_support::{DetailReports, FakeGitHubApi, open_detail_view},
+        test_support::{FakeGitHubApi, open_detail_view},
     };
 
     #[gpui::test]
     async fn stored_detail_only_fills_sections_that_have_nothing_loaded(cx: &mut TestAppContext) {
         let api = Arc::new(FakeGitHubApi::default());
         let (view, cx) = open_detail_view(cx, api.clone());
-        let reports = DetailReports::record(&view, cx);
         let loaded_check = check_run(CheckStatus::Completed, None);
         let stored_check = CheckRun {
             name: "stored".to_string(),
@@ -208,7 +205,6 @@ mod tests {
                     check_runs: Some(vec![stored_check]),
                     ..Default::default()
                 },
-                7,
                 cx,
             );
 
@@ -218,7 +214,6 @@ mod tests {
         });
         cx.run_until_parked();
 
-        assert_eq!(reports.status(), "Showing cached PR #7 details");
         assert!(api.calls().is_empty());
     }
 
@@ -242,7 +237,6 @@ mod tests {
                     metadata: Some(stored),
                     ..Default::default()
                 },
-                7,
                 cx,
             );
 
@@ -270,7 +264,6 @@ mod tests {
                     check_runs: Some(vec![check_run(CheckStatus::InProgress, None)]),
                     ..Default::default()
                 },
-                7,
                 cx,
             );
 
@@ -302,7 +295,6 @@ mod tests {
                     )),
                     ..Default::default()
                 },
-                7,
                 cx,
             );
 

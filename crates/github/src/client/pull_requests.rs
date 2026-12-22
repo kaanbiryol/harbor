@@ -11,7 +11,7 @@ use url::form_urlencoded;
 
 use crate::{
     ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, PullRequestPage,
-    PullRequestPageCursor, Result, dto,
+    PullRequestPageCursor, Result, ViewerPullRequests, dto,
 };
 
 use super::{
@@ -22,7 +22,7 @@ use super::{
         MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
         PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
         REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
-        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION,
+        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION, VIEWER_PULL_REQUESTS_QUERY,
         pull_request_file_viewed_state_pages_query,
     },
 };
@@ -39,6 +39,8 @@ const INVOLVED_PULL_REQUESTS_SEARCH_QUERY: &str =
     "is:pr involves:@me archived:false sort:updated-desc";
 
 const REVIEW_REQUESTS_SEARCH_QUERY: &str = "is:pr is:open archived:false review-requested:@me";
+
+const AUTHORED_PULL_REQUESTS_SEARCH_QUERY: &str = "is:pr is:open archived:false author:@me";
 
 impl<T> GitHubClient<T>
 where
@@ -120,6 +122,22 @@ where
             authored: pull_request_page(sections.authored)?,
             others: pull_request_page(sections.others)?,
         })
+    }
+
+    /// The viewer's review requests and own open pull requests, across repositories.
+    pub async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests> {
+        let response = self
+            .transport
+            .graphql(
+                VIEWER_PULL_REQUESTS_QUERY,
+                json!({
+                    "reviewRequestedQuery": format!("{REVIEW_REQUESTS_SEARCH_QUERY} sort:updated-desc"),
+                    "authoredQuery": format!("{AUTHORED_PULL_REQUESTS_SEARCH_QUERY} sort:updated-desc"),
+                    "first": PINNED_PULL_REQUEST_SECTION_SIZE,
+                }),
+            )
+            .await?;
+        dto::viewer_pull_requests_from_graphql_value(response)
     }
 
     /// The most recently updated pull requests the viewer is involved in, across repositories.

@@ -1,5 +1,7 @@
 //! Paged results and list filters shared by the GitHub client, sync and the UI.
 
+use chrono::{DateTime, Utc};
+
 use crate::{PullRequest, RepoId, WorkflowRun, preferences::InboxSection};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -60,6 +62,21 @@ pub struct OpenPullRequestSections {
     pub review_requested: PullRequestPage,
     pub authored: PullRequestPage,
     pub others: PullRequestPage,
+}
+
+/// The viewer's review requests and own open pull requests, across repositories.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ViewerPullRequests {
+    pub review_requested: Vec<ViewerPullRequest>,
+    pub authored: Vec<ViewerPullRequest>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewerPullRequest {
+    pub pull_request: PullRequest,
+    /// When the review was last requested or, for the viewer's own pull request, when it last
+    /// got a commit or someone else's review.
+    pub waiting_since: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

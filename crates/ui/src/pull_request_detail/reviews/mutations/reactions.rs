@@ -54,7 +54,7 @@ impl PullRequestDetailView {
                 content,
             });
         self.remeasure_overview_thread_item_for_comment(&comment_id);
-        self.set_status(format!("Updating reaction on PR #{}", pr.number), cx);
+        cx.notify();
         let github_api = self.github_api_for_request();
         let overview_comment_id = comment_id.clone();
 
@@ -82,7 +82,7 @@ impl PullRequestDetailView {
 
                 match result {
                     Ok(()) => {
-                        view.set_status(format!("Updated reaction on PR #{}", pr.number), cx);
+                        cx.notify();
                     }
                     Err(error) => {
                         view.review_state

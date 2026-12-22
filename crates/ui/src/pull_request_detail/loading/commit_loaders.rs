@@ -3,7 +3,6 @@ use harbor_domain::short_commit_sha;
 
 use crate::{
     actions::PanelTab,
-    labels::count_label,
     pull_request_detail::{
         PullRequestDetailCacheKey, PullRequestDetailView, SelectedPullRequestTaskKind,
     },
@@ -15,20 +14,16 @@ impl PullRequestDetailView {
         self.active_tab = PanelTab::Diff;
         // Only the files were replaced by the commit's, so only they come back. Everything
         // else loaded for the pull request is still current.
-        let status = if self.restore_cached_pull_request_files() {
-            "Showing full pull request diff"
-        } else {
+        if !self.restore_cached_pull_request_files() {
             self.selected.detail.clear_diff_files();
             self.selected.detail.files_load.reset();
             self.load_active_panel_data_if_needed(cx);
-            "Loading full pull request diff"
-        };
+        }
         self.reset_changed_file_filters();
         self.sync_reviewed_file_paths_from_files();
         self.select_first_visible_file(cx);
         self.sync_diff_list_items(cx);
         self.reset_diff_list_scroll();
-        self.set_status(status.to_string(), cx);
         cx.notify();
     }
 
@@ -47,7 +42,7 @@ impl PullRequestDetailView {
         self.active_tab = PanelTab::Diff;
         self.selected.active_commit_sha = Some(sha.clone());
         self.selected.detail.files_load.start();
-        self.set_status(format!("Loading commit {short_sha}"), cx);
+        cx.notify();
         self.spawn_diff_files_load(
             detail_key,
             Some(sha.clone()),
@@ -69,7 +64,7 @@ impl PullRequestDetailView {
                         view.select_first_visible_file(cx);
                         view.sync_diff_list_items(cx);
                         view.reset_diff_list_scroll();
-                        view.set_status(format!("Showing commit {short_sha}"), cx);
+                        cx.notify();
                         true
                     }
                     Err(error) => {
@@ -104,16 +99,9 @@ impl PullRequestDetailView {
             async move { github_api.list_pull_request_commits(&pull_request).await },
             move |view, result, cx| match result {
                 Ok(commits) => {
-                    let count = commits.len();
                     view.selected.detail.replace_commits(commits);
                     view.selected.detail.commits_load.succeed();
-                    view.set_status(
-                        format!(
-                            "Loaded {} for PR #{number}",
-                            count_label(count, "commit", "commits")
-                        ),
-                        cx,
-                    );
+                    cx.notify();
                 }
                 Err(error) => {
                     view.selected.detail.clear_commits();

@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{AppContext, TestAppContext};
 
 use crate::{
     actions::SignOutOfGitHub,
     test_fixtures::{patched_diff_file, pull_request, workflow_run},
     test_support::github_error,
     workspace::{
-        AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability,
-        PullRequestInboxCacheKey, SignInSurface, test_support::FakeGitHubApi,
+        AppView, AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability,
+        PullRequestInboxCacheKey, SignInSurface,
+        test_support::{FakeGitHubApi, open_workspace_window},
     },
 };
 use harbor_github::{GitHubAuthApi, GitHubError};
@@ -327,6 +328,64 @@ async fn device_sign_in_shows_the_code_then_signs_in_once_approved(cx: &mut Test
         );
     });
     assert!(api.calls().contains(&"configure_token".to_string()));
+}
+
+#[gpui::test]
+async fn cancelling_device_sign_in_ignores_a_later_approval(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::signed_out());
+    let approval = api.push_device_sign_in("8F0B-1F01");
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| {
+        view.sign_in_with_github_oauth(SignInSurface::Gate, cx)
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| view.cancel_github_device_sign_in(cx));
+    // The cancelled request may already have dropped its end of the channel.
+    drop(approval.send(Ok("token".to_string())));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.auth.status, GitHubAuthStatus::SignedOut);
+    });
+    assert!(!api.calls().contains(&"configure_token".to_string()));
+}
+
+#[gpui::test]
+async fn sign_in_gate_shows_the_step_it_is_on(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::signed_out());
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| AppView::new_with_github_api(api, window, cx))
+    });
+    let steps = [
+        (GitHubAuthStatus::Loading, "auth-gate-loading"),
+        (GitHubAuthStatus::SignedOut, "auth-gate-methods"),
+        (
+            GitHubAuthStatus::SigningIn {
+                user_code: "8F0B-1F01".to_string(),
+                verification_uri: "https://github.com/login/device".to_string(),
+            },
+            "auth-gate-device-code",
+        ),
+        // A failure keeps both methods on offer.
+        (
+            GitHubAuthStatus::Failed("expired".to_string()),
+            "auth-gate-methods",
+        ),
+    ];
+
+    for (status, step) in steps {
+        let failed = matches!(status, GitHubAuthStatus::Failed(_));
+        view.update(cx, |view, cx| {
+            view.auth.status = status;
+            cx.notify();
+        });
+        cx.refresh().expect("the gate should render");
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds(step).is_some(), "{step} should show");
+        assert_eq!(cx.debug_bounds("auth-gate-error").is_some(), failed);
+    }
 }
 
 #[gpui::test]

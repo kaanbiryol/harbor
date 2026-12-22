@@ -7,14 +7,15 @@ use gpui::{
 
 use crate::actions::*;
 use crate::visual::{color, font, layout};
-use crate::{pull_request_detail::PullRequestDetailView, workspace::AppView};
+use crate::{
+    pull_request_detail::PullRequestDetailView,
+    workspace::{AppView, MainView},
+};
 
 const REPOSITORY_SIDEBAR_WIDTH: f32 = 200.;
 const REPOSITORY_RAIL_WIDTH: f32 = 48.;
 
 mod auth_gate;
-mod auth_gate_signed_out;
-mod auth_preview;
 mod error_log;
 mod github_auth;
 pub(crate) mod header;
@@ -72,6 +73,7 @@ impl Render for AppView {
         let inbox_sidebar = regions.inbox_sidebar.clone();
         let inbox_header = regions.inbox_header.clone();
         let inbox_rows = regions.inbox_rows.clone();
+        let for_you_rows = regions.for_you_rows.clone();
         let workflows = regions.workflows.clone();
         let workflow_runs = regions.workflow_runs.clone();
 
@@ -97,15 +99,24 @@ impl Render for AppView {
                             .h_full(),
                     ),
                 )
-                .child(div().flex().flex_1().min_h_0().min_w_0().child(
-                    if self.repository_actions.visible {
-                        self.render_repository_actions(workflows, workflow_runs)
-                            .into_any_element()
-                    } else {
-                        self.render_inbox(inbox_header, inbox_rows, cx)
-                            .into_any_element()
-                    },
-                ))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .child(match self.main_view {
+                            MainView::ForYou => {
+                                self.render_for_you(for_you_rows).into_any_element()
+                            }
+                            MainView::PullRequests => self
+                                .render_inbox(inbox_header, inbox_rows, cx)
+                                .into_any_element(),
+                            MainView::Actions => self
+                                .render_repository_actions(workflows, workflow_runs)
+                                .into_any_element(),
+                        }),
+                )
                 .into_any_element()
         } else {
             div()
@@ -126,8 +137,11 @@ impl Render for AppView {
         {
             key_context.add(DIFF_PANEL_CONTEXT);
         }
-        if self.is_repository_actions_open() {
+        if self.is_main_view_open(MainView::Actions) {
             key_context.add(REPOSITORY_ACTIONS_CONTEXT);
+        }
+        if self.is_main_view_open(MainView::ForYou) {
+            key_context.add(FOR_YOU_CONTEXT);
         }
 
         let element = div()
@@ -135,9 +149,7 @@ impl Render for AppView {
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::open_selected_pull_request))
-            .on_action(cx.listener(forward_to_detail(
-                PullRequestDetailView::confirm_merge_pull_request,
-            )))
+            .on_action(cx.listener(Self::confirm_merge_pull_request))
             .on_action(cx.listener(Self::select_previous))
             .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_stack_down)))
             .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_stack_up)))
@@ -165,9 +177,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_in_browser))
             .on_action(cx.listener(forward_to_detail(PullRequestDetailView::approve_pr)))
             .on_action(cx.listener(forward_to_detail(PullRequestDetailView::request_changes)))
-            .on_action(cx.listener(forward_to_detail(
-                PullRequestDetailView::open_approve_comment_dialog,
-            )))
+            .on_action(cx.listener(Self::open_approve_comment_dialog))
             .on_action(cx.listener(forward_to_detail(
                 PullRequestDetailView::open_request_changes_comment_dialog,
             )))

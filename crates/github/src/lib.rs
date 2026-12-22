@@ -7,7 +7,7 @@ mod transport;
 use client::GitHubClient;
 pub use harbor_domain::pages::{
     OpenPullRequestSections, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
-    RepositoryList, WorkflowRunPage,
+    RepositoryList, ViewerPullRequest, ViewerPullRequests, WorkflowRunPage,
 };
 pub use session::GitHubSession;
 use transport::{GhCliTransport, GitHubTransport, GitHubTransportSource, OctocrabTransport};

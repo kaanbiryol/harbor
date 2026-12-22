@@ -97,7 +97,7 @@ impl AppView {
         if self.current_github_auth_source() == Some(GitHubAuthSource::OAuth) {
             self.probe_github_cli_availability(cx);
         }
-        self.set_status("Opened settings".to_string(), cx);
+        cx.notify();
         self.open_settings_dialog(window, cx);
         cx.notify();
     }
@@ -123,7 +123,7 @@ impl AppView {
         if window.root::<Root>().flatten().is_some() {
             window.close_dialog(cx);
         }
-        self.set_status("Closed settings".to_string(), cx);
+        cx.notify();
     }
 
     pub(in crate::workspace) fn update_preferences(

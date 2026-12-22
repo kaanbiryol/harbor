@@ -237,10 +237,7 @@ impl PullRequestDetailView {
         self.apply_detail_snapshot(&snapshot, cx);
 
         self.reset_detail_scrolls();
-        self.set_status(
-            format!("Showing cached PR #{} details", key.pull_request.number),
-            cx,
-        );
+        cx.notify();
         self.load_active_panel_data_if_needed(cx);
         true
     }

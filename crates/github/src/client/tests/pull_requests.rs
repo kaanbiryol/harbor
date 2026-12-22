@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 
+use chrono::Datelike;
 use serde_json::json;
 
 use super::super::{
     GitHubClient, PullRequestListFilter,
     test_support::{PULL_REQUEST_FILE_PAGE_LIMIT, RecordingTransport},
 };
-use crate::{ConditionalFetch, PullRequestPageCursor};
+use crate::{ConditionalFetch, PullRequestPageCursor, ViewerPullRequest};
 use harbor_domain::{
     FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, RepoId,
     preferences::InboxSections,
@@ -373,6 +374,101 @@ fn skips_disabled_inbox_searches_and_applies_filters_to_enabled_sections() {
             .as_str()
             .unwrap()
             .contains("-review-requested:@me (label:bug)")
+    );
+}
+
+#[test]
+fn lists_the_viewer_s_pull_requests_with_what_they_wait_on() {
+    let node = |number: u64, extra: serde_json::Value| {
+        let mut node = json!({
+            "__typename": "PullRequest",
+            "id": format!("pr-node-{number}"),
+            "number": number,
+            "title": "Show review activity",
+            "url": format!("https://github.com/acme/app/pull/{number}"),
+            "repository": { "name": "app", "owner": { "login": "acme" } },
+            "headRefName": "show-review-activity",
+            "baseRefName": "main",
+            "headRefOid": "abc123"
+        });
+        node.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        node
+    };
+    let request = |day: u32, reviewer: serde_json::Value| json!({ "createdAt": format!("2026-06-{day:02}T00:00:00Z"), "requestedReviewer": reviewer });
+    let from_viewer = json!({ "__typename": "User", "login": "octocat" });
+    let from_other = json!({ "__typename": "User", "login": "hubot" });
+    let from_team = json!({ "__typename": "Team" });
+    let transport = RecordingTransport::default();
+    *transport.graphql_response.lock().unwrap() = Some(json!({
+        "data": {
+            "viewer": { "login": "octocat" },
+            "reviewRequested": { "nodes": [
+                node(1, json!({
+                    "viewerLatestReview": { "submittedAt": "2026-06-02T00:00:00Z" },
+                    "timelineItems": { "nodes": [
+                        request(1, from_viewer.clone()),
+                        request(3, from_viewer.clone()),
+                        request(5, from_other),
+                        request(6, from_team.clone())
+                    ] }
+                })),
+                node(2, json!({
+                    "viewerLatestReview": null,
+                    "timelineItems": { "nodes": [request(4, from_team)] }
+                })),
+                // Reviewed after the request, so only the search still lists it.
+                node(3, json!({
+                    "viewerLatestReview": { "submittedAt": "2026-06-09T00:00:00Z" },
+                    "timelineItems": { "nodes": [request(8, from_viewer)] }
+                }))
+            ] },
+            "authored": { "nodes": [node(4, json!({
+                "reviewThreads": { "nodes": [
+                    { "isResolved": false }, { "isResolved": true }, { "isResolved": false }
+                ] },
+                "reviews": { "nodes": [
+                    { "author": { "login": "hubot" }, "submittedAt": "2026-06-07T00:00:00Z" },
+                    { "author": { "login": "octocat" }, "submittedAt": "2026-06-08T00:00:00Z" }
+                ] },
+                "commits": { "nodes": [
+                    { "commit": { "committedDate": "2026-06-05T00:00:00Z" } }
+                ] }
+            }))] }
+        }
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    let pull_requests = smol::block_on(client.list_viewer_pull_requests()).unwrap();
+
+    let waiting = |list: &[ViewerPullRequest]| {
+        list.iter()
+            .map(|waiting| {
+                (
+                    waiting.pull_request.number,
+                    waiting.waiting_since.map(|since| since.day()),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        waiting(&pull_requests.review_requested),
+        [(1, Some(3)), (2, Some(4))]
+    );
+    assert_eq!(waiting(&pull_requests.authored), [(4, Some(7))]);
+    assert_eq!(pull_requests.authored[0].pull_request.unresolved_threads, 2);
+
+    let calls = transport.graphql_calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    let variables = &calls[0].1;
+    assert_eq!(
+        variables["reviewRequestedQuery"],
+        "is:pr is:open archived:false review-requested:@me sort:updated-desc"
+    );
+    assert_eq!(
+        variables["authoredQuery"],
+        "is:pr is:open archived:false author:@me sort:updated-desc"
     );
 }
 

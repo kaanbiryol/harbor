@@ -67,7 +67,7 @@ impl PullRequestDetailView {
 
         self.active_tab = tab;
         self.load_active_panel_data_if_needed(cx);
-        self.set_status(format!("Switched to {} panel", tab.label()), cx);
+        cx.notify();
     }
 
     pub(crate) fn filter_current_list(
@@ -76,14 +76,7 @@ impl PullRequestDetailView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_open = self.toggle_overlay(DetailOverlay::FileFilters, cx);
-        self.set_status(
-            if is_open {
-                "Opened changed-file filters".to_string()
-            } else {
-                "Closed changed-file filters".to_string()
-            },
-            cx,
-        );
+        self.toggle_overlay(DetailOverlay::FileFilters, cx);
+        cx.notify();
     }
 }

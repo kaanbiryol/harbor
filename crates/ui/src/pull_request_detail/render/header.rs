@@ -83,7 +83,6 @@ impl PullRequestDetailView {
     fn render_header_title(&self, pr: &PullRequest, cx: &mut Context<Self>) -> impl IntoElement {
         let pull_request_url = pr.url.clone();
         let pull_request_link = pr.url.clone();
-        let pull_request_number = pr.number;
 
         div()
             .group(TITLE_HOVER_GROUP)
@@ -104,11 +103,7 @@ impl PullRequestDetailView {
                     .text_color(color::text_primary())
                     .cursor_pointer()
                     .hover(|element| element.text_color(color::accent_hover()))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        cx.open_url(&pull_request_url);
-                        view.set_status(format!("Opened PR #{pull_request_number} in browser"), cx);
-                        cx.notify();
-                    }))
+                    .on_click(move |_, _, cx| cx.open_url(&pull_request_url))
                     .child(inline_code_text(&pr.title)),
             )
             .child(div().flex_none().child(render_copy_button(

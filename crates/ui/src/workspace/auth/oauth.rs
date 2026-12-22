@@ -1,6 +1,6 @@
 use std::pin::Pin;
 
-use gpui::{AppContext, ClipboardItem, Context, Window};
+use gpui::{AppContext, ClipboardItem, Context, Task, Window};
 use harbor_github::GitHubDeviceSignIn;
 
 use crate::{
@@ -55,7 +55,6 @@ impl AppView {
             match surface {
                 SignInSurface::Gate => {
                     self.auth.status = GitHubAuthStatus::MissingClientId;
-                    self.auth.popover_open = true;
                     if !self.github_api.has_auth() {
                         self.show_github_sign_in_required(cx);
                     }
@@ -104,7 +103,6 @@ impl AppView {
                                         user_code: user_code.clone(),
                                         verification_uri,
                                     };
-                                    view.auth.popover_open = true;
                                 }
                                 SignInSurface::Settings => {
                                     view.settings.auth_switch_status =
@@ -162,8 +160,15 @@ impl AppView {
     ) {
         if let Some((_, verification_uri)) = self.shown_device_code(surface) {
             cx.open_url(verification_uri);
-            self.set_status("Opened GitHub device verification".to_string(), cx);
         }
+    }
+
+    /// Goes back to choosing a sign-in method. Without this, a device code nobody enters keeps
+    /// the gate waiting until GitHub expires it.
+    pub(in crate::workspace) fn cancel_github_device_sign_in(&mut self, cx: &mut Context<Self>) {
+        self.tasks.set_auth_task(Task::ready(()));
+        self.auth.status = GitHubAuthStatus::SignedOut;
+        cx.notify();
     }
 
     pub(in crate::workspace) fn copy_github_device_code(

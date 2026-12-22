@@ -205,6 +205,92 @@ query HarborOpenPullRequestSections(
     pull_request_search_results_fragment!()
 );
 
+/// The viewer's review requests and own pull requests, each with what tells how long it has
+/// waited. Threads carry no comments, which would multiply the rate limit cost by their count.
+pub(super) const VIEWER_PULL_REQUESTS_QUERY: &str = concat!(
+    r#"
+query HarborViewerPullRequests(
+  $reviewRequestedQuery: String!,
+  $authoredQuery: String!,
+  $first: Int!
+) {
+  viewer {
+    login
+  }
+  reviewRequested: search(query: $reviewRequestedQuery, type: ISSUE, first: $first) {
+    nodes {
+      ...HarborViewerPullRequest
+      ... on PullRequest {
+        viewerLatestReview {
+          submittedAt
+        }
+        timelineItems(last: 20, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+          nodes {
+            ... on ReviewRequestedEvent {
+              createdAt
+              requestedReviewer {
+                __typename
+                ... on User {
+                  login
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  authored: search(query: $authoredQuery, type: ISSUE, first: $first) {
+    nodes {
+      ...HarborViewerPullRequest
+      ... on PullRequest {
+        reviewThreads(first: 100) {
+          nodes {
+            isResolved
+          }
+        }
+        reviews(last: 10) {
+          nodes {
+            author {
+              login
+            }
+            submittedAt
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              committedDate
+            }
+          }
+        }
+      }
+    }
+  }
+  rateLimit {
+    cost
+    remaining
+    limit
+    used
+  }
+}
+
+fragment HarborViewerPullRequest on PullRequest {
+  __typename
+  ...HarborPullRequestSummary
+  stack {
+    number
+    size
+    baseRefName
+  }
+  stackEntry {
+    position
+  }
+}
+"#,
+    pull_request_summary_fragment!()
+);
+
 pub(super) const REPOSITORY_PULL_REQUEST_COUNT_QUERY: &str = r#"
 query HarborRepositoryPullRequestCount($searchQuery: String!) {
   search(query: $searchQuery, type: ISSUE, first: 1) {

@@ -21,7 +21,7 @@ use harbor_github::{
     GitHubReviewApi, GitHubReviewMutationApi, GitHubWorkflowApi, GitHubWorkflowMutationApi,
     HttpCacheValidator, OpenPullRequestSections, PullRequestCiSource, PullRequestContentSource,
     PullRequestInboxSource, PullRequestListFilter, PullRequestPage, PullRequestPageCursor,
-    RepositoryList, Result, WorkflowRunPage,
+    RepositoryList, Result, ViewerPullRequest, ViewerPullRequests, WorkflowRunPage,
 };
 use harbor_storage::{SqliteStore, StorageConfig};
 use std::{collections::HashMap, io, path::PathBuf};
@@ -305,6 +305,23 @@ impl PullRequestInboxSource for DemoGitHubApi {
                 merge_capabilities: pull_request.merge_capabilities,
             })
             .collect())
+    }
+
+    async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests> {
+        let list = |filter| {
+            self.page(&data::repository(), filter, None)
+                .pull_requests
+                .into_iter()
+                .map(|pull_request| ViewerPullRequest {
+                    waiting_since: pull_request.updated_at,
+                    pull_request,
+                })
+                .collect()
+        };
+        Ok(ViewerPullRequests {
+            review_requested: list(PullRequestListFilter::NeedsReview),
+            authored: list(PullRequestListFilter::Authored),
+        })
     }
 
     async fn list_involved_pull_requests(&self) -> Result<Vec<PullRequest>> {

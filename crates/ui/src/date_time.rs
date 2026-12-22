@@ -90,6 +90,19 @@ pub(crate) fn full_time_label_with_edit(
     label
 }
 
+pub(crate) fn waiting_label(since: DateTime<Utc>) -> String {
+    waiting_label_at(since, Utc::now())
+}
+
+fn waiting_label_at(since: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let waited = now.signed_duration_since(since);
+    if waited < Duration::minutes(1) {
+        "Just now".to_string()
+    } else {
+        format!("Waiting {}", natural_time_distance(waited))
+    }
+}
+
 fn natural_time_distance(duration: Duration) -> String {
     let (value, unit) = if duration.num_days() >= 365 {
         (duration.num_days() / 365, "year")
@@ -199,5 +212,17 @@ mod tests {
         assert_eq!(short_duration_label(Duration::seconds(75)), "1m 15s");
         assert_eq!(short_duration_label(Duration::minutes(60)), "1h");
         assert_eq!(short_duration_label(Duration::minutes(90)), "1h 30m");
+    }
+
+    #[test]
+    fn waiting_label_says_how_long() {
+        let now = Utc.with_ymd_and_hms(2026, 6, 10, 12, 0, 0).unwrap();
+        for (since, label) in [
+            (now - Duration::days(3), "Waiting 3 days"),
+            (now - Duration::hours(1), "Waiting 1 hour"),
+            (now + Duration::minutes(5), "Just now"),
+        ] {
+            assert_eq!(waiting_label_at(since, now), label);
+        }
     }
 }

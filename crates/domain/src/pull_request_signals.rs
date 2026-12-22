@@ -434,6 +434,7 @@ pub enum PullRequestInboxGroup {
     EverythingElse,
     NeedsAttention,
     FailingChecks,
+    CommentsToAddress,
     ReadyToMerge,
     InReview,
     Drafts,
@@ -449,6 +450,7 @@ impl PullRequestInboxGroup {
             Self::EverythingElse => "Everything else",
             Self::NeedsAttention => "Needs attention",
             Self::FailingChecks => "Failing checks",
+            Self::CommentsToAddress => "Comments to address",
             Self::ReadyToMerge => "Ready to merge",
             Self::InReview => "In review",
             Self::Drafts => "Drafts",
@@ -489,6 +491,26 @@ pub fn pull_request_inbox_group(
         PullRequestInboxGroup::ReadyToMerge
     } else {
         PullRequestInboxGroup::InReview
+    }
+}
+
+/// Where one of the viewer's own pull requests goes in their cross-repository list, or `None`
+/// while it waits on someone else.
+pub fn authored_pull_request_needing_viewer(pr: &PullRequest) -> Option<PullRequestInboxGroup> {
+    let group = pull_request_inbox_group(pr, None);
+    match group {
+        PullRequestInboxGroup::NeedsAttention | PullRequestInboxGroup::FailingChecks => Some(group),
+        // GitHub merges a queued pull request on its own.
+        PullRequestInboxGroup::ReadyToMerge | PullRequestInboxGroup::InReview
+            if pull_request_merge_queue_status(pr).is_some() =>
+        {
+            None
+        }
+        PullRequestInboxGroup::ReadyToMerge => Some(group),
+        PullRequestInboxGroup::InReview if pr.unresolved_threads > 0 => {
+            Some(PullRequestInboxGroup::CommentsToAddress)
+        }
+        _ => None,
     }
 }
 

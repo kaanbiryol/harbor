@@ -8,7 +8,7 @@ use crate::{
     actions::PanelTab,
     test_fixtures::{pull_request, test_time, workflow_run},
     workspace::{
-        AppView, GitHubAuthSource, GitHubAuthStatus,
+        AppView, GitHubAuthSource, GitHubAuthStatus, MainView,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
 };
@@ -65,7 +65,7 @@ async fn actions_view_loads_repository_workflows_and_runs(cx: &mut TestAppContex
     let (view, cx) = open_inbox(cx, api.clone());
     assert!(workflow_calls(&api).is_empty());
 
-    view.update(cx, |view, cx| view.show_repository_actions(true, cx));
+    view.update(cx, |view, cx| view.show_main_view(MainView::Actions, cx));
     cx.run_until_parked();
 
     assert_eq!(
@@ -107,7 +107,7 @@ async fn more_runs_are_appended_and_kept_by_the_scheduled_refresh(cx: &mut TestA
         next_page: None,
     }));
     let (view, cx) = open_inbox(cx, api.clone());
-    view.update(cx, |view, cx| view.show_repository_actions(true, cx));
+    view.update(cx, |view, cx| view.show_main_view(MainView::Actions, cx));
     cx.run_until_parked();
 
     view.update(cx, |view, cx| view.load_more_repository_workflow_runs(cx));
@@ -145,12 +145,17 @@ async fn scheduled_refresh_updates_the_runs_only_while_actions_are_shown(cx: &mu
     api.push_repository_workflow_runs(Ok(vec![workflow_run()]));
     api.push_repository_workflow_runs(Ok(vec![newer_run.clone()]));
     let (view, cx) = open_inbox(cx, api.clone());
-    view.update(cx, |view, cx| view.show_repository_actions(true, cx));
+    view.update(cx, |view, cx| view.show_main_view(MainView::Actions, cx));
     cx.run_until_parked();
 
     for visible in [false, true] {
         view.update(cx, |view, cx| {
-            view.show_repository_actions(visible, cx);
+            let main_view = if visible {
+                MainView::Actions
+            } else {
+                MainView::PullRequests
+            };
+            view.show_main_view(main_view, cx);
             view.sync_runtime
                 .mark_stale(harbor_sync::SyncTarget::RepositoryActions);
             view.run_scheduled_repository_actions_sync(cx);
@@ -173,7 +178,7 @@ async fn switching_repository_reloads_the_shown_actions(cx: &mut TestAppContext)
     api.push_workflows(Ok(Vec::new()));
     api.push_repository_workflow_runs(Ok(Vec::new()));
     let (view, cx) = open_inbox(cx, api);
-    view.update(cx, |view, cx| view.show_repository_actions(true, cx));
+    view.update(cx, |view, cx| view.show_main_view(MainView::Actions, cx));
     cx.run_until_parked();
 
     view.update(cx, |view, cx| {
@@ -183,7 +188,7 @@ async fn switching_repository_reloads_the_shown_actions(cx: &mut TestAppContext)
 
     view.read_with(cx, |view, _| {
         let actions = &view.repository_actions;
-        assert!(actions.visible);
+        assert_eq!(view.main_view, MainView::Actions);
         assert_eq!(actions.repository(), Some(&other));
         assert!(actions.workflows().is_empty());
         assert!(actions.workflow_runs().is_empty());
@@ -202,7 +207,7 @@ async fn shortcuts_open_and_close_actions_without_reaching_the_hidden_pull_reque
 
     cx.simulate_keystrokes("cmd-5");
     cx.run_until_parked();
-    assert!(view.read_with(cx, |view, _| view.is_repository_actions_open()));
+    assert!(view.read_with(cx, |view, _| view.is_main_view_open(MainView::Actions)));
     view.read_with(cx, |view, cx| {
         assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Overview);
     });
@@ -210,7 +215,7 @@ async fn shortcuts_open_and_close_actions_without_reaching_the_hidden_pull_reque
     for shortcut in ["enter", "m", "a"] {
         cx.simulate_keystrokes(shortcut);
         cx.run_until_parked();
-        assert!(view.read_with(cx, |view, _| view.is_repository_actions_open()));
+        assert!(view.read_with(cx, |view, _| view.is_main_view_open(MainView::Actions)));
         assert!(
             !cx.update(|window, cx| {
                 use crate::gpui_component::WindowExt;
@@ -222,7 +227,7 @@ async fn shortcuts_open_and_close_actions_without_reaching_the_hidden_pull_reque
 
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(view.read_with(cx, |view, _| view.is_inbox_open()));
+    assert!(view.read_with(cx, |view, _| view.is_main_view_open(MainView::PullRequests)));
     assert!(cx.debug_bounds("pull-request-inbox").is_some());
 }
 
@@ -243,7 +248,7 @@ async fn sidebar_switches_between_pull_requests_and_actions(cx: &mut TestAppCont
         cx.simulate_click(item.center(), gpui::Modifiers::default());
         cx.run_until_parked();
         assert_eq!(
-            view.read_with(cx, |view, _| view.is_repository_actions_open()),
+            view.read_with(cx, |view, _| view.is_main_view_open(MainView::Actions)),
             shows_actions
         );
     }

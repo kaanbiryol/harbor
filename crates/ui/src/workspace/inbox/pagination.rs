@@ -79,7 +79,7 @@ impl AppView {
         });
 
         self.pull_request_inbox.page_load.start();
-        self.set_status(format!("Loading page {page}"), cx);
+        cx.notify();
 
         let task = cx.spawn(async move |this, cx| {
             loop {
@@ -178,16 +178,15 @@ impl AppView {
                     self.set_status(format!("Page {page} has no pull requests"), cx);
                 }
                 if let Some(error) = enrichment_error {
-                    let status = format!(
-                        "{} | Refreshing pull request details failed: {error}",
-                        self.status
+                    self.set_status(
+                        format!("Refreshing pull request details failed: {error}"),
+                        cx,
                     );
-                    self.set_status(status, cx);
                 }
             }
             Ok(PullRequestInboxRefresh::NotModified | PullRequestInboxRefresh::Open(_)) => {
                 self.pull_request_inbox.page_load.succeed();
-                self.set_status(format!("Page {page} is unchanged"), cx);
+                cx.notify();
             }
             Err(error) => {
                 self.pull_request_inbox.page_load.fail(error.to_string());
@@ -214,7 +213,7 @@ impl AppView {
         let auth_generation = self.auth_generation;
         let github_api = self.github_api_for_request();
         self.pull_request_inbox.page_load.start();
-        self.set_status(format!("Loading page {page}"), cx);
+        cx.notify();
 
         let task = cx.spawn(async move |this, cx| {
             let mut first_error = None;
@@ -373,7 +372,7 @@ impl AppView {
             .list_scroll
             .scroll_to_item(0, ScrollStrategy::Top);
         self.cache_current_pull_request_inbox_snapshot(cx);
-        self.set_status(format!("Showing page {page}"), cx);
+        cx.notify();
         true
     }
 }

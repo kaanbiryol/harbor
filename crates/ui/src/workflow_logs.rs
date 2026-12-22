@@ -20,7 +20,6 @@ pub(crate) struct WorkflowLogView {
     pub(crate) runs_loading: bool,
     pub(crate) state: WorkflowLogState,
     pub(crate) code_font_size: f32,
-    status: String,
 }
 
 pub(crate) struct WorkflowLogUpdate {
@@ -55,7 +54,6 @@ impl WorkflowLogView {
             code_font_size,
             runs: Arc::new(Vec::new()),
             runs_loading: false,
-            status: String::new(),
         }
     }
 
@@ -125,20 +123,19 @@ impl WorkflowLogView {
         self.load_workflow_log_navigation(cx);
     }
 
-    fn publish(&self, cx: &mut Context<Self>) {
-        self.emit_update(None, cx);
+    fn publish(&self, status: impl Into<String>, cx: &mut Context<Self>) {
+        self.emit_update(status.into(), None, cx);
     }
 
-    fn publish_error(&mut self, message: String, cx: &mut Context<Self>) {
-        self.status = message.clone();
-        self.emit_update(Some(message), cx);
+    fn publish_error(&self, message: String, cx: &mut Context<Self>) {
+        self.emit_update(message.clone(), Some(message), cx);
     }
 
-    fn emit_update(&self, error: Option<String>, cx: &mut Context<Self>) {
+    fn emit_update(&self, status: String, error: Option<String>, cx: &mut Context<Self>) {
         cx.emit(WorkflowLogUpdate {
             chunk: self.state.shared_chunk(),
             jobs: self.state.jobs.clone(),
-            status: self.status.clone(),
+            status,
             error,
         });
     }

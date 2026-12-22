@@ -2,10 +2,12 @@ mod auth;
 mod cache;
 mod command_palette;
 mod commands;
+mod for_you;
 mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
+mod main_view;
 mod notifications;
 mod overlay;
 mod render;
@@ -19,7 +21,7 @@ mod sync_loop;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-use std::{future::Future, path::PathBuf, sync::Arc};
+use std::{future::Future, path::PathBuf, sync::Arc, time::Duration};
 
 use crate::gpui_component::command::CommandState;
 use gpui::{Context, Entity, FocusHandle, SharedString, Subscription, Task};
@@ -27,10 +29,11 @@ use harbor_domain::{PullRequestRef, RepoId};
 use harbor_github::GitHubApi;
 use harbor_storage::SqliteStore;
 pub(crate) use harbor_sync::PullRequestInboxMode;
+use harbor_sync::SyncTarget;
 pub(crate) use inbox::PullRequestInboxListRow;
 
 use crate::{
-    async_updates::{self, SessionEntity},
+    async_updates::{self, SessionEntity, SessionUpdateExt},
     pull_request_detail::{DetailContext, PullRequestDetailEvent, PullRequestDetailView},
 };
 pub(crate) use cache::{PullRequestInboxCache, PullRequestInboxCacheKey};
@@ -43,6 +46,7 @@ pub(crate) use harbor_domain::repository_switcher::{
 use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
 use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
 
+pub(crate) use main_view::MainView;
 pub(crate) use overlay::Overlay;
 use repository_actions::RepositoryActionsUiState;
 use selection::SelectionChange;
@@ -75,22 +79,48 @@ pub struct AppView {
     selected_pull_request: Option<PullRequestRef>,
     pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
+    main_view: MainView,
     repository_actions: RepositoryActionsUiState,
     active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
     status: String,
+    status_expiry: Option<Task<()>>,
     pending_error_toasts: Vec<SharedString>,
     error_log: ErrorLog,
     _subscriptions: Vec<Subscription>,
 }
 
+/// Nothing replaces most messages, so they leave on their own instead of going stale.
+const STATUS_DURATION: Duration = Duration::from_secs(8);
+
 impl AppView {
+    /// Shows a message in the status bar for a few seconds. Only for what the screen does not
+    /// show already: results of actions, refusals and failures, not routine loading.
     pub(in crate::workspace) fn set_status(
         &mut self,
         status: impl Into<String>,
         cx: &mut Context<Self>,
     ) {
         self.status = status.into();
+        self.status_expiry = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(STATUS_DURATION).await;
+            this.update_or_log(cx, "failed to clear the status message", |view, cx| {
+                view.status.clear();
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Like `set_status`, but stays until another message replaces it. For work with no other
+    /// progress on screen, whose every outcome sets a message.
+    pub(in crate::workspace) fn set_progress_status(
+        &mut self,
+        status: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.status = status.into();
+        self.status_expiry = None;
         cx.notify();
     }
 
@@ -193,8 +223,14 @@ impl AppView {
             }
             PullRequestDetailEvent::SyncSucceeded(target) => self.mark_sync_success(*target),
             PullRequestDetailEvent::SyncFailed(target) => self.mark_sync_failure(*target),
-            PullRequestDetailEvent::InboxStale => self.mark_active_inbox_stale(),
-            PullRequestDetailEvent::ReloadInbox => self.reload_pull_request_inbox(cx),
+            PullRequestDetailEvent::InboxStale => {
+                self.mark_active_inbox_stale();
+                self.sync_runtime.mark_stale(SyncTarget::ForYou);
+            }
+            PullRequestDetailEvent::ReloadInbox => {
+                self.reload_pull_request_inbox(cx);
+                self.refresh_for_you(cx);
+            }
             PullRequestDetailEvent::StackQueueChanged(change) => {
                 for row in self.pull_request_inbox.rows_mut() {
                     change.apply(row);
