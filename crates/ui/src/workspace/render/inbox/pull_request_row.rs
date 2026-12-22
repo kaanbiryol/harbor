@@ -303,6 +303,8 @@ pub(super) fn render_pull_request_row(
                 .rounded_full()
                 .border_1()
                 .border_color(color::border())
+                // The outline alone blends into the hovered and selected row colors.
+                .bg(color::panel_background())
                 .text_xs()
                 .text_color(color::text_muted())
                 .font_family(cx.theme().mono_font_family.clone())
