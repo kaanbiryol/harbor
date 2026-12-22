@@ -180,7 +180,7 @@ impl AppView {
     ) {
         if self.is_main_view_open(MainView::ForYou) {
             if let Some(index) = self.account.for_you.selected_index() {
-                self.open_for_you_pull_request(index, cx);
+                self.open_for_you_row(index, cx);
             }
             return;
         }

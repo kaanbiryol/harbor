@@ -188,17 +188,20 @@ fn filter_button(
         })
 }
 
+pub(crate) fn notification_subject_icon(subject: NotificationSubject) -> Octicon {
+    match subject {
+        NotificationSubject::PullRequest(_) => Octicon::GitPullRequest,
+        NotificationSubject::Issue(_) => Octicon::IssueOpened,
+        NotificationSubject::Other => Octicon::Bell,
+    }
+}
+
 fn render_thread_row(
     thread: &NotificationThread,
     view: &Entity<NotificationInbox>,
     popover: &Entity<PopoverState>,
 ) -> impl IntoElement {
     let group: SharedString = format!("notification-row-{}", thread.id).into();
-    let icon = match thread.subject {
-        NotificationSubject::PullRequest(_) => Octicon::GitPullRequest,
-        NotificationSubject::Issue(_) => Octicon::IssueOpened,
-        NotificationSubject::Other => Octicon::Bell,
-    };
     let subject = match thread.subject {
         NotificationSubject::PullRequest(number) | NotificationSubject::Issue(number) => {
             format!("{}#{number}", thread.repo.name)
@@ -238,7 +241,7 @@ fn render_thread_row(
                 } else {
                     color::text_muted()
                 })
-                .child(Icon::new(icon).small())
+                .child(Icon::new(notification_subject_icon(thread.subject)).small())
                 .when(thread.unread, |element| {
                     element.child(
                         div()

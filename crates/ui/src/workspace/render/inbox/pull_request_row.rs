@@ -4,8 +4,8 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    AnyElement, Context, Div, IntoElement, Length, Role, SharedString, Stateful, WeakEntity, div,
-    prelude::*, px,
+    AnyElement, App, Context, Div, IntoElement, Length, Role, SharedString, Stateful, WeakEntity,
+    div, prelude::*, px,
 };
 use harbor_domain::{
     PullRequest, PullRequestState, ReviewDecision,
@@ -86,9 +86,12 @@ fn pull_request_group_color(group: PullRequestInboxGroup) -> gpui::Rgba {
         }
         PullRequestInboxGroup::ReadyToMerge => color::success(),
         PullRequestInboxGroup::YourPullRequests
+        | PullRequestInboxGroup::Mentions
+        | PullRequestInboxGroup::Assigned
         | PullRequestInboxGroup::InReview
         | PullRequestInboxGroup::Merged => color::accent(),
         PullRequestInboxGroup::EverythingElse
+        | PullRequestInboxGroup::TeamMentions
         | PullRequestInboxGroup::Drafts
         | PullRequestInboxGroup::Closed => color::text_muted(),
     }
@@ -156,14 +159,87 @@ pub(super) fn render_pull_request_group_row(
         .into_any_element()
 }
 
-/// A row without its behavior. `source` tells where the pull request comes from: its branch, or
-/// its repository in a list across repositories. `time_width` lines the rows up.
+pub(super) struct PullRequestRowDetails {
+    /// Where the pull request comes from: its branch, or its repository in a list across
+    /// repositories.
+    pub(super) source: String,
+    /// Why the viewer was notified about it.
+    pub(super) notification: Option<&'static str>,
+    pub(super) time_label: Option<String>,
+    /// Lines the rows up.
+    pub(super) time_width: Length,
+}
+
+/// A list row without its content and behavior.
+pub(super) fn inbox_row(index: usize, selected: bool) -> Stateful<Div> {
+    div()
+        .id(("pr-row", index))
+        .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
+        .w_full()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_3()
+        .px_5()
+        .overflow_hidden()
+        .text_sm()
+        .border_b_1()
+        .border_color(color::border_subtle())
+        .when(selected, |element| element.bg(color::row_selected_active()))
+        .hover(move |style| {
+            if selected {
+                style
+            } else {
+                style.bg(color::row_hover())
+            }
+        })
+}
+
+pub(super) fn render_row_number(number: Option<u64>, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .min_w(layout::scaled(44.))
+        .whitespace_nowrap()
+        .text_xs()
+        .text_color(color::text_muted())
+        .font_family(cx.theme().mono_font_family.clone())
+        .children(number.map(|number| format!("#{number}")))
+}
+
+pub(super) fn render_row_source(source: String, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .max_w(px(220.))
+        .truncate()
+        .px_2()
+        .rounded_full()
+        .border_1()
+        .border_color(color::border())
+        // The outline alone blends into the hovered and selected row colors.
+        .bg(color::panel_background())
+        .text_xs()
+        .text_color(color::text_muted())
+        .font_family(cx.theme().mono_font_family.clone())
+        .child(source)
+}
+
+pub(super) fn render_row_time(label: Option<String>, width: Length) -> Div {
+    div()
+        .flex_none()
+        .w(width)
+        .flex()
+        .justify_end()
+        .whitespace_nowrap()
+        .text_xs()
+        .text_color(color::text_muted())
+        .children(label)
+}
+
+/// A pull request row without its behavior.
 pub(super) fn pull_request_row(
     index: usize,
     pr: &PullRequest,
-    source: String,
-    time_label: Option<String>,
-    time_width: Length,
+    details: PullRequestRowDetails,
     selected: bool,
     cx: &mut Context<AppView>,
 ) -> Stateful<Div> {
@@ -187,37 +263,10 @@ pub(super) fn pull_request_row(
     let unresolved_threads = (pr.state == PullRequestState::Open && pr.unresolved_threads > 0)
         .then_some(pr.unresolved_threads);
 
-    div()
-        .id(("pr-row", index))
-        .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
-        .w_full()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_5()
-        .overflow_hidden()
-        .text_sm()
-        .border_b_1()
-        .border_color(color::border_subtle())
-        .when(selected, |element| element.bg(color::row_selected_active()))
-        .hover(move |style| {
-            if selected {
-                style
-            } else {
-                style.bg(color::row_hover())
-            }
-        })
+    inbox_row(index, selected)
         .child(
-            div()
-                .debug_selector(|| format!("pr-number-{}", pr.number))
-                .flex_none()
-                .min_w(layout::scaled(44.))
-                .whitespace_nowrap()
-                .text_xs()
-                .text_color(color::text_muted())
-                .font_family(cx.theme().mono_font_family.clone())
-                .child(format!("#{}", pr.number)),
+            render_row_number(Some(pr.number), cx)
+                .debug_selector(|| format!("pr-number-{}", pr.number)),
         )
         .child(
             div()
@@ -275,6 +324,16 @@ pub(super) fn pull_request_row(
                 })
                 .child(inline_code_text(&pr.title)),
         )
+        .when_some(details.notification, |element, label| {
+            element.child(
+                div()
+                    .debug_selector(|| format!("pr-notification-{}", pr.number))
+                    .flex_none()
+                    .text_xs()
+                    .text_color(color::accent())
+                    .child(label),
+            )
+        })
         .when_some(pull_request_status_pill(pr), |element, (label, tone)| {
             element.child(
                 div()
@@ -295,22 +354,7 @@ pub(super) fn pull_request_row(
         .when_some(signal, |element, signal| {
             element.child(render_row_signal(signal))
         })
-        .child(
-            div()
-                .flex_none()
-                .max_w(px(220.))
-                .truncate()
-                .px_2()
-                .rounded_full()
-                .border_1()
-                .border_color(color::border())
-                // The outline alone blends into the hovered and selected row colors.
-                .bg(color::panel_background())
-                .text_xs()
-                .text_color(color::text_muted())
-                .font_family(cx.theme().mono_font_family.clone())
-                .child(source),
-        )
+        .child(render_row_source(details.source, cx))
         .child(
             div()
                 .flex_none()
@@ -332,17 +376,7 @@ pub(super) fn pull_request_row(
             pr.author_avatar_url.as_deref(),
             20.,
         ))
-        .child(
-            div()
-                .flex_none()
-                .w(time_width)
-                .flex()
-                .justify_end()
-                .whitespace_nowrap()
-                .text_xs()
-                .text_color(color::text_muted())
-                .children(time_label),
-        )
+        .child(render_row_time(details.time_label, details.time_width))
 }
 
 pub(super) fn render_pull_request_row(
@@ -358,9 +392,12 @@ pub(super) fn render_pull_request_row(
     pull_request_row(
         index,
         pr,
-        pr.head_ref.clone(),
-        date_label,
-        px(48.).into(),
+        PullRequestRowDetails {
+            source: pr.head_ref.clone(),
+            notification: None,
+            time_label: date_label,
+            time_width: px(48.).into(),
+        },
         selected,
         cx,
     )

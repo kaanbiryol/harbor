@@ -1,14 +1,17 @@
 mod state;
 
-pub(crate) use state::{ForYouRow, ForYouState};
+pub(crate) use state::{ForYouItem, ForYouRow, ForYouState};
 
-use gpui::{Context, ScrollStrategy, Window};
-use harbor_domain::{PullRequest, pull_request_signals::PullRequestInboxGroup};
+use gpui::{Context, Entity, ScrollStrategy, Window};
+use harbor_domain::{
+    PullRequest, notifications::NotificationThreadAction,
+    pull_request_signals::PullRequestInboxGroup,
+};
 use harbor_sync::SyncTarget;
 
 use crate::{
     actions::{ConfirmMergePullRequest, OpenApproveCommentDialog},
-    workspace::{AppView, MainView},
+    workspace::{AppView, MainView, notifications::NotificationInbox},
 };
 
 impl AppView {
@@ -18,6 +21,10 @@ impl AppView {
             return;
         }
 
+        if self.notification_checks_enabled() {
+            self.notification_inbox
+                .update(cx, |inbox, cx| inbox.refresh(cx));
+        }
         self.account.for_you.load.start();
         self.mark_sync_attempt(SyncTarget::ForYou);
         let github_api = self.github_api_for_request();
@@ -27,7 +34,9 @@ impl AppView {
             |view, result, cx| {
                 match result {
                     Ok(pull_requests) => {
-                        view.account.for_you.install(pull_requests);
+                        view.account
+                            .for_you
+                            .install(pull_requests, &view.preferences.value.for_you);
                         view.account.for_you.load.succeed();
                         view.mark_sync_success(SyncTarget::ForYou);
                     }
@@ -50,20 +59,43 @@ impl AppView {
         cx.notify();
     }
 
-    /// Opens a row, switching to its repository first so commands and the inbox behind it
-    /// belong to the pull request on screen.
-    pub(in crate::workspace) fn open_for_you_pull_request(
+    pub(in crate::workspace) fn sync_for_you_notifications(
         &mut self,
-        index: usize,
+        inbox: Entity<NotificationInbox>,
         cx: &mut Context<Self>,
     ) {
+        let threads = inbox.read(cx).threads().unwrap_or_default();
+        if self
+            .account
+            .for_you
+            .set_notifications(threads, &self.preferences.value.for_you)
+        {
+            cx.notify();
+        }
+    }
+
+    /// Opens a row and marks its notification as read. A pull request switches to its repository
+    /// first so commands and the inbox behind it belong to the pull request on screen.
+    pub(in crate::workspace) fn open_for_you_row(&mut self, index: usize, cx: &mut Context<Self>) {
         self.account.for_you.select(index);
         let Some(row) = self.account.for_you.rows().get(index) else {
             return;
         };
-        let pull_request = row.pull_request.clone();
+        let thread_id = row.notification().map(|thread| thread.id.clone());
+        let Some(pull_request) = row.pull_request().cloned() else {
+            if let Some(thread_id) = thread_id {
+                self.notification_inbox
+                    .update(cx, |inbox, cx| inbox.open_thread(&thread_id, cx));
+            }
+            return;
+        };
+        if let Some(thread_id) = thread_id {
+            self.notification_inbox.update(cx, |inbox, cx| {
+                inbox.update_thread(thread_id, NotificationThreadAction::MarkRead, cx);
+            });
+        }
         self.switch_to_repository_of(&pull_request, cx);
-        self.open_pull_request_value(pull_request, cx);
+        self.open_pull_request_value(PullRequest::clone(&pull_request), cx);
     }
 
     fn switch_to_repository_of(&mut self, pull_request: &PullRequest, cx: &mut Context<Self>) {
@@ -79,11 +111,9 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.is_main_view_open(MainView::ForYou) {
-            let own = self
-                .account
-                .for_you
-                .selected_row()
-                .is_some_and(|row| row.group != PullRequestInboxGroup::NeedsYourReview);
+            let own = self.account.for_you.selected_row().is_some_and(|row| {
+                row.pull_request().is_some() && row.group != PullRequestInboxGroup::NeedsYourReview
+            });
             if own {
                 self.set_status("You can't approve your own pull request".to_string(), cx);
                 return;
@@ -116,24 +146,34 @@ impl AppView {
     /// Points the detail view, which runs the actions on a pull request, at the highlighted
     /// row while the list stays on screen.
     fn select_highlighted_for_you_pull_request(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(row) = self.account.for_you.selected_row() else {
+        let Some(pull_request) = self
+            .account
+            .for_you
+            .selected_row()
+            .and_then(|row| row.pull_request().cloned())
+        else {
             self.set_status("Select a pull request first".to_string(), cx);
             return false;
         };
-        let pull_request = row.pull_request.clone();
         self.switch_to_repository_of(&pull_request, cx);
-        self.select_pull_request_value(pull_request, cx);
+        self.select_pull_request_value(PullRequest::clone(&pull_request), cx);
         true
     }
 
     /// Moves through the list, taking an open pull request along.
     pub(in crate::workspace) fn step_for_you(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let Some(index) = self.account.for_you.index_after_step(delta) else {
+        let pull_request_open = self.is_pull_request_open();
+        let index = if pull_request_open {
+            self.account.for_you.pull_request_index_after_step(delta)
+        } else {
+            self.account.for_you.index_after_step(delta)
+        };
+        let Some(index) = index else {
             self.set_status("No pull requests to select".to_string(), cx);
             return;
         };
-        if self.is_pull_request_open() {
-            self.open_for_you_pull_request(index, cx);
+        if pull_request_open {
+            self.open_for_you_row(index, cx);
         } else {
             self.account.for_you.select(index);
             cx.notify();

@@ -1,5 +1,7 @@
 mod render;
 
+pub(crate) use render::notification_subject_icon;
+
 use std::{future::Future, sync::Arc};
 
 use gpui::{AppContext, Context, EventEmitter, Task};
@@ -60,7 +62,6 @@ impl NotificationInbox {
         self.validator.clone()
     }
 
-    #[cfg(test)]
     pub(crate) fn threads(&self) -> Option<&[NotificationThread]> {
         self.threads.as_deref()
     }

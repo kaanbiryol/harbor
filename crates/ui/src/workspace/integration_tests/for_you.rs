@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
-use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext, Entity, TestAppContext, VisualTestContext, test::TestWindowExt};
 use harbor_domain::{
-    PullRequest, RepoId, ReviewDecision, pull_request_signals::PullRequestInboxGroup,
+    PullRequest, RepoId, ReviewDecision,
+    notifications::{NotificationReason, NotificationSubject, NotificationThread},
+    preferences::ForYouLayout,
+    pull_request_signals::PullRequestInboxGroup,
 };
+use harbor_github::{ConditionalFetch, GitHubError};
 
 use crate::{
     gpui_component::WindowExt,
@@ -20,6 +24,46 @@ fn pull_request_in(repository: &str, number: u64) -> PullRequest {
         repo: RepoId::new("acme", repository),
         ..pull_request_numbered(number)
     }
+}
+
+fn notification(
+    id: &str,
+    reason: NotificationReason,
+    subject: NotificationSubject,
+) -> NotificationThread {
+    NotificationThread {
+        id: id.to_string(),
+        reason,
+        repo: RepoId::new("acme", "api"),
+        subject,
+        title: format!("Notification {id}"),
+        updated_at: chrono::Utc::now(),
+        unread: true,
+    }
+}
+
+fn push_notifications(api: &FakeGitHubApi, threads: Vec<NotificationThread>) {
+    api.push_notification_threads(Ok(ConditionalFetch::Modified {
+        value: threads,
+        validator: None,
+    }));
+}
+
+/// The listed rows, by pull request number or notification id.
+fn listed_rows(view: &AppView) -> Vec<(PullRequestInboxGroup, String)> {
+    view.account
+        .for_you
+        .rows()
+        .iter()
+        .map(|row| {
+            let name = match (row.pull_request(), row.notification()) {
+                (Some(pull_request), _) => pull_request.number.to_string(),
+                (None, Some(thread)) => thread.id.clone(),
+                (None, None) => String::new(),
+            };
+            (row.group, name)
+        })
+        .collect()
 }
 
 /// A window on the inbox of `pull_request()`'s repository, with the shortcuts bound.
@@ -60,7 +104,7 @@ fn listed_numbers(view: &AppView) -> Vec<u64> {
         .for_you
         .rows()
         .iter()
-        .map(|row| row.pull_request.number)
+        .filter_map(|row| Some(row.pull_request()?.number))
         .collect()
 }
 
@@ -94,7 +138,7 @@ async fn for_you_groups_what_needs_the_viewer_across_repositories(cx: &mut TestA
             .for_you
             .rows()
             .iter()
-            .map(|row| (row.group, row.pull_request.number))
+            .filter_map(|row| Some((row.group, row.pull_request()?.number)))
             .collect::<Vec<_>>();
         assert_eq!(
             rows,
@@ -310,4 +354,208 @@ async fn choosing_a_repository_leaves_for_you(cx: &mut TestAppContext) {
     });
 
     assert!(view.read_with(cx, |view, _| view.is_main_view_open(MainView::PullRequests)));
+}
+
+#[gpui::test]
+async fn unread_mentions_and_assignments_join_the_list_until_opened(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let requested = pull_request_in("api", 20);
+    api.push_viewer_pull_requests(Ok((vec![requested.clone()], Vec::new())));
+    api.push_open_pull_requests(Ok(Vec::new()));
+    let read = NotificationThread {
+        unread: false,
+        ..notification(
+            "read",
+            NotificationReason::Mention,
+            NotificationSubject::Issue(1),
+        )
+    };
+    push_notifications(
+        &api,
+        vec![
+            read,
+            notification(
+                "comment",
+                NotificationReason::Comment,
+                NotificationSubject::Issue(2),
+            ),
+            notification(
+                "team",
+                NotificationReason::TeamMention,
+                NotificationSubject::Issue(3),
+            ),
+            notification(
+                "assigned",
+                NotificationReason::Assigned,
+                NotificationSubject::Issue(4),
+            ),
+            notification(
+                "mention",
+                NotificationReason::Mention,
+                NotificationSubject::Issue(5),
+            ),
+            notification(
+                "listed",
+                NotificationReason::Mention,
+                NotificationSubject::PullRequest(20),
+            ),
+        ],
+    );
+    let (view, cx) = open_inbox(cx, api.clone());
+    view.update(cx, |view, cx| view.show_main_view(MainView::ForYou, cx));
+    cx.run_until_parked();
+
+    let review = (PullRequestInboxGroup::NeedsYourReview, "20".to_string());
+    let assigned = (PullRequestInboxGroup::Assigned, "assigned".to_string());
+    assert_eq!(
+        view.read_with(cx, |view, _| listed_rows(view)),
+        [
+            review.clone(),
+            (PullRequestInboxGroup::Mentions, "mention".to_string()),
+            assigned.clone(),
+        ]
+    );
+    assert!(cx.debug_bounds("pr-notification-20").is_some());
+
+    // Neither shortcut applies to a notification.
+    for shortcut in ["j j a", "m"] {
+        cx.simulate_keystrokes(shortcut);
+        cx.run_until_parked();
+        assert!(!has_dialog(cx));
+    }
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://github.com/acme/api/issues/5")
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| listed_rows(view)),
+        [review.clone(), assigned.clone()]
+    );
+
+    cx.simulate_keystrokes("k enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.selected_pull_request_number(), Some(20));
+        assert!(
+            view.account
+                .for_you
+                .rows()
+                .iter()
+                .filter(|row| row.pull_request().is_some())
+                .all(|row| row.notification().is_none())
+        );
+        assert_eq!(listed_rows(view), [review, assigned]);
+    });
+    for thread in ["mention", "listed"] {
+        assert!(
+            api.calls()
+                .contains(&format!("update_notification_thread:{thread}:MarkRead"))
+        );
+    }
+
+    // Moving on from an open pull request does not leave for the browser.
+    cx.simulate_keystrokes("j");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.is_pull_request_open());
+        assert_eq!(view.selected_pull_request_number(), Some(20));
+    });
+}
+
+#[gpui::test]
+async fn display_options_hide_reorder_and_reset_the_sections(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_viewer_pull_requests(Ok((
+        vec![pull_request_in("api", 20)],
+        vec![pull_request_in("web", 21)],
+    )));
+    push_notifications(
+        &api,
+        vec![
+            notification(
+                "listed",
+                NotificationReason::Mention,
+                NotificationSubject::PullRequest(20),
+            ),
+            notification(
+                "team",
+                NotificationReason::TeamMention,
+                NotificationSubject::Issue(3),
+            ),
+        ],
+    );
+    let (view, cx) = open_inbox(cx, api);
+    view.update(cx, |view, cx| view.show_main_view(MainView::ForYou, cx));
+    cx.run_until_parked();
+    let review = (PullRequestInboxGroup::NeedsYourReview, "20".to_string());
+    let ready = (PullRequestInboxGroup::ReadyToMerge, "21".to_string());
+    assert_eq!(
+        view.read_with(cx, |view, _| listed_rows(view)),
+        [review.clone(), ready.clone()]
+    );
+
+    let toggle = |group: PullRequestInboxGroup, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.click(("show-inbox-section", group as usize), cx));
+        cx.run_until_parked();
+    };
+    cx.update(|window, cx| window.click("inbox-display-options", cx));
+    cx.run_until_parked();
+    toggle(PullRequestInboxGroup::TeamMentions, cx);
+    // A mention takes the place of its pull request once that is hidden.
+    toggle(PullRequestInboxGroup::NeedsYourReview, cx);
+    assert_eq!(
+        view.read_with(cx, |view, _| listed_rows(view)),
+        [
+            ready.clone(),
+            (PullRequestInboxGroup::Mentions, "listed".to_string()),
+            (PullRequestInboxGroup::TeamMentions, "team".to_string()),
+        ]
+    );
+    toggle(PullRequestInboxGroup::NeedsYourReview, cx);
+
+    let [grip, last] = ["inbox-section-grip-0", "inbox-section-9"].map(|selector| {
+        cx.debug_bounds(selector)
+            .expect("the section should be listed")
+            .center()
+    });
+    cx.update(|window, cx| window.drag(grip, last, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| listed_rows(view)),
+        [
+            ready.clone(),
+            (PullRequestInboxGroup::TeamMentions, "team".to_string()),
+            review.clone(),
+        ]
+    );
+
+    cx.update(|window, cx| window.click("reset-inbox-layout", cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.preferences.value.for_you, ForYouLayout::default());
+        assert_eq!(listed_rows(view), [review, ready]);
+    });
+}
+
+#[gpui::test]
+async fn display_options_leave_out_notifications_the_sign_in_cannot_read(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_viewer_pull_requests(Ok((Vec::new(), Vec::new())));
+    api.push_notification_threads(Err(GitHubError::Http {
+        status: 403,
+        message: "Resource not accessible by personal access token".to_string(),
+    }));
+    let (view, cx) = open_inbox(cx, api);
+    view.update(cx, |view, cx| view.show_main_view(MainView::ForYou, cx));
+    cx.run_until_parked();
+
+    cx.update(|window, cx| window.click("inbox-display-options", cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("inbox-section-0").is_some());
+    let mentions = PullRequestInboxGroup::Mentions as usize;
+    assert_eq!(mentions, 7);
+    assert!(cx.debug_bounds("inbox-section-7").is_none());
 }

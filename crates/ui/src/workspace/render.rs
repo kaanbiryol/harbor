@@ -107,7 +107,7 @@ impl Render for AppView {
                         .min_w_0()
                         .child(match self.main_view {
                             MainView::ForYou => {
-                                self.render_for_you(for_you_rows).into_any_element()
+                                self.render_for_you(for_you_rows, cx).into_any_element()
                             }
                             MainView::PullRequests => self
                                 .render_inbox(inbox_header, inbox_rows, cx)

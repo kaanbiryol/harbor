@@ -14,6 +14,7 @@ pub struct AppPreferences {
     pub wrap_diff_lines: bool,
     pub worktree_directory: Option<PathBuf>,
     pub inbox_layouts: BTreeMap<String, InboxLayout>,
+    pub for_you: ForYouLayout,
 }
 
 impl Default for AppPreferences {
@@ -26,6 +27,7 @@ impl Default for AppPreferences {
             wrap_diff_lines: true,
             worktree_directory: None,
             inbox_layouts: BTreeMap::new(),
+            for_you: ForYouLayout::default(),
         }
     }
 }
@@ -43,6 +45,7 @@ impl AppPreferences {
             wrap_diff_lines,
             worktree_directory,
             inbox_layouts,
+            for_you,
         } = edited;
         if *notifications != base.notifications {
             self.notifications = notifications.clone();
@@ -66,6 +69,9 @@ impl AppPreferences {
             if base.inbox_layouts.get(repository) != Some(layout) {
                 self.inbox_layouts.insert(repository.clone(), *layout);
             }
+        }
+        if *for_you != base.for_you {
+            self.for_you = for_you.clone();
         }
         self
     }
@@ -116,6 +122,7 @@ impl AppPreferences {
                 layout.sections = InboxSections::default();
             }
         }
+        self.for_you.normalize();
     }
 }
 
@@ -238,6 +245,103 @@ impl Default for InboxLayout {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForYouSection {
+    ReviewRequests,
+    NeedsAttention,
+    FailingChecks,
+    CommentsToAddress,
+    ReadyToMerge,
+    Mentions,
+    Assigned,
+    TeamMentions,
+}
+
+impl ForYouSection {
+    pub const ALL: [Self; 8] = [
+        Self::ReviewRequests,
+        Self::NeedsAttention,
+        Self::FailingChecks,
+        Self::CommentsToAddress,
+        Self::ReadyToMerge,
+        Self::Mentions,
+        Self::Assigned,
+        Self::TeamMentions,
+    ];
+
+    pub fn group(self) -> PullRequestInboxGroup {
+        match self {
+            Self::ReviewRequests => PullRequestInboxGroup::NeedsYourReview,
+            Self::NeedsAttention => PullRequestInboxGroup::NeedsAttention,
+            Self::FailingChecks => PullRequestInboxGroup::FailingChecks,
+            Self::CommentsToAddress => PullRequestInboxGroup::CommentsToAddress,
+            Self::ReadyToMerge => PullRequestInboxGroup::ReadyToMerge,
+            Self::Mentions => PullRequestInboxGroup::Mentions,
+            Self::Assigned => PullRequestInboxGroup::Assigned,
+            Self::TeamMentions => PullRequestInboxGroup::TeamMentions,
+        }
+    }
+
+    /// Whether the section lists GitHub notifications, which some sign-ins cannot read.
+    pub fn lists_notifications(self) -> bool {
+        matches!(self, Self::Mentions | Self::Assigned | Self::TeamMentions)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ForYouSectionPreference {
+    pub section: ForYouSection,
+    pub visible: bool,
+}
+
+/// The sections of For You in display order.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ForYouLayout {
+    pub sections: Vec<ForYouSectionPreference>,
+}
+
+impl Default for ForYouLayout {
+    fn default() -> Self {
+        Self {
+            sections: ForYouSection::ALL
+                .map(|section| ForYouSectionPreference {
+                    section,
+                    // Teams are mentioned often without needing each member.
+                    visible: section != ForYouSection::TeamMentions,
+                })
+                .to_vec(),
+        }
+    }
+}
+
+impl ForYouLayout {
+    /// Where a group is listed, or `None` while it is hidden.
+    pub fn visible_position(&self, group: PullRequestInboxGroup) -> Option<usize> {
+        self.sections
+            .iter()
+            .position(|preference| preference.visible && preference.section.group() == group)
+    }
+
+    fn normalize(&mut self) {
+        let stored = std::mem::take(&mut self.sections);
+        // Stored layouts miss the sections added since.
+        for preference in stored.into_iter().chain(Self::default().sections) {
+            if !self
+                .sections
+                .iter()
+                .any(|listed| listed.section == preference.section)
+            {
+                self.sections.push(preference);
+            }
+        }
+        if !self.sections.iter().any(|preference| preference.visible) {
+            *self = Self::default();
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NotificationPreferences {
@@ -334,6 +438,31 @@ mod tests {
 
         assert!(!merged.wrap_diff_lines);
         assert_eq!(merged.code_font_size, 18.0);
+    }
+
+    #[test]
+    fn normalizing_a_for_you_layout_adds_missing_sections_and_keeps_one_visible() {
+        let hidden = |section| ForYouSectionPreference {
+            section,
+            visible: false,
+        };
+        let mut preferences = AppPreferences::default();
+        preferences.for_you.sections = vec![
+            hidden(ForYouSection::Mentions),
+            hidden(ForYouSection::Mentions),
+        ];
+        preferences.normalize();
+        assert_eq!(
+            preferences.for_you.sections.first(),
+            Some(&hidden(ForYouSection::Mentions))
+        );
+        assert_eq!(preferences.for_you.sections.len(), ForYouSection::ALL.len());
+
+        for preference in &mut preferences.for_you.sections {
+            preference.visible = false;
+        }
+        preferences.normalize();
+        assert_eq!(preferences.for_you, ForYouLayout::default());
     }
 
     #[test]

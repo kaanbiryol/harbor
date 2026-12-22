@@ -4,7 +4,7 @@ mod state;
 
 pub(crate) use content::{HarborNotification, NotificationPullRequest};
 use content::{OPEN_ON_GITHUB_ACTION, VIEW_CHECKS_ACTION, mention_key, mention_notification};
-pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent};
+pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent, notification_subject_icon};
 pub(crate) use state::{InvolvedPullRequests, NotificationState};
 
 use chrono::Utc;

@@ -399,6 +399,7 @@ fn preferences_round_trip_and_accept_missing_fields() {
         layout.order.rotate_right(1);
         layout.sections.set(InboxSection::Authored, false);
         preferences.set_inbox_layout(&RepoId::new("Acme", "app"), layout);
+        preferences.for_you.sections.rotate_right(1);
         store
             .save_preferences(&preferences)
             .await

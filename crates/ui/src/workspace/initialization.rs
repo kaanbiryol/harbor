@@ -68,6 +68,7 @@ impl AppView {
         let detail = cx.new(|cx| PullRequestDetailView::new(github_api.clone(), window, cx));
         let mut subscriptions = vec![
             cx.subscribe(&notification_inbox, Self::on_notification_inbox_event),
+            cx.observe(&notification_inbox, Self::sync_for_you_notifications),
             cx.subscribe(&detail, Self::on_detail_event),
             cx.subscribe_in(
                 &repository_search_input,

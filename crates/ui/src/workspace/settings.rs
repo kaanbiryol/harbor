@@ -155,6 +155,9 @@ impl AppView {
             self.stop_notification_checks(cx);
         }
         let preferences = &self.preferences.value;
+        if previous.for_you != preferences.for_you {
+            self.account.for_you.arrange(&preferences.for_you);
+        }
         self.sync_runtime.set_policy(SyncPolicy {
             focused_interval: preferences.focused_refresh.duration().unwrap_or_default(),
             background_interval: preferences

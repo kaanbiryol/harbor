@@ -7,6 +7,7 @@ pub(super) mod pull_request_row;
 mod repository_sidebar;
 mod search;
 mod search_rows;
+mod section_options;
 
 use gpui::{Context, Entity, IntoElement, StyleRefinement, div, prelude::*};
 
