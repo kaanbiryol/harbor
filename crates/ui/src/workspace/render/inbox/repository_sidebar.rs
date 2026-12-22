@@ -236,45 +236,55 @@ impl AppView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_sm()
-                            .text_color(if current {
-                                color::text_primary()
-                            } else {
-                                color::text_secondary()
-                            })
-                            .child(repository.name.clone()),
-                    )
-                    .child(render_signals(signals)),
+                    .truncate()
+                    .text_sm()
+                    .text_color(if current {
+                        color::text_primary()
+                    } else {
+                        color::text_secondary()
+                    })
+                    .child(repository.name.clone()),
             )
             .child(
                 div()
+                    .relative()
                     .flex_none()
-                    .opacity(0.)
-                    .group_hover(REPOSITORY_ROW_GROUP, |style| style.opacity(1.))
+                    .min_w(px(20.))
                     .child(
-                        Button::new(format!("repository-sidebar-pin-{}", repository.full_name()))
-                            .accessibility_label(pin_label)
-                            .xsmall()
-                            .ghost()
-                            .icon(if pinned {
-                                Octicon::PinSlash
-                            } else {
-                                Octicon::Pin
-                            })
-                            .tooltip(pin_label)
-                            .on_click(cx.listener({
-                                let repository = repository.clone();
-                                move |view, _, _, cx| {
-                                    cx.stop_propagation();
-                                    view.toggle_repository_pin(repository.clone(), cx);
-                                }
-                            })),
+                        render_signals(signals)
+                            .group_hover(REPOSITORY_ROW_GROUP, |style| style.opacity(0.)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .opacity(0.)
+                            .group_hover(REPOSITORY_ROW_GROUP, |style| style.opacity(1.))
+                            .child(
+                                Button::new(format!(
+                                    "repository-sidebar-pin-{}",
+                                    repository.full_name()
+                                ))
+                                .accessibility_label(pin_label)
+                                .xsmall()
+                                .ghost()
+                                .icon(if pinned {
+                                    Octicon::PinSlash
+                                } else {
+                                    Octicon::Pin
+                                })
+                                .tooltip(pin_label)
+                                .on_click(cx.listener({
+                                    let repository = repository.clone();
+                                    move |view, _, _, cx| {
+                                        cx.stop_propagation();
+                                        view.toggle_repository_pin(repository.clone(), cx);
+                                    }
+                                })),
+                            ),
                     ),
             )
     }
@@ -455,35 +465,31 @@ fn render_signals(signals: RepositorySignals) -> Div {
         signal(Octicon::CheckCircle, signals.ready, color::success()),
     ]
     .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
+    .flatten();
 
     div()
         .flex()
         .items_center()
+        .justify_end()
         .gap_2()
         .text_xs()
-        .text_color(color::text_muted())
-        .when(items.is_empty(), |element| element.child("All clear"))
         .children(items)
 }
 
 fn repository_tooltip(repository: &RepoId, signals: RepositorySignals) -> String {
-    let summary = [
+    let signals = [
         (signals.review_requests, "to review"),
         (signals.failing, "failing"),
         (signals.ready, "ready to merge"),
     ]
     .into_iter()
     .filter(|(count, _)| *count > 0)
-    .map(|(count, label)| format!("{count} {label}"))
-    .collect::<Vec<_>>();
+    .map(|(count, label)| format!("{count} {label}"));
 
-    if summary.is_empty() {
-        format!("{} · all clear", repository.full_name())
-    } else {
-        format!("{} · {}", repository.full_name(), summary.join(" · "))
-    }
+    std::iter::once(repository.full_name())
+        .chain(signals)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// The first letter of each word in a repository name, such as "BA" for "beacon-agent".
@@ -523,7 +529,7 @@ mod tests {
         );
         assert_eq!(
             repository_tooltip(&repository, RepositorySignals::default()),
-            "beacon-dev/beacon · all clear"
+            "beacon-dev/beacon"
         );
     }
 }
