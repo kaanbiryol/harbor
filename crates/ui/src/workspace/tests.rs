@@ -645,6 +645,43 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn escape_closes_the_command_palette_and_pull_request_search(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::actions::bind_keys(cx);
+        cx.new(|cx| {
+            let mut view = AppView::new_without_startup_tasks(window, cx);
+            view.auth.status = GitHubAuthStatus::SignedIn {
+                login: Some("octocat".to_string()),
+                source: GitHubAuthSource::GhCli,
+            };
+            view.set_configured_repository(pull_request().repo, cx);
+            view.set_inbox_rows(vec![pull_request()], cx);
+            view
+        })
+    });
+    cx.run_until_parked();
+
+    for (shortcut, overlay) in [
+        ("cmd-p", Overlay::PullRequestSearch),
+        ("cmd-k", Overlay::CommandPalette),
+    ] {
+        for query in ["", "review"] {
+            cx.simulate_keystrokes(shortcut);
+            cx.run_until_parked();
+            assert!(view.read_with(cx, |view, _| view.is_overlay_open(overlay)));
+
+            cx.simulate_input(query);
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            assert!(
+                !view.read_with(cx, |view, _| view.is_overlay_open(overlay)),
+                "escape should close {shortcut} with query {query:?}"
+            );
+        }
+    }
+}
+
+#[gpui::test]
 async fn reported_errors_show_one_toast_per_message(cx: &mut TestAppContext) {
     let (view, cx) = open_workspace_window(cx, |window, cx| {
         cx.new(|cx| AppView::new_without_startup_tasks(window, cx))

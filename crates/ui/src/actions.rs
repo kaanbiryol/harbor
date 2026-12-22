@@ -9,6 +9,7 @@ const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
 pub(crate) const DIFF_PANEL_CONTEXT: &str = "DiffPanel";
 const DIFF_PANEL_KEY_BINDING_CONTEXT: &str = "HarborWorkspace && DiffPanel && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
+const COMMAND_PALETTE_CONTEXT: &str = "HarborWorkspace > Command";
 pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
 actions!(
@@ -141,6 +142,8 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", ClosePanel, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", ClosePanel, Some(POPOVER_INPUT_CONTEXT)),
+        // The palette's own escape binding only clears a typed query.
+        KeyBinding::new("escape", ClosePanel, Some(COMMAND_PALETTE_CONTEXT)),
         KeyBinding::new("cmd-r", RefreshView, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-\\", ToggleSidebar, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-[", ToggleSidebar, Some(KEY_CONTEXT)),

@@ -171,12 +171,6 @@ impl AppView {
                             move |_, window, cx| {
                                 view.update(cx, |view, cx| view.finish_command_palette(window, cx));
                             }
-                        })
-                        .on_cancel({
-                            let view = view.clone();
-                            move |window, cx| {
-                                view.update(cx, |view, cx| view.close_command_palette(window, cx));
-                            }
                         }),
                     |command, group| {
                         command.group(CommandGroup::new().label(group.label).items(

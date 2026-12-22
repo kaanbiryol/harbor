@@ -61,9 +61,7 @@ impl AppView {
                 .clean_on_escape()
         });
         let pull_request_search_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(PullRequestSearchScope::default().placeholder())
-                .clean_on_escape()
+            InputState::new(window, cx).placeholder(PullRequestSearchScope::default().placeholder())
         });
         let notification_inbox = cx.new(|_| NotificationInbox::new(github_api.clone()));
         let detail = cx.new(|cx| PullRequestDetailView::new(github_api.clone(), window, cx));
