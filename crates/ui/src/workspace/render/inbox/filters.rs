@@ -181,7 +181,13 @@ impl AppView {
         let view = cx.entity().clone();
 
         div()
-            .pt_2()
+            .debug_selector(|| "pull-request-filter-chips".to_string())
+            .flex_none()
+            .pl_5()
+            .pr_3()
+            .pb_2()
+            .border_b_1()
+            .border_color(color::border())
             .flex()
             .items_center()
             .gap_1()

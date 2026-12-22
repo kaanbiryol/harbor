@@ -67,8 +67,9 @@ impl AppView {
             .justify_center()
             .pl_5()
             .pr_3()
-            .border_b_1()
-            .border_color(color::border())
+            .when(!self.has_active_pull_request_filters(), |element| {
+                element.border_b_1().border_color(color::border())
+            })
             .child(
                 div()
                     .flex()
@@ -105,9 +106,6 @@ impl AppView {
                             }),
                     ),
             )
-            .when(self.has_active_pull_request_filters(), |element| {
-                element.child(self.render_pull_request_filter_chips(cx))
-            })
     }
 
     /// The views offered as chips. Review requests and the viewer's own pull requests are

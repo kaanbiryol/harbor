@@ -31,6 +31,10 @@ impl AppView {
             .bg(color::panel_background())
             .overflow_hidden()
             .child(header.cached(StyleRefinement::default().h_11().w_full().flex_none()))
+            // Outside the cached header, whose height is fixed, so the chips can wrap.
+            .when(self.has_active_pull_request_filters(), |element| {
+                element.child(self.render_pull_request_filter_chips(cx))
+            })
             .children(self.render_pull_request_inbox_body(current_mode, rows, cx))
     }
 }

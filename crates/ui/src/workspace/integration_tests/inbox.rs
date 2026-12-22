@@ -189,6 +189,62 @@ async fn long_pull_request_numbers_fit_on_one_line(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn filter_chips_wrap_without_overlapping_the_inbox(cx: &mut TestAppContext) {
+    use crate::workspace::{AppView, test_support::open_workspace_window};
+    use gpui::{AppContext as _, px};
+    use harbor_domain::{Label, pull_request_filters::PullRequestFilterFacet};
+
+    let labels: Vec<String> = (0..20)
+        .map(|index| format!("long label name {index}"))
+        .collect();
+    let mut row = pull_request();
+    row.labels = labels
+        .iter()
+        .map(|name| Label {
+            name: name.clone(),
+            color: None,
+        })
+        .collect();
+    let api = Arc::new(FakeGitHubApi::default());
+    let _pending = api.pending_open_pull_request_sections();
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        cx.new(|cx| {
+            let mut view = AppView::new_with_github_api(api.clone(), window, cx);
+            view.set_configured_repository(row.repo.clone(), cx);
+            view.set_inbox_rows(vec![row.clone()], cx);
+            view
+        })
+    });
+    cx.refresh().expect("inbox should render");
+    let header_bottom = cx
+        .debug_bounds("pull-request-inbox-list")
+        .expect("inbox list should render")
+        .top();
+
+    let mut chip_heights = Vec::new();
+    for labels in [&labels[..1], &labels[1..]] {
+        view.update(cx, |view, cx| {
+            for label in labels {
+                view.toggle_pull_request_filter(PullRequestFilterFacet::Label, label.clone(), cx);
+            }
+            view.set_inbox_rows(vec![row.clone()], cx);
+        });
+        cx.refresh().expect("filtered inbox should render");
+        let chips = cx
+            .debug_bounds("pull-request-filter-chips")
+            .expect("filter chips should render");
+        let list = cx
+            .debug_bounds("pull-request-inbox-list")
+            .expect("filtered inbox list should render");
+        assert_eq!(chips.top(), header_bottom);
+        assert!(chips.size.height > px(24.), "chips clipped: {chips:?}");
+        assert!(list.top() >= chips.bottom());
+        chip_heights.push(chips.size.height);
+    }
+    assert!(chip_heights[1] > chip_heights[0]);
+}
+
+#[gpui::test]
 async fn author_chip_pages_the_matching_inbox(cx: &mut TestAppContext) {
     use harbor_domain::preferences::InboxSections;
     use harbor_domain::pull_request_filters::PullRequestFilterFacet;
