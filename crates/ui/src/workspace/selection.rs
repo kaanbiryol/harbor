@@ -102,6 +102,10 @@ impl AppView {
         !self.pull_request_inbox.is_visible() && self.has_selected_pull_request()
     }
 
+    pub(in crate::workspace) fn is_inbox_open(&self) -> bool {
+        !self.is_pull_request_open() && !self.repository_actions.visible
+    }
+
     /// Selects the pull request and swaps the list for its full-window detail view.
     pub(in crate::workspace) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pull_request) = self.pull_request_inbox.rows().get(index).cloned() {

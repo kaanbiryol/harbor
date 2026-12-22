@@ -1,16 +1,13 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use harbor_domain::{CheckStatus, RepoId, ReviewThreadState, Workflow, WorkflowState};
-use harbor_github::{GitHubError, WorkflowRunPage};
+use harbor_domain::{CheckStatus, ReviewThreadState};
+use harbor_github::GitHubError;
 use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
-    pull_request_detail::DetailContext,
-    test_fixtures::{
-        check_run, patched_diff_file, pull_request, review_thread, test_time, workflow_run,
-    },
+    test_fixtures::{check_run, patched_diff_file, pull_request, review_thread, workflow_run},
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
     },
@@ -568,126 +565,21 @@ async fn overview_loads_review_activity_for_its_timeline(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-async fn actions_tab_loads_repository_workflows_and_runs(cx: &mut TestAppContext) {
+async fn actions_tab_loads_only_the_pull_request_s_runs(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
-    let repository = RepoId::new("acme", "app");
-    let workflow = Workflow {
-        id: 9,
-        name: "CI".to_string(),
-        path: ".github/workflows/ci.yml".to_string(),
-        state: WorkflowState::Active,
-        html_url: "https://github.com/acme/app/blob/main/.github/workflows/ci.yml".to_string(),
-        badge_url: None,
-        created_at: test_time(),
-        updated_at: test_time(),
-    };
-    let run = workflow_run();
-    api.push_workflows(Ok(vec![workflow.clone()]));
-    api.push_repository_workflow_runs(Ok(vec![run.clone()]));
+    api.push_workflow_runs(Ok(vec![workflow_run()]));
     let (view_entity, cx) = open_detail_view(cx, api.clone());
 
     view_entity.update(cx, |detail, cx| {
-        detail.set_context(
-            DetailContext {
-                configured_repo: Some(repository.clone()),
-                ..Default::default()
-            },
-            cx,
-        );
+        detail.set_pull_request(Some(pull_request()));
+        detail.selected.detail.details_load.succeed();
+        detail.selected.detail.files_load.succeed();
         detail.select_panel_tab(PanelTab::Actions, cx);
     });
     cx.run_until_parked();
 
-    assert_eq!(
-        api.calls(),
-        vec!["list_workflows", "list_repository_workflow_runs"]
-    );
+    assert_eq!(api.calls(), vec!["list_workflow_runs_for_head"]);
     view_entity.read_with(cx, |detail, _| {
-        assert_eq!(detail.repository_actions_state.workflows(), &[workflow]);
-        assert_eq!(detail.repository_actions_state.workflow_runs(), &[run]);
-    });
-
-    api.push_workflow_runs_for_workflow(Ok(Vec::new()));
-    view_entity.update(cx, |detail, cx| {
-        detail.select_repository_actions_workflow(Some(9), cx);
-    });
-    cx.run_until_parked();
-
-    assert_eq!(
-        api.calls(),
-        vec![
-            "list_workflows",
-            "list_repository_workflow_runs",
-            "list_workflow_runs_for_workflow"
-        ]
-    );
-    view_entity.read_with(cx, |detail, _| {
-        assert_eq!(
-            detail.repository_actions_state.selected_workflow_id(),
-            Some(9)
-        );
-        assert!(detail.repository_actions_state.workflow_runs().is_empty());
-    });
-}
-
-#[gpui::test]
-async fn loads_more_repository_workflow_runs(cx: &mut TestAppContext) {
-    let api = Arc::new(FakeGitHubApi::default());
-    let repository = RepoId::new("acme", "app");
-    let first_run = workflow_run();
-    let mut second_run = first_run.clone();
-    second_run.id += 1;
-    api.push_workflows(Ok(Vec::new()));
-    api.push_repository_workflow_run_page(Ok(WorkflowRunPage {
-        workflow_runs: vec![first_run.clone()],
-        total_count: 2,
-        next_page: Some(2),
-    }));
-    api.push_repository_workflow_run_page(Ok(WorkflowRunPage {
-        workflow_runs: vec![second_run.clone()],
-        total_count: 2,
-        next_page: None,
-    }));
-    let (view_entity, cx) = open_detail_view(cx, api.clone());
-
-    view_entity.update(cx, |detail, cx| {
-        detail.set_context(
-            DetailContext {
-                configured_repo: Some(repository),
-                ..Default::default()
-            },
-            cx,
-        );
-        detail.select_panel_tab(PanelTab::Actions, cx);
-    });
-    cx.run_until_parked();
-
-    view_entity.update(cx, |detail, cx| {
-        detail.load_more_repository_workflow_runs(cx);
-    });
-    cx.run_until_parked();
-
-    assert_eq!(
-        api.calls(),
-        vec![
-            "list_workflows",
-            "list_repository_workflow_runs",
-            "list_repository_workflow_runs"
-        ]
-    );
-    view_entity.read_with(cx, |detail, _| {
-        assert_eq!(
-            detail.repository_actions_state.workflow_runs(),
-            &[first_run, second_run]
-        );
-        assert_eq!(
-            detail.repository_actions_state.workflow_run_total_count(),
-            Some(2)
-        );
-        assert_eq!(
-            detail.repository_actions_state.next_workflow_run_page(),
-            None
-        );
-        assert_eq!(detail.repository_actions_state.more_runs_load.error(), None);
+        assert_eq!(detail.selected.detail.workflow_runs(), &[workflow_run()]);
     });
 }

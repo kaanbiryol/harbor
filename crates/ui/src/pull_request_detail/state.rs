@@ -18,7 +18,7 @@ pub(crate) use detail::{PullRequestDetailLoadedState, PullRequestDetailUiState};
 pub(crate) use overview::model as overview_model;
 pub(crate) use overview::{OverviewMarkdownState, OverviewUiState};
 pub(crate) use selected_pull_request::SelectedPullRequestState;
-pub(crate) use tasks::{DetailTasks, RepositoryActionsTaskKind, SelectedPullRequestTaskKind};
+pub(crate) use tasks::{DetailTasks, SelectedPullRequestTaskKind};
 
 pub(crate) struct PullRequestEditorState {
     pub(crate) description_input: Entity<TextareaState>,
@@ -80,22 +80,15 @@ impl DraftOwner {
 pub(crate) struct PanelListState {
     pub(crate) commits: ListState,
     pub(crate) checks: ListState,
-    pub(crate) action_workflows: ListState,
-    pub(crate) action_runs: ListState,
+    pub(crate) workflow_runs: ListState,
 }
 
 impl PanelListState {
-    pub(crate) fn new(
-        commits: ListState,
-        checks: ListState,
-        action_workflows: ListState,
-        action_runs: ListState,
-    ) -> Self {
+    pub(crate) fn new(commits: ListState, checks: ListState, workflow_runs: ListState) -> Self {
         Self {
             commits,
             checks,
-            action_workflows,
-            action_runs,
+            workflow_runs,
         }
     }
 }

@@ -54,6 +54,8 @@ impl AppView {
                 .items_center()
                 .gap_3()
                 .py_3()
+                .children(self.render_main_view_items(cx))
+                .child(div().w(layout::scaled(20.)).h(px(1.)).bg(color::border()))
                 .children(rows)
                 .child(div().flex_1())
                 .child(self.render_repository_switcher(cx));
@@ -62,12 +64,14 @@ impl AppView {
         sidebar
             .gap_0p5()
             .p_2()
+            .children(self.render_main_view_items(cx))
             .child(
                 div()
                     .debug_selector(|| "repository-sidebar-heading".to_string())
                     .flex()
                     .items_center()
                     .justify_between()
+                    .pt_3()
                     .pl_2()
                     .pb_1()
                     .text_xs()
@@ -76,6 +80,48 @@ impl AppView {
                     .child(self.render_repository_switcher(cx)),
             )
             .children(rows)
+    }
+
+    /// Switches the main screen between the current repository's pull requests and Actions.
+    fn render_main_view_items(&self, cx: &mut Context<Self>) -> [Stateful<Div>; 2] {
+        let collapsed = self.inbox_ui.sidebar_collapsed;
+        [
+            (false, "Pull requests", Octicon::GitPullRequest),
+            (true, "Actions", Octicon::Play),
+        ]
+        .map(|(actions, label, icon)| {
+            let current = self.repository_actions.visible == actions;
+            div()
+                .id(label)
+                .debug_selector(move || format!("main-view-{label}"))
+                .flex_none()
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .text_sm()
+                .text_color(if current {
+                    color::text_primary()
+                } else {
+                    color::text_secondary()
+                })
+                .when(current, |element| element.bg(color::row_selected()))
+                .hover(|style| style.bg(color::row_hover()))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.show_repository_actions(actions, cx);
+                }))
+                .child(Icon::new(icon).small())
+                .map(|element| {
+                    if collapsed {
+                        element
+                            .size(layout::scaled(28.))
+                            .justify_center()
+                            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                    } else {
+                        element.gap_2().px_2().py_1p5().child(label)
+                    }
+                })
+        })
     }
 
     fn render_repository_sidebar_row(

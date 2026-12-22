@@ -65,7 +65,7 @@ impl PullRequestDetailView {
 
     /// Forgets everything loaded for the signed-in account.
     pub(crate) fn clear_account_content(&mut self, cx: &mut Context<Self>) {
-        self.tasks.cancel_all();
+        self.tasks.cancel_selected_pull_request_tasks();
         self.account = DetailAccount::default();
         self.diff_display = Default::default();
         self.action_runtime = Default::default();
@@ -73,7 +73,6 @@ impl PullRequestDetailView {
         self.pull_request_editor.metadata_options = Default::default();
         self.pull_request_editor.description_edit = None;
         self.dismiss_review_action_comment_dialog(cx);
-        self.repository_actions_state.clear();
         self.set_pull_request(None);
         self.clear_selected_pull_request_detail_state(cx);
         self.overview_state.clear_cached_content();
@@ -102,10 +101,7 @@ impl PullRequestDetailView {
             .checks
             .scroll_to(ListOffset::default());
         self.panel_list_state
-            .action_workflows
-            .scroll_to(ListOffset::default());
-        self.panel_list_state
-            .action_runs
+            .workflow_runs
             .scroll_to(ListOffset::default());
     }
 }

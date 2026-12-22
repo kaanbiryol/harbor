@@ -30,6 +30,7 @@ impl AppView {
                     view.run_scheduled_involved_pull_request_check(cx);
                     view.run_scheduled_active_inbox_sync(cx);
                     view.run_scheduled_selected_pull_request_sync(cx);
+                    view.run_scheduled_repository_actions_sync(cx);
                 }) {
                     tracing::warn!(%error, "failed to run scheduled sync");
                     break;
@@ -121,7 +122,31 @@ impl AppView {
             .loop_delay();
         let selected_delay = self.next_selected_pull_request_sync_delay(cx);
 
-        active_inbox_delay.min(selected_delay).min(involved_delay)
+        active_inbox_delay
+            .min(selected_delay)
+            .min(involved_delay)
+            .min(self.repository_actions_sync_decision().loop_delay())
+    }
+
+    pub(in crate::workspace) fn run_scheduled_repository_actions_sync(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        if self.repository_actions_sync_decision() == SyncDecision::RunNow {
+            self.refresh_repository_workflow_runs(cx);
+        }
+    }
+
+    fn repository_actions_sync_decision(&self) -> SyncDecision {
+        // A refresh replaces the pages the user loaded with the first one.
+        if !self.is_repository_actions_open()
+            || self.repository_actions.repository().is_none()
+            || self.repository_actions.has_appended_runs()
+            || self.repository_actions.more_runs_load.is_loading()
+        {
+            return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
+        }
+        self.sync_decision(SyncTarget::RepositoryActions, SyncReason::Scheduled)
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {

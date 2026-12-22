@@ -12,6 +12,10 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_repository_actions_open() {
+            self.show_repository_actions(false, cx);
+            return;
+        }
         self.pull_request_inbox.toggle_visible();
         self.close_transient_ui(cx);
         cx.notify();
@@ -109,6 +113,10 @@ impl AppView {
             self.pull_request_inbox.set_visible(true);
             self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);
             cx.notify();
+            return;
+        }
+        if !transient_ui_open && workspace_has_focus && self.is_repository_actions_open() {
+            self.show_repository_actions(false, cx);
             return;
         }
 

@@ -67,7 +67,7 @@ impl AppView {
                 )
             })
             .child(self.render_status_message(cx))
-            .when(!self.is_pull_request_open(), |element| {
+            .when(self.is_inbox_open(), |element| {
                 element.right(render_inbox_key_hints())
             })
             .when_some(self.render_error_log_control(cx), |element, control| {
@@ -80,7 +80,9 @@ impl AppView {
     }
 
     fn render_status_message(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let inbox_load = (!self.is_pull_request_open()).then_some(&self.pull_request_inbox.load);
+        let inbox_load = self
+            .is_inbox_open()
+            .then_some(&self.pull_request_inbox.load);
         let (message, refreshing, inbox_error) = match inbox_load {
             Some(LoadStatus::Loading) => ("Refreshing inbox…", true, None),
             Some(LoadStatus::Failed(error)) => ("Couldn’t refresh inbox", false, Some(error)),

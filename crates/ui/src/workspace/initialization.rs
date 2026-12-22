@@ -10,6 +10,7 @@ use super::{
     AppView, AuthUiState, PullRequestDetailView, PullRequestFilters, SettingsUiState,
     inbox::{InboxUiState, PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState},
     notifications::NotificationInbox,
+    repository_actions::RepositoryActionsUiState,
     state::{AccountState, RepositoryUiState, SyncRuntimeState, WorkspaceTasks},
 };
 
@@ -160,6 +161,7 @@ impl AppView {
                 filters: PullRequestFilters::default(),
                 prefetch_counts: start_startup_tasks,
             },
+            repository_actions: RepositoryActionsUiState::new(),
             command_palette,
             active_overlay: None,
             status,

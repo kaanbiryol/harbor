@@ -14,6 +14,7 @@ mod file_viewed_state;
 mod focus;
 mod inbox;
 mod notifications;
+mod repository_actions;
 mod search;
 mod selected_pull_request;
 mod stacks;

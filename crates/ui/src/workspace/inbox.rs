@@ -235,16 +235,13 @@ impl AppView {
             .current_pull_request_inbox_key()
             .as_ref()
             .is_some_and(|current_key| current_key == &key);
-        let same_repository = self.repository_state.configured_repo() == Some(&repo);
 
         if !same_inbox {
             self.close_overlay(Overlay::PullRequestSearch);
         }
 
         self.cache_current_pull_request_inbox_snapshot(cx);
-        self.update_detail(cx, |detail, _| {
-            detail.reset_repository_actions(repo.clone(), same_repository);
-        });
+        self.switch_repository_actions(repo.clone(), cx);
 
         if !same_inbox {
             self.reset_pull_request_filters();

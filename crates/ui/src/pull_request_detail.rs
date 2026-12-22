@@ -9,7 +9,6 @@ pub(crate) mod metadata_actions;
 pub(crate) mod panels;
 mod patch;
 mod render;
-mod repository_actions;
 mod reviews;
 mod stacks;
 mod state;
@@ -41,7 +40,7 @@ pub(crate) use reviews::{
 };
 pub(crate) use state::{
     DescriptionEdit, DraftOwner, OverviewMarkdownState, PullRequestDetailLoadedState,
-    RepositoryActionsTaskKind, SelectedPullRequestTaskKind, overview_model,
+    SelectedPullRequestTaskKind, overview_model,
 };
 pub(crate) use view::{
     DetailContext, DetailOverlay, PullRequestDetailEvent, PullRequestDetailView,

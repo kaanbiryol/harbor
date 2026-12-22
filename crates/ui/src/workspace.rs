@@ -10,6 +10,7 @@ mod notifications;
 mod overlay;
 mod render;
 mod repository;
+mod repository_actions;
 mod selection;
 mod settings;
 mod state;
@@ -43,6 +44,7 @@ use inbox::{InboxUiState, PullRequestInboxState, PullRequestRowEnrichmentKey};
 use state::{AccountState, ErrorLog, RepositoryUiState, SyncRuntimeState, WorkspaceTasks};
 
 pub(crate) use overlay::Overlay;
+use repository_actions::RepositoryActionsUiState;
 use selection::SelectionChange;
 
 pub use auth::state::GitHubAuthSource;
@@ -73,6 +75,7 @@ pub struct AppView {
     selected_pull_request: Option<PullRequestRef>,
     pull_request_inbox: PullRequestInboxState,
     inbox_ui: InboxUiState,
+    repository_actions: RepositoryActionsUiState,
     active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
     status: String,
@@ -205,7 +208,6 @@ impl AppView {
             PullRequestDetailEvent::SelectionReset => {
                 self.sync_runtime.clear_selected_pull_request();
             }
-            PullRequestDetailEvent::SignInRequired => self.show_github_sign_in_required(cx),
             PullRequestDetailEvent::TransientUiOpened => {
                 self.close_workspace_transient_ui();
                 cx.notify();

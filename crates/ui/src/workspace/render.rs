@@ -21,6 +21,7 @@ pub(crate) mod header;
 mod inbox;
 mod rate_limits;
 mod region;
+mod repository_actions;
 mod settings;
 mod status_bar;
 #[cfg(test)]
@@ -71,6 +72,8 @@ impl Render for AppView {
         let inbox_sidebar = regions.inbox_sidebar.clone();
         let inbox_header = regions.inbox_header.clone();
         let inbox_rows = regions.inbox_rows.clone();
+        let workflows = regions.workflows.clone();
+        let workflow_runs = regions.workflow_runs.clone();
 
         let show_auth_gate = self.github_auth_gate_visible();
         let content = if show_auth_gate {
@@ -94,14 +97,15 @@ impl Render for AppView {
                             .h_full(),
                     ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .min_w_0()
-                        .child(self.render_inbox(inbox_header, inbox_rows, cx)),
-                )
+                .child(div().flex().flex_1().min_h_0().min_w_0().child(
+                    if self.repository_actions.visible {
+                        self.render_repository_actions(workflows, workflow_runs)
+                            .into_any_element()
+                    } else {
+                        self.render_inbox(inbox_header, inbox_rows, cx)
+                            .into_any_element()
+                    },
+                ))
                 .into_any_element()
         } else {
             div()
@@ -121,6 +125,9 @@ impl Render for AppView {
             && self.detail.read(cx).active_tab() == PanelTab::Diff
         {
             key_context.add(DIFF_PANEL_CONTEXT);
+        }
+        if self.is_repository_actions_open() {
+            key_context.add(REPOSITORY_ACTIONS_CONTEXT);
         }
 
         let element = div()
@@ -145,9 +152,7 @@ impl Render for AppView {
             .on_action(cx.listener(forward_to_detail(
                 PullRequestDetailView::select_checks_panel,
             )))
-            .on_action(cx.listener(forward_to_detail(
-                PullRequestDetailView::select_actions_panel,
-            )))
+            .on_action(cx.listener(Self::select_actions))
             .on_action(cx.listener(forward_to_detail(PullRequestDetailView::select_logs_panel)))
             .on_action(cx.listener(Self::toggle_pull_request_inbox))
             .on_action(cx.listener(Self::toggle_sidebar))

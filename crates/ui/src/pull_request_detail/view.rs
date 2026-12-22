@@ -24,7 +24,6 @@ use super::{
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
     render::{DetailRegions, HeaderCopyFeedback},
-    repository_actions::RepositoryActionsUiState,
     state::{
         ActionRuntimeState, DetailTasks, DraftOwner, OverviewUiState, PanelListState,
         PullRequestEditorState, SelectedPullRequestState,
@@ -47,7 +46,6 @@ pub(crate) struct PullRequestDetailView {
     pub(super) workflow_log_panel: WorkflowLogPanelState,
     pub(super) diff_display: DiffDisplayState,
     pub(super) tasks: DetailTasks,
-    pub(super) repository_actions_state: RepositoryActionsUiState,
     pub(super) review_state: ReviewRuntimeState,
     pub(super) file_list_scroll: UniformListScrollHandle,
     pub(super) diff_list_state: ListState,
@@ -118,8 +116,6 @@ pub(crate) enum PullRequestDetailEvent {
     OpenLink(String),
     /// Everything scoped to the open pull request was dropped, so its sync history goes too.
     SelectionReset,
-    /// The view needs GitHub access the workspace does not have.
-    SignInRequired,
     /// The view opened a popover or dialog, so the workspace closes its own.
     TransientUiOpened,
 }
@@ -226,7 +222,6 @@ impl PullRequestDetailView {
             workflow_log_panel: WorkflowLogPanelState::new(log_search),
             diff_display: DiffDisplayState::default(),
             tasks: DetailTasks::default(),
-            repository_actions_state: RepositoryActionsUiState::new(),
             review_state: ReviewRuntimeState::new(ReviewComposerState::new(
                 review_comment_input,
                 review_thread_reply_input,
@@ -243,7 +238,6 @@ impl PullRequestDetailView {
                 px(OVERVIEW_LIST_OVERDRAW),
             )),
             panel_list_state: PanelListState::new(
-                ListState::new(0, ListAlignment::Top, px(PANEL_LIST_OVERDRAW)),
                 ListState::new(0, ListAlignment::Top, px(PANEL_LIST_OVERDRAW)),
                 ListState::new(0, ListAlignment::Top, px(PANEL_LIST_OVERDRAW)),
                 ListState::new(0, ListAlignment::Top, px(PANEL_LIST_OVERDRAW)),
@@ -375,13 +369,6 @@ impl PullRequestDetailView {
     }
 
     #[cfg(test)]
-    pub(crate) fn repository_actions_state_mut_for_test(
-        &mut self,
-    ) -> &mut RepositoryActionsUiState {
-        &mut self.repository_actions_state
-    }
-
-    #[cfg(test)]
     pub(crate) fn diff_list_state_for_test(&self) -> &ListState {
         &self.diff_list_state
     }
@@ -466,21 +453,6 @@ impl PullRequestDetailView {
             || self.selected.detail.files_load.should_load()
         {
             self.load_selected_pull_request(cx);
-        }
-    }
-
-    /// Forgets the Actions tab's runs when the workspace moves to another repository.
-    pub(crate) fn reset_repository_actions(&mut self, repository: RepoId, same_repository: bool) {
-        self.repository_actions_state
-            .reset_for_repository(repository);
-        if !same_repository {
-            self.tasks.cancel_repository_actions_tasks();
-            self.panel_list_state
-                .action_workflows
-                .scroll_to(ListOffset::default());
-            self.panel_list_state
-                .action_runs
-                .scroll_to(ListOffset::default());
         }
     }
 

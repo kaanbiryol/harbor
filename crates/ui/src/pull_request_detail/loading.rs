@@ -176,10 +176,6 @@ impl PullRequestDetailView {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if self.active_tab == PanelTab::Actions {
-            self.load_repository_actions_if_needed(cx);
-        }
-
         let Some(detail_key) = self
             .selected_pull_request()
             .map(PullRequestDetailCacheKey::for_pull_request)
@@ -296,7 +292,8 @@ impl PullRequestDetailView {
             SyncTarget::ActiveInbox
             | SyncTarget::ActiveInboxLight
             | SyncTarget::SelectedPullRequestMetadata
-            | SyncTarget::InvolvedPullRequests => {}
+            | SyncTarget::InvolvedPullRequests
+            | SyncTarget::RepositoryActions => {}
         }
         self.load_active_panel_data_if_needed(cx);
     }

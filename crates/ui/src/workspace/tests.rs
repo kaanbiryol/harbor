@@ -241,23 +241,9 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
                 source: GitHubAuthSource::GhCli,
             };
             view.set_configured_repository(repository.clone(), cx);
-            view.update_detail(cx, |detail, _| {
-                detail
-                    .repository_actions_state_mut_for_test()
-                    .reset_for_repository(repository);
-            });
-            view.update_detail(cx, |detail, _| {
-                detail
-                    .repository_actions_state_mut_for_test()
-                    .workflows_load
-                    .start();
-            });
-            view.update_detail(cx, |detail, _| {
-                detail
-                    .repository_actions_state_mut_for_test()
-                    .runs_load
-                    .start();
-            });
+            view.repository_actions.reset_for_repository(repository);
+            view.repository_actions.workflows_load.start();
+            view.repository_actions.runs_load.start();
             view.set_inbox_rows(vec![pull_request()], cx);
             view.pull_request_inbox.set_visible(false);
             view.update_detail(cx, |detail, _| {
@@ -323,14 +309,22 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     });
     cx.refresh().expect("Actions loading state should render");
     assert!(
+        cx.debug_bounds("pull-request-workflow-runs-loading-skeleton")
+            .is_some()
+    );
+
+    view_entity.update(cx, |view, cx| {
+        view.pull_request_inbox.set_visible(true);
+        view.repository_actions.visible = true;
+        cx.notify();
+    });
+    cx.refresh()
+        .expect("repository Actions loading state should render");
+    assert!(
         cx.debug_bounds("workflow-sidebar-loading-skeleton")
             .is_some()
     );
     assert!(cx.debug_bounds("workflow-runs-loading-skeleton").is_some());
-    assert!(
-        cx.debug_bounds("selected-pr-workflow-actions-loading-skeleton")
-            .is_some()
-    );
 }
 
 #[gpui::test]

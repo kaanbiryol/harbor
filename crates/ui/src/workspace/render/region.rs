@@ -1,5 +1,6 @@
 use gpui::{Context, Entity, IntoElement, prelude::*};
 
+use super::repository_actions::{render_repository_workflow_runs, render_workflow_sidebar};
 use crate::{widgets::region::WorkspaceRegion, workspace::AppView};
 
 pub(crate) struct WorkspaceRegions {
@@ -7,6 +8,8 @@ pub(crate) struct WorkspaceRegions {
     // The refresh spinner requests animation frames without invalidating the rows.
     pub(super) inbox_header: Entity<WorkspaceRegion<AppView>>,
     pub(super) inbox_rows: Entity<WorkspaceRegion<AppView>>,
+    pub(super) workflows: Entity<WorkspaceRegion<AppView>>,
+    pub(super) workflow_runs: Entity<WorkspaceRegion<AppView>>,
 }
 
 impl WorkspaceRegions {
@@ -34,6 +37,25 @@ impl WorkspaceRegions {
                 WorkspaceRegion::new(
                     &workspace,
                     |view, cx| view.render_pull_request_inbox_rows(cx).into_any_element(),
+                    cx,
+                )
+            }),
+            workflows: cx.new(|cx| {
+                WorkspaceRegion::new(
+                    &workspace,
+                    |view, cx| {
+                        render_workflow_sidebar(&view.repository_actions, cx).into_any_element()
+                    },
+                    cx,
+                )
+            }),
+            workflow_runs: cx.new(|cx| {
+                WorkspaceRegion::new(
+                    &workspace,
+                    |view, cx| {
+                        render_repository_workflow_runs(&view.repository_actions, cx)
+                            .into_any_element()
+                    },
                     cx,
                 )
             }),

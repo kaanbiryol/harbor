@@ -5,7 +5,11 @@ use gpui::{
 use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
-const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !Input";
+/// Set while the main screen shows the repository's Actions, where the selected pull request is
+/// out of sight and its shortcuts must not act on it.
+pub(crate) const REPOSITORY_ACTIONS_CONTEXT: &str = "RepositoryActions";
+const PULL_REQUEST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions";
+const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !Input";
 pub(crate) const DIFF_PANEL_CONTEXT: &str = "DiffPanel";
 const DIFF_PANEL_KEY_BINDING_CONTEXT: &str = "HarborWorkspace && DiffPanel && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
@@ -41,7 +45,7 @@ actions!(
         SelectCommitsPanel,
         /// Selects the checks panel tab.
         SelectChecksPanel,
-        /// Selects the actions panel tab.
+        /// Selects the actions panel tab, or the repository's Actions when no pull request is open.
         SelectActionsPanel,
         /// Selects the logs panel tab.
         SelectLogsPanel,
@@ -155,7 +159,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-4", SelectChecksPanel, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-5", SelectActionsPanel, Some(KEY_CONTEXT)),
         KeyBinding::new("cmd-6", SelectLogsPanel, Some(KEY_CONTEXT)),
-        KeyBinding::new("cmd-o", OpenPullRequestInBrowser, Some(KEY_CONTEXT)),
+        KeyBinding::new(
+            "cmd-o",
+            OpenPullRequestInBrowser,
+            Some(PULL_REQUEST_CONTEXT),
+        ),
         KeyBinding::new("cmd-,", OpenSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("down", SelectNextPullRequest, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("cmd-k", OpenCommandPalette, Some(KEY_CONTEXT)),

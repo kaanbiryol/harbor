@@ -4,6 +4,8 @@ use gpui::Task;
 pub(crate) struct WorkspaceTasks {
     pull_request_list_task: Option<Task<()>>,
     pull_request_search_task: Option<Task<()>>,
+    repository_workflows_task: Option<Task<()>>,
+    repository_runs_task: Option<Task<()>>,
     repository_task: Option<Task<()>>,
     local_task: Option<Task<()>>,
     sync_task: Option<Task<()>>,
@@ -15,6 +17,20 @@ impl WorkspaceTasks {
     pub(crate) fn cancel_account_tasks(&mut self) {
         self.repository_task = None;
         self.pull_request_list_task = None;
+        self.cancel_repository_actions_tasks();
+    }
+
+    pub(crate) fn cancel_repository_actions_tasks(&mut self) {
+        self.repository_workflows_task = None;
+        self.repository_runs_task = None;
+    }
+
+    pub(crate) fn set_repository_workflows_task(&mut self, task: Task<()>) {
+        self.repository_workflows_task = Some(task);
+    }
+
+    pub(crate) fn set_repository_runs_task(&mut self, task: Task<()>) {
+        self.repository_runs_task = Some(task);
     }
 
     pub(crate) fn set_pull_request_list_task(&mut self, task: Task<()>) {

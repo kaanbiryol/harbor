@@ -1,14 +1,24 @@
+use gpui::{ListAlignment, ListOffset, ListState, px};
 use harbor_domain::{RepoId, Workflow, WorkflowRun};
 
 use crate::load_status::LoadStatus;
 
+const LIST_OVERDRAW: f32 = 160.;
+
+/// The main screen's Actions view: the current repository's workflows and their runs.
 pub(crate) struct RepositoryActionsUiState {
+    /// Whether the main screen shows Actions instead of the pull request inbox.
+    pub(crate) visible: bool,
     repository: Option<RepoId>,
     workflows: Vec<Workflow>,
     workflow_runs: Vec<WorkflowRun>,
     workflow_run_total_count: Option<usize>,
     next_workflow_run_page: Option<usize>,
+    /// Whether pages after the first are loaded. A refresh would drop them.
+    has_appended_runs: bool,
     selected_workflow_id: Option<u64>,
+    pub(crate) workflow_list: ListState,
+    pub(crate) run_list: ListState,
     pub(crate) workflows_load: LoadStatus,
     pub(crate) runs_load: LoadStatus,
     pub(crate) more_runs_load: LoadStatus,
@@ -17,38 +27,38 @@ pub(crate) struct RepositoryActionsUiState {
 impl RepositoryActionsUiState {
     pub(crate) fn new() -> Self {
         Self {
+            visible: false,
             repository: None,
             workflows: Vec::new(),
             workflow_runs: Vec::new(),
             workflow_run_total_count: None,
             next_workflow_run_page: None,
+            has_appended_runs: false,
             selected_workflow_id: None,
+            workflow_list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
+            run_list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             workflows_load: LoadStatus::Idle,
             runs_load: LoadStatus::Idle,
             more_runs_load: LoadStatus::Idle,
         }
     }
 
-    pub(crate) fn reset_for_repository(&mut self, repository: RepoId) {
-        if self.repository.as_ref() == Some(&repository) {
-            return;
-        }
-
-        self.repository = Some(repository);
-        self.workflows.clear();
-        self.clear_workflow_runs();
-        self.selected_workflow_id = None;
-        self.workflows_load.reset();
-        self.runs_load.reset();
+    pub(crate) fn repository(&self) -> Option<&RepoId> {
+        self.repository.as_ref()
     }
 
-    pub(crate) fn clear(&mut self) {
-        self.repository = None;
-        self.workflows.clear();
-        self.clear_workflow_runs();
-        self.selected_workflow_id = None;
-        self.workflows_load.reset();
-        self.runs_load.reset();
+    /// Returns whether `repository` replaced another one, which drops everything loaded.
+    pub(crate) fn reset_for_repository(&mut self, repository: RepoId) -> bool {
+        if self.repository.as_ref() == Some(&repository) {
+            return false;
+        }
+
+        *self = Self {
+            visible: self.visible,
+            repository: Some(repository),
+            ..Self::new()
+        };
+        true
     }
 
     pub(crate) fn select_workflow(&mut self, workflow_id: Option<u64>) -> bool {
@@ -105,6 +115,7 @@ impl RepositoryActionsUiState {
         self.workflow_runs = workflow_runs;
         self.workflow_run_total_count = Some(total_count);
         self.next_workflow_run_page = next_page;
+        self.has_appended_runs = false;
         self.more_runs_load.reset();
     }
 
@@ -127,6 +138,7 @@ impl RepositoryActionsUiState {
         );
         self.workflow_run_total_count = Some(total_count);
         self.next_workflow_run_page = next_page;
+        self.has_appended_runs = true;
         self.workflow_runs.len() - previous_count
     }
 
@@ -134,7 +146,9 @@ impl RepositoryActionsUiState {
         self.workflow_runs.clear();
         self.workflow_run_total_count = None;
         self.next_workflow_run_page = None;
+        self.has_appended_runs = false;
         self.more_runs_load.reset();
+        self.run_list.scroll_to(ListOffset::default());
     }
 
     pub(crate) fn mark_runs_stale(&mut self) {
@@ -144,6 +158,10 @@ impl RepositoryActionsUiState {
 
     pub(crate) fn workflow_run_total_count(&self) -> Option<usize> {
         self.workflow_run_total_count
+    }
+
+    pub(crate) fn has_appended_runs(&self) -> bool {
+        self.has_appended_runs
     }
 
     pub(crate) fn next_workflow_run_page(&self) -> Option<usize> {

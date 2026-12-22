@@ -54,7 +54,11 @@ impl AppView {
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_panel(&ClosePanel, window, cx);
                             }))
-                            .child(inbox_mode_label(self.pull_request_inbox.mode())),
+                            .child(if self.repository_actions.visible {
+                                "Actions"
+                            } else {
+                                inbox_mode_label(self.pull_request_inbox.mode())
+                            }),
                     )
                     .children(self.selected_pull_request(cx).map(|pr| {
                         div()

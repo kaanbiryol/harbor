@@ -10,7 +10,7 @@ use crate::{actions::SignOutOfGitHub, async_updates::SessionUpdateExt, workspace
 
 use super::{
     AuthSwitchStatus, GitHubAuthSource, GitHubAuthStatus, GitHubCliAvailability, SelectionChange,
-    SignInSurface, state::AccountState,
+    SignInSurface, repository_actions::RepositoryActionsUiState, state::AccountState,
 };
 
 pub(super) const GITHUB_CREDENTIAL_URL: &str = "harbor://github/oauth";
@@ -410,6 +410,7 @@ impl AppView {
         self.notification_inbox
             .update(cx, |inbox, cx| inbox.reset(cx));
         self.tasks.cancel_account_tasks();
+        self.repository_actions = RepositoryActionsUiState::new();
         self.sync_runtime.clear();
         self.clear_pull_request_search();
         self.repository_state.clear();

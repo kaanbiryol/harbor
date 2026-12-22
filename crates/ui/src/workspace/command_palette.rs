@@ -19,7 +19,7 @@ struct PaletteGroup {
     commands: Vec<(SharedString, Box<dyn Action>)>,
 }
 
-fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
+fn palette_groups(pull_request_open: bool, repository_actions_open: bool) -> Vec<PaletteGroup> {
     let refresh_label = if pull_request_open {
         "Refresh Pull Request"
     } else {
@@ -90,9 +90,17 @@ fn palette_groups(pull_request_open: bool) -> Vec<PaletteGroup> {
             label: "Navigation",
             commands: navigation,
         },
-        PaletteGroup {
-            label: "Pull Request",
-            commands: pull_request,
+        if repository_actions_open {
+            // The selected pull request is out of sight here, so no command may act on it.
+            PaletteGroup {
+                label: "Actions",
+                commands: command_list([("Refresh Actions", Box::new(RefreshView))]).collect(),
+            }
+        } else {
+            PaletteGroup {
+                label: "Pull Request",
+                commands: pull_request,
+            }
         },
         PaletteGroup {
             label: "Local Checkout",
@@ -156,30 +164,35 @@ impl AppView {
 
     pub(super) fn render_command_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        let command =
-            palette_groups(self.is_pull_request_open())
-                .into_iter()
-                .fold(
-                    Command::new(&self.command_palette)
-                        .bordered(false)
-                        .bg(color::elevated_background())
-                        .placeholder("Type a command…")
-                        .max_h(px(400.))
-                        .highlight_matches(true)
-                        .on_confirm({
-                            let view = view.clone();
-                            move |_, window, cx| {
-                                view.update(cx, |view, cx| view.finish_command_palette(window, cx));
-                            }
-                        }),
-                    |command, group| {
-                        command.group(CommandGroup::new().label(group.label).items(
-                            group.commands.into_iter().map(|(label, action)| {
-                                CommandItem::new().label(label).action(action)
-                            }),
-                        ))
-                    },
-                );
+        let command = palette_groups(
+            self.is_pull_request_open(),
+            self.is_repository_actions_open(),
+        )
+        .into_iter()
+        .fold(
+            Command::new(&self.command_palette)
+                .bordered(false)
+                .bg(color::elevated_background())
+                .placeholder("Type a command…")
+                .max_h(px(400.))
+                .highlight_matches(true)
+                .on_confirm({
+                    let view = view.clone();
+                    move |_, window, cx| {
+                        view.update(cx, |view, cx| view.finish_command_palette(window, cx));
+                    }
+                }),
+            |command, group| {
+                command.group(
+                    CommandGroup::new().label(group.label).items(
+                        group
+                            .commands
+                            .into_iter()
+                            .map(|(label, action)| CommandItem::new().label(label).action(action)),
+                    ),
+                )
+            },
+        );
 
         render_palette_overlay(
             move |window, cx| {

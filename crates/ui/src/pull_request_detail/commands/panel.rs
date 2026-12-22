@@ -51,15 +51,6 @@ impl PullRequestDetailView {
         self.select_panel_tab(PanelTab::Commits, cx);
     }
 
-    pub(crate) fn select_actions_panel(
-        &mut self,
-        _: &SelectActionsPanel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select_panel_tab(PanelTab::Actions, cx);
-    }
-
     pub(crate) fn select_logs_panel(
         &mut self,
         _: &SelectLogsPanel,

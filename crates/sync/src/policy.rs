@@ -16,6 +16,7 @@ pub enum SyncTarget {
     SelectedPullRequestReviews,
     SelectedPullRequestChecks,
     SelectedPullRequestWorkflows,
+    RepositoryActions,
     InvolvedPullRequests,
 }
 

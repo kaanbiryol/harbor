@@ -3,10 +3,9 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
 };
 use crate::list_sync::sync_virtual_list_item_count;
-use gpui::{Context, IntoElement, ListState, div, prelude::*};
+use gpui::{Context, IntoElement, ListState, div, list, prelude::*};
 use harbor_domain::{
-    PullRequest, RepoId, Workflow, WorkflowRun, dispatchable_workflow_run,
-    failed_or_first_workflow_run,
+    PullRequest, WorkflowRun, dispatchable_workflow_run, failed_or_first_workflow_run,
 };
 
 use crate::icons::Octicon;
@@ -14,56 +13,33 @@ use crate::pull_request_detail::WorkflowAction;
 use crate::visual::color;
 use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
 
-use crate::widgets::{render_empty_state, render_error_panel_card, render_loading_skeleton_rows};
-
-mod runs;
-mod sidebar;
-
-use runs::{RepositoryWorkflowRunsRenderInput, render_repository_workflow_runs};
-use sidebar::render_workflow_sidebar;
+use crate::widgets::{
+    render_empty_state, render_error_panel_card, render_loading_panel_skeleton,
+    workflow_run::render_workflow_run_row,
+};
 
 pub(crate) struct ActionsPanelRenderInput<'a> {
-    pub(crate) repository: Option<&'a RepoId>,
     pub(crate) pr: Option<&'a PullRequest>,
-    pub(crate) repository_workflows: &'a [Workflow],
-    pub(crate) selected_repository_workflow_id: Option<u64>,
-    pub(crate) repository_workflow_runs: &'a [WorkflowRun],
-    pub(crate) repository_workflow_run_total_count: Option<usize>,
-    pub(crate) repository_workflow_runs_has_next_page: bool,
-    pub(crate) repository_workflows_load: &'a LoadStatus,
-    pub(crate) repository_runs_load: &'a LoadStatus,
-    pub(crate) repository_more_runs_load: &'a LoadStatus,
-    pub(crate) selected_pr_workflow_runs: &'a [WorkflowRun],
-    pub(crate) selected_pr_workflows_load: &'a LoadStatus,
+    pub(crate) workflow_runs: &'a [WorkflowRun],
+    pub(crate) load: &'a LoadStatus,
     pub(crate) running_action: Option<WorkflowAction>,
-    pub(crate) workflow_list_state: ListState,
-    pub(crate) run_list_state: ListState,
+    pub(crate) list_state: ListState,
 }
 
+/// The workflow runs of the pull request's head commit, and the actions on them.
 pub(crate) fn render_actions_panel(
     input: ActionsPanelRenderInput<'_>,
     cx: &mut Context<PullRequestDetailView>,
 ) -> impl IntoElement {
     let ActionsPanelRenderInput {
-        repository,
         pr,
-        repository_workflows,
-        selected_repository_workflow_id,
-        repository_workflow_runs,
-        repository_workflow_run_total_count,
-        repository_workflow_runs_has_next_page,
-        repository_workflows_load,
-        repository_runs_load,
-        repository_more_runs_load,
-        selected_pr_workflow_runs,
-        selected_pr_workflows_load,
+        workflow_runs,
+        load,
         running_action,
-        workflow_list_state,
-        run_list_state,
+        list_state,
     } = input;
 
-    sync_virtual_list_item_count(&workflow_list_state, repository_workflows.len() + 1);
-    sync_virtual_list_item_count(&run_list_state, repository_workflow_runs.len());
+    sync_virtual_list_item_count(&list_state, workflow_runs.len());
 
     div()
         .id("actions-panel")
@@ -72,53 +48,46 @@ pub(crate) fn render_actions_panel(
         .flex_1()
         .min_h_0()
         .gap_2()
-        .when(repository.is_none(), |element| {
+        .child(render_selected_pull_request_workflow_actions(
+            pr,
+            workflow_runs,
+            load,
+            running_action,
+            cx,
+        ))
+        .when(load.is_loading() && workflow_runs.is_empty(), |element| {
+            element.child(render_loading_panel_skeleton(
+                "pull-request-workflow-runs-loading-skeleton",
+                8,
+                56.0,
+            ))
+        })
+        .when(load.is_loaded() && workflow_runs.is_empty(), |element| {
             element.child(
                 render_empty_state(
-                    Octicon::Gear,
-                    "No repository selected",
-                    "Choose a repository before loading GitHub Actions workflows and runs.",
+                    Octicon::Play,
+                    "No workflow runs found",
+                    "Runs for this pull request's latest commit will appear here.",
                 )
-                .debug_selector(|| "actions-empty-state".to_string()),
+                .debug_selector(|| "pull-request-workflow-runs-empty-state".to_string()),
             )
         })
-        .when_some(repository, |element, repository| {
-            element
-                .child(render_selected_pull_request_workflow_actions(
-                    pr,
-                    selected_pr_workflow_runs,
-                    selected_pr_workflows_load,
-                    running_action,
-                    cx,
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .min_w_0()
-                        .gap_2()
-                        .child(render_workflow_sidebar(
-                            repository_workflows,
-                            repository_workflows_load,
-                            workflow_list_state,
-                            cx,
-                        ))
-                        .child(render_repository_workflow_runs(
-                            RepositoryWorkflowRunsRenderInput {
-                                repository,
-                                workflows: repository_workflows,
-                                selected_workflow_id: selected_repository_workflow_id,
-                                workflow_runs: repository_workflow_runs,
-                                total_count: repository_workflow_run_total_count,
-                                has_next_page: repository_workflow_runs_has_next_page,
-                                load: repository_runs_load,
-                                more_load: repository_more_runs_load,
-                                list_state: run_list_state,
-                            },
-                            cx,
-                        )),
+        .when(!workflow_runs.is_empty(), |element| {
+            element.child(
+                list(
+                    list_state,
+                    cx.processor(|view, index: usize, _window, _cx| {
+                        view.selected.detail.workflow_runs().get(index).map_or_else(
+                            || div().into_any_element(),
+                            |run| render_workflow_run_row(run).into_any_element(),
+                        )
+                    }),
                 )
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .min_w_0(),
+            )
         })
 }
 
@@ -216,13 +185,6 @@ fn render_selected_pull_request_workflow_actions(
                         ),
                 ),
         )
-        .when(is_loading && workflow_runs.is_empty(), |element| {
-            element.child(render_loading_skeleton_rows(
-                "selected-pr-workflow-actions-loading-skeleton",
-                1,
-                36.0,
-            ))
-        })
         .when_some(error.map(str::to_string), |element, error| {
             element.child(render_error_panel_card(error))
         })

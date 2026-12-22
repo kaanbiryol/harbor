@@ -1,23 +1,27 @@
 use crate::gpui_component::StyledExt;
-use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
+use gpui::{Context, IntoElement, div, list, prelude::*};
 use harbor_domain::{Workflow, WorkflowState};
 
 use crate::visual::color;
-use crate::{load_status::LoadStatus, pull_request_detail::PullRequestDetailView};
+use crate::{
+    list_sync::sync_virtual_list_item_count,
+    workspace::{AppView, repository_actions::RepositoryActionsUiState},
+};
 
 use crate::widgets::{render_error_panel_card, render_loading_skeleton_rows};
 
-pub(super) fn render_workflow_sidebar(
-    workflows: &[Workflow],
-    load: &LoadStatus,
-    list_state: ListState,
-    cx: &mut Context<PullRequestDetailView>,
+pub(in crate::workspace::render) fn render_workflow_sidebar(
+    state: &RepositoryActionsUiState,
+    cx: &mut Context<AppView>,
 ) -> impl IntoElement {
+    let workflows = state.workflows();
+    let load = &state.workflows_load;
+    let list_state = state.workflow_list.clone();
+    sync_virtual_list_item_count(&list_state, workflows.len() + 1);
     let is_loading = load.is_loading();
     let error = load.error();
     div()
-        .flex_none()
-        .w(px(280.0))
+        .size_full()
         .pr_2()
         .border_r_1()
         .border_color(color::border_subtle())
@@ -54,8 +58,7 @@ pub(super) fn render_workflow_sidebar(
                 list(
                     list_state,
                     cx.processor(|view, index: usize, _window, cx| {
-                        let selected_workflow_id =
-                            view.repository_actions_state.selected_workflow_id();
+                        let selected_workflow_id = view.repository_actions.selected_workflow_id();
 
                         if index == 0 {
                             return render_workflow_filter_row(
@@ -69,10 +72,8 @@ pub(super) fn render_workflow_sidebar(
                         }
 
                         let workflow_index = index.saturating_sub(1);
-                        let Some(workflow) = view
-                            .repository_actions_state
-                            .workflows()
-                            .get(workflow_index)
+                        let Some(workflow) =
+                            view.repository_actions.workflows().get(workflow_index)
                         else {
                             return div().into_any_element();
                         };
@@ -100,7 +101,7 @@ fn render_workflow_filter_row(
     title: String,
     subtitle: String,
     active: bool,
-    cx: &mut Context<PullRequestDetailView>,
+    cx: &mut Context<AppView>,
 ) -> impl IntoElement {
     let text_color = if active {
         color::text_primary()
@@ -126,7 +127,7 @@ fn render_workflow_filter_row(
             })
         })
         .on_click(cx.listener(move |view, _, _, cx| {
-            view.select_repository_actions_workflow(workflow_id, cx);
+            view.select_repository_workflow(workflow_id, cx);
         }))
         .child(
             div()

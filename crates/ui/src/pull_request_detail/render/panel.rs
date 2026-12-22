@@ -194,34 +194,11 @@ impl PullRequestDetailView {
                         .into_any_element(),
                         PanelTab::Actions => render_actions_panel(
                             ActionsPanelRenderInput {
-                                repository: self.context.configured_repo.as_ref(),
                                 pr,
-                                repository_workflows: self.repository_actions_state.workflows(),
-                                selected_repository_workflow_id: self
-                                    .repository_actions_state
-                                    .selected_workflow_id(),
-                                repository_workflow_runs: self
-                                    .repository_actions_state
-                                    .workflow_runs(),
-                                repository_workflow_run_total_count: self
-                                    .repository_actions_state
-                                    .workflow_run_total_count(),
-                                repository_workflow_runs_has_next_page: self
-                                    .repository_actions_state
-                                    .next_workflow_run_page()
-                                    .is_some(),
-                                repository_workflows_load: &self
-                                    .repository_actions_state
-                                    .workflows_load,
-                                repository_runs_load: &self.repository_actions_state.runs_load,
-                                repository_more_runs_load: &self
-                                    .repository_actions_state
-                                    .more_runs_load,
-                                selected_pr_workflow_runs: self.selected.detail.workflow_runs(),
-                                selected_pr_workflows_load: &self.selected.detail.workflows_load,
+                                workflow_runs: self.selected.detail.workflow_runs(),
+                                load: &self.selected.detail.workflows_load,
                                 running_action: self.action_runtime.workflow_action_kind(),
-                                workflow_list_state: self.panel_list_state.action_workflows.clone(),
-                                run_list_state: self.panel_list_state.action_runs.clone(),
+                                list_state: self.panel_list_state.workflow_runs.clone(),
                             },
                             cx,
                         )
