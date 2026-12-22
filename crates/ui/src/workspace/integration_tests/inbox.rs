@@ -1006,7 +1006,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
     let pull_request = pull_request();
     // One count per view, in `PullRequestInboxMode::ALL` order; closed is last. Then the
     // repository's sidebar signals: review requests, failing, ready.
-    for count in [1, 2, 3, 5, 4, 2, 1, 0] {
+    for count in [1, 5, 4, 2, 1, 0] {
         api.push_pull_request_count(Ok(count));
     }
     api.push_open_pull_requests(Ok(vec![pull_request.clone()]));
@@ -1024,10 +1024,8 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             PullRequestInboxCacheKey::new(pull_request.repo.clone(), PullRequestInboxMode::Open);
         let closed_key =
             PullRequestInboxCacheKey::new(pull_request.repo.clone(), PullRequestInboxMode::Closed);
-        let needs_review_key = PullRequestInboxCacheKey::new(
-            pull_request.repo.clone(),
-            PullRequestInboxMode::NeedsReview,
-        );
+        let drafts_key =
+            PullRequestInboxCacheKey::new(pull_request.repo.clone(), PullRequestInboxMode::Drafts);
 
         assert_eq!(view.account.inbox_cache.snapshot_count(&open_key), Some(1));
         assert_eq!(
@@ -1035,8 +1033,8 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             Some(4)
         );
         assert_eq!(
-            view.account.inbox_cache.snapshot_count(&needs_review_key),
-            Some(2)
+            view.account.inbox_cache.snapshot_count(&drafts_key),
+            Some(5)
         );
         assert_eq!(
             view.account.repository_signals.get(&pull_request.repo),
@@ -1047,12 +1045,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
             })
         );
         assert!(view.account.inbox_cache.snapshot(&closed_key).is_none());
-        assert!(
-            view.account
-                .inbox_cache
-                .snapshot(&needs_review_key)
-                .is_none()
-        );
+        assert!(view.account.inbox_cache.snapshot(&drafts_key).is_none());
     });
 
     let calls = api.calls();

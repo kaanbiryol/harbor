@@ -25,13 +25,7 @@ impl AppView {
                 let mut errors = Vec::new();
 
                 for mode in PullRequestInboxMode::ALL {
-                    let fetch = match mode {
-                        PullRequestInboxMode::Open => sections == InboxSections::default(),
-                        PullRequestInboxMode::NeedsReview => sections.review_requests,
-                        PullRequestInboxMode::Authored => sections.authored,
-                        _ => true,
-                    };
-                    if !fetch {
+                    if mode == PullRequestInboxMode::Open && sections != InboxSections::default() {
                         continue;
                     }
                     match github_api

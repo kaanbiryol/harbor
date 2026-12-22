@@ -4,8 +4,8 @@ use crate::gpui_component::{
     tooltip::Tooltip,
 };
 use gpui::{
-    AnyElement, App, Context, Div, IntoElement, Length, Role, SharedString, Stateful, WeakEntity,
-    div, prelude::*, px,
+    AnyElement, App, Context, Div, IntoElement, Length, Role, SharedString, Stateful, div,
+    prelude::*, px,
 };
 use harbor_domain::{
     PullRequest, PullRequestState, ReviewDecision,
@@ -16,14 +16,14 @@ use harbor_domain::{
 };
 
 use crate::{
-    async_updates::{SessionUpdateExt, log_entity_update_error},
+    async_updates::SessionUpdateExt,
     date_time::month_day_label,
     icons::Octicon,
     labels::count_label,
     people::render_avatar,
     visual::{Tone, color, layout, opacity, tone_colors},
     widgets::{inline_code_text, render_check_indicator, render_status_indicator},
-    workspace::{AppView, PullRequestInboxMode},
+    workspace::AppView,
 };
 
 fn render_row_signal(signal: PullRequestRowSignal) -> impl IntoElement {
@@ -97,21 +97,11 @@ fn pull_request_group_color(group: PullRequestInboxGroup) -> gpui::Rgba {
     }
 }
 
-/// The inbox view that lists only this All open section.
-fn group_inbox_mode(group: PullRequestInboxGroup) -> Option<PullRequestInboxMode> {
-    match group {
-        PullRequestInboxGroup::NeedsYourReview => Some(PullRequestInboxMode::NeedsReview),
-        PullRequestInboxGroup::YourPullRequests => Some(PullRequestInboxMode::Authored),
-        _ => None,
-    }
-}
-
 pub(super) fn render_pull_request_group_row(
     group: PullRequestInboxGroup,
     count: usize,
-    view: Option<&WeakEntity<AppView>>,
 ) -> AnyElement {
-    let row = div()
+    div()
         .h(layout::scaled(layout::PULL_REQUEST_ROW_HEIGHT))
         .w_full()
         .flex()
@@ -139,23 +129,7 @@ pub(super) fn render_pull_request_group_row(
                 .text_sm()
                 .text_color(color::text_muted())
                 .child(count.to_string()),
-        );
-
-    let (Some(view), Some(mode)) = (view, group_inbox_mode(group)) else {
-        return row.into_any_element();
-    };
-    let view = view.clone();
-    row.id(("inbox-section", group as usize))
-        .cursor_pointer()
-        .hover(|style| style.bg(color::row_hover()))
-        .tooltip(|window, cx| Tooltip::new("Show only these").build(window, cx))
-        .on_click(move |_, _, cx| {
-            if let Err(error) = view.update(cx, |view, cx| {
-                view.select_pull_request_inbox_mode(mode, cx);
-            }) {
-                log_entity_update_error("failed to open the inbox section", error);
-            }
-        })
+        )
         .into_any_element()
 }
 

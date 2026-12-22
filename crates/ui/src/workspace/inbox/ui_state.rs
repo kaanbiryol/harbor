@@ -6,8 +6,6 @@ use crate::workspace::{PullRequestFilters, PullRequestInboxMode, inbox::PullRequ
 pub(crate) fn inbox_mode_label(mode: PullRequestInboxMode) -> &'static str {
     match mode {
         PullRequestInboxMode::Open => "All open",
-        PullRequestInboxMode::NeedsReview => "Review requests",
-        PullRequestInboxMode::Authored => "My pull requests",
         PullRequestInboxMode::Drafts => "Drafts",
         PullRequestInboxMode::Closed => "Closed",
     }
@@ -17,8 +15,6 @@ pub(crate) fn inbox_mode_label(mode: PullRequestInboxMode) -> &'static str {
 pub(crate) fn inbox_mode_status_label(mode: PullRequestInboxMode) -> &'static str {
     match mode {
         PullRequestInboxMode::Open => "open pull requests",
-        PullRequestInboxMode::NeedsReview => "pull requests requesting your review",
-        PullRequestInboxMode::Authored => "your open pull requests",
         PullRequestInboxMode::Drafts => "draft pull requests",
         PullRequestInboxMode::Closed => "closed pull requests",
     }
@@ -27,8 +23,6 @@ pub(crate) fn inbox_mode_status_label(mode: PullRequestInboxMode) -> &'static st
 pub(crate) fn inbox_mode_empty_message(mode: PullRequestInboxMode) -> &'static str {
     match mode {
         PullRequestInboxMode::Open => "No open pull requests",
-        PullRequestInboxMode::NeedsReview => "No pull requests require your review",
-        PullRequestInboxMode::Authored => "You have no open pull requests",
         PullRequestInboxMode::Drafts => "No draft pull requests",
         PullRequestInboxMode::Closed => "No closed pull requests",
     }

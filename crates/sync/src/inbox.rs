@@ -24,27 +24,17 @@ pub const PULL_REQUEST_INBOX_PAGE_SIZE: usize = 25;
 pub enum PullRequestInboxMode {
     #[default]
     Open,
-    NeedsReview,
-    Authored,
     Drafts,
     Closed,
 }
 
 impl PullRequestInboxMode {
     /// In the order the inbox header lists them.
-    pub const ALL: [Self; 5] = [
-        Self::Open,
-        Self::NeedsReview,
-        Self::Authored,
-        Self::Drafts,
-        Self::Closed,
-    ];
+    pub const ALL: [Self; 3] = [Self::Open, Self::Drafts, Self::Closed];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Open => "open",
-            Self::NeedsReview => "needs-review",
-            Self::Authored => "authored",
             Self::Drafts => "drafts",
             Self::Closed => "closed",
         }
@@ -53,8 +43,6 @@ impl PullRequestInboxMode {
     pub fn list_filter(self) -> PullRequestListFilter {
         match self {
             Self::Open => PullRequestListFilter::Open,
-            Self::NeedsReview => PullRequestListFilter::NeedsReview,
-            Self::Authored => PullRequestListFilter::Authored,
             Self::Drafts => PullRequestListFilter::Drafts,
             Self::Closed => PullRequestListFilter::Closed,
         }

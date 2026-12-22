@@ -111,10 +111,7 @@ fn defaults_pull_request_inbox_to_open_mode() {
     assert_eq!(PullRequestInboxMode::default(), PullRequestInboxMode::Open);
     assert_eq!(inbox_mode_label(PullRequestInboxMode::Open), "All open");
     assert_eq!(inbox_mode_label(PullRequestInboxMode::Closed), "Closed");
-    assert_eq!(
-        inbox_mode_label(PullRequestInboxMode::NeedsReview),
-        "Review requests"
-    );
+    assert_eq!(inbox_mode_label(PullRequestInboxMode::Drafts), "Drafts");
     assert_eq!(
         inbox_mode_empty_message(PullRequestInboxMode::Closed),
         "No closed pull requests"

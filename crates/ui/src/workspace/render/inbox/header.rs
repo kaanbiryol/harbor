@@ -105,21 +105,6 @@ impl AppView {
             )
     }
 
-    /// The views offered as chips. Review requests and the viewer's own pull requests are
-    /// All open sections, opened from their section headers, so they only get a chip while open.
-    fn inbox_view_chip_modes(
-        &self,
-        current_mode: PullRequestInboxMode,
-    ) -> impl Iterator<Item = PullRequestInboxMode> {
-        PullRequestInboxMode::ALL.into_iter().filter(move |&mode| {
-            mode == current_mode
-                || !matches!(
-                    mode,
-                    PullRequestInboxMode::NeedsReview | PullRequestInboxMode::Authored
-                )
-        })
-    }
-
     fn render_inbox_view_chips(
         &self,
         current_mode: PullRequestInboxMode,
@@ -132,7 +117,7 @@ impl AppView {
             .gap_1()
             .min_w_0()
             .overflow_x_scroll()
-            .children(self.inbox_view_chip_modes(current_mode).map(|mode| {
+            .children(PullRequestInboxMode::ALL.map(|mode| {
                 let selected = mode == current_mode;
                 let label = if mode == PullRequestInboxMode::Open {
                     self.pull_request_inbox_label(mode)

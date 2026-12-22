@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::gpui_component::skeleton::Skeleton;
 use gpui::{
     AnyElement, App, Bounds, Context, Empty, Entity, IntoElement, Pixels, Point, StyleRefinement,
-    UniformListDecoration, WeakEntity, Window, div, prelude::*, px, uniform_list,
+    UniformListDecoration, Window, div, prelude::*, px, uniform_list,
 };
 use harbor_domain::pull_request_signals::PullRequestInboxGroup;
 
@@ -139,8 +139,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let list_rows = self.pull_request_inbox_list_rows();
-        let workspace = cx.entity().downgrade();
-        let section_headers = InboxSectionHeaders::new(&list_rows, Some(workspace.clone()));
+        let section_headers = InboxSectionHeaders::new(&list_rows);
         uniform_list(
             "pull-request-inbox-rows",
             list_rows.len(),
@@ -156,11 +155,7 @@ impl AppView {
                 for row in visible_rows {
                     match *row {
                         PullRequestInboxListRow::Group(group, count) => {
-                            elements.push(render_pull_request_group_row(
-                                group,
-                                count,
-                                Some(&workspace),
-                            ));
+                            elements.push(render_pull_request_group_row(group, count));
                         }
                         PullRequestInboxListRow::PullRequest(index) => {
                             if let Some(pr) = view.pull_request_inbox.rows().get(index) {
@@ -184,18 +179,12 @@ impl AppView {
 }
 
 pub(super) struct InboxSectionHeaders {
-    view: Option<WeakEntity<AppView>>,
     headers: Vec<(usize, PullRequestInboxGroup, usize)>,
 }
 
 impl InboxSectionHeaders {
-    /// `view` makes the headers open their section's inbox view.
-    pub(super) fn new(
-        list_rows: &[PullRequestInboxListRow],
-        view: Option<WeakEntity<AppView>>,
-    ) -> Self {
+    pub(super) fn new(list_rows: &[PullRequestInboxListRow]) -> Self {
         Self {
-            view,
             headers: list_rows
                 .iter()
                 .enumerate()
@@ -251,11 +240,7 @@ impl UniformListDecoration for InboxSectionHeaders {
                     .right_0()
                     .block_mouse_except_scroll()
                     .debug_selector(move || format!("sticky-inbox-section-{group:?}"))
-                    .child(render_pull_request_group_row(
-                        group,
-                        count,
-                        self.view.as_ref(),
-                    )),
+                    .child(render_pull_request_group_row(group, count)),
             )
             .into_any_element()
     }
@@ -289,12 +274,7 @@ fn render_pull_request_inbox_empty_state(
                 "No closed pull requests",
                 "Closed pull requests will appear here.",
             ),
-            PullRequestInboxMode::NeedsReview => (
-                Octicon::CheckCircle,
-                "Nothing to review",
-                "You're all caught up. No pull requests currently need your review.",
-            ),
-            PullRequestInboxMode::Authored | PullRequestInboxMode::Drafts => (
+            PullRequestInboxMode::Drafts => (
                 Octicon::CheckCircle,
                 inbox_mode_empty_message(mode),
                 "Pull requests in this view will appear here.",
@@ -483,13 +463,11 @@ mod tests {
         scroll(cx, -height * 2.0);
         assert_eq!(cx.debug_bounds(authored).unwrap().top(), list.top());
 
-        // The pinned header takes the click instead of the row beneath it, and opens its view.
+        // The pinned header takes the click instead of the row beneath it.
+        let selected = view.read_with(cx, |view, _| view.selected_pull_request_index());
         cx.simulate_click(scroll_position, Modifiers::none());
         view.read_with(cx, |view, _| {
-            assert_eq!(
-                view.pull_request_inbox.mode(),
-                PullRequestInboxMode::Authored
-            );
+            assert_eq!(view.selected_pull_request_index(), selected);
         });
     }
 

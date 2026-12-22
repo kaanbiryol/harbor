@@ -17,7 +17,7 @@ use std::cell::Cell;
 use gpui::{App, Context, Entity, Global, SystemNotification};
 
 use crate::actions::PanelTab;
-use crate::workspace::{AppView, PullRequestInboxMode};
+use crate::workspace::AppView;
 
 /// Shows the number of pull requests awaiting the viewer's review on the app icon. GPUI has no
 /// badge API, so the app installs the platform implementation as a global.
@@ -397,13 +397,6 @@ impl AppView {
         if self.active_inbox_focus_catch_up_due()
             && let Some(repository) = self.repository_state.configured_repo_cloned()
         {
-            if self.pull_request_inbox.mode() == PullRequestInboxMode::NeedsReview {
-                tracing::info!(
-                    repository = %repository.full_name(),
-                    mode = self.pull_request_inbox.mode().key(),
-                    "github graphql source: focus catch-up inbox refresh"
-                );
-            }
             self.refresh_pull_requests_light(repository, cx);
         }
     }

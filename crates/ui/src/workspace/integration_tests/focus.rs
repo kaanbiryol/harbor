@@ -81,7 +81,7 @@ async fn focus_catch_up_before_threshold_does_not_refresh(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-async fn focus_catch_up_does_not_run_needs_review_before_shared_cadence(cx: &mut TestAppContext) {
+async fn focus_catch_up_does_not_run_drafts_before_shared_cadence(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();
     let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
@@ -89,7 +89,7 @@ async fn focus_catch_up_does_not_run_needs_review_before_shared_cadence(cx: &mut
     view_entity.update(cx, |view, cx| {
         view.set_configured_repository(pull_request.repo.clone(), cx);
         view.pull_request_inbox
-            .set_mode(PullRequestInboxMode::NeedsReview);
+            .set_mode(PullRequestInboxMode::Drafts);
         view.sync_runtime.set_sync_state(
             SyncTarget::ActiveInbox,
             SyncState {
@@ -126,7 +126,7 @@ async fn active_inbox_stale_marks_current_mode_target(cx: &mut TestAppContext) {
         );
 
         view.pull_request_inbox
-            .set_mode(PullRequestInboxMode::NeedsReview);
+            .set_mode(PullRequestInboxMode::Drafts);
         view.mark_active_inbox_stale();
         assert!(
             view.sync_runtime

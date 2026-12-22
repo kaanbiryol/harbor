@@ -139,7 +139,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let list_rows = self.account.for_you.list_rows();
-        let section_headers = InboxSectionHeaders::new(&list_rows, None);
+        let section_headers = InboxSectionHeaders::new(&list_rows);
         uniform_list(
             "for-you-rows",
             list_rows.len(),
@@ -151,7 +151,7 @@ impl AppView {
                     .iter()
                     .filter_map(|row| match *row {
                         PullRequestInboxListRow::Group(group, count) => {
-                            Some(render_pull_request_group_row(group, count, None))
+                            Some(render_pull_request_group_row(group, count))
                         }
                         PullRequestInboxListRow::PullRequest(index) => {
                             let row = view.account.for_you.rows().get(index)?;
