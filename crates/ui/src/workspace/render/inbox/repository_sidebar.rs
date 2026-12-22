@@ -226,10 +226,19 @@ impl AppView {
             } else {
                 color::text_secondary()
             })
-            .when(current, |element| {
-                element.border_1().border_color(color::text_primary())
-            })
             .hover(|style| style.bg(color::row_selected()))
+            // GPUI paints an element's own border over its children, so the outline is a
+            // child here to stay below the badge and the status dot.
+            .when(current, |element| {
+                element.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(color::text_primary()),
+                )
+            })
             .child(repository_initials(&repository.name))
             .when(signals.review_requests > 0, |element| {
                 element.child(
