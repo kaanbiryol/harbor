@@ -1,12 +1,14 @@
 use crate::gpui_component::{
     Icon, Sizable,
     button::{Button, ButtonVariants},
+    menu::{ContextMenuExt, PopupMenuItem},
     tooltip::Tooltip,
 };
-use gpui::{Context, Div, IntoElement, Render, Stateful, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, IntoElement, Render, Stateful, Window, div, prelude::*, px};
 use harbor_domain::RepoId;
 
 use crate::{
+    async_updates::SessionUpdateExt,
     icons::Octicon,
     visual::{color, layout},
     workspace::{AppView, MainView, state::RepositorySignals},
@@ -20,29 +22,25 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let collapsed = self.inbox_ui.sidebar_collapsed;
-        let current_repository = self
-            .current_repository()
-            .filter(|_| self.main_view != MainView::ForYou);
-        let rows = self
+        let pinned = self
             .repository_state
-            .sidebar_repositories()
+            .pinned_repositories()
             .map(|repository| {
-                let current = current_repository == Some(repository);
-                let signals = self
-                    .account
-                    .repository_signals
-                    .get(repository)
-                    .copied()
-                    .unwrap_or_default();
-                if collapsed {
-                    self.render_repository_rail_tile(repository, current, signals, cx)
-                } else {
-                    self.render_repository_sidebar_row(repository, current, signals, cx)
-                }
+                self.render_sidebar_repository(repository, cx)
+                    .into_any_element()
             })
             .collect::<Vec<_>>();
+        let recent = self
+            .repository_state
+            .sidebar_recent_repositories()
+            .into_iter()
+            .map(|repository| self.render_sidebar_recent_repository(repository, cx))
+            .collect::<Vec<_>>();
+        let grouped = !pinned.is_empty() && !recent.is_empty();
 
         let sidebar = div()
+            .id("repository-sidebar")
+            .overflow_y_scroll()
             .debug_selector(|| "repository-sidebar".to_string())
             .size_full()
             .flex()
@@ -57,8 +55,10 @@ impl AppView {
                 .gap_3()
                 .py_3()
                 .children(self.render_main_view_items(cx))
-                .child(div().w(layout::scaled(20.)).h(px(1.)).bg(color::border()))
-                .children(rows)
+                .child(render_rail_divider())
+                .children(pinned)
+                .when(grouped, |element| element.child(render_rail_divider()))
+                .children(recent)
                 .child(div().flex_1())
                 .child(self.render_repository_switcher(cx));
         }
@@ -81,7 +81,68 @@ impl AppView {
                     .child("Repositories")
                     .child(self.render_repository_switcher(cx)),
             )
-            .children(rows)
+            .children(pinned)
+            .when(grouped, |element| {
+                element.child(
+                    div()
+                        .debug_selector(|| "repository-sidebar-recent".to_string())
+                        .pt_3()
+                        .pl_2()
+                        .pb_1()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("Recent"),
+                )
+            })
+            .children(recent)
+    }
+
+    fn render_sidebar_repository(
+        &self,
+        repository: &RepoId,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let current =
+            self.main_view != MainView::ForYou && self.current_repository() == Some(repository);
+        let signals = self
+            .account
+            .repository_signals
+            .get(repository)
+            .copied()
+            .unwrap_or_default();
+        if self.inbox_ui.sidebar_collapsed {
+            self.render_repository_rail_tile(repository, current, signals, cx)
+        } else {
+            self.render_repository_sidebar_row(repository, current, signals, cx)
+        }
+    }
+
+    fn render_sidebar_recent_repository(
+        &self,
+        repository: &RepoId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // The open repository always has a row.
+        let open = self.repository_state.configured_repo() == Some(repository);
+        let view = cx.weak_entity();
+        let row = self.render_sidebar_repository(repository, cx);
+        let repository = repository.clone();
+        row.context_menu(move |menu, _, _| {
+            let view = view.clone();
+            let repository = repository.clone();
+            menu.item(
+                PopupMenuItem::new("Remove from Sidebar")
+                    .disabled(open)
+                    .on_click(move |_, _, cx| {
+                        view.update_or_log(
+                            cx,
+                            "failed to remove a recent repository",
+                            |view, cx| view.remove_recent_repository(&repository, cx),
+                        );
+                    }),
+            )
+        })
+        .into_any_element()
     }
 
     fn render_main_view_items(&self, cx: &mut Context<Self>) -> [Stateful<Div>; 3] {
@@ -329,6 +390,14 @@ impl AppView {
             }
         }))
     }
+}
+
+fn render_rail_divider() -> Div {
+    div()
+        .flex_none()
+        .w(layout::scaled(20.))
+        .h(px(1.))
+        .bg(color::border())
 }
 
 fn render_rail_badge(count: usize) -> Div {

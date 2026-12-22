@@ -389,7 +389,7 @@ mod tests {
     use std::sync::Arc;
 
     use gpui::{
-        AppContext, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, size,
+        AppContext, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, size,
         test::TestWindowExt,
     };
     use harbor_domain::RepoId;
@@ -532,6 +532,71 @@ mod tests {
         cx.update(|window, cx| window.drag(from, to, cx));
         cx.run_until_parked();
         assert_eq!(sidebar_order(cx), [gamma, alpha, beta]);
+    }
+
+    #[gpui::test]
+    async fn opened_repositories_stay_in_the_sidebar_until_removed(cx: &mut TestAppContext) {
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
+            })
+        });
+        let [pinned, a, b, c, d, e, f] =
+            ["pinned", "a", "b", "c", "d", "e", "f"].map(|name| RepoId::new("acme", name));
+        let open = |repository: &RepoId, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |view, cx| {
+                view.set_configured_repository(repository.clone(), cx);
+                view.record_selected_repository(repository.clone(), cx);
+                cx.notify();
+            });
+            cx.refresh().expect("render the sidebar");
+        };
+        let sidebar_order = |cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.repository_state
+                    .sidebar_repositories()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        };
+        view.update(cx, |view, _| {
+            view.repository_state.restore_pinned(vec![pinned.clone()]);
+        });
+
+        open(&b, cx);
+        open(&a, cx);
+        open(&pinned, cx);
+        assert_eq!(sidebar_order(cx), [pinned.clone(), a.clone(), b.clone()]);
+        assert!(cx.debug_bounds("repository-sidebar-recent").is_some());
+        assert!(cx.debug_bounds("repository-sidebar-acme/b").is_some());
+
+        // The list is full after five, and "b" was opened longest ago.
+        for repository in [&c, &d, &e, &a, &f] {
+            open(repository, cx);
+        }
+        assert_eq!(
+            sidebar_order(cx),
+            [&pinned, &a, &c, &d, &e, &f].map(Clone::clone)
+        );
+
+        let row = cx
+            .debug_bounds("repository-sidebar-acme/c")
+            .expect("row of a recent repository");
+        cx.simulate_mouse_down(row.center(), MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        cx.refresh().expect("render the row menu");
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        assert!(!sidebar_order(cx).contains(&c));
+
+        view.update(cx, |view, cx| {
+            view.toggle_repository_pin(d.clone(), cx);
+            view.toggle_repository_pin(pinned.clone(), cx);
+        });
+        assert_eq!(
+            sidebar_order(cx),
+            [&d, &a, &e, &f, &pinned].map(Clone::clone)
+        );
     }
 
     #[gpui::test]

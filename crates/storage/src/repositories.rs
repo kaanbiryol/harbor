@@ -7,6 +7,7 @@ use super::{Result, SqliteStore, rows::recent_repositories_from_rows, types::Rec
 
 pub struct StoredRepositories {
     pub pinned_repositories: Vec<RecentRepository>,
+    pub recent_repositories: Vec<RepoId>,
     pub repositories_with_local_paths: Vec<RecentRepository>,
     pub last_selected_repository: Option<RepoId>,
 }
@@ -27,6 +28,7 @@ impl SqliteStore {
         };
         Ok(StoredRepositories {
             pinned_repositories: self.pinned_repositories().await?,
+            recent_repositories: self.load_recent_repositories().await?,
             repositories_with_local_paths: self.repositories_with_local_paths().await?,
             last_selected_repository,
         })

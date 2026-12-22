@@ -4,10 +4,14 @@ use crate::gpui_component::input::InputState;
 use gpui::Entity;
 use harbor_domain::RepoId;
 
+const RECENT_REPOSITORY_LIMIT: usize = 5;
+
 pub(crate) struct RepositoryUiState {
     repositories: Vec<RepoId>,
     /// In the order the sidebar lists them, which only the user's drags change.
     pinned_repositories: Vec<RepoId>,
+    /// The unpinned repositories the sidebar keeps, most recently opened first.
+    recent_repositories: Vec<RepoId>,
     pub(crate) repository_switcher_selection: usize,
     pub(crate) repository_search_input: Entity<InputState>,
     configured_repo: Option<RepoId>,
@@ -24,6 +28,7 @@ impl RepositoryUiState {
         Self {
             repositories: Vec::new(),
             pinned_repositories: Vec::new(),
+            recent_repositories: Vec::new(),
             repository_switcher_selection: 0,
             repository_search_input,
             configured_repo: None,
@@ -46,14 +51,48 @@ impl RepositoryUiState {
         self.pinned_repositories.iter()
     }
 
-    /// The repositories the inbox sidebar lists: the pinned ones, then the open one when it is
-    /// not pinned.
+    /// The repositories the inbox sidebar lists: the pinned ones, then the recent ones.
     pub(crate) fn sidebar_repositories(&self) -> impl Iterator<Item = &RepoId> {
-        self.pinned_repositories().chain(
-            self.configured_repo
-                .iter()
-                .filter(|repository| !self.is_pinned(repository)),
-        )
+        self.pinned_repositories()
+            .chain(self.sidebar_recent_repositories())
+    }
+
+    /// The recent repositories and the open one when it is not pinned. Sorted by name, so
+    /// opening one does not move the rows.
+    pub(crate) fn sidebar_recent_repositories(&self) -> Vec<&RepoId> {
+        let open = self.configured_repo.iter().filter(|repository| {
+            !self.is_pinned(repository) && !self.recent_repositories.contains(repository)
+        });
+        let mut repositories = self
+            .recent_repositories
+            .iter()
+            .chain(open)
+            .collect::<Vec<_>>();
+        repositories.sort_by_key(|repository| (&repository.name, &repository.owner));
+        repositories
+    }
+
+    pub(crate) fn recent_repositories(&self) -> &[RepoId] {
+        &self.recent_repositories
+    }
+
+    pub(crate) fn restore_recent(&mut self, repositories: Vec<RepoId>) {
+        self.recent_repositories = repositories;
+    }
+
+    /// Lists an opened repository as recent, dropping the one opened longest ago when full.
+    pub(crate) fn add_recent(&mut self, repository: RepoId) {
+        if self.is_pinned(&repository) {
+            return;
+        }
+        self.remove_recent(&repository);
+        self.recent_repositories.insert(0, repository);
+        self.recent_repositories.truncate(RECENT_REPOSITORY_LIMIT);
+    }
+
+    pub(crate) fn remove_recent(&mut self, repository: &RepoId) {
+        self.recent_repositories
+            .retain(|existing| existing != repository);
     }
 
     pub(crate) fn configured_repo(&self) -> Option<&RepoId> {
@@ -114,6 +153,7 @@ impl RepositoryUiState {
         self.is_loading_repositories = false;
         self.repositories.clear();
         self.pinned_repositories.clear();
+        self.recent_repositories.clear();
         self.configured_repo = None;
         self.repository_local_paths.clear();
         self.repository_switcher_selection = 0;
@@ -145,10 +185,12 @@ impl RepositoryUiState {
             if !self.is_pinned(&repository) {
                 self.pinned_repositories.push(repository.clone());
             }
+            self.remove_recent(&repository);
             self.remember_repository(repository);
         } else {
             self.pinned_repositories
                 .retain(|existing| existing != &repository);
+            self.add_recent(repository);
         }
     }
 

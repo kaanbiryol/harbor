@@ -40,6 +40,7 @@ impl AppView {
 
                     view.apply_stored_repositories(
                         load.pinned_repositories,
+                        load.recent_repositories,
                         load.repositories_with_local_paths,
                         cx,
                     );
@@ -56,7 +57,7 @@ impl AppView {
                     let current_repository = view.current_repository().cloned();
                     let repositories = view
                         .repository_state
-                        .pinned_repositories()
+                        .sidebar_repositories()
                         .filter(|repository| Some(*repository) != current_repository.as_ref())
                         .cloned()
                         .collect();
@@ -124,6 +125,7 @@ impl AppView {
     fn apply_stored_repositories(
         &mut self,
         pinned_repositories: Vec<RecentRepository>,
+        recent_repositories: Vec<RepoId>,
         repositories_with_local_paths: Vec<RecentRepository>,
         cx: &mut Context<Self>,
     ) {
@@ -138,6 +140,7 @@ impl AppView {
                 .map(|repository| repository.id)
                 .collect(),
         );
+        self.repository_state.restore_recent(recent_repositories);
     }
 
     pub(in crate::workspace) fn toggle_repository_pin(
@@ -159,7 +162,11 @@ impl AppView {
             "failed to update repository pin",
             {
                 let repository = repository.clone();
-                async move { store.set_repository_pinned(&repository, pinned).await }
+                let recent = self.repository_state.recent_repositories().to_vec();
+                async move {
+                    store.set_repository_pinned(&repository, pinned).await?;
+                    store.save_recent_repositories(&recent).await
+                }
             },
             move |view, result, cx| {
                 let action = if pinned { "pin" } else { "unpin" };
@@ -223,20 +230,53 @@ impl AppView {
         .detach();
     }
 
+    pub(in crate::workspace) fn remove_recent_repository(
+        &mut self,
+        repository: &RepoId,
+        cx: &mut Context<Self>,
+    ) {
+        self.repository_state.remove_recent(repository);
+        cx.notify();
+        let Some(store) = self.storage() else {
+            return;
+        };
+        let recent = self.repository_state.recent_repositories().to_vec();
+
+        self.spawn_in_session(
+            "failed to save the recent repositories",
+            async move { store.save_recent_repositories(&recent).await },
+            |view, result, cx| {
+                if let Err(error) = result {
+                    view.report_error(
+                        format!("Failed to save the recent repositories: {error}"),
+                        cx,
+                    );
+                }
+            },
+            cx,
+        )
+        .detach();
+    }
+
     pub(in crate::workspace) fn record_selected_repository(
         &mut self,
         repository: RepoId,
         cx: &mut Context<Self>,
     ) {
         self.remember_repository(repository.clone());
+        self.repository_state.add_recent(repository.clone());
 
         let Some(store) = self.storage() else {
             return;
         };
+        let recent = self.repository_state.recent_repositories().to_vec();
 
         self.spawn_in_session(
             "failed to update repository write state",
-            async move { store.record_repository(&repository).await },
+            async move {
+                store.record_repository(&repository).await?;
+                store.save_recent_repositories(&recent).await
+            },
             |view, result, cx| {
                 if let Err(error) = result {
                     view.report_error(format!("Failed to remember the repository: {error}"), cx);

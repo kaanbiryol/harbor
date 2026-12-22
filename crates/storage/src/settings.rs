@@ -1,9 +1,10 @@
-use harbor_domain::preferences::GitHubAuthSource;
+use harbor_domain::{RepoId, preferences::GitHubAuthSource};
 use sqlx::Row;
 
 use crate::{Result, SqliteStore};
 
 const GITHUB_AUTH_SOURCE_SETTING_KEY: &str = "github.auth_source";
+const RECENT_REPOSITORIES_SETTING_KEY: &str = "sidebar.recent_repositories";
 
 impl SqliteStore {
     pub async fn load_github_auth_source(&self) -> Result<Option<GitHubAuthSource>> {
@@ -40,6 +41,24 @@ impl SqliteStore {
     ) -> Result<()> {
         self.save_app_setting("preferences", &serde_json::to_string(preferences)?)
             .await
+    }
+
+    /// The unpinned repositories the sidebar lists, most recently opened first.
+    pub async fn load_recent_repositories(&self) -> Result<Vec<RepoId>> {
+        Ok(self
+            .load_app_setting(RECENT_REPOSITORIES_SETTING_KEY)
+            .await?
+            .map(|value| serde_json::from_str(&value))
+            .transpose()?
+            .unwrap_or_default())
+    }
+
+    pub async fn save_recent_repositories(&self, repositories: &[RepoId]) -> Result<()> {
+        self.save_app_setting(
+            RECENT_REPOSITORIES_SETTING_KEY,
+            &serde_json::to_string(repositories)?,
+        )
+        .await
     }
 
     pub async fn load_app_setting(&self, key: &str) -> Result<Option<String>> {

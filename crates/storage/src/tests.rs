@@ -257,6 +257,31 @@ fn records_last_selected_repository_when_repository_is_opened() {
 }
 
 #[test]
+fn recent_repositories_keep_their_order() {
+    smol::block_on(async {
+        let database_path = test_database_path("recent-repositories");
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .expect("connect sqlite store");
+        let recent = [RepoId::new("zed", "editor"), RepoId::new("acme", "app")];
+
+        store
+            .save_recent_repositories(&recent)
+            .await
+            .expect("save recent repositories");
+        let stored = store
+            .load_stored_repositories(None)
+            .await
+            .expect("load stored repositories");
+        assert_eq!(stored.recent_repositories, recent);
+
+        cleanup_database(database_path);
+    });
+}
+
+#[test]
 fn saves_repository_local_path() {
     smol::block_on(async {
         let database_path = test_database_path("saves-local-path");
