@@ -435,6 +435,21 @@ forward_to_client! {
             pull_request: &PullRequestRef,
             label: &str,
         ) -> Result<()>;
+        async fn remove_pull_request_reviewer(
+            &self,
+            pull_request: &PullRequestRef,
+            reviewer: &str,
+        ) -> Result<()>;
+        async fn remove_pull_request_assignee(
+            &self,
+            pull_request: &PullRequestRef,
+            assignee: &str,
+        ) -> Result<()>;
+        async fn remove_pull_request_label(
+            &self,
+            pull_request: &PullRequestRef,
+            label: &str,
+        ) -> Result<()>;
         async fn create_pull_request_comment(
             &self,
             pull_request: &PullRequestRef,

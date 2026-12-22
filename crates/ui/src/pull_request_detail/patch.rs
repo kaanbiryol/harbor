@@ -24,6 +24,10 @@ pub(crate) enum PullRequestPatch {
         field: PullRequestMetadataField,
         value: String,
     },
+    RemoveMetadata {
+        field: PullRequestMetadataField,
+        value: String,
+    },
 }
 
 impl PullRequestPatch {
@@ -65,6 +69,17 @@ impl PullRequestPatch {
                         color: None,
                     });
                 }
+            },
+            Self::RemoveMetadata { field, value } => match field {
+                PullRequestMetadataField::Reviewer => pull_request
+                    .requested_reviewers
+                    .retain(|reviewer| !reviewer.login.eq_ignore_ascii_case(value)),
+                PullRequestMetadataField::Assignee => pull_request
+                    .assignees
+                    .retain(|assignee| !assignee.login.eq_ignore_ascii_case(value)),
+                PullRequestMetadataField::Label => pull_request
+                    .labels
+                    .retain(|label| !label.name.eq_ignore_ascii_case(value)),
             },
         }
     }

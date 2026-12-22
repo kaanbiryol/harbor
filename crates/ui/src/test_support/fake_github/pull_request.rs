@@ -157,6 +157,48 @@ impl GitHubPullRequestMutationApi for FakeGitHubApi {
             .await
     }
 
+    async fn remove_pull_request_reviewer(
+        &self,
+        pull_request: &PullRequestRef,
+        reviewer: &str,
+    ) -> Result<()> {
+        self.record_mutation(
+            "remove_pull_request_reviewer",
+            (pull_request.number, reviewer),
+        );
+        self.respond(
+            &self.remove_reviewer_results,
+            "remove_pull_request_reviewer",
+        )
+        .await
+    }
+
+    async fn remove_pull_request_assignee(
+        &self,
+        pull_request: &PullRequestRef,
+        assignee: &str,
+    ) -> Result<()> {
+        self.record_mutation(
+            "remove_pull_request_assignee",
+            (pull_request.number, assignee),
+        );
+        self.respond(
+            &self.remove_assignee_results,
+            "remove_pull_request_assignee",
+        )
+        .await
+    }
+
+    async fn remove_pull_request_label(
+        &self,
+        pull_request: &PullRequestRef,
+        label: &str,
+    ) -> Result<()> {
+        self.record_mutation("remove_pull_request_label", (pull_request.number, label));
+        self.respond(&self.remove_label_results, "remove_pull_request_label")
+            .await
+    }
+
     async fn create_pull_request_comment(
         &self,
         pull_request: &PullRequestRef,

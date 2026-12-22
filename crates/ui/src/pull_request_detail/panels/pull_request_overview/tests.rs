@@ -686,6 +686,39 @@ async fn assignee_picker_fits_long_names_and_selects_a_search_result(cx: &mut Te
 }
 
 #[gpui::test]
+async fn choosing_a_current_assignee_removes_it_even_when_choices_fail_to_load(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_pull_request_metadata_options(Err(harbor_github::GitHubError::Transport(
+        "offline".to_string(),
+    )));
+    api.push_remove_pull_request_assignee(Ok(()));
+    let mut pull_request = pull_request();
+    pull_request.assignees = vec![PullRequestPerson {
+        login: "linus".into(),
+        avatar_url: None,
+    }];
+    let (view, cx) = open_loaded_overview(cx, api.clone(), pull_request);
+    cx.refresh().expect("assignee row should render");
+
+    cx.update(|window, cx| window.click("open-add-assignee", cx));
+    cx.run_until_parked();
+    cx.refresh().expect("assignee picker should render");
+    cx.update(|window, cx| window.click("metadata-assignee-choice-0", cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        let pull_request = detail.selected_pull_request().expect("selected PR");
+        assert!(pull_request.assignees.is_empty());
+    });
+    assert_eq!(
+        api.mutations(),
+        vec!["remove_pull_request_assignee(7, \"linus\")"]
+    );
+}
+
+#[gpui::test]
 async fn overview_description_and_activity_scroll_together(cx: &mut TestAppContext) {
     let (_view, cx) = open_overview(
         cx,

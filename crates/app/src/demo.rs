@@ -518,6 +518,30 @@ impl GitHubPullRequestMutationApi for DemoGitHubApi {
         Ok(())
     }
 
+    async fn remove_pull_request_reviewer(
+        &self,
+        _pull_request: &PullRequestRef,
+        _reviewer: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    async fn remove_pull_request_assignee(
+        &self,
+        _pull_request: &PullRequestRef,
+        _assignee: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    async fn remove_pull_request_label(
+        &self,
+        _pull_request: &PullRequestRef,
+        _label: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+
     async fn create_pull_request_comment(
         &self,
         _pull_request: &PullRequestRef,

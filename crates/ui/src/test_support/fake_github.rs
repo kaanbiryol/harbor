@@ -97,6 +97,9 @@ pub(crate) struct FakeGitHubApi {
     request_reviewer_results: FakeQueue<()>,
     add_assignee_results: FakeQueue<()>,
     add_label_results: FakeQueue<()>,
+    remove_reviewer_results: FakeQueue<()>,
+    remove_assignee_results: FakeQueue<()>,
+    remove_label_results: FakeQueue<()>,
     create_pull_request_comment_results: FakeQueue<()>,
     approve_results: FakeQueue<()>,
     request_changes_results: FakeQueue<()>,
@@ -426,6 +429,18 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_add_pull_request_label(&self, result: Result<()>) {
         push_result(&self.add_label_results, result);
+    }
+
+    pub(crate) fn push_remove_pull_request_reviewer(&self, result: Result<()>) {
+        push_result(&self.remove_reviewer_results, result);
+    }
+
+    pub(crate) fn push_remove_pull_request_assignee(&self, result: Result<()>) {
+        push_result(&self.remove_assignee_results, result);
+    }
+
+    pub(crate) fn push_remove_pull_request_label(&self, result: Result<()>) {
+        push_result(&self.remove_label_results, result);
     }
 
     pub(crate) fn push_create_pull_request_comment(&self, result: Result<()>) {

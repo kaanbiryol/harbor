@@ -186,9 +186,8 @@ impl GitHubTransport for OctocrabTransport {
         self.rest_write(Method::PATCH, path, body).await
     }
 
-    async fn rest_delete(&self, path: &str) -> Result<Value> {
-        self.rest_write(Method::DELETE, path, Value::Object(Default::default()))
-            .await
+    async fn rest_delete(&self, path: &str, body: Value) -> Result<Value> {
+        self.rest_write(Method::DELETE, path, body).await
     }
 
     async fn workflow_run_log(

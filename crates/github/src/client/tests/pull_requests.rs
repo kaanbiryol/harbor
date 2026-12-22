@@ -92,6 +92,40 @@ fn adds_pull_request_people_and_labels() {
 }
 
 #[test]
+fn removes_pull_request_people_and_labels() {
+    let transport = RecordingTransport::default();
+    let client = GitHubClient::new(transport.clone());
+    let pull_request = RepoId::new("acme", "app").pull_request(7);
+
+    smol::block_on(client.remove_pull_request_reviewer(&pull_request, "reviewer")).unwrap();
+    smol::block_on(client.remove_pull_request_assignee(&pull_request, "assignee")).unwrap();
+    smol::block_on(client.remove_pull_request_label(&pull_request, "area/ui + needs review?"))
+        .unwrap();
+
+    let deletes = transport
+        .deletes
+        .lock()
+        .expect("deletes mutex should not be poisoned");
+    assert_eq!(
+        deletes.as_slice(),
+        [
+            (
+                "/repos/acme/app/pulls/7/requested_reviewers".to_string(),
+                json!({ "reviewers": ["reviewer"] }),
+            ),
+            (
+                "/repos/acme/app/issues/7/assignees".to_string(),
+                json!({ "assignees": ["assignee"] }),
+            ),
+            (
+                "/repos/acme/app/issues/7/labels/area%2Fui%20%2B%20needs%20review%3F".to_string(),
+                json!({}),
+            ),
+        ]
+    );
+}
+
+#[test]
 fn queries_repository_pull_request_filters() {
     for (filter, query) in [
         (
@@ -1089,8 +1123,11 @@ fn lists_and_updates_notification_threads() {
             .lock()
             .expect("deletes mutex should not be poisoned"),
         vec![
-            "/notifications/threads/9".to_string(),
-            "/notifications/threads/9/subscription".to_string(),
+            ("/notifications/threads/9".to_string(), json!({})),
+            (
+                "/notifications/threads/9/subscription".to_string(),
+                json!({}),
+            ),
         ]
     );
     let puts = transport

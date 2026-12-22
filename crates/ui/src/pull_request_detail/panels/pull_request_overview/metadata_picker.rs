@@ -18,11 +18,12 @@ use crate::{
     widgets::dropdown::dropdown_menu_surface,
 };
 use gpui::{Anchor, AnyElement, Context, Div, Entity, IntoElement, div, prelude::*, px};
-use harbor_domain::{PullRequest, PullRequestMetadataOptions, PullRequestPerson};
+use harbor_domain::{Label, PullRequest, PullRequestMetadataOptions, PullRequestPerson};
 
 impl PullRequestDetailView {
     /// With `empty_label` the trigger reads as inline text ("Add reviewer…") in place of an
-    /// empty value; without it the trigger is a small plus button beside existing values.
+    /// empty value; without it the trigger is a small plus button beside existing values,
+    /// whose menu can also remove them.
     pub(super) fn render_metadata_add_control(
         &self,
         field: PullRequestMetadataField,
@@ -56,8 +57,12 @@ impl PullRequestDetailView {
                         }
                     })
                     .trigger({
+                        let action_label = match empty_label {
+                            Some(label) => label.to_string(),
+                            None => format!("Add or remove {field_name}s"),
+                        };
                         let button = Button::new(format!("open-add-{field_name}"))
-                            .accessibility_label(format!("Add {field_name}"))
+                            .accessibility_label(action_label.clone())
                             .xsmall()
                             .compact();
                         match empty_label {
@@ -67,10 +72,7 @@ impl PullRequestDetailView {
                                     .text_color(color::text_muted())
                                     .child(label),
                             ),
-                            None => button
-                                .icon(Octicon::Plus)
-                                .ghost()
-                                .tooltip(format!("Add {field_name}")),
+                            None => button.icon(Octicon::Plus).ghost().tooltip(action_label),
                         }
                     })
                     .content(move |_, _window, popover_cx| {
@@ -81,7 +83,8 @@ impl PullRequestDetailView {
     }
 }
 
-/// The open menu: a filter input, the matching choices and an entry that adds what was typed.
+/// The open menu: a filter input, the matching choices (the applied ones checked) and an
+/// entry that adds what was typed.
 fn render_metadata_menu(
     field: PullRequestMetadataField,
     input: &Entity<InputState>,
@@ -138,6 +141,16 @@ fn render_metadata_menu(
                 ),
         )
         .child(div().my_1().border_t_1().border_color(color::border()));
+    if !choices.is_empty() {
+        content = content.child(render_metadata_choice_list(
+            field,
+            &choices,
+            action_running,
+            input,
+            view,
+            &popover,
+        ));
+    }
     if choices_loading {
         content = content.child(
             div()
@@ -170,15 +183,6 @@ fn render_metadata_menu(
                 .text_color(color::text_muted())
                 .child(empty_message),
         );
-    } else if !choices.is_empty() {
-        content = content.child(render_metadata_choice_list(
-            field,
-            &choices,
-            action_running,
-            input,
-            view,
-            &popover,
-        ));
     }
 
     if !choices_loading && !input_is_empty && !has_exact_choice {
@@ -238,6 +242,7 @@ fn render_metadata_choice_list(
             let input = input.clone();
             let view = view.clone();
             let popover = popover.clone();
+            let applied = choice.applied;
             render_metadata_menu_item(
                 format!("metadata-{field_name}-choice-{index}"),
                 render_metadata_choice_leading(
@@ -249,13 +254,26 @@ fn render_metadata_choice_list(
                 name,
                 action_running,
             )
+            .when(applied, |item| {
+                item.suffix(|_, _| {
+                    Icon::new(Octicon::Check)
+                        .xsmall()
+                        .text_color(color::accent())
+                })
+            })
             .on_click(move |_, window, cx| {
-                input.update(cx, |input, cx| {
-                    input.set_value(&selected_name, window, cx);
-                });
-                view.update(cx, |view, cx| {
-                    view.add_pull_request_metadata(field, window, cx);
-                });
+                if applied {
+                    view.update(cx, |view, cx| {
+                        view.remove_pull_request_metadata(field, selected_name.clone(), window, cx);
+                    });
+                } else {
+                    input.update(cx, |input, cx| {
+                        input.set_value(&selected_name, window, cx);
+                    });
+                    view.update(cx, |view, cx| {
+                        view.add_pull_request_metadata(field, window, cx);
+                    });
+                }
                 popover.update(cx, |popover, cx| {
                     popover.dismiss(window, cx);
                 });
@@ -302,71 +320,74 @@ struct MetadataChoice {
     name: String,
     avatar_url: Option<String>,
     label_color: Option<String>,
+    /// Already on the pull request, so choosing it removes it.
+    applied: bool,
 }
 
-/// Offers options not already on the pull request whose name contains the lowercase `query`.
+/// The values already on the pull request, then the options that could be added, keeping
+/// those whose name contains the lowercase `query`.
 fn metadata_choices(
     field: PullRequestMetadataField,
     options: &PullRequestMetadataOptions,
     pull_request: Option<&PullRequest>,
     query: &str,
 ) -> Vec<MetadataChoice> {
-    let person_choice = |person: &PullRequestPerson| MetadataChoice {
-        name: person.login.clone(),
-        avatar_url: person.avatar_url.clone(),
-        label_color: None,
+    let matches_query = |choice: &MetadataChoice| choice.name.to_lowercase().contains(query);
+    let mut choices = match (field, pull_request) {
+        (_, None) => Vec::new(),
+        (PullRequestMetadataField::Reviewer, Some(pull_request)) => {
+            person_choices(&pull_request.requested_reviewers, true)
+        }
+        (PullRequestMetadataField::Assignee, Some(pull_request)) => {
+            person_choices(&pull_request.assignees, true)
+        }
+        (PullRequestMetadataField::Label, Some(pull_request)) => {
+            label_choices(&pull_request.labels, true)
+        }
     };
-    let mut choices: Vec<MetadataChoice> = match field {
-        PullRequestMetadataField::Reviewer => options
-            .reviewers
-            .iter()
-            .filter(|person| {
-                pull_request.is_none_or(|pull_request| {
-                    !person.login.eq_ignore_ascii_case(&pull_request.author)
-                        && !pull_request
-                            .requested_reviewers
-                            .iter()
-                            .any(|reviewer| reviewer.login.eq_ignore_ascii_case(&person.login))
-                })
-            })
-            .map(person_choice)
-            .collect(),
-        PullRequestMetadataField::Assignee => options
-            .assignees
-            .iter()
-            .filter(|person| {
-                pull_request.is_none_or(|pull_request| {
-                    !pull_request
-                        .assignees
-                        .iter()
-                        .any(|assignee| assignee.login.eq_ignore_ascii_case(&person.login))
-                })
-            })
-            .map(person_choice)
-            .collect(),
-        PullRequestMetadataField::Label => options
-            .labels
-            .iter()
-            .filter(|label| {
-                pull_request.is_none_or(|pull_request| {
-                    !pull_request
-                        .labels
-                        .iter()
-                        .any(|existing| existing.name.eq_ignore_ascii_case(&label.name))
-                })
-            })
-            .map(|label| MetadataChoice {
-                name: label.name.clone(),
-                avatar_url: None,
-                label_color: label.color.clone(),
-            })
-            .collect(),
+    let mut available = match field {
+        PullRequestMetadataField::Reviewer => person_choices(&options.reviewers, false),
+        PullRequestMetadataField::Assignee => person_choices(&options.assignees, false),
+        PullRequestMetadataField::Label => label_choices(&options.labels, false),
     };
-    if !query.is_empty() {
-        choices.retain(|choice| choice.name.to_lowercase().contains(query));
-    }
-    choices.truncate(MAX_METADATA_CHOICES);
+    available.retain(|choice| {
+        let is_author = field == PullRequestMetadataField::Reviewer
+            && pull_request
+                .is_some_and(|pull_request| choice.name.eq_ignore_ascii_case(&pull_request.author));
+        !is_author
+            && matches_query(choice)
+            && !choices
+                .iter()
+                .any(|applied| applied.name.eq_ignore_ascii_case(&choice.name))
+    });
+    available.truncate(MAX_METADATA_CHOICES);
+    choices.retain(matches_query);
+    choices.append(&mut available);
     choices
+}
+
+fn person_choices(people: &[PullRequestPerson], applied: bool) -> Vec<MetadataChoice> {
+    people
+        .iter()
+        .map(|person| MetadataChoice {
+            name: person.login.clone(),
+            avatar_url: person.avatar_url.clone(),
+            label_color: None,
+            applied,
+        })
+        .collect()
+}
+
+fn label_choices(labels: &[Label], applied: bool) -> Vec<MetadataChoice> {
+    labels
+        .iter()
+        .map(|label| MetadataChoice {
+            name: label.name.clone(),
+            avatar_url: None,
+            label_color: label.color.clone(),
+            applied,
+        })
+        .collect()
 }
 
 fn render_metadata_choice_leading(
@@ -414,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn offers_reviewers_not_already_on_the_pull_request_matching_the_query() {
+    fn lists_requested_reviewers_before_the_ones_to_add_matching_the_query() {
         let mut pull_request = pull_request();
         pull_request.author = "author".to_string();
         pull_request.requested_reviewers = vec![person("Requested")];
@@ -436,11 +457,21 @@ mod tests {
                 query,
             )
             .into_iter()
-            .map(|choice| choice.name)
+            .map(|choice| (choice.name, choice.applied))
             .collect::<Vec<_>>()
         };
 
-        assert_eq!(names(""), vec!["octocat", "hubot"]);
-        assert_eq!(names("oct"), vec!["octocat"]);
+        let expected = |choices: &[(&str, bool)]| {
+            choices
+                .iter()
+                .map(|(name, applied)| (name.to_string(), *applied))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(""),
+            expected(&[("Requested", true), ("octocat", false), ("hubot", false)])
+        );
+        assert_eq!(names("oct"), expected(&[("octocat", false)]));
+        assert_eq!(names("req"), expected(&[("Requested", true)]));
     }
 }

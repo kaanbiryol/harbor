@@ -7,6 +7,7 @@ use harbor_domain::{
     PullRequestRef, RepoId, preferences::InboxSections,
 };
 use serde_json::{Map, Value, json};
+use url::form_urlencoded;
 
 use crate::{
     ConditionalFetch, GitHubError, GitHubTransport, HttpCacheValidator, PullRequestPage,
@@ -574,6 +575,59 @@ where
         self.transport
             .rest_post(&path, json!({ "labels": [label] }))
             .await?;
+
+        Ok(())
+    }
+
+    pub async fn remove_pull_request_reviewer(
+        &self,
+        pull_request: &PullRequestRef,
+        reviewer: &str,
+    ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
+        let path = format!(
+            "/repos/{}/{}/pulls/{number}/requested_reviewers",
+            repository.owner, repository.name
+        );
+        self.transport
+            .rest_delete(&path, json!({ "reviewers": [reviewer] }))
+            .await?;
+
+        Ok(())
+    }
+
+    pub async fn remove_pull_request_assignee(
+        &self,
+        pull_request: &PullRequestRef,
+        assignee: &str,
+    ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/assignees",
+            repository.owner, repository.name
+        );
+        self.transport
+            .rest_delete(&path, json!({ "assignees": [assignee] }))
+            .await?;
+
+        Ok(())
+    }
+
+    pub async fn remove_pull_request_label(
+        &self,
+        pull_request: &PullRequestRef,
+        label: &str,
+    ) -> Result<()> {
+        let (repository, number) = (&pull_request.repo, pull_request.number);
+        // Form encoding writes a space as `+`, which a URL path would take literally.
+        let label = form_urlencoded::byte_serialize(label.as_bytes())
+            .collect::<String>()
+            .replace('+', "%20");
+        let path = format!(
+            "/repos/{}/{}/issues/{number}/labels/{label}",
+            repository.owner, repository.name
+        );
+        self.transport.rest_delete(&path, json!({})).await?;
 
         Ok(())
     }

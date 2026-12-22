@@ -31,10 +31,12 @@ where
         let path = format!("/notifications/threads/{thread_id}");
         match action {
             NotificationThreadAction::MarkRead => self.transport.rest_patch(&path, json!({})).await,
-            NotificationThreadAction::MarkDone => self.transport.rest_delete(&path).await,
+            NotificationThreadAction::MarkDone => {
+                self.transport.rest_delete(&path, json!({})).await
+            }
             NotificationThreadAction::Unsubscribe => {
                 self.transport
-                    .rest_delete(&format!("{path}/subscription"))
+                    .rest_delete(&format!("{path}/subscription"), json!({}))
                     .await
             }
         }?;

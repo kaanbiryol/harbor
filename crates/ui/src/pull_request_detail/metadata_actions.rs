@@ -119,6 +119,37 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        match self.pull_request_metadata_request(field, cx) {
+            Ok(request) => self.run_pull_request_metadata_request(request, window, cx),
+            Err(message) => self.set_status(message, cx),
+        }
+    }
+
+    pub(in crate::pull_request_detail) fn remove_pull_request_metadata(
+        &mut self,
+        field: PullRequestMetadataField,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pull_request) = self.selected_pull_request() else {
+            return;
+        };
+        let request = PullRequestMetadataRequest {
+            change: PullRequestMetadataChange::Remove,
+            field,
+            pull_request: pull_request.reference(),
+            value,
+        };
+        self.run_pull_request_metadata_request(request, window, cx);
+    }
+
+    fn run_pull_request_metadata_request(
+        &mut self,
+        request: PullRequestMetadataRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.action_runtime.pull_request_metadata_action_running() {
             self.set_status(
                 "A pull request metadata update is already running".to_string(),
@@ -126,16 +157,7 @@ impl PullRequestDetailView {
             );
             return;
         }
-
-        let request = match self.pull_request_metadata_request(field, cx) {
-            Ok(request) => request,
-            Err(message) => {
-                self.set_status(message, cx);
-                return;
-            }
-        };
-
-        // `pull_request_metadata_request` already required a selected pull request.
+        // Building the request already required a selected pull request.
         let Some(detail_key) = self.selected_pull_request_detail_key() else {
             return;
         };
@@ -149,23 +171,37 @@ impl PullRequestDetailView {
             {
                 let request = request.clone();
                 async move {
-                    match request.field {
-                        PullRequestMetadataField::Reviewer => {
+                    use PullRequestMetadataChange::{Add, Remove};
+                    use PullRequestMetadataField::{Assignee, Label, Reviewer};
+
+                    let (pull_request, value) = (&request.pull_request, &request.value);
+                    match (request.change, request.field) {
+                        (Add, Reviewer) => {
                             github_api
-                                .request_pull_request_reviewer(
-                                    &request.pull_request,
-                                    &request.value,
-                                )
+                                .request_pull_request_reviewer(pull_request, value)
                                 .await
                         }
-                        PullRequestMetadataField::Assignee => {
+                        (Add, Assignee) => {
                             github_api
-                                .add_pull_request_assignee(&request.pull_request, &request.value)
+                                .add_pull_request_assignee(pull_request, value)
                                 .await
                         }
-                        PullRequestMetadataField::Label => {
+                        (Add, Label) => {
+                            github_api.add_pull_request_label(pull_request, value).await
+                        }
+                        (Remove, Reviewer) => {
                             github_api
-                                .add_pull_request_label(&request.pull_request, &request.value)
+                                .remove_pull_request_reviewer(pull_request, value)
+                                .await
+                        }
+                        (Remove, Assignee) => {
+                            github_api
+                                .remove_pull_request_assignee(pull_request, value)
+                                .await
+                        }
+                        (Remove, Label) => {
+                            github_api
+                                .remove_pull_request_label(pull_request, value)
                                 .await
                         }
                     }
@@ -175,7 +211,7 @@ impl PullRequestDetailView {
                 view.action_runtime.finish_pull_request_metadata_action();
                 match result {
                     Ok(()) => {
-                        view.apply_pull_request_metadata_addition(&request, cx);
+                        view.apply_pull_request_metadata_change(&request, cx);
                         // The input now belongs to whichever pull request is open.
                         if is_still_selected {
                             view.pull_request_metadata_input(request.field)
@@ -213,25 +249,25 @@ impl PullRequestDetailView {
         }
 
         Ok(PullRequestMetadataRequest {
+            change: PullRequestMetadataChange::Add,
             field,
             pull_request: pull_request.reference(),
             value,
         })
     }
 
-    fn apply_pull_request_metadata_addition(
+    fn apply_pull_request_metadata_change(
         &mut self,
         request: &PullRequestMetadataRequest,
         cx: &mut Context<Self>,
     ) {
-        self.update_pull_request(
-            request.pull_request.clone(),
-            PullRequestPatch::AddMetadata {
-                field: request.field,
-                value: request.value.clone(),
-            },
-            cx,
-        );
+        let field = request.field;
+        let value = request.value.clone();
+        let patch = match request.change {
+            PullRequestMetadataChange::Add => PullRequestPatch::AddMetadata { field, value },
+            PullRequestMetadataChange::Remove => PullRequestPatch::RemoveMetadata { field, value },
+        };
+        self.update_pull_request(request.pull_request.clone(), patch, cx);
     }
 
     pub(in crate::pull_request_detail) fn pull_request_metadata_input(
@@ -290,8 +326,15 @@ fn pull_request_has_metadata_value(
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum PullRequestMetadataChange {
+    Add,
+    Remove,
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::pull_request_detail) struct PullRequestMetadataRequest {
+    change: PullRequestMetadataChange,
     pub(crate) field: PullRequestMetadataField,
     pub(crate) pull_request: PullRequestRef,
     pub(crate) value: String,
@@ -299,15 +342,27 @@ pub(in crate::pull_request_detail) struct PullRequestMetadataRequest {
 
 impl PullRequestMetadataRequest {
     pub(crate) fn start_status(&self) -> String {
-        format!("Adding {} {}", self.field.name(), self.value)
+        let verb = match self.change {
+            PullRequestMetadataChange::Add => "Adding",
+            PullRequestMetadataChange::Remove => "Removing",
+        };
+        format!("{verb} {} {}", self.field.name(), self.value)
     }
 
     pub(crate) fn success_status(&self) -> String {
-        format!("Added {} {}", self.field.name(), self.value)
+        let verb = match self.change {
+            PullRequestMetadataChange::Add => "Added",
+            PullRequestMetadataChange::Remove => "Removed",
+        };
+        format!("{verb} {} {}", self.field.name(), self.value)
     }
 
     pub(crate) fn failure_label(&self) -> String {
-        format!("add {} {}", self.field.name(), self.value)
+        let verb = match self.change {
+            PullRequestMetadataChange::Add => "add",
+            PullRequestMetadataChange::Remove => "remove",
+        };
+        format!("{verb} {} {}", self.field.name(), self.value)
     }
 }
 

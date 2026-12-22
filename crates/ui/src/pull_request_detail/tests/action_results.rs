@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::gpui_component::{WindowExt, input::InputEvent};
 use gpui::TestAppContext;
 use harbor_domain::{
-    MergeQueueState, PullRequestComment, PullRequestMergeCapabilities, PullRequestState,
+    Label, MergeQueueState, PullRequestComment, PullRequestMergeCapabilities, PullRequestPerson,
+    PullRequestState,
 };
 
 use crate::{
@@ -407,6 +408,55 @@ async fn pull_request_metadata_actions_update_people_and_labels(cx: &mut TestApp
             "request_pull_request_reviewer(7, \"reviewer\")",
             "add_pull_request_assignee(7, \"assignee\")",
             "add_pull_request_label(7, \"needs review\")",
+        ]
+    );
+}
+
+#[gpui::test]
+async fn pull_request_metadata_removal_keeps_values_github_did_not_remove(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_remove_pull_request_reviewer(Ok(()));
+    api.push_remove_pull_request_assignee(Ok(()));
+    api.push_remove_pull_request_label(Err(github_error("offline")));
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let person = |login: &str| PullRequestPerson {
+        login: login.to_string(),
+        avatar_url: None,
+    };
+    let mut shown = pull_request();
+    shown.requested_reviewers = vec![person("reviewer"), person("other")];
+    shown.assignees = vec![person("assignee")];
+    shown.labels = vec![Label {
+        name: "bug".to_string(),
+        color: None,
+    }];
+    view.update(cx, |detail, _| detail.set_pull_request(Some(shown)));
+
+    for (field, value) in [
+        (PullRequestMetadataField::Reviewer, "reviewer"),
+        (PullRequestMetadataField::Assignee, "assignee"),
+        (PullRequestMetadataField::Label, "bug"),
+    ] {
+        view.update_in(cx, |detail, window, cx| {
+            detail.remove_pull_request_metadata(field, value.to_string(), window, cx);
+        });
+        cx.run_until_parked();
+    }
+
+    view.read_with(cx, |detail, _| {
+        let pull_request = detail
+            .selected_pull_request()
+            .expect("selected pull request");
+        assert_eq!(pull_request.requested_reviewers, vec![person("other")]);
+        assert!(pull_request.assignees.is_empty());
+        assert_eq!(pull_request.labels[0].name, "bug");
+    });
+    assert_eq!(
+        api.mutations(),
+        vec![
+            "remove_pull_request_reviewer(7, \"reviewer\")",
+            "remove_pull_request_assignee(7, \"assignee\")",
+            "remove_pull_request_label(7, \"bug\")",
         ]
     );
 }
