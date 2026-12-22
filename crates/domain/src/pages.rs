@@ -10,8 +10,6 @@ pub enum PullRequestListFilter {
     Closed,
     NeedsReview,
     Authored,
-    FailingChecks,
-    ReadyToMerge,
     Drafts,
     /// The viewer's open pull requests with failing checks.
     AuthoredFailingChecks,

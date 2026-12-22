@@ -26,20 +26,16 @@ pub enum PullRequestInboxMode {
     Open,
     NeedsReview,
     Authored,
-    FailingChecks,
-    ReadyToMerge,
     Drafts,
     Closed,
 }
 
 impl PullRequestInboxMode {
-    /// In the order the views sidebar lists them.
-    pub const ALL: [Self; 7] = [
+    /// In the order the inbox header lists them.
+    pub const ALL: [Self; 5] = [
         Self::Open,
         Self::NeedsReview,
         Self::Authored,
-        Self::FailingChecks,
-        Self::ReadyToMerge,
         Self::Drafts,
         Self::Closed,
     ];
@@ -49,8 +45,6 @@ impl PullRequestInboxMode {
             Self::Open => "open",
             Self::NeedsReview => "needs-review",
             Self::Authored => "authored",
-            Self::FailingChecks => "failing-checks",
-            Self::ReadyToMerge => "ready-to-merge",
             Self::Drafts => "drafts",
             Self::Closed => "closed",
         }
@@ -61,8 +55,6 @@ impl PullRequestInboxMode {
             Self::Open => PullRequestListFilter::Open,
             Self::NeedsReview => PullRequestListFilter::NeedsReview,
             Self::Authored => PullRequestListFilter::Authored,
-            Self::FailingChecks => PullRequestListFilter::FailingChecks,
-            Self::ReadyToMerge => PullRequestListFilter::ReadyToMerge,
             Self::Drafts => PullRequestListFilter::Drafts,
             Self::Closed => PullRequestListFilter::Closed,
         }

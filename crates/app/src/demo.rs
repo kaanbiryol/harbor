@@ -137,18 +137,15 @@ impl DemoGitHubApi {
             PullRequestListFilter::Closed => !open,
             PullRequestListFilter::NeedsReview => open && review_requested,
             PullRequestListFilter::Authored => open && authored,
-            PullRequestListFilter::FailingChecks => open && pull_request.checks_summary.failed > 0,
-            PullRequestListFilter::ReadyToMerge => {
-                open && !pull_request.is_draft
-                    && pull_request.review_decision == Some(ReviewDecision::Approved)
-                    && pull_request.merge_state == Some(MergeState::Clean)
-            }
             PullRequestListFilter::Drafts => open && pull_request.is_draft,
             PullRequestListFilter::AuthoredFailingChecks => {
-                self.matches(pull_request, PullRequestListFilter::FailingChecks) && authored
+                open && authored && pull_request.checks_summary.failed > 0
             }
             PullRequestListFilter::AuthoredReadyToMerge => {
-                self.matches(pull_request, PullRequestListFilter::ReadyToMerge) && authored
+                open && authored
+                    && !pull_request.is_draft
+                    && pull_request.review_decision == Some(ReviewDecision::Approved)
+                    && pull_request.merge_state == Some(MergeState::Clean)
             }
         }
     }

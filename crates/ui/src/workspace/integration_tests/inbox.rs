@@ -950,7 +950,7 @@ async fn prefetches_all_inbox_counts_on_repository_load_without_loading_items(
     let pull_request = pull_request();
     // One count per view, in `PullRequestInboxMode::ALL` order; closed is last. Then the
     // repository's sidebar signals: review requests, failing, ready.
-    for count in [1, 2, 3, 5, 6, 7, 4, 2, 1, 0] {
+    for count in [1, 2, 3, 5, 4, 2, 1, 0] {
         api.push_pull_request_count(Ok(count));
     }
     api.push_open_pull_requests(Ok(vec![pull_request.clone()]));

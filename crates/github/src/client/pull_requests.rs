@@ -699,8 +699,6 @@ fn pull_request_rest_state(filter: PullRequestListFilter) -> &'static str {
         | PullRequestListFilter::OpenOthers
         | PullRequestListFilter::NeedsReview
         | PullRequestListFilter::Authored
-        | PullRequestListFilter::FailingChecks
-        | PullRequestListFilter::ReadyToMerge
         | PullRequestListFilter::Drafts
         | PullRequestListFilter::AuthoredFailingChecks
         | PullRequestListFilter::AuthoredReadyToMerge => "open",
@@ -724,10 +722,6 @@ fn repository_pull_request_search_query(
         PullRequestListFilter::Closed => "is:closed archived:false",
         PullRequestListFilter::NeedsReview => "is:open archived:false review-requested:@me",
         PullRequestListFilter::Authored => "is:open archived:false author:@me",
-        PullRequestListFilter::FailingChecks => "is:open archived:false status:failure",
-        PullRequestListFilter::ReadyToMerge => {
-            "is:open archived:false draft:false review:approved status:success"
-        }
         PullRequestListFilter::Drafts => "is:open archived:false draft:true",
         PullRequestListFilter::AuthoredFailingChecks => {
             "is:open archived:false author:@me status:failure"

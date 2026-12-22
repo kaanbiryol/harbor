@@ -276,10 +276,7 @@ fn render_pull_request_inbox_empty_state(
                 "Nothing to review",
                 "You're all caught up. No pull requests currently need your review.",
             ),
-            PullRequestInboxMode::Authored
-            | PullRequestInboxMode::FailingChecks
-            | PullRequestInboxMode::ReadyToMerge
-            | PullRequestInboxMode::Drafts => (
+            PullRequestInboxMode::Authored | PullRequestInboxMode::Drafts => (
                 Octicon::CheckCircle,
                 inbox_mode_empty_message(mode),
                 "Pull requests in this view will appear here.",

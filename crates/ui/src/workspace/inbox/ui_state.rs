@@ -8,8 +8,6 @@ pub(crate) fn inbox_mode_label(mode: PullRequestInboxMode) -> &'static str {
         PullRequestInboxMode::Open => "All open",
         PullRequestInboxMode::NeedsReview => "Review requests",
         PullRequestInboxMode::Authored => "My pull requests",
-        PullRequestInboxMode::FailingChecks => "Failing checks",
-        PullRequestInboxMode::ReadyToMerge => "Ready to merge",
         PullRequestInboxMode::Drafts => "Drafts",
         PullRequestInboxMode::Closed => "Closed",
     }
@@ -21,8 +19,6 @@ pub(crate) fn inbox_mode_status_label(mode: PullRequestInboxMode) -> &'static st
         PullRequestInboxMode::Open => "open pull requests",
         PullRequestInboxMode::NeedsReview => "pull requests requesting your review",
         PullRequestInboxMode::Authored => "your open pull requests",
-        PullRequestInboxMode::FailingChecks => "pull requests with failing checks",
-        PullRequestInboxMode::ReadyToMerge => "pull requests ready to merge",
         PullRequestInboxMode::Drafts => "draft pull requests",
         PullRequestInboxMode::Closed => "closed pull requests",
     }
@@ -33,8 +29,6 @@ pub(crate) fn inbox_mode_empty_message(mode: PullRequestInboxMode) -> &'static s
         PullRequestInboxMode::Open => "No open pull requests",
         PullRequestInboxMode::NeedsReview => "No pull requests require your review",
         PullRequestInboxMode::Authored => "You have no open pull requests",
-        PullRequestInboxMode::FailingChecks => "No pull requests have failing checks",
-        PullRequestInboxMode::ReadyToMerge => "No pull requests are ready to merge",
         PullRequestInboxMode::Drafts => "No draft pull requests",
         PullRequestInboxMode::Closed => "No closed pull requests",
     }
