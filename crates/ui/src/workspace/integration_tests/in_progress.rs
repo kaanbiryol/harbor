@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{AppContext, Entity, Focusable, Modifiers, TestAppContext, VisualTestContext};
 use harbor_domain::{PullRequest, PullRequestState, RepoId};
@@ -253,6 +253,42 @@ async fn typing_searches_and_enter_opens_the_match(cx: &mut TestAppContext) {
         let pinned = entries.iter().filter(|entry| entry.pinned);
         assert_eq!(pinned.count(), 1);
     });
+}
+
+#[gpui::test]
+async fn moving_the_highlight_leaves_the_caret_blinking(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    for number in [1, 2, 3] {
+        open(&view, pull_request_numbered(number), cx);
+    }
+    press_and_release("ctrl-tab", &view, cx);
+
+    // The input repaints when its caret appears or disappears, which is every 500 ms.
+    let blinks = Rc::new(Cell::new(0));
+    let input = view.read_with(cx, |view, _| {
+        view.in_progress_switcher.search_input_for_test().clone()
+    });
+    let _subscription = cx.update(|_, cx| {
+        let blinks = blinks.clone();
+        cx.observe(&input, move |_, _| blinks.set(blinks.get() + 1))
+    });
+    let mut wait = |milliseconds| {
+        cx.executor()
+            .advance_clock(Duration::from_millis(milliseconds));
+        cx.run_until_parked();
+        let before = blinks.get();
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        assert_eq!(blinks.get(), before);
+        before
+    };
+    assert_eq!(wait(400), 0);
+    assert_eq!(wait(100), 1);
+    assert_eq!(wait(400), 1);
+    assert_eq!(wait(100), 2);
+
+    cx.simulate_input("nothing");
+    assert!(cx.debug_bounds("in-progress-row-0").is_none());
 }
 
 #[gpui::test]

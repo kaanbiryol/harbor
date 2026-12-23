@@ -65,8 +65,8 @@ impl AppView {
         let pull_request_search_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder(PullRequestSearchScope::default().placeholder())
         });
-        let in_progress_search_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder("Search pull requests in progress…"));
+        let (in_progress_search_input, in_progress_search_subscriptions) =
+            InProgressSwitcher::new_search_input(window, cx);
         let notification_inbox = cx.new(|_| NotificationInbox::new(github_api.clone()));
         let detail = cx.new(|cx| PullRequestDetailView::new(github_api.clone(), window, cx));
         let mut subscriptions = vec![
@@ -101,6 +101,7 @@ impl AppView {
             ),
             cx.subscribe(&in_progress_search_input, Self::on_in_progress_search_event),
         ];
+        subscriptions.extend(in_progress_search_subscriptions);
         // Closing a popover unmounts its focused input and leaves nothing focused, which
         // takes the workspace out of the dispatch path and disables its shortcuts and menus.
         subscriptions.push(cx.on_focus_lost(window, |view, window, cx| {

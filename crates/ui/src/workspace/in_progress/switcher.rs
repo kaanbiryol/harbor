@@ -1,9 +1,13 @@
-use std::time::Duration;
+use std::{
+    cell::{Cell, OnceCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use chrono::Utc;
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, IntoElement, ModifiersChangedEvent,
-    ScrollHandle, Task, Window, div, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
+    ModifiersChangedEvent, ScrollHandle, Subscription, Task, Window, div, prelude::*, px,
 };
 use harbor_domain::{
     PullRequest, PullRequestRef,
@@ -63,6 +67,47 @@ impl InProgressSwitcher {
             scroll: ScrollHandle::new(),
             tap: None,
         }
+    }
+
+    /// The input restarts its caret's blinking on every key press it is focused for, which would
+    /// make the caret flash while the arrow keys move between rows. Interceptors run in the order
+    /// they were added, so these two take the focus away for just that check. Typing and moving
+    /// the caret restart the blinking on their own.
+    pub(in crate::workspace) fn new_search_input(
+        window: &mut Window,
+        cx: &mut Context<AppView>,
+    ) -> (Entity<InputState>, [Subscription; 2]) {
+        let input_focus = Rc::new(OnceCell::<FocusHandle>::new());
+        let is_taken = Rc::new(Cell::new(false));
+        let take_focus = cx.intercept_keystrokes({
+            let input_focus = input_focus.clone();
+            let is_taken = is_taken.clone();
+            move |_, window, cx| {
+                if input_focus
+                    .get()
+                    .is_some_and(|focus| focus.is_focused(window))
+                {
+                    is_taken.set(true);
+                    window.blur(cx);
+                }
+            }
+        });
+        let search_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder("Search pull requests in progress…"));
+        let focus_handle = input_focus
+            .get_or_init(|| search_input.focus_handle(cx))
+            .clone();
+        let return_focus = cx.intercept_keystrokes(move |_, window, cx| {
+            if is_taken.take() {
+                window.focus(&focus_handle, cx);
+            }
+        });
+        (search_input, [take_focus, return_focus])
+    }
+
+    #[cfg(test)]
+    pub(in crate::workspace) fn search_input_for_test(&self) -> &Entity<InputState> {
+        &self.search_input
     }
 
     fn highlight(&mut self, index: usize) {
