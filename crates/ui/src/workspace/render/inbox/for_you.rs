@@ -52,7 +52,7 @@ impl AppView {
         } else if for_you.load.error().is_some() {
             render_empty_state(
                 Octicon::Alert,
-                "Couldn’t load pull requests",
+                "Couldn't load pull requests",
                 "Press ⌘R to try again.",
             )
             .into_any_element()

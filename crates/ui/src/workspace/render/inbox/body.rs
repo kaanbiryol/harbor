@@ -83,7 +83,7 @@ impl AppView {
                 body.push(
                     render_empty_state(
                         Octicon::Alert,
-                        "Couldn’t load pull requests",
+                        "Couldn't load pull requests",
                         "Retry from the status bar.",
                     )
                     .into_any_element(),
@@ -615,6 +615,27 @@ mod tests {
         assert!(footer.size.height > px(0.));
         assert_eq!(footer.bottom(), inbox.bottom());
         assert!(cx.debug_bounds("inbox-key-hints").is_some());
+    }
+
+    #[gpui::test]
+    async fn closed_list_hints_leave_out_approve_and_merge(cx: &mut TestAppContext) {
+        let (view, cx) = open_workspace_window(cx, |window, cx| {
+            cx.new(|cx| {
+                AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx)
+            })
+        });
+        cx.refresh().expect("test window should refresh");
+        assert!(cx.debug_bounds("inbox-review-key-hints").is_some());
+
+        view.update(cx, |view, cx| {
+            view.pull_request_inbox
+                .set_mode(PullRequestInboxMode::Closed);
+            cx.notify();
+        });
+        cx.refresh().expect("test window should refresh");
+
+        assert!(cx.debug_bounds("inbox-key-hints").is_some());
+        assert!(cx.debug_bounds("inbox-review-key-hints").is_none());
     }
 
     #[gpui::test]

@@ -322,7 +322,7 @@ fn check_group_summary(summary: ChecksSummary) -> (String, Tone, Octicon) {
     let (count, label, tone, icon) = if summary.failed > 0 {
         (summary.failed, "failed", Tone::Danger, Octicon::XCircle)
     } else if summary.pending > 0 {
-        (summary.pending, "pending", Tone::Warning, Octicon::Sync)
+        (summary.pending, "pending", Tone::Warning, Octicon::Clock)
     } else if summary.passed > 0 {
         (
             summary.passed,

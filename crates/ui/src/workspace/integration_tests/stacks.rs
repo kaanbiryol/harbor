@@ -535,7 +535,7 @@ async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppCon
 
         cx.update(|window, cx| {
             window.click("pull-request-more-actions", cx);
-            for _ in 0..3 {
+            for _ in 0..2 {
                 window.press("down", cx);
             }
             window.press("enter", cx);

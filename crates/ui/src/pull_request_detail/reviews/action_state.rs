@@ -266,14 +266,14 @@ pub(crate) enum ReviewActionCommentTarget {
 impl ReviewActionCommentTarget {
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Approve => "Approve with comment",
+            Self::Approve => "Approve",
             Self::RequestChanges => "Request changes",
         }
     }
 
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Self::Approve => "Leave an approval comment…",
+            Self::Approve => "Leave an optional comment…",
             Self::RequestChanges => "Describe the requested changes…",
         }
     }
@@ -282,13 +282,6 @@ impl ReviewActionCommentTarget {
         match self {
             Self::Approve => "Approve",
             Self::RequestChanges => "Request changes",
-        }
-    }
-
-    pub(crate) fn requires_body(self) -> bool {
-        match self {
-            Self::Approve => true,
-            Self::RequestChanges => false,
         }
     }
 }

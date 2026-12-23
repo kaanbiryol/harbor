@@ -178,7 +178,7 @@ impl AppView {
     fn record_github_cli_failure(&mut self, error: GitHubError) -> &'static str {
         let (reason, retryable) = match error {
             GitHubError::ConnectionUnavailable => (
-                "Can’t reach GitHub. Check your internet connection and try again.",
+                "Can't reach GitHub. Check your internet connection and try again.",
                 true,
             ),
             GitHubError::MissingCli => (
@@ -215,7 +215,7 @@ mod tests {
             let reason = view.record_github_cli_failure(GitHubError::ConnectionUnavailable);
             assert_eq!(
                 reason,
-                "Can’t reach GitHub. Check your internet connection and try again."
+                "Can't reach GitHub. Check your internet connection and try again."
             );
             let availability = view.github_cli_availability();
             assert_eq!(availability.unavailable_reason(), Some(reason));

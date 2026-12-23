@@ -1,7 +1,4 @@
-use crate::gpui_component::{
-    Icon, Sizable, StyledExt,
-    button::{Button, ButtonVariants},
-};
+use crate::gpui_component::{Icon, Sizable, StyledExt, button::Button};
 use gpui::{Entity, IntoElement, div, prelude::*, px};
 
 use super::preferences::group;
@@ -87,7 +84,7 @@ fn render_github_settings_account(view_state: &AppView, view: Entity<AppView>) -
                     Button::new("settings-github-sign-out")
                         .accessibility_label("Sign out of GitHub")
                         .small()
-                        .ghost()
+                        .outline()
                         .child("Sign out")
                         .on_click({
                             let view = view.clone();

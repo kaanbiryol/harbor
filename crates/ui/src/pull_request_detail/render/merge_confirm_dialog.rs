@@ -3,6 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
 };
 use gpui::{Context, Window, div, prelude::*, px};
+use harbor_domain::{PullRequestState, pull_request_signals::MergeBlocker};
 
 use crate::{
     actions::{ConfirmMergePullRequest, MergePullRequest},
@@ -22,6 +23,10 @@ impl PullRequestDetailView {
         let Some(pr) = self.selected_pull_request() else {
             return;
         };
+        if pr.state != PullRequestState::Open {
+            self.set_status(MergeBlocker::NotOpen.message(pr.number), cx);
+            return;
+        }
         if window.root::<Root>().flatten().is_none() {
             return;
         }

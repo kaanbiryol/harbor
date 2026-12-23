@@ -71,7 +71,7 @@ impl AppView {
                         div()
                             .text_xs()
                             .text_color(color::danger())
-                            .child(format!("Couldn’t load page: {error}")),
+                            .child(format!("Couldn't load page: {error}")),
                     )
                 },
             )

@@ -206,16 +206,13 @@ impl PullRequestDetailView {
         let pull_request_action_running = self.action_runtime.pull_request_action_running();
         let review_action_running =
             self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Review);
-        let review_action_blocker = review_action_blocker(pr);
         let review_action_disabled =
-            overview_loading || pull_request_action_running || review_action_blocker.is_some();
-        let approve_tooltip = review_action_blocker.unwrap_or_else(|| {
-            if overview_loading {
-                "Loading overview…".to_string()
-            } else {
-                "Approve pull request. Press A to open the approval dialog.".to_string()
-            }
-        });
+            overview_loading || pull_request_action_running || review_action_blocker(pr).is_some();
+        let approve_tooltip = if overview_loading {
+            "Loading overview…"
+        } else {
+            "Approve pull request, with an optional comment"
+        };
         let merge_plan = pr.stack.is_none().then(|| {
             merge_action_plan(
                 pr,
@@ -268,25 +265,24 @@ impl PullRequestDetailView {
             .items_center()
             .justify_end()
             .gap_2()
-            .child(
-                Button::new("approve-pr-primary")
-                    .label("Approve")
-                    .child(
-                        render_key_hint("A").debug_selector(|| "approve-pr-shortcut".to_string()),
-                    )
-                    .small()
-                    .outline()
-                    .tooltip(approve_tooltip)
-                    .loading(review_action_running)
-                    .disabled(review_action_disabled)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.run_pull_request_action(
-                            PullRequestAction::Approve { body: None },
-                            window,
-                            cx,
-                        );
-                    })),
-            )
+            .when(pr.state == PullRequestState::Open, |element| {
+                element.child(
+                    Button::new("approve-pr-primary")
+                        .label("Approve")
+                        .child(
+                            render_key_hint("A")
+                                .debug_selector(|| "approve-pr-shortcut".to_string()),
+                        )
+                        .small()
+                        .outline()
+                        .tooltip(approve_tooltip)
+                        .loading(review_action_running)
+                        .disabled(review_action_disabled)
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.open_approve_comment_dialog(&OpenApproveCommentDialog, window, cx);
+                        })),
+                )
+            })
             .child(merge_control)
             .child(
                 Button::new("pull-request-more-actions")
@@ -297,17 +293,11 @@ impl PullRequestDetailView {
                     .ghost()
                     .tooltip("More actions")
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                        let mut menu = menu
-                            .menu_with_disabled(
-                                "Approve with comment…",
-                                Box::new(OpenApproveCommentDialog),
-                                review_action_disabled,
-                            )
-                            .menu_with_disabled(
-                                "Request changes…",
-                                Box::new(OpenRequestChangesCommentDialog),
-                                review_action_disabled,
-                            );
+                        let mut menu = menu.menu_with_disabled(
+                            "Request changes…",
+                            Box::new(OpenRequestChangesCommentDialog),
+                            review_action_disabled,
+                        );
 
                         if let Some(plan) = &merge_plan {
                             let show_merge_methods =

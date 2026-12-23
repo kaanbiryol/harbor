@@ -1,4 +1,5 @@
 use gpui::{Context, Window};
+use harbor_domain::pull_request_signals::review_action_blocker;
 
 use crate::{
     actions::{OpenApproveCommentDialog, OpenRequestChangesCommentDialog},
@@ -69,6 +70,10 @@ impl PullRequestDetailView {
             self.report_error("Select a pull request before reviewing".to_string(), cx);
             return;
         };
+        if let Some(blocker) = self.selected_pull_request().and_then(review_action_blocker) {
+            self.set_status(blocker, cx);
+            return;
+        }
         self.close_transient_ui(cx);
         self.close_workspace_transient_ui(cx);
         self.review_action_comment.open = Some(OpenReviewActionCommentDialog {
@@ -166,14 +171,6 @@ impl PullRequestDetailView {
             .value()
             .trim()
             .to_string();
-        if target.requires_body() && body.is_empty() {
-            self.set_status(
-                "Add a comment before approving with comment".to_string(),
-                cx,
-            );
-            return;
-        }
-
         let body = (!body.is_empty()).then_some(body);
         let action = match target {
             ReviewActionCommentTarget::Approve => PullRequestAction::Approve { body },

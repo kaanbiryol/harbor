@@ -14,7 +14,7 @@ use crate::{
     load_status::LoadStatus,
     visual::color,
     widgets::palette_overlay::render_key_hint,
-    workspace::{AppView, MainView},
+    workspace::{AppView, MainView, PullRequestInboxMode},
 };
 
 use super::rate_limits::{
@@ -66,7 +66,11 @@ impl AppView {
             .when(
                 self.is_main_view_open(MainView::PullRequests)
                     || self.is_main_view_open(MainView::ForYou),
-                |element| element.right(render_list_key_hints(self.main_view)),
+                |element| {
+                    let lists_closed = self.main_view == MainView::PullRequests
+                        && self.pull_request_inbox.mode() == PullRequestInboxMode::Closed;
+                    element.right(render_list_key_hints(self.main_view, lists_closed))
+                },
             )
             .when_some(self.render_error_log_control(cx), |element, control| {
                 element.right(control)
@@ -83,7 +87,7 @@ impl AppView {
             .then_some(&self.pull_request_inbox.load);
         let (message, refreshing, inbox_error) = match inbox_load {
             Some(LoadStatus::Loading) => ("Refreshing inbox…", true, None),
-            Some(LoadStatus::Failed(error)) => ("Couldn’t refresh inbox", false, Some(error)),
+            Some(LoadStatus::Failed(error)) => ("Couldn't refresh inbox", false, Some(error)),
             _ => (self.status.as_str(), false, None),
         };
 
@@ -134,13 +138,13 @@ impl AppView {
     }
 }
 
-fn render_list_key_hints(main_view: MainView) -> impl IntoElement {
-    let hint = |keys: &[&'static str], label: &'static str| {
+fn render_list_key_hints(main_view: MainView, lists_closed: bool) -> impl IntoElement {
+    let hint = |key: &'static str, label: &'static str| {
         div()
             .flex()
             .items_center()
             .gap_1()
-            .children(keys.iter().map(|key| render_key_hint(*key)))
+            .child(render_key_hint(key))
             .child(div().pl_0p5().child(label))
     };
 
@@ -153,17 +157,25 @@ fn render_list_key_hints(main_view: MainView) -> impl IntoElement {
         .pr_2()
         .text_xs()
         .text_color(color::text_muted())
-        .child(hint(&["↑", "↓"], "Move"))
-        .child(hint(&["↵"], "Open"))
-        .child(hint(&["A"], "Approve"))
-        .child(hint(&["M"], "Merge"))
+        .child(hint("↑↓", "Move"))
+        .child(hint("↵", "Open"))
+        .when(!lists_closed, |element| {
+            element.child(
+                div()
+                    .debug_selector(|| "inbox-review-key-hints".to_string())
+                    .flex()
+                    .gap_4()
+                    .child(hint("A", "Approve"))
+                    .child(hint("M", "Merge")),
+            )
+        })
         .when(main_view == MainView::PullRequests, |element| {
             element
-                .child(hint(&["C"], "Check out"))
-                .child(hint(&["⌘O"], "Open on GitHub"))
-                .child(hint(&["⌘P"], "Search"))
+                .child(hint("C", "Check out"))
+                .child(hint("⌘O", "Open on GitHub"))
+                .child(hint("⌘P", "Search"))
         })
-        .child(hint(&["⌘K"], "Commands"))
+        .child(hint("⌘K", "Commands"))
 }
 
 fn render_rate_limit_indicator(indicator: GitHubRateLimitIndicator) -> impl IntoElement {

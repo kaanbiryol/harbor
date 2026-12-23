@@ -44,7 +44,7 @@ fn pull_request_status_pill(pr: &PullRequest) -> Option<(&'static str, Tone)> {
     match pr.state {
         PullRequestState::Open => None,
         PullRequestState::Closed => Some(("Closed", Tone::Neutral)),
-        PullRequestState::Merged => Some(("Merged", Tone::Success)),
+        PullRequestState::Merged => Some(("Merged", Tone::Info)),
     }
 }
 
@@ -444,7 +444,7 @@ mod tests {
     fn merged_pull_request_rows_show_merged_state_pill() {
         assert_eq!(
             pull_request_status_pill(&pull_request_with(PullRequestState::Merged)),
-            Some(("Merged", Tone::Success))
+            Some(("Merged", Tone::Info))
         );
     }
 }

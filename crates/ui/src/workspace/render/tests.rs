@@ -146,7 +146,7 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
         );
         assert!(window.try_find("merge-pr-primary").is_none());
         window.click("pull-request-more-actions", cx);
-        for _ in 0..3 {
+        for _ in 0..2 {
             window.press("down", cx);
         }
         window.press("enter", cx);

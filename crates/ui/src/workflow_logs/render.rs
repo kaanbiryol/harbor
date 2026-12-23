@@ -405,7 +405,7 @@ fn render_log_output(
                 } else if chunk.is_none() {
                     (
                         "Ready to load logs",
-                        "Load this run’s output to inspect jobs and steps.",
+                        "Load this run's output to inspect jobs and steps.",
                     )
                 } else if chunk.is_some_and(|chunk| chunk.lines.is_empty()) {
                     ("No output yet", "Refresh after the running jobs complete.")

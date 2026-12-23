@@ -369,7 +369,7 @@ impl AppView {
                     // Being offline is not worth an entry in the error log: the lookup is
                     // retried with every sync, and the status bar already says it.
                     if matches!(error, GitHubError::ConnectionUnavailable) {
-                        view.set_status("Can’t reach GitHub. Retrying…".to_string(), cx);
+                        view.set_status("Can't reach GitHub. Retrying…".to_string(), cx);
                     } else {
                         view.report_error(
                             format!(

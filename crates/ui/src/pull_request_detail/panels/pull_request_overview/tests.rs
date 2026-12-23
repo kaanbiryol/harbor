@@ -7,10 +7,11 @@ use gpui::{
 use harbor_domain::{
     Label, MergeQueueState, MergeState, PullRequest, PullRequestComment, PullRequestCommit,
     PullRequestMetadataOptions, PullRequestPerson, PullRequestReview, PullRequestReviewState,
-    ReviewDecision, ReviewThreadState,
+    PullRequestState, ReviewDecision, ReviewThreadState,
 };
 
-use crate::actions::PanelTab;
+use crate::actions::{ConfirmMergePullRequest, OpenApproveCommentDialog, PanelTab};
+use crate::gpui_component::WindowExt;
 use crate::pull_request_detail::PullRequestDetailView;
 use crate::test_fixtures::{pull_request, review_thread, test_time};
 use crate::test_support::{FakeGitHubApi, open_detail_view, open_detail_window};
@@ -1023,4 +1024,49 @@ async fn overview_reply_box_grows_with_its_text(cx: &mut TestAppContext) {
     });
 
     assert!(send_button_top(cx) > empty_top + px(40.0));
+}
+
+#[gpui::test]
+async fn approve_button_asks_before_approving(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_approve_pull_request(Ok(()));
+    let (view, cx) = open_loaded_overview(cx, api.clone(), pull_request());
+    cx.refresh().expect("test window should refresh");
+
+    cx.update(|window, cx| window.click("approve-pr-primary", cx));
+    cx.run_until_parked();
+
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(api.mutations().is_empty());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.submit_review_action_comment_dialog(window, cx);
+    });
+    cx.run_until_parked();
+
+    assert_eq!(
+        api.mutations(),
+        vec!["approve_pull_request(7, \"abc123\", None)"]
+    );
+}
+
+#[gpui::test]
+async fn merged_pull_request_offers_no_approval_or_merge(cx: &mut TestAppContext) {
+    let mut merged = pull_request();
+    merged.state = PullRequestState::Merged;
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_loaded_overview(cx, api, merged);
+    cx.refresh().expect("test window should refresh");
+
+    assert!(cx.debug_bounds("pull-request-header-actions").is_some());
+    assert!(cx.debug_bounds("approve-pr-shortcut").is_none());
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_approve_comment_dialog(&OpenApproveCommentDialog, window, cx);
+        detail.confirm_merge_pull_request(&ConfirmMergePullRequest, window, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(view.read_with(cx, |detail, _| detail.review_action_comment.open.is_none()));
 }

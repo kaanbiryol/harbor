@@ -81,7 +81,7 @@ impl AppView {
                         .bg(colors.background)
                         .text_sm()
                         .text_color(colors.text)
-                        .child(format!("Couldn’t sign in: {error}")),
+                        .child(format!("Couldn't sign in: {error}")),
                 )
             })
             .child(
@@ -130,7 +130,7 @@ impl AppView {
             .debug_selector(|| "auth-gate-device-code".to_string())
             .child(render_heading(
                 "Enter this code on GitHub",
-                "It’s copied. Paste it in your browser.",
+                "It's copied. Paste it in your browser.",
             ))
             .child(
                 div()
