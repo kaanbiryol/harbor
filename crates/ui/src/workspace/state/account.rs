@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use harbor_domain::RepoId;
+use harbor_domain::{PullRequest, RepoId};
 
 use crate::workspace::PullRequestInboxCache;
 use crate::workspace::for_you::ForYouState;
@@ -20,6 +20,9 @@ pub(crate) struct AccountState {
     pub(crate) for_you: ForYouState,
     pub(crate) in_progress: InProgressState,
     pub(crate) location_history: LocationHistory,
+    /// A pull request from another repository to open once that repository's inbox loads,
+    /// whether search, a notification or a pasted link asked for it.
+    pub(crate) pending_pull_request: Option<PullRequest>,
     pub(crate) repository_signals: HashMap<RepoId, RepositorySignals>,
 }
 

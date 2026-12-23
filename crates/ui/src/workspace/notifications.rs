@@ -8,7 +8,7 @@ pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent, notification_s
 pub(crate) use state::{InvolvedPullRequests, NotificationState};
 
 use chrono::Utc;
-use harbor_domain::{PullRequest, RepoId, notifications::NotificationThread};
+use harbor_domain::{PullRequest, notifications::NotificationThread};
 use harbor_sync::fetch_notification_inbox;
 use harbor_sync::{PullRequestChangeEvent, SyncTarget, detect_pull_request_changes};
 
@@ -350,7 +350,7 @@ impl AppView {
                     if view_checks {
                         self.select_panel_tab(PanelTab::Checks, cx);
                     }
-                    self.account.notification_state.pending_pull_request = Some(pull_request);
+                    self.account.pending_pull_request = Some(pull_request);
                     self.load_pull_requests(target.repo, cx);
                     return;
                 }
@@ -363,25 +363,6 @@ impl AppView {
         if view_checks {
             self.select_panel_tab(PanelTab::Checks, cx);
         }
-    }
-
-    /// Takes the pull request opened from another repository (by a notification or a pasted
-    /// link) once that repository's inbox loads, preferring its freshly loaded row.
-    pub(in crate::workspace) fn take_pending_pull_request(
-        &mut self,
-        repo: &RepoId,
-    ) -> Option<PullRequest> {
-        let pending = self
-            .account
-            .notification_state
-            .pending_pull_request
-            .take_if(|pull_request| &pull_request.repo == repo)?;
-        Some(
-            self.pull_request_inbox
-                .row(&pending.repo, pending.number)
-                .cloned()
-                .unwrap_or(pending),
-        )
     }
 
     pub(in crate::workspace) fn catch_up_active_inbox_after_focus(

@@ -192,7 +192,7 @@ fn open_from_a_notification(
 ) {
     update(view, cx, |view, cx| {
         let repository = pull_request.repo.clone();
-        view.account.notification_state.pending_pull_request = Some(pull_request);
+        view.account.pending_pull_request = Some(pull_request);
         view.load_pull_requests(repository, cx);
     });
 }

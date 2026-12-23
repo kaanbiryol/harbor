@@ -262,7 +262,7 @@ impl AppView {
             && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
         {
             let repository = result.pull_request.repo.clone();
-            self.account.notification_state.pending_pull_request = Some(result.pull_request);
+            self.account.pending_pull_request = Some(result.pull_request);
             self.load_pull_requests(repository, cx);
             cx.notify();
             return;

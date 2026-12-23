@@ -82,8 +82,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(view.account.inbox_cache.snapshot(&inbox_key).is_some());
         view.pull_request_inbox.start_loading();
         view.account.login = Some("octocat".to_string());
-        view.account.notification_state.pending_pull_request =
-            Some(view.pull_request_inbox.rows()[0].clone());
+        view.account.pending_pull_request = Some(view.pull_request_inbox.rows()[0].clone());
 
         view.show_github_sign_in_required(cx);
 
@@ -120,12 +119,7 @@ async fn signed_out_state_clears_visible_github_content(cx: &mut TestAppContext)
         assert!(!review_state.is_submitting_pending_review());
         assert!(!review_state.thread_action_running());
         assert!(view.account.login.is_none());
-        assert!(
-            view.account
-                .notification_state
-                .pending_pull_request
-                .is_none()
-        );
+        assert!(view.account.pending_pull_request.is_none());
         assert_eq!(
             view.status,
             "Choose a GitHub sign-in method to load repositories"

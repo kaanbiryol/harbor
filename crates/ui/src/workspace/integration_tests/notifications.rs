@@ -192,12 +192,7 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
                 .map(|pull_request| pull_request.number),
             Some(42)
         );
-        assert!(
-            view.account
-                .notification_state
-                .pending_pull_request
-                .is_none()
-        );
+        assert!(view.account.pending_pull_request.is_none());
     });
 }
 

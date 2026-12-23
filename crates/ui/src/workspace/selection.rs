@@ -1,5 +1,5 @@
 use gpui::{App, Context, ScrollStrategy};
-use harbor_domain::PullRequest;
+use harbor_domain::{PullRequest, RepoId};
 
 use crate::workspace::AppView;
 
@@ -142,6 +142,24 @@ impl AppView {
             self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
         }
         self.show_open_pull_request(cx);
+    }
+
+    /// Takes the pull request opened from another repository once that repository's inbox
+    /// loads, preferring its freshly loaded row.
+    pub(in crate::workspace) fn take_pending_pull_request(
+        &mut self,
+        repo: &RepoId,
+    ) -> Option<PullRequest> {
+        let pending = self
+            .account
+            .pending_pull_request
+            .take_if(|pull_request| &pull_request.repo == repo)?;
+        Some(
+            self.pull_request_inbox
+                .row(&pending.repo, pending.number)
+                .cloned()
+                .unwrap_or(pending),
+        )
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {

@@ -77,11 +77,7 @@ impl AppView {
     /// of the workspace or the detail view, so no way of getting somewhere has to report it.
     pub(in crate::workspace) fn record_location(&mut self, cx: &App) {
         // The inbox shown while its pull request loads is only passed through.
-        let passing_through = self
-            .account
-            .notification_state
-            .pending_pull_request
-            .is_some()
+        let passing_through = self.account.pending_pull_request.is_some()
             && self.pull_request_inbox.load.is_loading();
         if !passing_through {
             self.push_current_location(cx);
@@ -157,7 +153,7 @@ impl AppView {
         };
 
         // It would open over the place gone to once its inbox loads.
-        self.account.notification_state.pending_pull_request = None;
+        self.account.pending_pull_request = None;
         self.close_transient_ui(cx);
         window.focus(&self.focus_handle, cx);
         self.show_visit(visit, cx);
