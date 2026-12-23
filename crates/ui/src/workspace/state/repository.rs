@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use crate::gpui_component::input::InputState;
-use gpui::Entity;
+use gpui::{Entity, Task};
 use harbor_domain::RepoId;
 
 const RECENT_REPOSITORY_LIMIT: usize = 5;
@@ -21,6 +21,8 @@ pub(crate) struct RepositoryUiState {
     /// failed to open, or a failed load or lookup. Other failures go to the error log.
     repository_error: Option<String>,
     repository_notice: Option<String>,
+    /// The latest write to storage, which waits for the ones before it.
+    pub(crate) write_task: Option<Task<()>>,
 }
 
 impl RepositoryUiState {
@@ -36,6 +38,7 @@ impl RepositoryUiState {
             is_loading_repositories: is_loading,
             repository_error: None,
             repository_notice: None,
+            write_task: None,
         }
     }
 
