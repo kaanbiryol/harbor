@@ -10,6 +10,13 @@ use crate::{
 
 const IDLE_SYNC_LOOP_DELAY: Duration = Duration::from_secs(60);
 
+/// A refresh of the workspace itself, as opposed to one of the selected pull request.
+struct WorkspaceSync {
+    target: SyncTarget,
+    decision: SyncDecision,
+    run: fn(&mut AppView, &mut Context<AppView>),
+}
+
 impl AppView {
     pub(in crate::workspace) fn ensure_sync_loop(&mut self, cx: &mut Context<Self>) {
         if self.tasks.sync_task_running() {
@@ -30,12 +37,10 @@ impl AppView {
 
                 if let Err(error) = this.update(cx, |view, cx| {
                     view.retry_account_lookup(cx);
-                    view.run_scheduled_involved_pull_request_check(cx);
-                    view.run_scheduled_active_inbox_sync(cx);
+                    for sync in view.workspace_syncs() {
+                        view.run_scheduled_sync(sync.target, cx);
+                    }
                     view.run_scheduled_selected_pull_request_sync(cx);
-                    view.run_scheduled_repository_actions_sync(cx);
-                    view.run_scheduled_for_you_sync(cx);
-                    view.run_scheduled_in_progress_sync(cx);
                 }) {
                     tracing::warn!(%error, "failed to run scheduled sync");
                     break;
@@ -70,43 +75,81 @@ impl AppView {
             .mark_stale(self.pull_request_inbox.mode().active_sync_target());
     }
 
-    fn run_scheduled_active_inbox_sync(&mut self, cx: &mut Context<Self>) {
-        let Some(repository) = self.repository_state.configured_repo_cloned() else {
-            return;
-        };
-        if self.pull_request_inbox.load.is_loading()
-            || self.pull_request_inbox.page_load.is_loading()
-        {
-            return;
-        }
+    /// Every refresh the loop runs for the workspace, which also decide when it wakes up next.
+    fn workspace_syncs(&self) -> [WorkspaceSync; 5] {
+        [
+            WorkspaceSync {
+                target: SyncTarget::InvolvedPullRequests,
+                decision: self.involved_pull_request_check_decision(),
+                run: Self::check_involved_pull_requests,
+            },
+            WorkspaceSync {
+                target: self.pull_request_inbox.mode().active_sync_target(),
+                decision: self.active_inbox_sync_decision(SyncReason::Scheduled),
+                run: Self::sync_active_inbox,
+            },
+            WorkspaceSync {
+                target: SyncTarget::RepositoryActions,
+                decision: self.repository_actions_sync_decision(),
+                run: Self::refresh_repository_workflow_runs,
+            },
+            WorkspaceSync {
+                target: SyncTarget::ForYou,
+                decision: self.for_you_sync_decision(),
+                run: Self::refresh_for_you,
+            },
+            WorkspaceSync {
+                target: SyncTarget::InProgress,
+                decision: self.in_progress_sync_decision(),
+                run: Self::refresh_in_progress,
+            },
+        ]
+    }
 
-        let decision = self.active_inbox_sync_decision(SyncReason::Scheduled);
-        if matches!(decision, SyncDecision::RunNow) {
-            let Some(key) = self.current_pull_request_inbox_key() else {
-                return;
-            };
-            if self.pull_request_inbox.mode().active_sync_target() == SyncTarget::ActiveInbox {
-                tracing::info!(
-                    repository = %repository.full_name(),
-                    mode = self.pull_request_inbox.mode().key(),
-                    activity_state = ?self.sync_runtime.activity_state(),
-                    "github graphql source: scheduled active inbox refresh"
-                );
-            }
-            self.spawn_pull_request_inbox_refresh(key, cx);
-            let repositories = self
-                .repository_state
-                .sidebar_repositories()
-                .cloned()
-                .collect();
-            self.prefetch_repository_signals(repositories, cx);
+    /// Refreshes one of the `workspace_syncs` if it is due.
+    pub(in crate::workspace) fn run_scheduled_sync(
+        &mut self,
+        target: SyncTarget,
+        cx: &mut Context<Self>,
+    ) {
+        let due = self
+            .workspace_syncs()
+            .into_iter()
+            .find(|sync| sync.target == target && sync.decision == SyncDecision::RunNow);
+        if let Some(sync) = due {
+            (sync.run)(self, cx);
         }
     }
 
-    fn run_scheduled_involved_pull_request_check(&mut self, cx: &mut Context<Self>) {
-        if self.involved_pull_request_check_decision() == SyncDecision::RunNow {
-            self.check_involved_pull_requests(cx);
+    fn next_sync_delay(&self, cx: &App) -> Duration {
+        self.workspace_syncs()
+            .iter()
+            .map(|sync| sync.decision.loop_delay())
+            .fold(
+                self.next_selected_pull_request_sync_delay(cx),
+                Duration::min,
+            )
+    }
+
+    fn sync_active_inbox(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.current_pull_request_inbox_key() else {
+            return;
+        };
+        if self.pull_request_inbox.mode().active_sync_target() == SyncTarget::ActiveInbox {
+            tracing::info!(
+                repository = %key.repository().full_name(),
+                mode = self.pull_request_inbox.mode().key(),
+                activity_state = ?self.sync_runtime.activity_state(),
+                "github graphql source: scheduled active inbox refresh"
+            );
         }
+        self.spawn_pull_request_inbox_refresh(key, cx);
+        let repositories = self
+            .repository_state
+            .sidebar_repositories()
+            .cloned()
+            .collect();
+        self.prefetch_repository_signals(repositories, cx);
     }
 
     fn involved_pull_request_check_decision(&self) -> SyncDecision {
@@ -114,39 +157,6 @@ impl AppView {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(SyncTarget::InvolvedPullRequests, SyncReason::Scheduled)
-    }
-
-    fn next_sync_delay(&self, cx: &App) -> Duration {
-        let involved_delay = self.involved_pull_request_check_decision().loop_delay();
-        let for_you_delay = self.for_you_sync_decision().loop_delay();
-        let in_progress_delay = self.in_progress_sync_decision().loop_delay();
-        if !self.repository_state.has_configured_repo() {
-            return IDLE_SYNC_LOOP_DELAY
-                .min(involved_delay)
-                .min(for_you_delay)
-                .min(in_progress_delay);
-        }
-
-        let active_inbox_delay = self
-            .active_inbox_sync_decision(SyncReason::Scheduled)
-            .loop_delay();
-        let selected_delay = self.next_selected_pull_request_sync_delay(cx);
-
-        active_inbox_delay
-            .min(selected_delay)
-            .min(involved_delay)
-            .min(for_you_delay)
-            .min(in_progress_delay)
-            .min(self.repository_actions_sync_decision().loop_delay())
-    }
-
-    pub(in crate::workspace) fn run_scheduled_repository_actions_sync(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        if self.repository_actions_sync_decision() == SyncDecision::RunNow {
-            self.refresh_repository_workflow_runs(cx);
-        }
     }
 
     fn repository_actions_sync_decision(&self) -> SyncDecision {
@@ -161,24 +171,12 @@ impl AppView {
         self.sync_decision(SyncTarget::RepositoryActions, SyncReason::Scheduled)
     }
 
-    pub(in crate::workspace) fn run_scheduled_for_you_sync(&mut self, cx: &mut Context<Self>) {
-        if self.for_you_sync_decision() == SyncDecision::RunNow {
-            self.refresh_for_you(cx);
-        }
-    }
-
     fn for_you_sync_decision(&self) -> SyncDecision {
         // The sidebar counts these whatever is on screen.
         if !self.github_api.has_auth() {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(SyncTarget::ForYou, SyncReason::Scheduled)
-    }
-
-    pub(in crate::workspace) fn run_scheduled_in_progress_sync(&mut self, cx: &mut Context<Self>) {
-        if self.in_progress_sync_decision() == SyncDecision::RunNow {
-            self.refresh_in_progress(cx);
-        }
     }
 
     fn in_progress_sync_decision(&self) -> SyncDecision {
@@ -189,8 +187,15 @@ impl AppView {
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {
+        if self.pull_request_inbox.load.is_loading()
+            || self.pull_request_inbox.page_load.is_loading()
+        {
+            return SyncDecision::SkipInFlight;
+        }
         // First-page refreshes replace the cursor chain while the user is browsing it.
-        if self.pull_request_inbox.pagination().current_page() > 1 {
+        if !self.repository_state.has_configured_repo()
+            || self.pull_request_inbox.pagination().current_page() > 1
+        {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(self.pull_request_inbox.mode().active_sync_target(), reason)
@@ -495,8 +500,8 @@ mod tests {
             view.pull_request_inbox
                 .set_mode(PullRequestInboxMode::Closed);
             view.set_inbox_rows(vec![pull_request], cx);
-            view.run_scheduled_active_inbox_sync(cx);
-            view.run_scheduled_active_inbox_sync(cx);
+            view.run_scheduled_sync(SyncTarget::ActiveInboxLight, cx);
+            view.run_scheduled_sync(SyncTarget::ActiveInboxLight, cx);
         });
         cx.run_until_parked();
 

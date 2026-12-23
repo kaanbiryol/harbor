@@ -220,7 +220,7 @@ async fn the_sidebar_count_refreshes_behind_other_views_and_survives_a_failure(
             assert!(view.is_main_view_open(MainView::PullRequests));
             view.sync_runtime
                 .mark_stale(harbor_sync::SyncTarget::ForYou);
-            view.run_scheduled_for_you_sync(cx);
+            view.run_scheduled_sync(harbor_sync::SyncTarget::ForYou, cx);
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("for-you-count-1").is_some());

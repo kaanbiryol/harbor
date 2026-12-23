@@ -126,7 +126,7 @@ impl AppView {
                     .restore(saved.iter().map(|saved| saved.entry.clone()).collect());
                 view.account.in_progress.saved = Some(saved);
                 view.sync_in_progress(cx);
-                view.run_scheduled_in_progress_sync(cx);
+                view.run_scheduled_sync(SyncTarget::InProgress, cx);
                 cx.notify();
             },
             cx,

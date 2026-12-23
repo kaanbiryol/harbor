@@ -12,17 +12,8 @@ pub(crate) struct SyncRuntimeState {
 
 impl SyncRuntimeState {
     pub(crate) fn clear_selected_pull_request(&mut self) {
-        self.sync_states.retain(|target, _| {
-            matches!(
-                target,
-                SyncTarget::ActiveInbox
-                    | SyncTarget::ActiveInboxLight
-                    | SyncTarget::InvolvedPullRequests
-                    | SyncTarget::RepositoryActions
-                    | SyncTarget::ForYou
-                    | SyncTarget::InProgress
-            )
-        });
+        self.sync_states
+            .retain(|target, _| !target.is_selection_scoped());
     }
 
     pub(crate) fn clear(&mut self) {

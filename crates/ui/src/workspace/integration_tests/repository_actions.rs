@@ -115,7 +115,7 @@ async fn more_runs_are_appended_and_kept_by_the_scheduled_refresh(cx: &mut TestA
     view.update(cx, |view, cx| {
         view.sync_runtime
             .mark_stale(harbor_sync::SyncTarget::RepositoryActions);
-        view.run_scheduled_repository_actions_sync(cx);
+        view.run_scheduled_sync(harbor_sync::SyncTarget::RepositoryActions, cx);
     });
     cx.run_until_parked();
 
@@ -158,7 +158,7 @@ async fn scheduled_refresh_updates_the_runs_only_while_actions_are_shown(cx: &mu
             view.show_main_view(main_view, cx);
             view.sync_runtime
                 .mark_stale(harbor_sync::SyncTarget::RepositoryActions);
-            view.run_scheduled_repository_actions_sync(cx);
+            view.run_scheduled_sync(harbor_sync::SyncTarget::RepositoryActions, cx);
         });
         cx.run_until_parked();
         assert_eq!(workflow_calls(&api).len(), if visible { 3 } else { 2 });

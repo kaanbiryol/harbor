@@ -22,6 +22,25 @@ pub enum SyncTarget {
     InvolvedPullRequests,
 }
 
+impl SyncTarget {
+    /// Whether the target belongs to the selected pull request, so its sync history ends when
+    /// the selection changes.
+    pub fn is_selection_scoped(self) -> bool {
+        match self {
+            Self::SelectedPullRequestMetadata
+            | Self::SelectedPullRequestReviews
+            | Self::SelectedPullRequestChecks
+            | Self::SelectedPullRequestWorkflows => true,
+            Self::ActiveInbox
+            | Self::ActiveInboxLight
+            | Self::RepositoryActions
+            | Self::ForYou
+            | Self::InProgress
+            | Self::InvolvedPullRequests => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SyncReason {
     Scheduled,
