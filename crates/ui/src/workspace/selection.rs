@@ -121,7 +121,11 @@ impl AppView {
             self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
         }
         if self.has_selected_pull_request() {
+            if self.pull_request_inbox.is_visible() {
+                self.account.in_progress.list.close();
+            }
             self.pull_request_inbox.set_visible(false);
+            self.sync_in_progress(cx);
             cx.notify();
         }
     }

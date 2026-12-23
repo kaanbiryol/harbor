@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use gpui::{AppContext, Entity, Focusable, Modifiers, TestAppContext, VisualTestContext};
 use harbor_domain::{PullRequest, PullRequestState, RepoId};
@@ -8,6 +8,7 @@ use crate::{
     test_fixtures::{pull_request, pull_request_numbered},
     workspace::{
         AppView, GitHubAuthSource, GitHubAuthStatus, Overlay,
+        in_progress::TAP_LIMIT,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
 };
@@ -64,6 +65,16 @@ fn type_comment(view: &Entity<AppView>, text: &str, cx: &mut VisualTestContext) 
     cx.run_until_parked();
 }
 
+fn is_comment_focused(view: &Entity<AppView>, cx: &mut VisualTestContext) -> bool {
+    let input = view.read_with(cx, |view, cx| {
+        view.detail
+            .read(cx)
+            .overview_comment_input_for_test()
+            .clone()
+    });
+    cx.update(|window, cx| input.focus_handle(cx).is_focused(window))
+}
+
 fn listed_numbers(view: &Entity<AppView>, cx: &VisualTestContext) -> Vec<u64> {
     view.read_with(cx, |view, _| {
         let entries = view.account.in_progress.list.entries();
@@ -86,12 +97,32 @@ fn is_switcher_open(view: &Entity<AppView>, cx: &VisualTestContext) -> bool {
     view.read_with(cx, |view, _| view.is_overlay_open(Overlay::InProgress))
 }
 
-/// Presses `keys` with control held down, then lets go of it.
-fn press_and_release(keys: &str, cx: &mut VisualTestContext) {
+fn tap(keys: &str, cx: &mut VisualTestContext) {
     cx.simulate_modifiers_change(CONTROL);
     cx.simulate_keystrokes(keys);
     cx.simulate_modifiers_change(Modifiers::default());
     cx.run_until_parked();
+}
+
+/// Holds control down until the switcher shows, presses the rest of `keys` and lets go of
+/// control, which leaves the switcher open.
+fn press_and_release(keys: &str, view: &Entity<AppView>, cx: &mut VisualTestContext) {
+    let (first, rest) = keys.split_once(' ').unwrap_or((keys, ""));
+    cx.simulate_modifiers_change(CONTROL);
+    cx.simulate_keystrokes(first);
+    assert!(!is_switcher_open(view, cx));
+    cx.executor().advance_clock(TAP_LIMIT);
+    cx.run_until_parked();
+    cx.simulate_keystrokes(rest);
+    cx.simulate_modifiers_change(Modifiers::default());
+    cx.run_until_parked();
+    assert!(is_switcher_open(view, cx));
+}
+
+fn switch_with(keys: &str, view: &Entity<AppView>, cx: &mut VisualTestContext) {
+    press_and_release(keys, view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(!is_switcher_open(view, cx));
 }
 
 #[gpui::test]
@@ -104,20 +135,49 @@ async fn control_tab_flips_between_the_last_two_pull_requests(cx: &mut TestAppCo
     open(&view, pull_request_numbered(1), cx);
     open(&view, other_repository.clone(), cx);
 
-    press_and_release("ctrl-tab", cx);
-    assert_eq!(open_number(&view, cx), Some(1));
+    tap("ctrl-tab", cx);
     assert!(!is_switcher_open(&view, cx));
+    assert_eq!(open_number(&view, cx), Some(1));
 
-    press_and_release("ctrl-tab", cx);
+    tap("ctrl-tab", cx);
     assert_eq!(open_number(&view, cx), Some(2));
+    // The switcher does not turn up later either.
+    cx.executor().advance_clock(TAP_LIMIT * 2);
+    cx.run_until_parked();
+    assert!(!is_switcher_open(&view, cx));
     view.read_with(cx, |view, _| {
         assert_eq!(view.current_repository(), Some(&other_repository.repo));
     });
-    assert!(listed_numbers(&view, cx).is_empty());
+    assert_eq!(listed_numbers(&view, cx), [2, 1]);
 }
 
 #[gpui::test]
-async fn holding_control_walks_the_list_and_escape_cancels(cx: &mut TestAppContext) {
+async fn a_second_press_shows_the_switcher_at_once(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    for number in [1, 2, 3] {
+        open(&view, pull_request_numbered(number), cx);
+    }
+
+    tap("ctrl-tab ctrl-tab", cx);
+    assert!(is_switcher_open(&view, cx));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(open_number(&view, cx), Some(1));
+}
+
+#[gpui::test]
+async fn a_tap_without_another_pull_request_keeps_the_focus(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    open(&view, pull_request_numbered(1), cx);
+    type_comment(&view, "Draft", cx);
+
+    tap("ctrl-tab", cx);
+
+    assert_eq!(open_number(&view, cx), Some(1));
+    assert!(is_comment_focused(&view, cx));
+}
+
+#[gpui::test]
+async fn control_tab_walks_the_list_and_escape_cancels(cx: &mut TestAppContext) {
     let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
     for number in [1, 2, 3] {
         open(&view, pull_request_numbered(number), cx);
@@ -125,26 +185,74 @@ async fn holding_control_walks_the_list_and_escape_cancels(cx: &mut TestAppConte
     }
     assert_eq!(listed_numbers(&view, cx), [3, 2, 1]);
 
-    cx.simulate_modifiers_change(CONTROL);
-    cx.simulate_keystrokes("ctrl-tab ctrl-tab");
-    assert!(is_switcher_open(&view, cx));
-    cx.simulate_keystrokes("ctrl-escape");
-    cx.simulate_modifiers_change(Modifiers::default());
+    press_and_release("ctrl-tab ctrl-tab", &view, cx);
+    cx.simulate_keystrokes("escape");
     assert_eq!(open_number(&view, cx), Some(3));
     assert!(!is_switcher_open(&view, cx));
     // Typing goes on where it was.
-    let input = view.read_with(cx, |view, cx| {
-        view.detail
-            .read(cx)
-            .overview_comment_input_for_test()
-            .clone()
-    });
-    cx.update(|window, cx| {
-        assert!(input.focus_handle(cx).is_focused(window));
-    });
+    assert!(is_comment_focused(&view, cx));
 
-    press_and_release("ctrl-tab ctrl-tab", cx);
+    switch_with("ctrl-tab ctrl-tab", &view, cx);
     assert_eq!(open_number(&view, cx), Some(1));
+}
+
+#[gpui::test]
+async fn control_and_a_number_opens_that_row(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    for number in [1, 2, 3] {
+        open(&view, pull_request_numbered(number), cx);
+        type_comment(&view, "Draft", cx);
+    }
+
+    press_and_release("ctrl-tab ctrl-9", &view, cx);
+    cx.simulate_keystrokes("ctrl-3");
+    assert!(!is_switcher_open(&view, cx));
+    assert_eq!(open_number(&view, cx), Some(1));
+
+    switch_with("ctrl-tab ctrl-j ctrl-k", &view, cx);
+    assert_eq!(open_number(&view, cx), Some(3));
+}
+
+#[gpui::test]
+async fn typing_searches_and_enter_opens_the_match(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    for (number, title) in [
+        (1, "Retry probes"),
+        (2, "Format alerts"),
+        (3, "Retry alerts"),
+    ] {
+        let pull_request = PullRequest {
+            title: title.to_string(),
+            ..pull_request_numbered(number)
+        };
+        open(&view, pull_request, cx);
+        type_comment(&view, "Draft", cx);
+    }
+
+    press_and_release("ctrl-tab", &view, cx);
+    // The open pull request matches too, and comes first, but is not worth switching to.
+    cx.simulate_input("retry");
+    assert!(cx.debug_bounds("in-progress-row-1").is_some());
+    assert!(cx.debug_bounds("in-progress-row-2").is_none());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(open_number(&view, cx), Some(1));
+
+    // The next search starts empty.
+    press_and_release("ctrl-tab", &view, cx);
+    assert!(cx.debug_bounds("in-progress-row-2").is_some());
+    cx.simulate_input("nothing");
+    assert!(cx.debug_bounds("in-progress-row-0").is_none());
+    cx.simulate_keystrokes("enter");
+    assert!(is_switcher_open(&view, cx));
+    cx.simulate_keystrokes("cmd-a backspace");
+    cx.simulate_input("alerts");
+    cx.simulate_keystrokes("down down ctrl-p tab enter");
+    assert_eq!(open_number(&view, cx), Some(2));
+    view.read_with(cx, |view, _| {
+        let entries = view.account.in_progress.list.entries();
+        let pinned = entries.iter().filter(|entry| entry.pinned);
+        assert_eq!(pinned.count(), 1);
+    });
 }
 
 #[gpui::test]
@@ -155,7 +263,7 @@ async fn over_the_inbox_the_first_row_is_highlighted(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     assert_eq!(open_number(&view, cx), None);
 
-    press_and_release("ctrl-tab", cx);
+    switch_with("ctrl-tab", &view, cx);
     assert_eq!(open_number(&view, cx), Some(2));
 }
 
@@ -167,8 +275,7 @@ async fn the_switcher_pins_and_removes_the_highlighted_pull_request(cx: &mut Tes
     open(&view, pull_request_numbered(2), cx);
     assert!(cx.debug_bounds("in-progress-switcher").is_none());
 
-    cx.simulate_modifiers_change(CONTROL);
-    cx.simulate_keystrokes("ctrl-tab ctrl-shift-tab ctrl-p");
+    press_and_release("ctrl-tab ctrl-shift-tab ctrl-p", &view, cx);
     assert_eq!(listed_numbers(&view, cx), [2, 1]);
     assert!(cx.debug_bounds("in-progress-row-1").is_some());
 
@@ -185,17 +292,68 @@ async fn the_switcher_pins_and_removes_the_highlighted_pull_request(cx: &mut Tes
 }
 
 #[gpui::test]
+async fn row_buttons_unpin_and_remove_without_opening(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    open(&view, pull_request_numbered(1), cx);
+    type_comment(&view, "Draft", cx);
+    open(&view, pull_request_numbered(2), cx);
+    press_and_release("ctrl-tab", &view, cx);
+
+    let click = |selector: &'static str, cx: &mut VisualTestContext| {
+        let bounds = cx.debug_bounds(selector).expect("button is shown");
+        cx.simulate_click(bounds.center(), Modifiers::default());
+        cx.run_until_parked();
+    };
+    let is_pinned = |number, cx: &VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            let entry = view
+                .account
+                .in_progress
+                .list
+                .get(&pull_request_numbered(number).reference());
+            entry.is_some_and(|entry| entry.pinned)
+        })
+    };
+
+    assert!(cx.debug_bounds("in-progress-unpin-1").is_none());
+    cx.simulate_keystrokes("ctrl-p");
+    assert!(is_pinned(1, cx));
+    click("in-progress-unpin-1", cx);
+    assert!(!is_pinned(1, cx));
+
+    // The unsent draft takes a second click.
+    click("in-progress-remove-1", cx);
+    assert_eq!(listed_numbers(&view, cx), [2, 1]);
+    click("in-progress-remove-1", cx);
+    assert_eq!(listed_numbers(&view, cx), [2]);
+    assert_eq!(open_number(&view, cx), Some(2));
+
+    // Typing still searches.
+    cx.simulate_input("nothing");
+    assert!(cx.debug_bounds("in-progress-row-0").is_none());
+    cx.simulate_keystrokes("cmd-a backspace");
+
+    // Removing the open pull request lasts until it is opened again.
+    click("in-progress-remove-0", cx);
+    assert!(listed_numbers(&view, cx).is_empty());
+    assert_eq!(open_number(&view, cx), Some(2));
+    view.update(cx, |view, cx| view.sync_in_progress(cx));
+    assert!(listed_numbers(&view, cx).is_empty());
+    cx.simulate_keystrokes("escape");
+    assert_eq!(open_number(&view, cx), None);
+    open(&view, pull_request_numbered(2), cx);
+    assert_eq!(listed_numbers(&view, cx), [2]);
+}
+
+#[gpui::test]
 async fn a_refresh_drops_merged_pull_requests_but_not_their_drafts(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_workspace(cx, api.clone());
     open(&view, pull_request_numbered(1), cx);
     type_comment(&view, "Draft", cx);
     open(&view, pull_request_numbered(2), cx);
-    view.update(cx, |view, cx| {
-        view.work_on_pull_request(&pull_request_numbered(2).reference(), cx);
-    });
     open(&view, pull_request_numbered(3), cx);
-    assert_eq!(listed_numbers(&view, cx), [2, 1]);
+    assert_eq!(listed_numbers(&view, cx), [3, 2, 1]);
 
     let merged = |number| PullRequest {
         state: PullRequestState::Merged,
@@ -205,7 +363,7 @@ async fn a_refresh_drops_merged_pull_requests_but_not_their_drafts(cx: &mut Test
     view.update(cx, |view, cx| view.refresh_in_progress(cx));
     cx.run_until_parked();
 
-    assert_eq!(listed_numbers(&view, cx), [1]);
+    assert_eq!(listed_numbers(&view, cx), [3, 1]);
 }
 
 #[gpui::test]
@@ -249,7 +407,7 @@ async fn the_list_and_its_drafts_survive_a_restart(cx: &mut TestAppContext) {
     wait_for(&view, visual, |view| view.account.in_progress.is_loaded()).await;
 
     assert_eq!(listed_numbers(&view, visual), [1]);
-    press_and_release("ctrl-tab", visual);
+    switch_with("ctrl-tab", &view, visual);
     assert_eq!(open_number(&view, visual), Some(1));
     view.read_with(visual, |view, cx| {
         let input = view.detail.read(cx).overview_comment_input_for_test();
@@ -268,7 +426,7 @@ async fn wait_for(
         if view.read_with(cx, |view, _| condition(view)) {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(10));
     }
     panic!("the condition was not met in time");
 }

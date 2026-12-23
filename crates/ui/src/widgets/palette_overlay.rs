@@ -1,7 +1,7 @@
 use crate::gpui_component::{Icon, Sizable, StyledExt, dialog::Dialog};
 use gpui::{
-    App, Div, IntoElement, MouseButton, SharedString, Stateful, Window, deferred, div, prelude::*,
-    px, rgba,
+    App, Div, IntoElement, MouseButton, MouseDownEvent, Rgba, SharedString, Stateful, Window,
+    deferred, div, prelude::*, px, rgba,
 };
 
 use crate::visual::{color, layout};
@@ -28,6 +28,19 @@ pub(crate) fn render_palette_overlay(
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
     panel: impl IntoElement,
 ) -> impl IntoElement {
+    // Matches the dialog overlay, so the palettes and dialogs dim the window alike.
+    palette_layer(
+        rgba(0x0000008c),
+        move |_, window, cx| on_dismiss(window, cx),
+        panel,
+    )
+}
+
+pub(crate) fn palette_layer(
+    backdrop: Rgba,
+    on_dismiss: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+    panel: impl IntoElement,
+) -> impl IntoElement {
     deferred(
         div()
             .absolute()
@@ -36,13 +49,10 @@ pub(crate) fn render_palette_overlay(
             .items_start()
             .justify_center()
             .pt(px(96.))
-            // Matches the dialog overlay, so the palettes and dialogs dim the window alike.
-            .bg(rgba(0x0000008c))
+            .bg(backdrop)
             // Without this, the click that closes the palette also lands on the list below.
             .occlude()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                on_dismiss(window, cx)
-            })
+            .on_mouse_down(MouseButton::Left, on_dismiss)
             .child(panel),
     )
     .with_priority(1)

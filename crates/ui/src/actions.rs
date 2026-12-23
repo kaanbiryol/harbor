@@ -24,6 +24,7 @@ const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
 const COMMAND_PALETTE_CONTEXT: &str = "HarborWorkspace > Command";
 /// The switcher over the workspace, whose keys must not reach the pull request behind it.
 pub(crate) const IN_PROGRESS_SWITCHER_CONTEXT: &str = "InProgressSwitcher";
+const IN_PROGRESS_SEARCH_CONTEXT: &str = "InProgressSwitcher > Input";
 pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
 actions!(
@@ -154,6 +155,13 @@ actions!(
     ]
 );
 
+/// Opens the pull request at a position in the switcher.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = harbor, no_json)]
+pub(crate) struct OpenInProgressRow {
+    pub(crate) index: usize,
+}
+
 /// Opens a link clicked in rendered Markdown, showing a pull request Harbor
 /// has loaded in place instead of in the browser.
 #[derive(Clone, PartialEq, Action)]
@@ -230,31 +238,41 @@ pub fn bind_keys(cx: &mut App) {
     let previous = SwitchToPreviousInProgress;
     cx.bind_keys(
         [
-            switcher_keys("tab", "ctrl-tab", next.clone()),
-            switcher_keys("down", "ctrl-down", next.clone()),
-            switcher_keys("j", "ctrl-j", next),
-            switcher_keys("shift-tab", "ctrl-shift-tab", previous.clone()),
-            switcher_keys("up", "ctrl-up", previous.clone()),
-            switcher_keys("k", "ctrl-k", previous),
-            switcher_keys("enter", "ctrl-enter", OpenHighlightedInProgress),
-            switcher_keys("p", "ctrl-p", TogglePinInProgress),
-            switcher_keys("x", "ctrl-x", RemoveInProgress),
-            switcher_keys("escape", "ctrl-escape", ClosePanel),
+            switcher_keys("tab", next.clone()),
+            switcher_keys("down", next.clone()),
+            switcher_keys("ctrl-tab", next.clone()),
+            switcher_keys("ctrl-down", next.clone()),
+            switcher_keys("ctrl-j", next),
+            switcher_keys("shift-tab", previous.clone()),
+            switcher_keys("up", previous.clone()),
+            switcher_keys("ctrl-shift-tab", previous.clone()),
+            switcher_keys("ctrl-up", previous.clone()),
+            switcher_keys("ctrl-k", previous),
+            switcher_keys("enter", OpenHighlightedInProgress),
+            switcher_keys("ctrl-enter", OpenHighlightedInProgress),
+            switcher_keys("ctrl-p", TogglePinInProgress),
+            switcher_keys("ctrl-x", RemoveInProgress),
+            switcher_keys("escape", ClosePanel),
+            switcher_keys("ctrl-escape", ClosePanel),
         ]
         .into_iter()
-        .flatten(),
+        .flatten()
+        .chain(
+            [
+                "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8",
+                "ctrl-9",
+            ]
+            .into_iter()
+            .enumerate()
+            .flat_map(|(index, key)| switcher_keys(key, OpenInProgressRow { index })),
+        ),
     );
 }
 
-/// Binds a key of the switcher twice, since control is still down while the shortcut that opened
-/// it is held.
-fn switcher_keys(
-    key: &'static str,
-    held_key: &'static str,
-    action: impl Action + Clone,
-) -> [KeyBinding; 2] {
-    [key, held_key]
-        .map(|key| KeyBinding::new(key, action.clone(), Some(IN_PROGRESS_SWITCHER_CONTEXT)))
+/// Binds a key of the switcher in its search field too, whose own keys would win otherwise.
+fn switcher_keys(key: &'static str, action: impl Action + Clone) -> [KeyBinding; 2] {
+    [IN_PROGRESS_SWITCHER_CONTEXT, IN_PROGRESS_SEARCH_CONTEXT]
+        .map(|context| KeyBinding::new(key, action.clone(), Some(context)))
 }
 
 /// Installs the macOS menu bar and the app-level actions it dispatches.

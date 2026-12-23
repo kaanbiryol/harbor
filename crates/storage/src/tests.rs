@@ -295,7 +295,7 @@ fn in_progress_pull_requests_belong_to_one_account() {
         .expect("connect sqlite store");
         let mut list = InProgressList::default();
         let pull_request = pull_request(1);
-        list.work_on(&pull_request, test_time());
+        list.open(&pull_request, test_time());
         let mut resume = PullRequestResume::default();
         resume.drafts.comment = "Not sent yet".to_string();
         let saved = [SavedPullRequest {

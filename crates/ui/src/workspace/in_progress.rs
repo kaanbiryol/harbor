@@ -1,4 +1,4 @@
-//! Keeps the list of pull requests the viewer is in the middle of up to date, on disk and with
+//! Keeps the list of pull requests the viewer may come back to up to date, on disk and with
 //! GitHub. The detail view holds what resuming each of them needs.
 
 mod switcher;
@@ -15,6 +15,8 @@ use harbor_storage::AccountCache;
 use harbor_sync::SyncTarget;
 
 pub(crate) use switcher::InProgressSwitcher;
+#[cfg(test)]
+pub(in crate::workspace) use switcher::TAP_LIMIT;
 
 use crate::{async_updates::SessionUpdateExt, workspace::AppView};
 
@@ -84,15 +86,6 @@ impl AppView {
                 .work_on(pull_request, Utc::now());
             cx.notify();
         }
-        self.sync_in_progress(cx);
-    }
-
-    pub(in crate::workspace) fn finish_pull_request_review(
-        &mut self,
-        reference: &PullRequestRef,
-        cx: &mut Context<Self>,
-    ) {
-        self.account.in_progress.list.submit_review(reference);
         self.sync_in_progress(cx);
     }
 
@@ -203,9 +196,9 @@ impl AppView {
         self.account
             .in_progress
             .list
-            .rows()
-            .into_iter()
-            .map(|row| row.pull_request)
+            .entries()
+            .iter()
+            .map(|entry| &entry.pull_request)
             .filter(|pull_request| !(is_open && self.is_selected_pull_request(pull_request)))
             .map(|pull_request| pull_request.node_id.clone())
             .filter(|node_id| !node_id.is_empty())

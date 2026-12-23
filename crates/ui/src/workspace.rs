@@ -249,9 +249,6 @@ impl AppView {
             PullRequestDetailEvent::WorkedOn(pull_request) => {
                 self.work_on_pull_request(pull_request, cx);
             }
-            PullRequestDetailEvent::ReviewSubmitted(pull_request) => {
-                self.finish_pull_request_review(pull_request, cx);
-            }
             PullRequestDetailEvent::TransientUiOpened => {
                 self.close_workspace_transient_ui();
                 cx.notify();

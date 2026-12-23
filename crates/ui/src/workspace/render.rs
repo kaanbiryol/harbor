@@ -147,6 +147,7 @@ impl Render for AppView {
         let element = div()
             .key_context(key_context)
             .track_focus(&self.focus_handle(cx))
+            .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::open_selected_pull_request))
             .on_action(cx.listener(Self::confirm_merge_pull_request))

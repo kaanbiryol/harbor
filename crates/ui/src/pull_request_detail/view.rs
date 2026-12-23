@@ -119,7 +119,6 @@ pub(crate) enum PullRequestDetailEvent {
     SelectionReset,
     /// The viewer did something on a pull request that is worth coming back for.
     WorkedOn(PullRequestRef),
-    ReviewSubmitted(PullRequestRef),
     /// The view opened a popover or dialog, so the workspace closes its own.
     TransientUiOpened,
 }

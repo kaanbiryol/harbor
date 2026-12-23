@@ -16,7 +16,7 @@ use crate::{
     },
     pull_request_detail::{
         DEFAULT_REQUEST_CHANGES_BODY, PullRequestAction, PullRequestActionKind,
-        PullRequestDetailCacheKey, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
+        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
         ReviewActionCommentTarget,
     },
 };
@@ -218,13 +218,6 @@ impl PullRequestDetailView {
     ) {
         let status = request.success_status();
         self.action_runtime.finish_pull_request_action();
-        if let PullRequestActionRequest::Approve { pull_request, .. }
-        | PullRequestActionRequest::RequestChanges { pull_request, .. } = request
-        {
-            cx.emit(PullRequestDetailEvent::ReviewSubmitted(
-                pull_request.clone(),
-            ));
-        }
         if let PullRequestActionRequest::SetDraft {
             pull_request,
             is_draft,

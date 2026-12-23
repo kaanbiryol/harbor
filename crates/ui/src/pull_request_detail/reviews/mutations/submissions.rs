@@ -6,8 +6,7 @@ use harbor_github::GitHubError;
 
 use crate::pull_request_detail::{
     DEFAULT_REQUEST_CHANGES_BODY, PendingReviewSession, PullRequestDetailCacheKey,
-    PullRequestDetailEvent, PullRequestDetailView, ReviewActionCommentTarget,
-    ReviewCommentSubmission, ReviewLineSelection,
+    PullRequestDetailView, ReviewActionCommentTarget, ReviewCommentSubmission, ReviewLineSelection,
 };
 
 /// A validated review comment, ready to show optimistically and send.
@@ -343,7 +342,6 @@ impl PullRequestDetailView {
                 match result {
                     Ok(()) => {
                         view.clear_pending_review_for_detail(&detail_key);
-                        cx.emit(PullRequestDetailEvent::ReviewSubmitted(pr.reference()));
                         // The summary input belongs to whichever pull request is open.
                         view.update_parked_drafts(&pr.reference(), |drafts| {
                             drafts.review_summary.clear();
