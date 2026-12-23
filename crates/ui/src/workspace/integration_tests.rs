@@ -15,6 +15,7 @@ mod focus;
 mod for_you;
 mod in_progress;
 mod inbox;
+mod location_history;
 mod notifications;
 mod repository_actions;
 mod search;

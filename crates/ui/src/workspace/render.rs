@@ -174,6 +174,8 @@ impl Render for AppView {
             .on_action(cx.listener(Self::open_command_palette))
             .on_action(cx.listener(Self::switch_to_next_in_progress))
             .on_action(cx.listener(Self::switch_to_previous_in_progress))
+            .on_action(cx.listener(Self::navigate_back))
+            .on_action(cx.listener(Self::navigate_forward))
             .on_action(cx.listener(Self::close_panel))
             .on_action(cx.listener(Self::refresh_view))
             .on_action(cx.listener(Self::checkout_pr))

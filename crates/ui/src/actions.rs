@@ -70,6 +70,10 @@ actions!(
         OpenPullRequestSearch,
         /// Opens the command palette.
         OpenCommandPalette,
+        /// Goes back to the previous place.
+        NavigateBack,
+        /// Goes forward to the place that was gone back from.
+        NavigateForward,
         /// Switches to the next pull request in progress.
         SwitchToNextInProgress,
         /// Switches to the previous pull request in progress.
@@ -223,6 +227,8 @@ pub fn bind_keys(cx: &mut App) {
         ),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("ctrl-cmd-left", NavigateBack, Some(KEY_CONTEXT)),
+        KeyBinding::new("ctrl-cmd-right", NavigateForward, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-tab", SwitchToNextInProgress, Some(KEY_CONTEXT)),
         KeyBinding::new(
             "ctrl-shift-tab",
@@ -309,6 +315,9 @@ pub fn set_app_menus(cx: &mut App) {
             MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
         ]),
         Menu::new("View").items([
+            MenuItem::action("Back", NavigateBack),
+            MenuItem::action("Forward", NavigateForward),
+            MenuItem::separator(),
             MenuItem::action("Command Palette…", OpenCommandPalette),
             MenuItem::action("Search Pull Requests…", OpenPullRequestSearch),
             MenuItem::action("Pull Requests in Progress…", SwitchToNextInProgress),

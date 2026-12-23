@@ -34,6 +34,8 @@ fn palette_groups(pull_request_open: bool, main_view: MainView) -> Vec<PaletteGr
             )
         })
         .chain(command_list([
+            ("Go Back", Box::new(NavigateBack)),
+            ("Go Forward", Box::new(NavigateForward)),
             ("Search Pull Requests…", Box::new(OpenPullRequestSearch)),
             ("Switch Repository…", Box::new(ToggleRepositorySwitcher)),
             (

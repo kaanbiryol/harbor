@@ -5,6 +5,7 @@ use harbor_domain::RepoId;
 use crate::workspace::PullRequestInboxCache;
 use crate::workspace::for_you::ForYouState;
 use crate::workspace::in_progress::InProgressState;
+use crate::workspace::location_history::LocationHistory;
 use crate::workspace::notifications::NotificationState;
 
 /// State derived from the signed-in GitHub account. It is replaced wholesale when the
@@ -18,6 +19,7 @@ pub(crate) struct AccountState {
     pub(crate) notification_state: NotificationState,
     pub(crate) for_you: ForYouState,
     pub(crate) in_progress: InProgressState,
+    pub(crate) location_history: LocationHistory,
     pub(crate) repository_signals: HashMap<RepoId, RepositorySignals>,
 }
 

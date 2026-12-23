@@ -8,6 +8,7 @@ mod inbox;
 mod initialization;
 #[cfg(test)]
 mod integration_tests;
+mod location_history;
 mod main_view;
 mod notifications;
 mod overlay;

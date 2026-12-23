@@ -73,7 +73,11 @@ impl AppView {
             cx.subscribe(&notification_inbox, Self::on_notification_inbox_event),
             cx.observe(&notification_inbox, Self::sync_for_you_notifications),
             cx.subscribe(&detail, Self::on_detail_event),
-            cx.observe(&detail, |view, _, cx| view.sync_in_progress(cx)),
+            cx.observe(&detail, |view, _, cx| {
+                view.sync_in_progress(cx);
+                view.record_location(cx);
+            }),
+            cx.observe_self(|view, cx| view.record_location(cx)),
             cx.on_app_quit(|view, cx| {
                 let unsaved = view.take_unsaved_in_progress(cx);
                 async move {
