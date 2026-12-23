@@ -15,7 +15,7 @@ use super::{
     reactions::render_review_reactions,
     thread_chrome::{ReviewCommentListRenderState, review_comment_ui_state},
 };
-use crate::widgets::{render_inline_error, render_status_indicator};
+use crate::widgets::{render_composer_frame, render_inline_error, render_status_indicator};
 use crate::{
     icons::Octicon,
     people::render_time_metadata,
@@ -420,37 +420,29 @@ fn render_review_comment_edit_composer(
     edit_error: Option<String>,
     view_entity: Entity<PullRequestDetailView>,
 ) -> impl IntoElement {
-    div()
+    render_composer_frame()
+        .mt_2()
         .child(
-            div()
-                .mt_2()
+            Textarea::new(&review_comment_edit_input)
                 .w_full()
-                .border_1()
-                .border_color(color::border_strong())
-                .bg(color::input_background())
-                .px_2()
-                .py_1()
-                .child(
-                    Textarea::new(&review_comment_edit_input)
-                        .w_full()
-                        .appearance(false)
-                        .bordered(false),
-                ),
+                .appearance(false)
+                .bordered(false),
         )
         .when_some(edit_error, |element, error| {
-            element.child(render_inline_error(error).pt_1())
+            element.child(render_inline_error(error).px_2p5().pb_2())
         })
         .child(
             div()
-                .pt_1()
                 .flex()
                 .items_center()
                 .justify_end()
-                .gap_2()
+                .gap_1()
+                .pr_1()
+                .pb_1p5()
                 .child(
                     Button::new(format!("cancel-comment-edit-{comment_id}"))
                         .label("Cancel")
-                        .xsmall()
+                        .small()
                         .ghost()
                         .disabled(edit_submitting)
                         .debug_selector({
@@ -470,8 +462,8 @@ fn render_review_comment_edit_composer(
                 .child(
                     Button::new(format!("save-comment-edit-{comment_id}"))
                         .label("Save")
-                        .xsmall()
-                        .primary()
+                        .small()
+                        .outline()
                         .loading(edit_submitting)
                         .disabled(edit_body_empty || edit_submitting)
                         .debug_selector({

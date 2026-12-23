@@ -1,5 +1,5 @@
 use crate::gpui_component::{
-    Disableable, Sizable, StyledExt,
+    Disableable, Sizable,
     button::{Button, ButtonVariants},
     input::Textarea,
 };
@@ -7,15 +7,19 @@ use gpui::{Context, IntoElement, div, prelude::*};
 use harbor_domain::SubmitPullRequestReviewEvent;
 
 use crate::{
+    labels::count_label,
     pull_request_detail::{PendingReviewSession, PullRequestDetailView},
     visual::color,
+    widgets::{render_composer_frame, render_inline_error},
 };
 
-fn pending_review_comment_count_label(comment_count: usize) -> String {
+fn pending_review_label(comment_count: usize) -> String {
     match comment_count {
-        0 => "pending comments".to_string(),
-        1 => "1 pending comment".to_string(),
-        count => format!("{count} pending comments"),
+        0 => "Pending review".to_string(),
+        count => format!(
+            "Pending review · {}",
+            count_label(count, "comment", "comments")
+        ),
     }
 }
 
@@ -42,106 +46,75 @@ impl PullRequestDetailView {
         let comment_submit_disabled =
             submitting || (pending_review.comment_count == 0 && body_empty);
 
+        let submit_button = |id: &'static str, label: &'static str, event, disabled| {
+            Button::new(id)
+                .label(label)
+                .small()
+                .loading(submitting)
+                .disabled(disabled)
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.submit_pending_pull_request_review(event, None, window, cx);
+                }))
+        };
+
         div().pt_3().child(
-            div()
-                .border_1()
-                .border_color(color::border_strong())
-                .bg(color::row_selected_subtle())
-                .px_3()
-                .py_2()
+            render_composer_frame()
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .text_xs()
-                        .child(
-                            div()
-                                .font_medium()
-                                .text_color(color::text_primary())
-                                .child("pending review"),
-                        )
-                        .child(div().text_color(color::accent()).child(
-                            pending_review_comment_count_label(pending_review.comment_count),
-                        )),
-                )
-                .child(
-                    div().pt_2().child(
-                        Textarea::new(&body_input)
-                            .w_full()
-                            .appearance(false)
-                            .bordered(true),
-                    ),
-                )
-                .child(
-                    div()
-                        .pt_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            Button::new("submit-pending-approve")
-                                .label("Approve")
-                                .small()
-                                .primary()
-                                .loading(submitting)
-                                .disabled(submitting)
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.submit_pending_pull_request_review(
-                                        SubmitPullRequestReviewEvent::Approve,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
-                                })),
-                        )
-                        .child(
-                            Button::new("submit-pending-comment")
-                                .label("Comment")
-                                .small()
-                                .outline()
-                                .tooltip("Submit as a pull request comment")
-                                .loading(submitting)
-                                .disabled(comment_submit_disabled)
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.submit_pending_pull_request_review(
-                                        SubmitPullRequestReviewEvent::Comment,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
-                                })),
-                        )
-                        .child(
-                            Button::new("submit-pending-request-changes")
-                                .label("Request changes")
-                                .small()
-                                .outline()
-                                .tooltip("Submit review and request changes")
-                                .loading(submitting)
-                                .disabled(submitting)
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.submit_pending_pull_request_review(
-                                        SubmitPullRequestReviewEvent::RequestChanges,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
-                                })),
-                        ),
+                    Textarea::new(&body_input)
+                        .w_full()
+                        .appearance(false)
+                        .bordered(false),
                 )
                 .when_some(
                     self.review_state.pending_review_error().map(str::to_string),
-                    |element, error| {
-                        element.child(
+                    |element, error| element.child(render_inline_error(error).px_2p5().pb_2()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .pl_2p5()
+                        .pr_1()
+                        .pb_1p5()
+                        .child(
                             div()
-                                .pt_2()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
                                 .text_xs()
-                                .text_color(color::danger())
-                                .child(error),
+                                .text_color(color::text_muted())
+                                .child(pending_review_label(pending_review.comment_count)),
                         )
-                    },
+                        .child(
+                            submit_button(
+                                "submit-pending-comment",
+                                "Comment",
+                                SubmitPullRequestReviewEvent::Comment,
+                                comment_submit_disabled,
+                            )
+                            .ghost()
+                            .tooltip("Submit as a pull request comment"),
+                        )
+                        .child(
+                            submit_button(
+                                "submit-pending-request-changes",
+                                "Request changes",
+                                SubmitPullRequestReviewEvent::RequestChanges,
+                                submitting,
+                            )
+                            .ghost()
+                            .tooltip("Submit review and request changes"),
+                        )
+                        .child(
+                            submit_button(
+                                "submit-pending-approve",
+                                "Approve",
+                                SubmitPullRequestReviewEvent::Approve,
+                                submitting,
+                            )
+                            .outline(),
+                        ),
                 ),
         )
     }

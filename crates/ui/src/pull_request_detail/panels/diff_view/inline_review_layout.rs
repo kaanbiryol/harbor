@@ -70,15 +70,15 @@ pub(super) fn review_comment_range_matches_file(
 }
 
 pub(super) fn review_comment_range_label(range: &ReviewCommentRange) -> String {
-    let side = match range.side {
-        ReviewSide::Left => "old",
-        ReviewSide::Right => "new",
+    let (line, lines) = match range.side {
+        ReviewSide::Left => ("Old line", "Old lines"),
+        ReviewSide::Right => ("Line", "Lines"),
     };
 
     if let Some(start_line) = range.start_line {
-        format!("{side} lines {start_line}-{} in {}", range.line, range.path)
+        format!("{lines} {start_line}-{}", range.line)
     } else {
-        format!("{side} line {} in {}", range.line, range.path)
+        format!("{line} {}", range.line)
     }
 }
 
@@ -135,8 +135,8 @@ mod tests {
     }
 
     #[test]
-    fn labels_review_comment_anchor_with_path_and_diff_side() {
-        let range = ReviewCommentRange {
+    fn labels_review_comment_anchor_with_lines_and_diff_side() {
+        let mut range = ReviewCommentRange {
             path: "src/lib.rs".to_string(),
             line: 42,
             side: ReviewSide::Right,
@@ -144,10 +144,11 @@ mod tests {
             start_side: Some(ReviewSide::Right),
         };
 
-        assert_eq!(
-            review_comment_range_label(&range),
-            "new lines 40-42 in src/lib.rs"
-        );
+        assert_eq!(review_comment_range_label(&range), "Lines 40-42");
+
+        range.start_line = None;
+        range.side = ReviewSide::Left;
+        assert_eq!(review_comment_range_label(&range), "Old line 42");
     }
 
     #[test]

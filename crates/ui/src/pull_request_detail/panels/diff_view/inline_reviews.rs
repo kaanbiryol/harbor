@@ -2,7 +2,7 @@ mod comments;
 mod threads;
 
 use crate::gpui_component::{
-    Disableable, Sizable, StyledExt,
+    Disableable, Sizable,
     button::{Button, ButtonVariants},
     input::{Textarea, TextareaState},
 };
@@ -29,7 +29,7 @@ use super::{
 };
 use crate::labels::count_label;
 pub(super) use crate::pull_request_detail::panels::review::thread_chrome::ReviewCommentListRenderState;
-use crate::widgets::render_inline_error;
+use crate::widgets::{render_composer_frame, render_inline_error};
 use comments::{ReviewCommentRenderState, render_review_comment_inline};
 use threads::{ReviewThreadHeaderState, render_review_thread_header};
 
@@ -78,52 +78,39 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
     render_inline_review_row(
         line_number_width,
         render_review_menu_marker(review_marker_width),
-        div()
-            .w_full()
+        render_composer_frame()
             .max_w(px(REVIEW_COMPOSER_MAX_WIDTH))
-            .border_1()
-            .border_color(color::border_strong())
-            .bg(color::panel_background())
-            .px_3()
-            .py_2()
             .child(
-                div()
-                    .pb_2()
-                    .text_xs()
-                    .font_medium()
-                    .text_color(color::accent())
-                    .child(format!("Comment on {target_label}")),
-            )
-            .child(
-                div()
+                Textarea::new(&input)
                     .w_full()
-                    .border_1()
-                    .border_color(color::border_strong())
-                    .bg(color::input_background())
-                    .px_2()
-                    .py_1()
-                    .child(
-                        Textarea::new(&input)
-                            .w_full()
-                            .h(px(DIFF_ROW_HEIGHT * 3.0))
-                            .appearance(false)
-                            .bordered(false),
-                    ),
+                    .h(px(DIFF_ROW_HEIGHT * 3.0))
+                    .appearance(false)
+                    .bordered(false),
             )
             .when_some(error, |element, error| {
-                element.child(render_inline_error(error).pt_2())
+                element.child(render_inline_error(error).px_2p5().pb_2())
             })
             .child(
                 div()
-                    .pt_2()
                     .flex()
                     .items_center()
-                    .justify_end()
-                    .gap_2()
+                    .gap_1()
+                    .pl_2p5()
+                    .pr_1()
+                    .pb_1p5()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child(target_label),
+                    )
                     .child(
                         Button::new("cancel-review-comment")
                             .label("Cancel")
-                            .xsmall()
+                            .small()
                             .ghost()
                             .disabled(is_submitting)
                             .on_click({
@@ -141,8 +128,8 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                             element.child(
                                 Button::new("add-review-comment")
                                     .label("Add review comment")
-                                    .xsmall()
-                                    .primary()
+                                    .small()
+                                    .outline()
                                     .loading(is_submitting)
                                     .disabled(submit_disabled)
                                     .on_click(move |_, _, cx| {
@@ -163,8 +150,8 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                                 .child(
                                     Button::new("add-single-comment")
                                         .label("Add single comment")
-                                        .xsmall()
-                                        .outline()
+                                        .small()
+                                        .ghost()
                                         .loading(is_submitting)
                                         .disabled(submit_disabled)
                                         .on_click({
@@ -182,8 +169,8 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                                 .child(
                                     Button::new("start-review-comment")
                                         .label("Start review")
-                                        .xsmall()
-                                        .primary()
+                                        .small()
+                                        .outline()
                                         .loading(is_submitting)
                                         .disabled(submit_disabled)
                                         .on_click(move |_, _, cx| {

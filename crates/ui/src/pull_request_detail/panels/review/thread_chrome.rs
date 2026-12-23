@@ -6,7 +6,7 @@ use crate::gpui_component::{
 use gpui::{AnyElement, Entity, IntoElement, Pixels, div, prelude::*};
 use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
 
-use crate::widgets::render_inline_error;
+use crate::widgets::{render_composer_frame, render_inline_error};
 use crate::{
     icons::Octicon,
     pull_request_detail::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
@@ -167,9 +167,7 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
     let reply_button = Button::new(ids.reply_button)
         .label(if active_reply { "Replying" } else { "Reply" })
         .xsmall();
-    let reply_button = if active_reply {
-        reply_button.primary()
-    } else if is_resolved {
+    let reply_button = if is_resolved && !active_reply {
         reply_button.ghost()
     } else {
         reply_button.outline()
@@ -278,70 +276,65 @@ pub(crate) fn render_review_thread_reply_composer(
             },
         )
         .child(
-            div()
-                .w_full()
-                .rounded_md()
-                .border_1()
-                .border_color(color::border())
-                .px_2()
-                .py_1()
+            render_composer_frame()
                 .child(
                     Textarea::new(&input)
                         .w_full()
                         .h(input_height)
                         .appearance(false)
                         .bordered(false),
-                ),
-        )
-        .when_some(error, |element, error| {
-            element.child(render_inline_error(error).pt_1())
-        })
-        .child(
-            div()
-                .pt_2()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap_2()
-                .child(
-                    Button::new(ids.cancel_button)
-                        .label("Cancel")
-                        .xsmall()
-                        .ghost()
-                        .disabled(submitting)
-                        .debug_selector({
-                            let selector = ids.cancel_debug_selector.clone();
-                            move || selector.clone()
-                        })
-                        .on_click({
-                            let view_entity = view_entity.clone();
-                            move |_, window, cx| {
-                                view_entity.update(cx, |view, cx| {
-                                    view.cancel_review_thread_reply(window, cx);
-                                });
-                            }
-                        }),
                 )
+                .when_some(error, |element, error| {
+                    element.child(render_inline_error(error).px_2p5().pb_2())
+                })
                 .child(
-                    Button::new(ids.submit_button)
-                        .label("Send reply")
-                        .xsmall()
-                        .primary()
-                        .loading(submitting)
-                        .disabled(disabled)
-                        .debug_selector({
-                            let selector = ids.submit_debug_selector.clone();
-                            move || selector.clone()
-                        })
-                        .on_click({
-                            let view_entity = view_entity.clone();
-                            let thread_id = thread_id.clone();
-                            move |_, _, cx| {
-                                view_entity.update(cx, |view, cx| {
-                                    view.submit_review_thread_reply(thread_id.clone(), cx);
-                                });
-                            }
-                        }),
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_1()
+                        .pr_1()
+                        .pb_1p5()
+                        .child(
+                            Button::new(ids.cancel_button)
+                                .label("Cancel")
+                                .small()
+                                .ghost()
+                                .disabled(submitting)
+                                .debug_selector({
+                                    let selector = ids.cancel_debug_selector.clone();
+                                    move || selector.clone()
+                                })
+                                .on_click({
+                                    let view_entity = view_entity.clone();
+                                    move |_, window, cx| {
+                                        view_entity.update(cx, |view, cx| {
+                                            view.cancel_review_thread_reply(window, cx);
+                                        });
+                                    }
+                                }),
+                        )
+                        .child(
+                            Button::new(ids.submit_button)
+                                .label("Send reply")
+                                .small()
+                                .outline()
+                                .loading(submitting)
+                                .disabled(disabled)
+                                .debug_selector({
+                                    let selector = ids.submit_debug_selector.clone();
+                                    move || selector.clone()
+                                })
+                                .on_click({
+                                    let view_entity = view_entity.clone();
+                                    let thread_id = thread_id.clone();
+                                    move |_, _, cx| {
+                                        view_entity.update(cx, |view, cx| {
+                                            view.submit_review_thread_reply(thread_id.clone(), cx);
+                                        });
+                                    }
+                                }),
+                        ),
                 ),
         )
 }

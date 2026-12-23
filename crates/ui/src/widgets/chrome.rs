@@ -80,6 +80,17 @@ pub(crate) fn render_panel_card() -> Div {
         .border_color(color::border())
 }
 
+/// The rounded field around a comment input; its actions go inside it, in a row below the text.
+pub(crate) fn render_composer_frame() -> Div {
+    div()
+        .w_full()
+        .rounded_lg()
+        .border_1()
+        .border_color(color::border())
+        .bg(color::input_background())
+        .px_1()
+}
+
 pub(crate) fn render_empty_state(
     icon: Octicon,
     title: impl Into<String>,
