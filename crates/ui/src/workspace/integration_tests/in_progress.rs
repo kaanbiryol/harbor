@@ -406,7 +406,7 @@ async fn a_refresh_drops_merged_pull_requests_but_not_their_drafts(cx: &mut Test
 async fn the_list_and_its_drafts_survive_a_restart(cx: &mut TestAppContext) {
     // SQLite wakes futures from threads outside GPUI's test dispatcher.
     cx.executor().allow_parking();
-    let directory = test_directory();
+    let directory = test_directory("restart");
     let database_path = directory.join("harbor.sqlite3");
     let store = cx
         .background_executor
@@ -419,20 +419,26 @@ async fn the_list_and_its_drafts_survive_a_restart(cx: &mut TestAppContext) {
     view.update(visual, |view, cx| {
         view.account.login = Some("octocat".to_string());
         view.set_storage(store.clone(), cx);
-        assert!(view.take_unsaved_in_progress(cx).is_none());
+        assert!(view.unsaved_in_progress(cx).is_none());
         view.load_in_progress(cx);
     });
     wait_for(&view, visual, |view| view.account.in_progress.is_loaded()).await;
     open(&view, pull_request_numbered(1), visual);
     type_comment(&view, "Not sent yet", visual);
     let (cache, unsaved) = view
-        .update(visual, |view, cx| view.take_unsaved_in_progress(cx))
+        .update(visual, |view, cx| view.unsaved_in_progress(cx))
         .expect("the new entry is unsaved");
     visual
         .background_executor
         .spawn(async move { cache.save_in_progress(&unsaved).await })
         .await
         .expect("save the list");
+    view.update(visual, |view, cx| {
+        assert!(
+            view.unsaved_in_progress(cx).is_some(),
+            "a save counts once the workspace saw it succeed"
+        );
+    });
 
     let (view, visual) = open_workspace(cx, api);
     view.update(visual, |view, cx| {
@@ -452,6 +458,40 @@ async fn the_list_and_its_drafts_survive_a_restart(cx: &mut TestAppContext) {
     std::fs::remove_dir_all(directory).expect("remove the test database");
 }
 
+#[gpui::test]
+async fn an_unreadable_list_is_reported_and_left_alone(cx: &mut TestAppContext) {
+    // SQLite wakes futures from threads outside GPUI's test dispatcher.
+    cx.executor().allow_parking();
+    let directory = test_directory("unreadable");
+    let database_path = directory.join("harbor.sqlite3");
+    let store = cx
+        .background_executor
+        .spawn(async move {
+            let store = SqliteStore::connect(StorageConfig { database_path }).await?;
+            store
+                .save_app_setting("in_progress.octocat", r#"[{"entry":"of another version"}]"#)
+                .await?;
+            Ok::<_, harbor_storage::StorageError>(store)
+        })
+        .await
+        .expect("seed the test database");
+
+    let (view, visual) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(visual, |view, cx| {
+        view.account.login = Some("octocat".to_string());
+        view.set_storage(store, cx);
+        view.load_in_progress(cx);
+    });
+    wait_for(&view, visual, |view| !view.error_log.is_empty()).await;
+    open(&view, pull_request_numbered(1), visual);
+
+    assert_eq!(listed_numbers(&view, visual), [1]);
+    view.update(visual, |view, cx| {
+        assert!(view.unsaved_in_progress(cx).is_none());
+    });
+    std::fs::remove_dir_all(directory).expect("remove the test database");
+}
+
 async fn wait_for(
     view: &Entity<AppView>,
     cx: &mut VisualTestContext,
@@ -467,10 +507,13 @@ async fn wait_for(
     panic!("the condition was not met in time");
 }
 
-fn test_directory() -> std::path::PathBuf {
+fn test_directory(name: &str) -> std::path::PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("test time")
         .as_nanos();
-    std::env::temp_dir().join(format!("harbor-in-progress-{}-{nanos}", std::process::id()))
+    std::env::temp_dir().join(format!(
+        "harbor-in-progress-{name}-{}-{nanos}",
+        std::process::id()
+    ))
 }

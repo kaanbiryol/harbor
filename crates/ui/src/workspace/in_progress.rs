@@ -21,6 +21,7 @@ pub(in crate::workspace) use switcher::TAP_LIMIT;
 use crate::{async_updates::SessionUpdateExt, workspace::AppView};
 
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+const SAVE_RETRY_DELAY: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub(crate) struct InProgressState {
@@ -100,13 +101,20 @@ impl AppView {
             "failed to restore the pull requests in progress",
             async move { store.load_in_progress().await },
             |view, result, cx| {
-                let saved = result.unwrap_or_else(|error| {
-                    view.report_error(
-                        format!("Failed to restore the pull requests in progress: {error}"),
-                        cx,
-                    );
-                    Vec::new()
-                });
+                let saved = match result {
+                    Ok(saved) => saved,
+                    // Leaving `saved` empty keeps this session from replacing the stored list.
+                    Err(error) => {
+                        view.report_error(
+                            format!(
+                                "Could not restore the pull requests in progress, so new drafts \
+                                 will not be kept after quitting: {error}"
+                            ),
+                            cx,
+                        );
+                        return;
+                    }
+                };
                 let resumes = saved
                     .iter()
                     .map(|saved| (saved.entry.pull_request.reference(), saved.resume.clone()));
@@ -132,14 +140,15 @@ impl AppView {
             return;
         }
         state.save_task = Some(cx.spawn(async move |this, cx| {
+            let mut delay = SAVE_DELAY;
             loop {
-                cx.background_executor().timer(SAVE_DELAY).await;
+                cx.background_executor().timer(delay).await;
                 let unsaved = this
                     .update_or_log(
                         cx,
                         "failed to read the pull requests in progress",
                         |view, cx| {
-                            let unsaved = view.take_unsaved_in_progress(cx);
+                            let unsaved = view.unsaved_in_progress(cx);
                             if unsaved.is_none() {
                                 view.account.in_progress.save_task = None;
                             }
@@ -150,29 +159,36 @@ impl AppView {
                 let Some((store, pull_requests)) = unsaved else {
                     return;
                 };
-                let result = cx
-                    .background_spawn(async move { store.save_in_progress(&pull_requests).await })
+                let (pull_requests, result) = cx
+                    .background_spawn(async move {
+                        let result = store.save_in_progress(&pull_requests).await;
+                        (pull_requests, result)
+                    })
                     .await;
-                if let Err(error) = result {
-                    this.update_or_log(cx, "failed to report a failed save", |view, cx| {
-                        view.report_error(
-                            format!("Failed to save the pull requests in progress: {error}"),
-                            cx,
-                        );
-                    });
-                }
+                delay = if result.is_ok() {
+                    SAVE_DELAY
+                } else {
+                    SAVE_RETRY_DELAY
+                };
+                this.update_or_log(cx, "failed to finish a save", |view, cx| match result {
+                    Ok(()) => view.account.in_progress.saved = Some(pull_requests),
+                    Err(error) => view.report_error(
+                        format!("Failed to save the pull requests in progress: {error}"),
+                        cx,
+                    ),
+                });
             }
         }));
     }
 
     /// What the database lacks, which the caller has to save.
-    pub(in crate::workspace) fn take_unsaved_in_progress(
-        &mut self,
+    pub(in crate::workspace) fn unsaved_in_progress(
+        &self,
         cx: &Context<Self>,
     ) -> Option<(AccountCache, Vec<SavedPullRequest>)> {
         let store = self.cache_store()?;
         let detail = self.detail.read(cx);
-        let state = &mut self.account.in_progress;
+        let state = &self.account.in_progress;
         let current = state
             .list
             .entries()
@@ -182,11 +198,7 @@ impl AppView {
                 entry: entry.clone(),
             })
             .collect::<Vec<_>>();
-        if state.saved.as_ref()? == &current {
-            return None;
-        }
-        state.saved = Some(current.clone());
-        Some((store, current))
+        (state.saved.as_ref()? != &current).then_some((store, current))
     }
 
     /// The listed pull requests whose state only a refresh of the list brings in. The open one

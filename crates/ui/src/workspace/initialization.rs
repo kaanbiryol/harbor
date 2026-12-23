@@ -79,7 +79,7 @@ impl AppView {
             }),
             cx.observe_self(|view, cx| view.record_location(cx)),
             cx.on_app_quit(|view, cx| {
-                let unsaved = view.take_unsaved_in_progress(cx);
+                let unsaved = view.unsaved_in_progress(cx);
                 async move {
                     if let Some((store, pull_requests)) = unsaved
                         && let Err(error) = store.save_in_progress(&pull_requests).await
