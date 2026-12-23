@@ -7,7 +7,7 @@ use gpui::{App, Context, Entity, IntoElement, Window, div, prelude::*, px};
 
 use crate::{
     icons::Octicon,
-    visual::color,
+    visual::{color, layout},
     widgets::palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
     workspace::{AppView, SettingsSection},
 };
@@ -81,7 +81,7 @@ fn render_settings_dialog_content(view: Entity<AppView>, cx: &mut App) -> impl I
         .gap_5()
         .child(
             div()
-                .w(px(180.))
+                .w(layout::scaled(200.))
                 .flex_none()
                 .flex()
                 .flex_col()

@@ -34,16 +34,7 @@ pub(super) fn render_review_thread_header(state: ReviewThreadHeaderState) -> imp
 
     div()
         .border_b_1()
-        .border_color(if is_resolved {
-            color::border_subtle()
-        } else {
-            color::border()
-        })
-        .bg(if is_resolved {
-            color::content_background()
-        } else {
-            color::elevated_background()
-        })
+        .border_color(color::border_subtle())
         .px_2()
         .py_1()
         .flex()

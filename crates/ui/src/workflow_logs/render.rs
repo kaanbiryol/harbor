@@ -80,6 +80,10 @@ fn render_log_header(
                 .flex()
                 .gap_2()
                 .items_center()
+                // Lines the run picker's icon up with the title, past the button's own padding.
+                .pl_3()
+                .pr_5()
+                .pt_3()
                 .child(
                     Button::new("previous-log-run")
                         .label(run.map_or("Select run", WorkflowRun::label).to_string())
@@ -199,6 +203,7 @@ fn render_log_toolbar(
             .flex_wrap()
             .items_center()
             .gap_2()
+            .px_5()
             .child(
                 div().w(px(240.)).min_w(px(140.)).child(
                     crate::gpui_component::input::Input::new(input)

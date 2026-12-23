@@ -2,6 +2,7 @@ use crate::gpui_component::{Root, input::TextareaState};
 use gpui::{
     Context, Entity, IntoElement, Modifiers, Render, TestAppContext, VisualTestContext, Window,
 };
+use harbor_domain::ReviewThreadState;
 
 use crate::test_fixtures::review_thread as test_review_thread;
 use crate::{

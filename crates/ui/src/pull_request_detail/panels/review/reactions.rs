@@ -1,5 +1,5 @@
 use crate::gpui_component::{
-    Disableable, Sizable, StyledExt,
+    Disableable, Selectable, Sizable, StyledExt,
     button::{Button, ButtonVariants},
     popover::{Popover, PopoverState},
 };
@@ -190,9 +190,11 @@ fn render_review_reaction_picker_button(
     let running = reaction_action
         .is_some_and(|action| action.comment_id == comment.id && action.content == content);
     let comment_id = comment.id.clone();
-    let button = Button::new(format!("reaction-picker-{comment_id}-{}", content.label()))
+    Button::new(format!("reaction-picker-{comment_id}-{}", content.label()))
         .label(review_reaction_emoji(content))
         .xsmall()
+        .ghost()
+        .selected(viewer_has_reacted)
         .disabled(!comment.viewer_can_react || running)
         .on_click({
             let view_entity = view_entity.clone();
@@ -206,13 +208,8 @@ fn render_review_reaction_picker_button(
                     popover.dismiss(window, cx);
                 });
             }
-        });
-
-    if viewer_has_reacted {
-        button.primary().into_any_element()
-    } else {
-        button.ghost().into_any_element()
-    }
+        })
+        .into_any_element()
 }
 
 pub(crate) fn visible_review_reaction_contents(comment: &ReviewComment) -> Vec<ReactionContent> {

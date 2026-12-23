@@ -10,7 +10,7 @@ use harbor_domain::{
 
 use crate::{
     diff::parse_files,
-    gpui_component::input::TextareaState,
+    gpui_component::input::{InputEvent, TextareaState},
     pull_request_detail::{
         PendingReviewSession, PullRequestAction, PullRequestDetailView, ReviewActionCommentTarget,
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection, ReviewLineTarget,
@@ -1484,4 +1484,96 @@ async fn submitted_pending_review_does_not_clear_another_selection(cx: &mut Test
         );
     });
     assert!(called(&api, "submit_pull_request_review"));
+}
+
+fn press_secondary_enter(input: &Entity<TextareaState>, cx: &mut VisualTestContext) {
+    input.update(cx, |_, cx| {
+        cx.emit(InputEvent::PressEnter {
+            secondary: true,
+            shift: false,
+        });
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+async fn command_enter_sends_a_line_comment_the_way_its_main_button_does(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    let input = view.read_with(cx, |detail, _| {
+        detail
+            .review_state
+            .review_composer_state
+            .comment_input
+            .clone()
+    });
+
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "First.", window, cx);
+    });
+    press_secondary_enter(&input, cx);
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        compose_review_comment(detail, "Second.", window, cx);
+    });
+    press_secondary_enter(&input, cx);
+
+    let mutations = api.mutations();
+    assert!(called(&api, "start_pull_request_review"), "{mutations:?}");
+    assert!(called(&api, "add_pending_review_thread"), "{mutations:?}");
+}
+
+#[gpui::test]
+async fn command_enter_sends_a_reply_an_edit_and_a_pending_review(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    let (reply_input, edit_input, summary_input) = view.read_with(cx, |detail, _| {
+        let composer = &detail.review_state.review_composer_state;
+        (
+            composer.thread_reply_input.clone(),
+            composer.comment_edit_input.clone(),
+            composer.pending_review_body_input.clone(),
+        )
+    });
+    api.push_submit_pull_request_review(Ok(()));
+
+    view.update_in(cx, |detail, window, cx| {
+        let comment = &thread.comments[0];
+        detail.open_review_comment_edit(comment.id.clone(), comment.body.clone(), window, cx);
+        set_text(&edit_input, "Reworded.", window, cx);
+    });
+    press_secondary_enter(&edit_input, cx);
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread.id.clone(), window, cx);
+        set_text(&reply_input, "Agreed.", window, cx);
+    });
+    press_secondary_enter(&reply_input, cx);
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .selected
+            .reviews
+            .set_pending_review(pending_review(1));
+        set_text(&summary_input, "Summary", window, cx);
+    });
+    press_secondary_enter(&summary_input, cx);
+
+    let mutations = api.mutations();
+    assert!(
+        mutations.contains(&"update_review_comment(\"comment-1\", \"Reworded.\")".to_string()),
+        "{mutations:?}"
+    );
+    assert!(
+        mutations.iter().any(|call| call.contains("Agreed.")),
+        "{mutations:?}"
+    );
+    assert!(
+        mutations.contains(
+            &"submit_pull_request_review(\"review-node\", Comment, Some(\"Summary\"))".to_string()
+        ),
+        "{mutations:?}"
+    );
 }

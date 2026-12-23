@@ -71,15 +71,6 @@ where
     }
 }
 
-/// A list without a surrounding box: a top hairline, with each row drawing its own divider.
-pub(crate) fn render_panel_card() -> Div {
-    div()
-        .w_full()
-        .min_w_0()
-        .border_t_1()
-        .border_color(color::border())
-}
-
 /// The rounded field around a comment input; its actions go inside it, in a row below the text.
 pub(crate) fn render_composer_frame() -> Div {
     div()
@@ -130,7 +121,9 @@ pub(crate) fn render_loading_panel_skeleton(
     row_count: usize,
     row_height: f32,
 ) -> AnyElement {
-    render_panel_card()
+    div()
+        .w_full()
+        .min_w_0()
         .flex()
         .flex_col()
         .flex_1()
@@ -234,6 +227,7 @@ pub(crate) fn render_error_panel_card(message: impl Into<String>) -> impl IntoEl
     div()
         .w_full()
         .min_w_0()
+        .rounded_md()
         .border_1()
         .border_color(colors.border)
         .bg(colors.background)

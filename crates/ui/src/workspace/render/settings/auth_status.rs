@@ -2,7 +2,7 @@ use crate::gpui_component::{Sizable, StyledExt, button::Button};
 use gpui::{Entity, IntoElement, div, prelude::*};
 
 use crate::{
-    visual::color,
+    visual::{Tone, color, tone_colors},
     workspace::{AppView, AuthSwitchStatus, SignInSurface},
 };
 
@@ -14,17 +14,17 @@ pub(super) fn render_auth_switch_status(
     div()
         .border_1()
         .border_color(if is_error {
-            color::danger()
+            tone_colors(Tone::Danger).border
         } else {
-            color::border_strong()
+            color::border()
         })
         .bg(if is_error {
             color::danger_background()
         } else {
             color::content_background()
         })
-        .rounded_xs()
-        .p_2()
+        .rounded_lg()
+        .p_3()
         .flex()
         .flex_col()
         .gap_1()

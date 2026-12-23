@@ -47,7 +47,6 @@ pub(crate) fn render_actions_panel(
         .flex_col()
         .flex_1()
         .min_h_0()
-        .gap_2()
         .child(render_selected_pull_request_workflow_actions(
             pr,
             workflow_runs,
@@ -79,7 +78,7 @@ pub(crate) fn render_actions_panel(
                     cx.processor(|view, index: usize, _window, _cx| {
                         view.selected.detail.workflow_runs().get(index).map_or_else(
                             || div().into_any_element(),
-                            |run| render_workflow_run_row(run).into_any_element(),
+                            |run| render_workflow_run_row(run).px_5().into_any_element(),
                         )
                     }),
                 )
@@ -116,7 +115,8 @@ fn render_selected_pull_request_workflow_actions(
     div()
         .w_full()
         .min_w_0()
-        .pb_3()
+        .px_5()
+        .py_3()
         .border_b_1()
         .border_color(color::border_subtle())
         .flex()

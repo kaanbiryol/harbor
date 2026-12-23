@@ -23,6 +23,15 @@ pub(crate) fn render_key_hint(key: impl Into<SharedString>) -> Div {
         .child(key.into())
 }
 
+/// The shortcut that sends a comment box, shown inside its button.
+pub(crate) fn render_submit_key_hint() -> Div {
+    div()
+        .flex()
+        .gap_1()
+        .child(render_key_hint("⌘"))
+        .child(render_key_hint("↵"))
+}
+
 /// A centered panel over the whole window, shared by pull request search and the command menu.
 pub(crate) fn render_palette_overlay(
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,

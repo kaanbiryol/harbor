@@ -10,7 +10,9 @@ use crate::{
     labels::count_label,
     pull_request_detail::{PendingReviewSession, PullRequestDetailView},
     visual::color,
-    widgets::{render_composer_frame, render_inline_error},
+    widgets::{
+        palette_overlay::render_submit_key_hint, render_composer_frame, render_inline_error,
+    },
 };
 
 fn pending_review_label(comment_count: usize) -> String {
@@ -93,6 +95,7 @@ impl PullRequestDetailView {
                                 SubmitPullRequestReviewEvent::Comment,
                                 comment_submit_disabled,
                             )
+                            .child(render_submit_key_hint())
                             .ghost()
                             .tooltip("Submit as a pull request comment"),
                         )

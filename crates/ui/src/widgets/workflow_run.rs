@@ -1,6 +1,6 @@
 use crate::gpui_component::{Icon, Sizable};
 use chrono::Duration;
-use gpui::{IntoElement, div, prelude::*, px};
+use gpui::{Div, IntoElement, div, prelude::*, px};
 use harbor_domain::{CheckStatus, WorkflowRun};
 
 use crate::date_time::{natural_time_label, short_duration_label};
@@ -8,7 +8,7 @@ use crate::visual::{color, tone_colors};
 
 use super::{ci_status_icon, ci_status_tone};
 
-pub(crate) fn render_workflow_run_row(run: &WorkflowRun) -> impl IntoElement {
+pub(crate) fn render_workflow_run_row(run: &WorkflowRun) -> Div {
     let colors = tone_colors(ci_status_tone(run.conclusion, run.status));
 
     div()

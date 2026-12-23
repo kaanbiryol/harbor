@@ -2,14 +2,15 @@ mod comments;
 mod threads;
 
 use crate::gpui_component::{
-    Disableable, Sizable,
+    Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::{Textarea, TextareaState},
 };
-use gpui::{Entity, IntoElement, div, prelude::*, px};
-use harbor_domain::{ReviewThread, ReviewThreadState};
+use gpui::{Entity, IntoElement, Pixels, div, prelude::*, px};
+use harbor_domain::ReviewThread;
 
 use crate::{
+    icons::Octicon,
     pull_request_detail::{
         PullRequestDetailView, ReviewCommentSubmission, ReviewComposer, ReviewThreadUiError,
         panels::{
@@ -29,7 +30,9 @@ use super::{
 };
 use crate::labels::count_label;
 pub(super) use crate::pull_request_detail::panels::review::thread_chrome::ReviewCommentListRenderState;
-use crate::widgets::{render_composer_frame, render_inline_error};
+use crate::widgets::{
+    palette_overlay::render_submit_key_hint, render_composer_frame, render_inline_error,
+};
 use comments::{ReviewCommentRenderState, render_review_comment_inline};
 use threads::{ReviewThreadHeaderState, render_review_thread_header};
 
@@ -128,6 +131,7 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                             element.child(
                                 Button::new("add-review-comment")
                                     .label("Add review comment")
+                                    .child(render_submit_key_hint())
                                     .small()
                                     .outline()
                                     .loading(is_submitting)
@@ -169,6 +173,7 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
                                 .child(
                                     Button::new("start-review-comment")
                                         .label("Start review")
+                                        .child(render_submit_key_hint())
                                         .small()
                                         .outline()
                                         .loading(is_submitting)
@@ -210,16 +215,6 @@ pub(super) fn render_review_thread_inline(
         action_thread_id,
     );
     let is_resolved = ui_state.is_resolved;
-    let card_border_color = if is_resolved {
-        color::border()
-    } else {
-        color::border_strong()
-    };
-    let card_bg_color = if is_resolved {
-        color::content_background()
-    } else {
-        color::panel_background()
-    };
     let reply_error = ReviewThreadUiError::message_for(reply_error, &thread.id);
     let use_resolved_low_emphasis = is_resolved && !ui_state.active_reply;
     let thread_id = thread.id.clone();
@@ -228,17 +223,13 @@ pub(super) fn render_review_thread_inline(
 
     render_inline_review_row(
         line_number_width,
-        render_review_marker(
-            1,
-            thread.state == ReviewThreadState::Unresolved,
-            REVIEW_MARKER_WIDTH,
-        ),
+        render_review_menu_marker(REVIEW_MARKER_WIDTH),
         div()
             .w_full()
             .border_1()
-            .border_color(card_border_color)
-            .bg(card_bg_color)
-            .rounded_xs()
+            .border_color(color::border())
+            .bg(color::content_background())
+            .rounded_md()
             .text_size(layout::scaled(INLINE_REVIEW_FONT_SIZE))
             .overflow_hidden()
             .when(use_resolved_low_emphasis, |element| {
@@ -401,15 +392,11 @@ fn render_hidden_review_comments_notice(
 }
 
 pub(super) fn render_review_marker(
-    thread_count: usize,
+    has_thread: bool,
     has_unresolved_thread: bool,
     width: f32,
+    height: Pixels,
 ) -> impl IntoElement {
-    let marker = match thread_count {
-        0 => String::new(),
-        1 => "R".to_string(),
-        count => format!("R{count}"),
-    };
     let color = if has_unresolved_thread {
         color::warning()
     } else {
@@ -419,11 +406,17 @@ pub(super) fn render_review_marker(
     div()
         .w(px(width))
         .flex_none()
-        .text_center()
-        .whitespace_nowrap()
-        .overflow_hidden()
-        .text_color(color)
-        .child(marker)
+        .h(height)
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(has_thread, |element| {
+            element.child(
+                Icon::new(Octicon::CommentDiscussion)
+                    .xsmall()
+                    .text_color(color),
+            )
+        })
 }
 
 fn render_review_menu_marker(width: f32) -> impl IntoElement {

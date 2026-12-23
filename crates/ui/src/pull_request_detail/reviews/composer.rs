@@ -1,8 +1,13 @@
 use crate::gpui_component::input::{InputEvent, TextareaState};
 use gpui::{Context, Entity, Window};
-use harbor_domain::{ReviewCommentRange, ReviewLineSelection, ReviewLineTarget};
+use harbor_domain::{
+    ReviewCommentRange, ReviewLineSelection, ReviewLineTarget, SubmitPullRequestReviewEvent,
+};
 
-use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView};
+use crate::{
+    actions::PanelTab,
+    pull_request_detail::{PullRequestDetailView, ReviewCommentSubmission},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewComposer {
@@ -380,13 +385,50 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn on_review_input_event(
         &mut self,
-        _: &Entity<TextareaState>,
+        input: &Entity<TextareaState>,
         event: &InputEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(event, InputEvent::Change) {
-            cx.notify();
+        match event {
+            InputEvent::Change => cx.notify(),
+            InputEvent::PressEnter {
+                secondary: true, ..
+            } => self.submit_review_input(input, window, cx),
+            _ => {}
+        }
+    }
+
+    fn submit_review_input(
+        &mut self,
+        input: &Entity<TextareaState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let composer = &self.review_state.review_composer_state;
+        if *input == composer.comment_input {
+            let submission = if self.selected.reviews.has_pending_review() {
+                ReviewCommentSubmission::AddToReview
+            } else {
+                ReviewCommentSubmission::StartReview
+            };
+            self.submit_review_comment(submission, cx);
+        } else if *input == composer.thread_reply_input {
+            if let Some(thread_id) = composer.active_thread_reply().map(str::to_string) {
+                self.submit_review_thread_reply(thread_id, cx);
+            }
+        } else if *input == composer.comment_edit_input {
+            if let Some(comment_id) = composer.active_comment_edit().map(str::to_string) {
+                self.submit_review_comment_edit(comment_id, cx);
+            }
+        } else if *input == composer.pending_review_body_input {
+            // Approving is hard to take back, so the shortcut only ever comments.
+            self.submit_pending_pull_request_review(
+                SubmitPullRequestReviewEvent::Comment,
+                None,
+                window,
+                cx,
+            );
         }
     }
 

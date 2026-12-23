@@ -123,13 +123,13 @@ fn render_diff_line_item(
         return div().into_any_element();
     };
 
-    let mut thread_count = 0;
+    let mut has_thread_anchor = false;
     let mut has_unresolved_thread = false;
     row_state
         .review_thread_index
         .for_each_thread_for_line(file, line, |thread_index| {
             if let Some(thread) = row_state.review_threads.get(thread_index) {
-                thread_count += 1;
+                has_thread_anchor = true;
                 has_unresolved_thread |= thread.state == ReviewThreadState::Unresolved;
             }
         });
@@ -144,7 +144,6 @@ fn render_diff_line_item(
     let dragging_for_comment = active_selection_range
         .as_ref()
         .is_some_and(|range| review_comment_range_matches_line(file, range, line));
-    let has_thread_anchor = thread_count > 0;
     let has_thread_range = row_state
         .review_threads
         .iter()
@@ -154,7 +153,6 @@ fn render_diff_line_item(
     render_diff_line(DiffLineRenderInput {
         item_index,
         line,
-        thread_count,
         has_unresolved_thread,
         dragging_for_comment,
         selected_for_comment,
@@ -263,7 +261,6 @@ fn review_comment_list_state<'a>(
 struct DiffLineRenderInput<'a> {
     item_index: usize,
     line: &'a DiffLine,
-    thread_count: usize,
     has_unresolved_thread: bool,
     dragging_for_comment: bool,
     selected_for_comment: bool,
@@ -282,7 +279,6 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
     let DiffLineRenderInput {
         item_index,
         line,
-        thread_count,
         has_unresolved_thread,
         dragging_for_comment,
         selected_for_comment,
@@ -335,9 +331,10 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
         .child(render_line_number(line.old_line, line_number_width))
         .child(render_line_number(line.new_line, line_number_width))
         .child(render_review_marker(
-            thread_count,
+            has_thread_anchor,
             has_unresolved_thread,
             review_marker_width,
+            diff_line_height(code_font_size),
         ))
         .child(
             div()

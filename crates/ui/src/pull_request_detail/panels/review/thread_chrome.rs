@@ -1,16 +1,18 @@
 use crate::gpui_component::{
-    Disableable, Sizable,
+    Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::{Textarea, TextareaState},
 };
 use gpui::{AnyElement, Entity, IntoElement, Pixels, div, prelude::*};
 use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
 
-use crate::widgets::{render_composer_frame, render_inline_error};
+use crate::widgets::{
+    palette_overlay::render_submit_key_hint, render_composer_frame, render_inline_error,
+};
 use crate::{
     icons::Octicon,
     pull_request_detail::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
-    visual::{Tone, color},
+    visual::{Tone, color, tone_colors},
     widgets::render_status_label,
 };
 
@@ -162,15 +164,14 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
         action_running,
         view_entity,
     } = state;
-    let toggle_label = if is_resolved { "Reopen" } else { "Resolve" };
 
     let reply_button = Button::new(ids.reply_button)
         .label(if active_reply { "Replying" } else { "Reply" })
         .xsmall();
-    let reply_button = if is_resolved && !active_reply {
-        reply_button.ghost()
-    } else {
+    let reply_button = if active_reply {
         reply_button.outline()
+    } else {
+        reply_button.ghost()
     };
 
     div()
@@ -193,37 +194,47 @@ pub(crate) fn render_review_thread_actions(state: ReviewThreadActionsState) -> i
                     }
                 }),
         )
-        .child({
-            let button = Button::new(ids.toggle_button)
-                .label(toggle_label)
-                .xsmall()
-                .loading(action_running)
-                .disabled(action_running);
-            let button = if is_resolved {
-                button.ghost()
-            } else {
-                button.outline()
-            };
-            let button = button.icon(if is_resolved {
-                Octicon::Undo
-            } else {
-                Octicon::CheckCircle
-            });
+        .child(render_review_thread_resolve_button(
+            ids.toggle_button,
+            ids.toggle_debug_selector,
+            thread_id,
+            is_resolved,
+            action_running,
+            view_entity,
+        ))
+}
 
-            button
-                .debug_selector({
-                    let selector = ids.toggle_debug_selector.clone();
-                    move || selector.clone()
-                })
-                .on_click({
-                    let view_entity = view_entity.clone();
-                    let thread_id = thread_id.clone();
-                    move |_, _, cx| {
-                        view_entity.update(cx, |view, cx| {
-                            view.set_review_thread_resolved(thread_id.clone(), !is_resolved, cx);
-                        });
-                    }
-                })
+/// Resolves or reopens a thread, in the diff and on the overview alike.
+pub(crate) fn render_review_thread_resolve_button(
+    id: String,
+    debug_selector: String,
+    thread_id: String,
+    is_resolved: bool,
+    action_running: bool,
+    view_entity: Entity<PullRequestDetailView>,
+) -> Button {
+    // Color only the small icon so the action reads at a glance without loud fills.
+    let icon = if is_resolved {
+        Icon::new(Octicon::Undo).text_color(color::text_muted())
+    } else {
+        Icon::new(Octicon::Check).text_color(tone_colors(Tone::Success).text)
+    };
+
+    Button::new(id)
+        .debug_selector(move || debug_selector.clone())
+        .icon(icon)
+        .label(if is_resolved { "Reopen" } else { "Resolve" })
+        .xsmall()
+        .ghost()
+        .when(is_resolved, |button| button.text_color(color::text_muted()))
+        .loading(action_running)
+        .disabled(action_running)
+        .on_click(move |_, _, cx| {
+            // On the overview, the button sits in a row that toggles the thread.
+            cx.stop_propagation();
+            view_entity.update(cx, |view, cx| {
+                view.set_review_thread_resolved(thread_id.clone(), !is_resolved, cx);
+            });
         })
 }
 
@@ -317,6 +328,7 @@ pub(crate) fn render_review_thread_reply_composer(
                         .child(
                             Button::new(ids.submit_button)
                                 .label("Send reply")
+                                .child(render_submit_key_hint())
                                 .small()
                                 .outline()
                                 .loading(submitting)

@@ -15,7 +15,10 @@ use super::{
     reactions::render_review_reactions,
     thread_chrome::{ReviewCommentListRenderState, review_comment_ui_state},
 };
-use crate::widgets::{render_composer_frame, render_inline_error, render_status_indicator};
+use crate::widgets::{
+    palette_overlay::render_submit_key_hint, render_composer_frame, render_inline_error,
+    render_status_indicator,
+};
 use crate::{
     icons::Octicon,
     people::render_time_metadata,
@@ -462,6 +465,7 @@ fn render_review_comment_edit_composer(
                 .child(
                     Button::new(format!("save-comment-edit-{comment_id}"))
                         .label("Save")
+                        .child(render_submit_key_hint())
                         .small()
                         .outline()
                         .loading(edit_submitting)

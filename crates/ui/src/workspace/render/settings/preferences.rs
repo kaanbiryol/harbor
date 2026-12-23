@@ -381,6 +381,7 @@ fn toggle(
 ) -> impl IntoElement {
     Switch::new(id)
         .small()
+        .color(color::accent().opacity(0.8))
         .accessibility_label(label)
         .checked(checked)
         .disabled(disabled)

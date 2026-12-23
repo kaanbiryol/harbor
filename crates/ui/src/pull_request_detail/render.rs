@@ -8,6 +8,7 @@ mod stacks;
 pub(crate) use header::HeaderCopyFeedback;
 #[cfg(test)]
 pub(crate) use header::HeaderCopyTarget;
+pub(in crate::pull_request_detail) use header::header_chip;
 
 use gpui::{
     Context, Entity, IntoElement, Pixels, Render, StyleRefinement, Window, div, prelude::*, px,

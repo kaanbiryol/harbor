@@ -1,8 +1,5 @@
 use crate::gpui_component::{
-    Disableable, Icon, Sizable, StyledExt,
-    button::{Button, ButtonVariants},
-    input::TextareaState,
-    list::ListItem,
+    Icon, Sizable, StyledExt, button::Button, input::TextareaState, list::ListItem,
 };
 use gpui::{AnyElement, Div, Entity, IntoElement, SharedString, div, prelude::*, px};
 use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
@@ -19,13 +16,13 @@ use crate::{
             review::thread_chrome::{
                 ReviewCommentListRenderState, ReviewThreadReplyComposerChrome,
                 ReviewThreadReplyComposerIds, ReviewThreadReplyComposerState, ReviewThreadUiState,
-                render_review_thread_reply_composer, review_thread_state_presentation,
-                review_thread_ui_state,
+                render_review_thread_reply_composer, render_review_thread_resolve_button,
+                review_thread_state_presentation, review_thread_ui_state,
             },
             review_thread_line_label,
         },
     },
-    visual::{Tone, color, tone_colors},
+    visual::{Tone, color},
 };
 
 use super::timeline::{render_timeline_icon, render_timeline_row_with_node_offset};
@@ -259,10 +256,14 @@ fn render_overview_thread_header(
                         ),
                 )
                 .suffix(move |_, _| {
-                    render_overview_thread_resolution(
-                        ui_state,
-                        &resolution_thread_id,
-                        &resolution_view,
+                    let id = format!("overview-toggle-thread-{resolution_thread_id}");
+                    render_review_thread_resolve_button(
+                        id.clone(),
+                        id,
+                        resolution_thread_id.clone(),
+                        ui_state.is_resolved,
+                        ui_state.action_running,
+                        resolution_view.clone(),
                     )
                 })
                 .on_click(move |_, _, cx| {
@@ -271,48 +272,6 @@ fn render_overview_thread_header(
                     });
                 }),
         )
-}
-
-fn render_overview_thread_resolution(
-    ui_state: ReviewThreadUiState,
-    thread_id: &str,
-    view_entity: &Entity<PullRequestDetailView>,
-) -> Div {
-    div().flex_none().flex().items_center().gap_2().child({
-        let selector = format!("overview-toggle-thread-{thread_id}");
-        // Color only the small icon so the action reads at a glance without loud fills.
-        let icon = if ui_state.is_resolved {
-            Icon::new(Octicon::Undo).text_color(color::text_muted())
-        } else {
-            Icon::new(Octicon::Check).text_color(tone_colors(Tone::Success).text)
-        };
-        let button = Button::new(selector.clone())
-            .debug_selector(move || selector.clone())
-            .icon(icon)
-            .label(if ui_state.is_resolved {
-                "Reopen"
-            } else {
-                "Resolve"
-            })
-            .xsmall()
-            .ghost()
-            .when(ui_state.is_resolved, |button| {
-                button.text_color(color::text_muted())
-            })
-            .loading(ui_state.action_running)
-            .disabled(ui_state.action_running);
-
-        button.on_click({
-            let view_entity = view_entity.clone();
-            let thread_id = thread_id.to_string();
-            move |_, _, cx| {
-                cx.stop_propagation();
-                view_entity.update(cx, |view, cx| {
-                    view.set_review_thread_resolved(thread_id.clone(), !ui_state.is_resolved, cx);
-                });
-            }
-        })
-    })
 }
 
 /// The collapsed reply box that opens the reply composer.
@@ -338,9 +297,17 @@ fn render_overview_thread_reply_field(
             Button::new(selector.clone())
                 .accessibility_label("Reply")
                 .debug_selector(move || selector.clone())
-                .child(div().w_full().text_left().child("Reply..."))
+                .child(
+                    div()
+                        .w_full()
+                        .text_left()
+                        .text_color(color::text_muted())
+                        .child("Reply…"),
+                )
                 .small()
                 .outline()
+                .rounded(px(8.0))
+                .bg(color::input_background())
                 .min_w_0()
                 .flex_1()
                 .justify_start()

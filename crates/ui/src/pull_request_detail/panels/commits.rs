@@ -17,9 +17,7 @@ use crate::{
 };
 
 use crate::people::render_avatar;
-use crate::widgets::{
-    render_empty_state, render_error_panel_card, render_loading_panel_skeleton, render_panel_card,
-};
+use crate::widgets::{render_empty_state, render_error_panel_card, render_loading_panel_skeleton};
 
 pub(crate) struct CommitsPanelRenderInput<'a> {
     pub(crate) commits: Arc<Vec<PullRequestCommit>>,
@@ -47,7 +45,6 @@ pub(crate) fn render_commits_panel(
         .flex_col()
         .flex_1()
         .min_h_0()
-        .gap_2()
         .when(is_loading && commits.is_empty(), |element| {
             element.child(render_loading_panel_skeleton(
                 "commits-loading-skeleton",
@@ -56,7 +53,7 @@ pub(crate) fn render_commits_panel(
             ))
         })
         .when_some(error.map(str::to_string), |element, error| {
-            element.child(render_error_panel_card(error))
+            element.child(div().px_5().py_3().child(render_error_panel_card(error)))
         })
         .when(
             !is_loading && error.is_none() && commits.is_empty(),
@@ -73,7 +70,9 @@ pub(crate) fn render_commits_panel(
         )
         .when(!commits.is_empty(), |element| {
             element.child(
-                render_panel_card()
+                div()
+                    .w_full()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -115,7 +114,7 @@ fn render_commit_row(
         .flex()
         .items_center()
         .gap_3()
-        .px_3()
+        .px_5()
         .py_2()
         .border_b_1()
         .border_color(color::border())

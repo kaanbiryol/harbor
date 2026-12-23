@@ -17,7 +17,7 @@ use crate::{
 use crate::labels::count_label;
 use crate::widgets::{
     ci_status_icon, ci_status_tone, render_empty_state, render_error_panel_card,
-    render_loading_panel_skeleton, render_panel_card,
+    render_loading_panel_skeleton,
 };
 
 const CHECK_GROUP_HEADER_HEIGHT: f32 = 42.0;
@@ -60,13 +60,16 @@ pub(crate) fn render_checks_panel(
         .flex_col()
         .flex_1()
         .min_h_0()
-        .gap_2()
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_1()
                 .flex_wrap()
+                .px_5()
+                .py_3()
+                .border_b_1()
+                .border_color(color::border())
                 .child(render_check_filter_pill(
                     CheckRunFilter::All,
                     summary.total,
@@ -120,7 +123,7 @@ pub(crate) fn render_checks_panel(
             ))
         })
         .when_some(error.map(str::to_string), |element, error| {
-            element.child(render_error_panel_card(error))
+            element.child(div().px_5().py_3().child(render_error_panel_card(error)))
         })
         .when(
             !is_loading && error.is_none() && check_runs.is_empty(),
@@ -150,7 +153,9 @@ pub(crate) fn render_checks_panel(
         )
         .when(!check_runs.is_empty() && !rows.is_empty(), |element| {
             element.child(
-                render_panel_card()
+                div()
+                    .w_full()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -276,7 +281,7 @@ fn render_check_group_header(
         .justify_between()
         .gap_3()
         .overflow_hidden()
-        .px_3()
+        .px_5()
         .border_b_1()
         .border_color(color::border_subtle())
         .bg(color::panel_background())
@@ -365,7 +370,7 @@ fn render_check_run(
         .justify_between()
         .gap_3()
         .overflow_hidden()
-        .px_3()
+        .px_5()
         .border_b_1()
         .border_color(color::border_subtle())
         .bg(color::content_background())

@@ -131,13 +131,6 @@ impl PullRequestDetailView {
                     .flex_col()
                     .min_h_0()
                     .min_w_0()
-                    .map(|element| match self.active_tab {
-                        PanelTab::Diff => element,
-                        PanelTab::Logs => element.p_2(),
-                        // The overview pads its own columns so its sidebar can run edge to edge.
-                        PanelTab::Overview => element,
-                        _ => element.p_3(),
-                    })
                     .text_sm()
                     .child(match self.active_tab {
                         PanelTab::Overview => self
@@ -149,7 +142,6 @@ impl PullRequestDetailView {
                                 DiffPanelRenderInput {
                                     preferences: &self.context.preferences,
                                     display: &self.diff_display,
-                                    pull_request: pr,
                                     files: self.selected.detail.files(),
                                     visible_file_indices: &visible_file_indices,
                                     reviewed_file_paths: &self
@@ -162,6 +154,7 @@ impl PullRequestDetailView {
                                         .review_thread_index(),
                                     active_file_index: self.active_file_index(),
                                     commit_sha: self.selected.active_commit_sha.as_deref(),
+                                    commits: self.selected.detail.commits(),
                                     load: &self.selected.detail.files_load,
                                     list_state: self.diff_list_state.clone(),
                                     list_items: self.diff_list_items.clone(),

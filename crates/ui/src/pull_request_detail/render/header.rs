@@ -685,7 +685,7 @@ fn abbreviated_branch_ref(branch: &str, max_chars: usize) -> String {
         .collect()
 }
 
-pub(super) fn header_chip<E: Styled>(element: E) -> E {
+pub(in crate::pull_request_detail) fn header_chip<E: Styled>(element: E) -> E {
     element
         .flex()
         .flex_none()

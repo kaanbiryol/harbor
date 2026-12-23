@@ -113,7 +113,7 @@ pub(super) fn render_log_navigation(
         .min_h_0()
         .border_r_1()
         .border_color(color::border_subtle())
-        .pr_2()
+        .px_3()
         .pt_2()
         .child(
             ListItem::new("all-log-output")

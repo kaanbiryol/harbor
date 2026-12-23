@@ -85,7 +85,6 @@ impl Render for DiffLineHarness {
                 .child(render_diff_line(DiffLineRenderInput {
                     item_index: 0,
                     line: &line,
-                    thread_count: 0,
                     has_unresolved_thread: false,
                     dragging_for_comment: false,
                     selected_for_comment: false,
@@ -113,7 +112,6 @@ impl Render for DiffLineHarness {
                         syntax_highlights: Vec::new(),
                         changed_range: None,
                     },
-                    thread_count: 0,
                     has_unresolved_thread: false,
                     dragging_for_comment: false,
                     selected_for_comment: false,
