@@ -8,6 +8,7 @@ use harbor_sync::{ActivityState, SyncPolicy};
 
 use super::{
     AppView, AuthUiState, MainView, PullRequestDetailView, PullRequestFilters, SettingsUiState,
+    in_progress::InProgressSwitcher,
     inbox::{InboxUiState, PullRequestInboxState, PullRequestSearchScope, PullRequestSearchState},
     notifications::NotificationInbox,
     repository_actions::RepositoryActionsUiState,
@@ -70,6 +71,17 @@ impl AppView {
             cx.subscribe(&notification_inbox, Self::on_notification_inbox_event),
             cx.observe(&notification_inbox, Self::sync_for_you_notifications),
             cx.subscribe(&detail, Self::on_detail_event),
+            cx.observe(&detail, |view, _, cx| view.sync_in_progress(cx)),
+            cx.on_app_quit(|view, cx| {
+                let unsaved = view.take_unsaved_in_progress(cx);
+                async move {
+                    if let Some((store, pull_requests)) = unsaved
+                        && let Err(error) = store.save_in_progress(&pull_requests).await
+                    {
+                        tracing::warn!(%error, "failed to save the pull requests in progress");
+                    }
+                }
+            }),
             cx.subscribe_in(
                 &repository_search_input,
                 window,
@@ -159,6 +171,7 @@ impl AppView {
             main_view: MainView::default(),
             repository_actions: RepositoryActionsUiState::new(),
             command_palette,
+            in_progress_switcher: InProgressSwitcher::new(cx),
             active_overlay: None,
             status: String::new(),
             status_expiry: None,

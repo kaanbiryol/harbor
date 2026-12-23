@@ -30,7 +30,6 @@ fn detail_snapshot() -> PullRequestDetailSnapshot {
         expanded_check_groups: HashSet::new(),
         active_file: 0,
         active_hunk: 0,
-        active_tab: PanelTab::Diff,
     }
 }
 

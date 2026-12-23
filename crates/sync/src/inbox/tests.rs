@@ -120,6 +120,10 @@ impl PullRequestInboxSource for FakeInboxSource {
         }
     }
 
+    async fn list_pull_requests_by_node_ids(&self, _: &[String]) -> Result<Vec<PullRequest>> {
+        unreachable!("inbox refresh does not list pull requests by node id")
+    }
+
     async fn list_viewer_pull_requests(&self) -> Result<harbor_github::ViewerPullRequests> {
         unreachable!("inbox refresh does not list the viewer's pull requests")
     }

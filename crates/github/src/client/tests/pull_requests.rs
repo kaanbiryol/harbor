@@ -9,8 +9,8 @@ use super::super::{
 };
 use crate::{ConditionalFetch, PullRequestPageCursor, ViewerPullRequest};
 use harbor_domain::{
-    FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, RepoId,
-    preferences::InboxSections,
+    FileViewedState, MergeMethod, MergeQueueState, PullRequestStackMembership, PullRequestState,
+    RepoId, preferences::InboxSections,
 };
 
 #[test]
@@ -616,6 +616,48 @@ fn enriches_pull_requests_by_node_ids() {
     assert_eq!(calls.len(), 1);
     assert!(calls[0].0.contains("HarborPullRequestEnrichment"));
     assert_eq!(calls[0].1, json!({ "ids": ["pr-node"] }));
+}
+
+#[test]
+fn lists_pull_requests_by_node_id_and_skips_unreadable_ones() {
+    let transport = RecordingTransport::default();
+    *transport
+        .graphql_response
+        .lock()
+        .expect("graphql response mutex should not be poisoned") = Some(json!({
+        "data": {
+            "nodes": [
+                null,
+                {
+                    "__typename": "PullRequest",
+                    "id": "pr-node",
+                    "number": 7,
+                    "title": "Refresh me",
+                    "url": "https://github.com/acme/app/pull/7",
+                    "state": "MERGED",
+                    "isDraft": false,
+                    "author": { "login": "octocat", "avatarUrl": null },
+                    "repository": { "name": "app", "owner": { "login": "acme" } },
+                    "headRefName": "feature",
+                    "baseRefName": "main",
+                    "headRefOid": "def456",
+                    "isCrossRepository": false,
+                    "createdAt": "2026-06-01T10:00:00Z",
+                    "updatedAt": "2026-06-02T10:00:00Z"
+                }
+            ]
+        }
+    }));
+    let client = GitHubClient::new(transport.clone());
+
+    let pull_requests =
+        smol::block_on(client.list_pull_requests_by_node_ids(&["gone".into(), "pr-node".into()]))
+            .expect("list pull requests by node id");
+
+    assert_eq!(pull_requests.len(), 1);
+    assert_eq!(pull_requests[0].number, 7);
+    assert_eq!(pull_requests[0].head_sha, "def456");
+    assert_eq!(pull_requests[0].state, PullRequestState::Merged);
 }
 
 #[test]

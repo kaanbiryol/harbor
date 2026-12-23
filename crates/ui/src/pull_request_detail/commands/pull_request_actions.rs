@@ -1,7 +1,7 @@
 use gpui::{Context, Window};
 use harbor_domain::SubmitPullRequestReviewEvent;
 use harbor_domain::{
-    MergeMethod, PullRequest, PullRequestRef, PullRequestState,
+    MergeMethod, PullRequestRef, PullRequestState,
     pull_request_signals::{
         MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
         review_action_blocker,
@@ -16,7 +16,7 @@ use crate::{
     },
     pull_request_detail::{
         DEFAULT_REQUEST_CHANGES_BODY, PullRequestAction, PullRequestActionKind,
-        PullRequestDetailCacheKey, PullRequestDetailView, PullRequestPatch,
+        PullRequestDetailCacheKey, PullRequestDetailEvent, PullRequestDetailView, PullRequestPatch,
         ReviewActionCommentTarget,
     },
 };
@@ -218,6 +218,13 @@ impl PullRequestDetailView {
     ) {
         let status = request.success_status();
         self.action_runtime.finish_pull_request_action();
+        if let PullRequestActionRequest::Approve { pull_request, .. }
+        | PullRequestActionRequest::RequestChanges { pull_request, .. } = request
+        {
+            cx.emit(PullRequestDetailEvent::ReviewSubmitted(
+                pull_request.clone(),
+            ));
+        }
         if let PullRequestActionRequest::SetDraft {
             pull_request,
             is_draft,
@@ -291,8 +298,8 @@ impl PullRequestDetailView {
         self.set_status(status, cx);
     }
 
-    /// Puts text that failed to post back where it was typed, while its pull request is open
-    /// and nothing has taken that place since.
+    /// Puts text that failed to post back where it was typed, unless something has taken that
+    /// place since. A review dialog only comes back while its pull request is open.
     /// `sent_from` is the pull request and head the request was sent from.
     fn restore_unposted_text(
         &mut self,
@@ -314,8 +321,12 @@ impl PullRequestDetailView {
                     self.overview_comment_input.update(cx, |input, cx| {
                         input.set_value(body.clone(), window, cx);
                     });
-                    self.overview_comment_owner
-                        .edited(body, Some(pull_request.clone()));
+                } else if !self.is_open_pull_request(pull_request) {
+                    self.update_parked_drafts(pull_request, |drafts| {
+                        if drafts.comment.is_empty() {
+                            drafts.comment.clone_from(body);
+                        }
+                    });
                 }
             }
             PullRequestActionRequest::Approve {
@@ -371,21 +382,6 @@ impl PullRequestDetailView {
             .to_string();
         if body.is_empty() {
             self.set_status("Enter a comment before posting".to_string(), cx);
-            return;
-        }
-        if let Some(open) = self.selected_pull_request().map(PullRequest::reference)
-            && let Err(typed_on) = self.overview_comment_owner.claim(&open)
-        {
-            self.set_status(
-                format!(
-                    "This comment was written on {}#{}. Post again to comment on {}#{}.",
-                    typed_on.repo.full_name(),
-                    typed_on.number,
-                    open.repo.full_name(),
-                    open.number
-                ),
-                cx,
-            );
             return;
         }
 

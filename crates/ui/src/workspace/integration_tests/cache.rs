@@ -158,9 +158,6 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
         view.update_detail(cx, |detail, _| {
             detail.selected_mut_for_test().set_diff_position(0, 0);
         });
-        view.update_detail(cx, |detail, _| {
-            detail.set_active_tab_for_test(PanelTab::Checks);
-        });
 
         assert!(view.update_detail(cx, |detail, cx| {
             detail.restore_selected_pull_request_detail_snapshot(cx)
@@ -193,7 +190,6 @@ async fn cached_detail_restore_preserves_diff_position_without_refetch(cx: &mut 
             view.update_detail(cx, |detail, _| detail.active_hunk_index()),
             4
         );
-        assert_eq!(view.detail.read(cx).active_tab(), PanelTab::Diff);
     });
     cx.run_until_parked();
 

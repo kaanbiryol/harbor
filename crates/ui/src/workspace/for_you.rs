@@ -98,7 +98,11 @@ impl AppView {
         self.open_pull_request_value(PullRequest::clone(&pull_request), cx);
     }
 
-    fn switch_to_repository_of(&mut self, pull_request: &PullRequest, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn switch_to_repository_of(
+        &mut self,
+        pull_request: &PullRequest,
+        cx: &mut Context<Self>,
+    ) {
         if self.repository_state.configured_repo() != Some(&pull_request.repo) {
             self.load_pull_requests(pull_request.repo.clone(), cx);
         }

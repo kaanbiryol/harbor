@@ -1,6 +1,6 @@
 use crate::gpui_component::input::Position;
 use gpui::{Context, Window};
-use harbor_domain::ReviewCommentId;
+use harbor_domain::{PullRequestRef, ReviewCommentId};
 
 use crate::pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView};
 
@@ -137,6 +137,7 @@ impl PullRequestDetailView {
         self.set_status(format!("Updating review comment on PR #{number}"), cx);
         let github_api = self.github_api_for_request();
 
+        let pull_request = detail_key.pull_request().clone();
         self.spawn_review_mutation(
             detail_key,
             "failed to update review comment edit state",
@@ -157,8 +158,8 @@ impl PullRequestDetailView {
                         {
                             comment.body = body;
                         }
-                        // The editor names its comment, so it closes whatever is shown now,
-                        // unless the reader opened another composer while this saved.
+                        view.drop_parked_comment_edit(&pull_request, &comment_id);
+                        // Unless the reader opened another composer while this saved.
                         if view
                             .review_state
                             .review_composer_state
@@ -178,6 +179,14 @@ impl PullRequestDetailView {
             },
             cx,
         );
+    }
+
+    fn drop_parked_comment_edit(&mut self, pull_request: &PullRequestRef, comment_id: &str) {
+        self.update_parked_drafts(pull_request, |drafts| {
+            drafts
+                .comment_edit
+                .take_if(|edit| edit.comment_id == comment_id);
+        });
     }
 
     pub(in crate::pull_request_detail) fn delete_review_comment(
@@ -232,6 +241,7 @@ impl PullRequestDetailView {
                             view.selected.reviews.remove_review_comment(&comment_id);
                             view.sync_unresolved_thread_count(cx);
                         }
+                        view.drop_parked_comment_edit(&pr.reference(), &comment_id);
                         view.review_state
                             .review_composer_state
                             .take_active_comment_edit_if(|active_id| active_id == comment_id);

@@ -24,9 +24,10 @@ use super::{
     changed_files::ChangedFileTreeCache,
     diff_display::DiffDisplayState,
     render::{DetailRegions, HeaderCopyFeedback},
+    resume::ResumeState,
     state::{
-        ActionRuntimeState, DetailTasks, DraftOwner, OverviewUiState, PanelListState,
-        PullRequestEditorState, SelectedPullRequestState,
+        ActionRuntimeState, DetailTasks, OverviewUiState, PanelListState, PullRequestEditorState,
+        SelectedPullRequestState,
     },
     workflow_logs::WorkflowLogPanelState,
 };
@@ -60,10 +61,10 @@ pub(crate) struct PullRequestDetailView {
     pub(super) active_tab: PanelTab,
     pub(super) review_action_comment: ReviewActionCommentDialogState,
     pub(super) overview_comment_input: gpui::Entity<TextareaState>,
-    pub(super) overview_comment_owner: DraftOwner,
     pub(super) pull_request_editor: PullRequestEditorState,
     pub(super) action_runtime: ActionRuntimeState,
     pub(super) header_copy: HeaderCopyFeedback,
+    pub(super) resume: ResumeState,
     /// Popovers inside the pull request view; the workspace closes them with its own.
     pub(super) overlay: Option<DetailOverlay>,
     _subscriptions: Vec<Subscription>,
@@ -116,6 +117,9 @@ pub(crate) enum PullRequestDetailEvent {
     OpenLink(String),
     /// Everything scoped to the open pull request was dropped, so its sync history goes too.
     SelectionReset,
+    /// The viewer did something on a pull request that is worth coming back for.
+    WorkedOn(PullRequestRef),
+    ReviewSubmitted(PullRequestRef),
     /// The view opened a popover or dialog, so the workspace closes its own.
     TransientUiOpened,
 }
@@ -253,7 +257,6 @@ impl PullRequestDetailView {
                 window: window.window_handle(),
             },
             overview_comment_input,
-            overview_comment_owner: DraftOwner::default(),
             pull_request_editor: PullRequestEditorState {
                 description_input: pull_request_description_input,
                 reviewer_input: pull_request_reviewer_input,
@@ -264,6 +267,7 @@ impl PullRequestDetailView {
             },
             action_runtime: ActionRuntimeState::default(),
             header_copy: Default::default(),
+            resume: ResumeState::default(),
             overlay: None,
             _subscriptions: subscriptions,
         }
@@ -299,7 +303,16 @@ impl PullRequestDetailView {
 
     /// Takes a refreshed inbox row for the open pull request without losing what only the
     /// detail load fetched.
-    pub(crate) fn keep_pull_request(&mut self, pull_request: Option<PullRequest>) {
+    pub(crate) fn keep_pull_request(
+        &mut self,
+        pull_request: Option<PullRequest>,
+        cx: &mut Context<Self>,
+    ) {
+        let switches = self.pull_request.as_ref().map(PullRequest::reference)
+            != pull_request.as_ref().map(PullRequest::reference);
+        if switches {
+            self.park_open_pull_request(cx);
+        }
         let current = self.pull_request.take();
         self.pull_request = pull_request.map(|mut row| {
             if let Some(current) = current.filter(|current| {
@@ -309,6 +322,9 @@ impl PullRequestDetailView {
             }
             row
         });
+        if switches {
+            self.resume_open_pull_request(cx);
+        }
     }
 
     pub(crate) fn active_tab(&self) -> PanelTab {
@@ -381,6 +397,11 @@ impl PullRequestDetailView {
     }
 
     #[cfg(test)]
+    pub(crate) fn overview_comment_input_for_test(&self) -> &gpui::Entity<TextareaState> {
+        &self.overview_comment_input
+    }
+
+    #[cfg(test)]
     pub(crate) fn action_runtime_for_test(&self) -> &ActionRuntimeState {
         &self.action_runtime
     }
@@ -437,13 +458,14 @@ impl PullRequestDetailView {
         self.update_pull_request(pull_request, patch, cx);
     }
 
-    /// Shows `pull_request`, from the detail cache when it has it and loaded fresh
-    /// otherwise.
+    /// Shows `pull_request` where the reader left it, from the detail cache when it has it and
+    /// loaded fresh otherwise.
     pub(crate) fn show_pull_request(&mut self, pull_request: PullRequest, cx: &mut Context<Self>) {
+        self.park_open_pull_request(cx);
         self.overview_state.cache_current_content();
         self.selected.reset();
         self.set_pull_request(Some(pull_request));
-        self.active_tab = PanelTab::Overview;
+        self.resume_open_pull_request(cx);
         if !self.restore_selected_pull_request_detail_snapshot(cx) {
             self.load_selected_pull_request(cx);
         }

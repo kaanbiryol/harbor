@@ -171,6 +171,8 @@ impl Render for AppView {
             .on_action(cx.listener(Self::toggle_repository_switcher))
             .on_action(cx.listener(Self::open_pull_request_search))
             .on_action(cx.listener(Self::open_command_palette))
+            .on_action(cx.listener(Self::switch_to_next_in_progress))
+            .on_action(cx.listener(Self::switch_to_previous_in_progress))
             .on_action(cx.listener(Self::close_panel))
             .on_action(cx.listener(Self::refresh_view))
             .on_action(cx.listener(Self::checkout_pr))
@@ -233,6 +235,9 @@ impl Render for AppView {
             )
             .when(self.is_overlay_open(Overlay::CommandPalette), |element| {
                 element.child(self.render_command_palette(cx))
+            })
+            .when(self.is_overlay_open(Overlay::InProgress), |element| {
+                element.child(self.render_in_progress_switcher(cx))
             });
         #[cfg(feature = "profiler")]
         let element = element.child(gpui_fps::fps_monitor(window, cx));

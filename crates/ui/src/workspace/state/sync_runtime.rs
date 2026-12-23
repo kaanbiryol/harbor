@@ -20,6 +20,7 @@ impl SyncRuntimeState {
                     | SyncTarget::InvolvedPullRequests
                     | SyncTarget::RepositoryActions
                     | SyncTarget::ForYou
+                    | SyncTarget::InProgress
             )
         });
     }

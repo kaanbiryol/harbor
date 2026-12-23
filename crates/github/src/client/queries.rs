@@ -377,6 +377,24 @@ query HarborPullRequestEnrichment($ids: [ID!]!) {
     pull_request_status_fragment!()
 );
 
+pub(super) const PULL_REQUESTS_BY_NODE_ID_QUERY: &str = concat!(
+    r#"
+query HarborPullRequestsByNodeId($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    __typename
+    ...HarborPullRequestSummary
+  }
+  rateLimit {
+    cost
+    remaining
+    limit
+    used
+  }
+}
+"#,
+    pull_request_summary_fragment!()
+);
+
 pub(super) const PULL_REQUEST_FILE_VIEWED_STATES_QUERY: &str = r#"
 query HarborPullRequestFileViewedStates(
   $owner: String!,
@@ -710,6 +728,10 @@ mod tests {
             (
                 PULL_REQUEST_ENRICHMENT_QUERY,
                 vec!["HarborPullRequestStatus"],
+            ),
+            (
+                PULL_REQUESTS_BY_NODE_ID_QUERY,
+                vec!["HarborPullRequestStatus", "HarborPullRequestSummary"],
             ),
             (REVIEW_THREADS_QUERY, vec!["HarborReviewComment"]),
             (

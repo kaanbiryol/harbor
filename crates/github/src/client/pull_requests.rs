@@ -21,8 +21,9 @@ use super::{
         MARK_FILE_AS_VIEWED_MUTATION, MARK_PULL_REQUEST_READY_FOR_REVIEW_MUTATION,
         MERGE_PULL_REQUEST_WHEN_READY_MUTATION, OPEN_PULL_REQUEST_SECTIONS_QUERY,
         PULL_REQUEST_ENRICHMENT_QUERY, PULL_REQUEST_FILE_VIEWED_STATES_QUERY,
-        REPOSITORY_PULL_REQUEST_COUNT_QUERY, REPOSITORY_PULL_REQUESTS_QUERY,
-        UNMARK_FILE_AS_VIEWED_MUTATION, UPDATE_PULL_REQUEST_MUTATION, VIEWER_PULL_REQUESTS_QUERY,
+        PULL_REQUESTS_BY_NODE_ID_QUERY, REPOSITORY_PULL_REQUEST_COUNT_QUERY,
+        REPOSITORY_PULL_REQUESTS_QUERY, UNMARK_FILE_AS_VIEWED_MUTATION,
+        UPDATE_PULL_REQUEST_MUTATION, VIEWER_PULL_REQUESTS_QUERY,
         pull_request_file_viewed_state_pages_query,
     },
 };
@@ -300,6 +301,25 @@ where
         }
 
         Ok(enrichments)
+    }
+
+    /// The current state of the pull requests with these node ids, in any repository. Ones the
+    /// viewer can no longer read are left out.
+    pub async fn list_pull_requests_by_node_ids(
+        &self,
+        node_ids: &[String],
+    ) -> Result<Vec<PullRequest>> {
+        let mut pull_requests = Vec::new();
+
+        for chunk in node_ids.chunks(PULL_REQUEST_ENRICHMENT_CHUNK_SIZE) {
+            let response = self
+                .transport
+                .graphql(PULL_REQUESTS_BY_NODE_ID_QUERY, json!({ "ids": chunk }))
+                .await?;
+            pull_requests.extend(dto::pull_requests_by_node_id_from_graphql_value(response)?);
+        }
+
+        Ok(pull_requests)
     }
 
     pub async fn get_pull_request(&self, pull_request: &PullRequestRef) -> Result<PullRequest> {

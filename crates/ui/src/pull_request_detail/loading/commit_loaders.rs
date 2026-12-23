@@ -22,6 +22,7 @@ impl PullRequestDetailView {
         self.reset_changed_file_filters();
         self.sync_reviewed_file_paths_from_files();
         self.select_first_visible_file(cx);
+        self.reattach_line_comment(cx);
         self.sync_diff_list_items(cx);
         self.reset_diff_list_scroll();
         cx.notify();

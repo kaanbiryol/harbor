@@ -1,18 +1,8 @@
 use crate::gpui_component::input::{InputEvent, TextareaState};
-use gpui::{App, Context, Entity, Window};
-use harbor_domain::{PullRequest, ReviewCommentRange};
+use gpui::{Context, Entity, Window};
+use harbor_domain::{ReviewCommentRange, ReviewLineSelection, ReviewLineTarget};
 
-use crate::{
-    actions::PanelTab,
-    pull_request_detail::{DraftOwner, PullRequestDetailView},
-};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct ReviewLineTarget {
-    pub(crate) hunk_index: usize,
-    pub(crate) line_index: usize,
-    pub(crate) range: ReviewCommentRange,
-}
+use crate::{actions::PanelTab, pull_request_detail::PullRequestDetailView};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewComposer {
@@ -20,13 +10,7 @@ pub(crate) struct ReviewComposer {
     pub(crate) range: ReviewCommentRange,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct ReviewLineSelection {
-    pub(crate) anchor: ReviewLineTarget,
-    pub(crate) current: ReviewLineTarget,
-}
-
-fn review_composer_from_selection(
+pub(crate) fn review_composer_from_selection(
     anchor: &ReviewLineTarget,
     current: &ReviewLineTarget,
 ) -> Result<ReviewComposer, String> {
@@ -80,7 +64,9 @@ pub(crate) struct ReviewComposerState {
     pub(crate) thread_reply_input: Entity<TextareaState>,
     pub(crate) comment_edit_input: Entity<TextareaState>,
     pub(crate) pending_review_body_input: Entity<TextareaState>,
-    pub(crate) pending_review_body_owner: DraftOwner,
+    /// A line comment whose diff was replaced under it, with the head its lines belong to. Its
+    /// text stays in `comment_input` until the lines are found again or others are picked.
+    detached_line_comment: Option<(ReviewLineSelection, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -92,6 +78,8 @@ enum ReviewComposerMode {
     Inline {
         composer: ReviewComposer,
         line_selection: ReviewLineSelection,
+        /// The head whose diff the lines belong to.
+        head_sha: String,
     },
     ThreadReply {
         thread_id: String,
@@ -114,7 +102,7 @@ impl ReviewComposerState {
             thread_reply_input,
             comment_edit_input,
             pending_review_body_input,
-            pending_review_body_owner: DraftOwner::default(),
+            detached_line_comment: None,
         }
     }
 
@@ -147,10 +135,12 @@ impl ReviewComposerState {
         &mut self,
         composer: ReviewComposer,
         line_selection: ReviewLineSelection,
+        head_sha: String,
     ) {
         self.mode = ReviewComposerMode::Inline {
             composer,
             line_selection,
+            head_sha,
         };
     }
 
@@ -166,21 +156,49 @@ impl ReviewComposerState {
         self.mode = ReviewComposerMode::Idle;
     }
 
-    /// Whether a composer whose request failed may reopen: no other composer took its place,
-    /// and `input` still holds what was sent rather than another draft.
-    pub(crate) fn can_reopen(&self, input: &Entity<TextareaState>, sent: &str, cx: &App) -> bool {
-        self.mode == ReviewComposerMode::Idle && input.read(cx).value().trim() == sent.trim()
+    pub(crate) fn is_idle(&self) -> bool {
+        self.mode == ReviewComposerMode::Idle
     }
 
-    /// Closes a line selection or inline comment, whose lines belong to the head they were
-    /// picked on. A thread reply or comment edit names its thread or comment, so it stays.
+    /// Closes a line selection or inline comment, whose lines belong to the diff they were
+    /// picked in. The comment is only detached, so its text is not lost. A thread reply or
+    /// comment edit names its thread or comment, so it stays.
     pub(crate) fn clear_line_anchored(&mut self) {
-        if matches!(
-            self.mode,
-            ReviewComposerMode::Selecting { .. } | ReviewComposerMode::Inline { .. }
-        ) {
-            self.mode = ReviewComposerMode::Idle;
+        match std::mem::replace(&mut self.mode, ReviewComposerMode::Idle) {
+            ReviewComposerMode::Inline {
+                line_selection,
+                head_sha,
+                ..
+            } => self.detached_line_comment = Some((line_selection, head_sha)),
+            ReviewComposerMode::Selecting { .. } => {}
+            other => self.mode = other,
         }
+    }
+
+    /// The lines and head of the line comment being written, detached or not.
+    pub(crate) fn line_comment_anchor(&self) -> Option<(&ReviewLineSelection, &str)> {
+        match &self.mode {
+            ReviewComposerMode::Inline {
+                line_selection,
+                head_sha,
+                ..
+            } => Some((line_selection, head_sha)),
+            _ => self
+                .detached_line_comment
+                .as_ref()
+                .map(|(line_selection, head_sha)| (line_selection, head_sha.as_str())),
+        }
+    }
+
+    pub(crate) fn set_detached_line_comment(
+        &mut self,
+        detached: Option<(ReviewLineSelection, String)>,
+    ) {
+        self.detached_line_comment = detached;
+    }
+
+    pub(crate) fn take_detached_line_comment(&mut self) -> Option<(ReviewLineSelection, String)> {
+        self.detached_line_comment.take()
     }
 
     pub(crate) fn inline_composer(&self) -> Option<&ReviewComposer> {
@@ -287,16 +305,19 @@ impl PullRequestDetailView {
 
         match review_composer_from_selection(&selection.anchor, &selection.current) {
             Ok(composer) => {
-                self.review_state
-                    .review_composer_state
-                    .comment_input
-                    .update(cx, |input, cx| {
+                let head_sha = self
+                    .selected_pull_request()
+                    .map(|pull_request| pull_request.head_sha.clone())
+                    .unwrap_or_default();
+                let state = &mut self.review_state.review_composer_state;
+                let detached = state.take_detached_line_comment();
+                state.comment_input.update(cx, |input, cx| {
+                    if detached.is_none() {
                         input.set_value("", window, cx);
-                        input.focus(window, cx);
-                    });
-                self.review_state
-                    .review_composer_state
-                    .open_inline(composer, selection);
+                    }
+                    input.focus(window, cx);
+                });
+                state.open_inline(composer, selection, head_sha);
                 self.review_state.clear_review_comment_error();
             }
             Err(message) => {
@@ -327,25 +348,12 @@ impl PullRequestDetailView {
 
     pub(in crate::pull_request_detail) fn on_review_input_event(
         &mut self,
-        input: &Entity<TextareaState>,
+        _: &Entity<TextareaState>,
         event: &InputEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if matches!(event, InputEvent::Change) {
-            if *input
-                == self
-                    .review_state
-                    .review_composer_state
-                    .pending_review_body_input
-            {
-                let open = self.selected_pull_request().map(PullRequest::reference);
-                let text = input.read(cx).value();
-                self.review_state
-                    .review_composer_state
-                    .pending_review_body_owner
-                    .edited(&text, open);
-            }
             cx.notify();
         }
     }
@@ -382,11 +390,6 @@ impl PullRequestDetailView {
         ) {
             self.submit_overview_comment(window, cx);
         } else {
-            if matches!(event, InputEvent::Change) {
-                let open = self.selected_pull_request().map(PullRequest::reference);
-                let text = input.read(cx).value();
-                self.overview_comment_owner.edited(&text, open);
-            }
             self.on_review_input_event(input, event, window, cx);
         }
     }
@@ -448,6 +451,7 @@ mod tests {
             ReviewComposerMode::Inline {
                 composer,
                 line_selection: selection,
+                head_sha: "abc123".to_string(),
             },
             ReviewComposerMode::ThreadReply {
                 thread_id: "thread-1".to_string(),

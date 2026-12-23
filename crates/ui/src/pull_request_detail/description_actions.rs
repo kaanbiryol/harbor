@@ -253,10 +253,16 @@ impl PullRequestDetailView {
                     Ok(DescriptionSave::ChangedOnGitHub(current_body)) => {
                         let editing = matches!(change, DescriptionChange::Editor { .. });
                         view.set_pull_request_body(&detail_key, current_body.clone(), cx);
-                        if editing
-                            && let Some(edit) = view.description_edit_of(detail_key.pull_request())
-                        {
-                            edit.base = current_body;
+                        if editing {
+                            view.update_parked_drafts(detail_key.pull_request(), |drafts| {
+                                if let Some(draft) = &mut drafts.description {
+                                    draft.base.clone_from(&current_body);
+                                }
+                            });
+                            if let Some(edit) = view.description_edit_of(detail_key.pull_request())
+                            {
+                                edit.base = current_body;
+                            }
                         }
                         view.report_error(
                             if editing {
@@ -279,6 +285,9 @@ impl PullRequestDetailView {
                                 (!body.is_empty()).then_some(body),
                                 cx,
                             );
+                            view.update_parked_drafts(detail_key.pull_request(), |drafts| {
+                                drafts.description = None;
+                            });
                             // The editor may hold another pull request's draft by now.
                             if view.description_edit_of(detail_key.pull_request()).is_some() {
                                 view.pull_request_editor.description_edit = None;

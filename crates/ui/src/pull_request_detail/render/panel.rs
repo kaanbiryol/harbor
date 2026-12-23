@@ -3,7 +3,7 @@ use gpui::{Context, IntoElement, div, prelude::*};
 use harbor_domain::PullRequest;
 
 use crate::{
-    actions::{KEY_CONTEXT, PanelTab},
+    actions::{KEY_CONTEXT, PanelTab, select_panel_tab_action},
     pull_request_detail::{
         PullRequestDetailView,
         panels::{
@@ -80,7 +80,7 @@ impl PullRequestDetailView {
                 .debug_selector(move || format!("pull-request-panel-tab-{}", tab.label()))
                 .tooltip(move |window, cx| {
                     Tooltip::new(tab.label())
-                        .action(tab.select_action().as_ref(), Some(KEY_CONTEXT))
+                        .action(select_panel_tab_action(tab).as_ref(), Some(KEY_CONTEXT))
                         .build(window, cx)
                 })
         });
@@ -114,7 +114,7 @@ impl PullRequestDetailView {
         pr: Option<&PullRequest>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        div()
+        let panel = div()
             .debug_selector(|| "pull-request-panel".to_string())
             .flex_1()
             .flex()
@@ -212,6 +212,8 @@ impl PullRequestDetailView {
                             .children(self.ensure_workflow_log_view(cx))
                             .into_any_element(),
                     }),
-            )
+            );
+        self.resume_list_place();
+        panel
     }
 }

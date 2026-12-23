@@ -307,6 +307,20 @@ impl PullRequestInboxSource for DemoGitHubApi {
             .collect())
     }
 
+    async fn list_pull_requests_by_node_ids(
+        &self,
+        node_ids: &[String],
+    ) -> Result<Vec<PullRequest>> {
+        Ok(self
+            .data
+            .pull_requests
+            .iter()
+            .map(|demo| &demo.pull_request)
+            .filter(|pull_request| node_ids.contains(&pull_request.node_id))
+            .cloned()
+            .collect())
+    }
+
     async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests> {
         let list = |filter| {
             self.page(&data::repository(), filter, None)

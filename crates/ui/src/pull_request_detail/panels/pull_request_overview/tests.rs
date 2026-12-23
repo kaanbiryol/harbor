@@ -43,13 +43,17 @@ fn open_loaded_overview(
 }
 
 /// Changes the open pull request the way a refreshed inbox row would.
-fn edit_pull_request(detail: &mut PullRequestDetailView, edit: impl FnOnce(&mut PullRequest)) {
+fn edit_pull_request(
+    detail: &mut PullRequestDetailView,
+    edit: impl FnOnce(&mut PullRequest),
+    cx: &mut Context<PullRequestDetailView>,
+) {
     let mut pull_request = detail
         .selected_pull_request()
         .cloned()
         .expect("a pull request is open");
     edit(&mut pull_request);
-    detail.keep_pull_request(Some(pull_request));
+    detail.keep_pull_request(Some(pull_request), cx);
 }
 
 #[gpui::test]
@@ -170,10 +174,14 @@ async fn overview_waits_for_slow_reviews_and_shows_terminal_errors(cx: &mut Test
     assert!(cx.debug_bounds("overview-tab-unresolved-count").is_none());
 
     view_entity.update(cx, |detail, cx| {
-        edit_pull_request(detail, |pull_request| {
-            pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
-            pull_request.merge_capabilities.viewer_can_queue = true;
-        });
+        edit_pull_request(
+            detail,
+            |pull_request| {
+                pull_request.merge_capabilities.queue_state = MergeQueueState::Enabled;
+                pull_request.merge_capabilities.viewer_can_queue = true;
+            },
+            cx,
+        );
         detail
             .selected
             .reviews
@@ -244,7 +252,7 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
     view_entity.update(cx, |detail, cx| {
         detail.cache_current_pull_request_detail_snapshot();
         detail.overview_state.cache_current_content();
-        detail.keep_pull_request(Some(second_pull_request.clone()));
+        detail.keep_pull_request(Some(second_pull_request.clone()), cx);
         detail.clear_selected_pull_request_detail_state(cx);
         detail.selected.detail.details_load.start();
         detail.selected.detail.files_load.start();
@@ -278,9 +286,13 @@ async fn overview_reveals_content_together_after_pull_request_switch(cx: &mut Te
         "## Second description\n\nThis content arrives with pull request metadata.".to_string(),
     );
     view_entity.update(cx, |detail, cx| {
-        edit_pull_request(detail, |pull_request| {
-            pull_request.body = second_pull_request.body.clone();
-        });
+        edit_pull_request(
+            detail,
+            |pull_request| {
+                pull_request.body = second_pull_request.body.clone();
+            },
+            cx,
+        );
         detail.selected.detail.apply_details_success();
         cx.notify();
     });

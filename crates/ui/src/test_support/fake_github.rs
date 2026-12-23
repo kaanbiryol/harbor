@@ -67,6 +67,7 @@ pub(crate) struct FakeGitHubApi {
     open_inbox_requests: Arc<Mutex<Vec<(InboxSections, String)>>>,
     pull_request_enrichments: FakeQueue<Vec<PullRequestEnrichment>>,
     viewer_pull_requests: FakeQueue<ViewerPullRequests>,
+    pull_requests_by_node_id: FakeQueue<Vec<PullRequest>>,
     involved_pull_requests: FakeQueue<Vec<PullRequest>>,
     notification_threads: FakeQueue<ConditionalFetch<Vec<NotificationThread>>>,
     review_request_counts: FakeQueue<usize>,
@@ -314,6 +315,10 @@ impl FakeGitHubApi {
 
     pub(crate) fn push_involved_pull_requests(&self, result: Result<Vec<PullRequest>>) {
         push_result(&self.involved_pull_requests, result);
+    }
+
+    pub(crate) fn push_pull_requests_by_node_ids(&self, result: Result<Vec<PullRequest>>) {
+        push_result(&self.pull_requests_by_node_id, result);
     }
 
     pub(crate) fn push_pull_request_enrichments(&self, result: Result<Vec<PullRequestEnrichment>>) {

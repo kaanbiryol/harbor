@@ -26,8 +26,7 @@ pub(crate) struct PullRequestEditorState {
     pub(crate) assignee_input: Entity<InputState>,
     pub(crate) label_input: Entity<InputState>,
     pub(crate) metadata_options: PullRequestMetadataOptionsState,
-    /// The open description edit. It outlives selection resets, so a new head or a reload of
-    /// its pull request keeps the draft, and shows only while that pull request is open.
+    /// The open description edit. A new head or a reload of its pull request keeps it.
     pub(crate) description_edit: Option<DescriptionEdit>,
 }
 
@@ -44,35 +43,6 @@ impl DescriptionEdit {
         Self {
             pull_request: pull_request.reference(),
             base: pull_request.body.clone(),
-        }
-    }
-}
-
-/// The pull request a free-text draft was typed on. The draft box stays put when another pull
-/// request opens, so posting it there asks first.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct DraftOwner(Option<PullRequestRef>);
-
-impl DraftOwner {
-    /// Follows an edit of the draft: the first text typed belongs to `open`.
-    pub(crate) fn edited(&mut self, text: &str, open: Option<PullRequestRef>) {
-        if text.trim().is_empty() {
-            self.0 = None;
-        } else if self.0.is_none() {
-            self.0 = open;
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.0 = None;
-    }
-
-    /// Lets the draft be posted on `open`. A draft typed on another pull request is refused
-    /// once, naming that pull request, and then belongs to `open`.
-    pub(crate) fn claim(&mut self, open: &PullRequestRef) -> Result<(), PullRequestRef> {
-        match self.0.replace(open.clone()) {
-            Some(typed_on) if typed_on != *open => Err(typed_on),
-            _ => Ok(()),
         }
     }
 }

@@ -11,6 +11,7 @@ pub(crate) use checks::{CheckPanelRenderInput, render_checks_panel};
 pub(crate) use commits::{CommitsPanelRenderInput, render_commits_panel};
 #[cfg(test)]
 pub(crate) use diff_view::diff_line_height;
+pub(crate) use diff_view::review_line_target_for_line;
 pub(crate) use diff_view::{
     ContinuousDiffLayoutInput, DiffListItem, DiffPanelRenderInput, continuous_diff_items,
     diff_file_item_index, diff_hunk_item_index, hint_diff_row_heights, render_diff_panel,

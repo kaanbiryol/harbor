@@ -122,12 +122,21 @@ impl AppView {
                     .gap_3()
                     .pr_2()
                     .child(left_controls)
-                    .child(div().flex().items_center().gap_2().when(
-                        !show_auth_gate
-                            && self.notification_checks_enabled()
-                            && self.github_api.has_auth(),
-                        |element| element.child(self.notification_inbox.clone()),
-                    )),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when(!show_auth_gate, |element| {
+                                element.children(self.render_in_progress_button(cx))
+                            })
+                            .when(
+                                !show_auth_gate
+                                    && self.notification_checks_enabled()
+                                    && self.github_api.has_auth(),
+                                |element| element.child(self.notification_inbox.clone()),
+                            ),
+                    ),
             )
     }
 }

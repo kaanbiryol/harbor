@@ -1,7 +1,7 @@
-use harbor_domain::{RepoId, preferences::GitHubAuthSource};
+use harbor_domain::{RepoId, in_progress::SavedPullRequest, preferences::GitHubAuthSource};
 use sqlx::Row;
 
-use crate::{Result, SqliteStore};
+use crate::{AccountCache, Result, SqliteStore};
 
 const GITHUB_AUTH_SOURCE_SETTING_KEY: &str = "github.auth_source";
 const RECENT_REPOSITORIES_SETTING_KEY: &str = "sidebar.recent_repositories";
@@ -100,6 +100,38 @@ impl SqliteStore {
         .await?;
 
         Ok(())
+    }
+}
+
+impl AccountCache {
+    /// The pull requests the account is in the middle of, most recently opened first.
+    pub async fn load_in_progress(&self) -> Result<Vec<SavedPullRequest>> {
+        Ok(self
+            .settings()
+            .load_app_setting(&self.in_progress_key())
+            .await?
+            .map(|value| serde_json::from_str(&value))
+            .transpose()?
+            .unwrap_or_default())
+    }
+
+    pub async fn save_in_progress(&self, pull_requests: &[SavedPullRequest]) -> Result<()> {
+        self.settings()
+            .save_app_setting(
+                &self.in_progress_key(),
+                &serde_json::to_string(pull_requests)?,
+            )
+            .await
+    }
+
+    fn in_progress_key(&self) -> String {
+        format!("in_progress.{}", self.account)
+    }
+
+    fn settings(&self) -> SqliteStore {
+        SqliteStore {
+            pool: self.pool.clone(),
+        }
     }
 }
 

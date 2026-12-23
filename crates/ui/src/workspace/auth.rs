@@ -352,6 +352,7 @@ impl AppView {
                         view.account.login = Some(login);
                         view.sync_detail_context(cx);
                         view.load_repository_preferences(cx);
+                        view.load_in_progress(cx);
                     }
                 }
                 Err(error) => {
@@ -385,6 +386,14 @@ impl AppView {
     }
 
     pub(super) fn clear_authenticated_github_content(&mut self, cx: &mut Context<Self>) {
+        if let Some((store, pull_requests)) = self.take_unsaved_in_progress(cx) {
+            cx.background_spawn(async move {
+                if let Err(error) = store.save_in_progress(&pull_requests).await {
+                    tracing::warn!(%error, "failed to save the pull requests in progress");
+                }
+            })
+            .detach();
+        }
         self.auth_generation = self.auth_generation.wrapping_add(1);
         self.account = AccountState::default();
         self.notification_inbox

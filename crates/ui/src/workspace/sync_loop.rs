@@ -35,6 +35,7 @@ impl AppView {
                     view.run_scheduled_selected_pull_request_sync(cx);
                     view.run_scheduled_repository_actions_sync(cx);
                     view.run_scheduled_for_you_sync(cx);
+                    view.run_scheduled_in_progress_sync(cx);
                 }) {
                     tracing::warn!(%error, "failed to run scheduled sync");
                     break;
@@ -118,8 +119,12 @@ impl AppView {
     fn next_sync_delay(&self, cx: &App) -> Duration {
         let involved_delay = self.involved_pull_request_check_decision().loop_delay();
         let for_you_delay = self.for_you_sync_decision().loop_delay();
+        let in_progress_delay = self.in_progress_sync_decision().loop_delay();
         if !self.repository_state.has_configured_repo() {
-            return IDLE_SYNC_LOOP_DELAY.min(involved_delay).min(for_you_delay);
+            return IDLE_SYNC_LOOP_DELAY
+                .min(involved_delay)
+                .min(for_you_delay)
+                .min(in_progress_delay);
         }
 
         let active_inbox_delay = self
@@ -131,6 +136,7 @@ impl AppView {
             .min(selected_delay)
             .min(involved_delay)
             .min(for_you_delay)
+            .min(in_progress_delay)
             .min(self.repository_actions_sync_decision().loop_delay())
     }
 
@@ -167,6 +173,19 @@ impl AppView {
             return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
         }
         self.sync_decision(SyncTarget::ForYou, SyncReason::Scheduled)
+    }
+
+    pub(in crate::workspace) fn run_scheduled_in_progress_sync(&mut self, cx: &mut Context<Self>) {
+        if self.in_progress_sync_decision() == SyncDecision::RunNow {
+            self.refresh_in_progress(cx);
+        }
+    }
+
+    fn in_progress_sync_decision(&self) -> SyncDecision {
+        if !self.github_api.has_auth() || self.refreshable_in_progress_node_ids().is_empty() {
+            return SyncDecision::Wait(IDLE_SYNC_LOOP_DELAY);
+        }
+        self.sync_decision(SyncTarget::InProgress, SyncReason::Scheduled)
     }
 
     fn active_inbox_sync_decision(&self, reason: SyncReason) -> SyncDecision {

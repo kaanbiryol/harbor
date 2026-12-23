@@ -240,6 +240,7 @@ impl PullRequestDetailView {
                 // Viewed states load after the files, so until then the files keep the ones
                 // already shown.
                 self.selected.detail.copy_viewed_states_to(&mut files);
+                self.keep_diff_place();
                 let replaced = self.selected.detail.replace_diff_files(files, diffs);
                 // Freeing a large pull request's diff takes several milliseconds.
                 cx.background_spawn(async move { drop(replaced) }).detach();
@@ -251,7 +252,9 @@ impl PullRequestDetailView {
                 self.reset_changed_file_filters();
                 self.sync_reviewed_file_paths_from_files();
                 self.select_first_visible_file(cx);
+                self.selected.detail.files_load.succeed();
                 self.review_state.clear_line_anchored_composer();
+                self.reattach_line_comment(cx);
                 self.sync_diff_list_items(cx);
                 self.refresh_owned_file_filters(cx);
                 let row_index = self
@@ -260,7 +263,7 @@ impl PullRequestDetailView {
                 self.file_list_scroll
                     .scroll_to_item(row_index, ScrollStrategy::Top);
                 self.reset_diff_list_scroll();
-                self.selected.detail.files_load.succeed();
+                self.resume_diff_place(cx);
                 cx.notify();
             }
             // A failed refresh keeps the files already shown.

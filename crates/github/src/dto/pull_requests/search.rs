@@ -36,6 +36,12 @@ struct GraphQlPullRequestEnrichmentData {
 }
 
 #[derive(Debug, Deserialize)]
+struct GraphQlPullRequestsByNodeIdData {
+    #[serde(default)]
+    nodes: Vec<Option<GraphQlPullRequestSearchNode>>,
+}
+
+#[derive(Debug, Deserialize)]
 struct GraphQlPullRequestSearchConnection {
     #[serde(default, rename = "issueCount")]
     issue_count: Option<usize>,
@@ -279,6 +285,19 @@ pub(crate) fn pull_request_enrichments_from_graphql_value(
         .flatten()
         .filter(|node| node.is_pull_request())
         .map(GraphQlPullRequestEnrichmentNode::into_domain)
+        .collect()
+}
+
+pub(crate) fn pull_requests_by_node_id_from_graphql_value(
+    value: Value,
+) -> Result<Vec<PullRequest>> {
+    let data: GraphQlPullRequestsByNodeIdData = graphql_data(value)?;
+
+    data.nodes
+        .into_iter()
+        .flatten()
+        .filter(|node| node.is_pull_request())
+        .map(GraphQlPullRequestSearchNode::into_domain)
         .collect()
 }
 

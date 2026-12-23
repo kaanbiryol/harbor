@@ -26,6 +26,7 @@ use crate::{
     widgets::{inline_code_text, render_error_panel_card},
 };
 use file_section::render_diff_file_section_header;
+pub(crate) use inline_review_layout::review_line_target_for_line;
 use layout::continuous_diff_section_for_item;
 pub(crate) use layout::{
     ContinuousDiffLayoutInput, DiffListItem, continuous_diff_items, diff_file_item_index,

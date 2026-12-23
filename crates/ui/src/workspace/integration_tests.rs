@@ -13,6 +13,7 @@ mod cache;
 mod file_viewed_state;
 mod focus;
 mod for_you;
+mod in_progress;
 mod inbox;
 mod notifications;
 mod repository_actions;

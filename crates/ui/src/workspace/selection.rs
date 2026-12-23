@@ -39,7 +39,7 @@ impl AppView {
             self.sync_runtime.clear_selected_pull_request();
         }
         self.update_detail(cx, |detail, cx| match change {
-            SelectionChange::Keep(pull_request) => detail.keep_pull_request(pull_request),
+            SelectionChange::Keep(pull_request) => detail.keep_pull_request(pull_request, cx),
             SelectionChange::Show(pull_request) => detail.show_pull_request(pull_request, cx),
             SelectionChange::Restore(pull_request) => detail.restore_inbox_detail(pull_request, cx),
             SelectionChange::Clear => detail.clear(cx),

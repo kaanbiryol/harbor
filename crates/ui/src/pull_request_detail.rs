@@ -9,6 +9,7 @@ pub(crate) mod metadata_actions;
 pub(crate) mod panels;
 mod patch;
 mod render;
+mod resume;
 mod reviews;
 mod stacks;
 mod state;
@@ -39,7 +40,7 @@ pub(crate) use reviews::{
     review_range_from_targets, review_reaction,
 };
 pub(crate) use state::{
-    DescriptionEdit, DraftOwner, OverviewMarkdownState, PullRequestDetailLoadedState,
+    DescriptionEdit, OverviewMarkdownState, PullRequestDetailLoadedState,
     SelectedPullRequestTaskKind, overview_model,
 };
 pub(crate) use view::{

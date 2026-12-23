@@ -5,7 +5,7 @@ use crate::{
     pull_request_detail::ReviewLineTarget,
 };
 
-pub(super) fn review_line_target_for_line(
+pub(crate) fn review_line_target_for_line(
     file: &DiffFile,
     hunk_index: usize,
     line_index: usize,

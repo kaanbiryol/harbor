@@ -106,6 +106,17 @@ impl PullRequestInboxSource for FakeGitHubApi {
         .await
     }
 
+    async fn list_pull_requests_by_node_ids(
+        &self,
+        _node_ids: &[String],
+    ) -> Result<Vec<PullRequest>> {
+        self.respond(
+            &self.pull_requests_by_node_id,
+            "list_pull_requests_by_node_ids",
+        )
+        .await
+    }
+
     async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests> {
         self.respond(&self.viewer_pull_requests, "list_viewer_pull_requests")
             .await

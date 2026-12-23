@@ -3,6 +3,7 @@ use gpui::{
 };
 
 use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+pub(crate) use harbor_domain::PanelTab;
 
 pub(crate) const KEY_CONTEXT: &str = "HarborWorkspace";
 /// Set while the main screen shows the repository's Actions, where the selected pull request is
@@ -11,13 +12,18 @@ pub(crate) const REPOSITORY_ACTIONS_CONTEXT: &str = "RepositoryActions";
 /// Set while the main screen shows the viewer's pull requests across repositories. Moving and
 /// opening work on that list; the selected pull request is out of sight there too.
 pub(crate) const FOR_YOU_CONTEXT: &str = "ForYou";
-const PULL_REQUEST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !ForYou";
-const LIST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !Input";
-const KEY_BINDING_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !ForYou && !Input";
+const PULL_REQUEST_CONTEXT: &str =
+    "HarborWorkspace && !RepositoryActions && !ForYou && !InProgressSwitcher";
+const LIST_CONTEXT: &str = "HarborWorkspace && !RepositoryActions && !InProgressSwitcher && !Input";
+const KEY_BINDING_CONTEXT: &str =
+    "HarborWorkspace && !RepositoryActions && !ForYou && !InProgressSwitcher && !Input";
 pub(crate) const DIFF_PANEL_CONTEXT: &str = "DiffPanel";
-const DIFF_PANEL_KEY_BINDING_CONTEXT: &str = "HarborWorkspace && DiffPanel && !Input";
+const DIFF_PANEL_KEY_BINDING_CONTEXT: &str =
+    "HarborWorkspace && DiffPanel && !InProgressSwitcher && !Input";
 const POPOVER_INPUT_CONTEXT: &str = "HarborWorkspace > Popover > Input";
 const COMMAND_PALETTE_CONTEXT: &str = "HarborWorkspace > Command";
+/// The switcher over the workspace, whose keys must not reach the pull request behind it.
+pub(crate) const IN_PROGRESS_SWITCHER_CONTEXT: &str = "InProgressSwitcher";
 pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
 actions!(
@@ -63,6 +69,16 @@ actions!(
         OpenPullRequestSearch,
         /// Opens the command palette.
         OpenCommandPalette,
+        /// Switches to the next pull request in progress.
+        SwitchToNextInProgress,
+        /// Switches to the previous pull request in progress.
+        SwitchToPreviousInProgress,
+        /// Opens the pull request highlighted in the switcher.
+        OpenHighlightedInProgress,
+        /// Pins or unpins the pull request highlighted in the switcher.
+        TogglePinInProgress,
+        /// Removes the pull request highlighted in the switcher from the list.
+        RemoveInProgress,
         /// Closes the active panel or popover.
         ClosePanel,
         /// Refreshes the inbox or the open pull request.
@@ -199,11 +215,46 @@ pub fn bind_keys(cx: &mut App) {
         ),
         KeyBinding::new("shift-j", SelectStackDown, Some(KEY_BINDING_CONTEXT)),
         KeyBinding::new("shift-k", SelectStackUp, Some(KEY_BINDING_CONTEXT)),
+        KeyBinding::new("ctrl-tab", SwitchToNextInProgress, Some(KEY_CONTEXT)),
+        KeyBinding::new(
+            "ctrl-shift-tab",
+            SwitchToPreviousInProgress,
+            Some(KEY_CONTEXT),
+        ),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOtherApps, None),
         KeyBinding::new("cmd-m", MinimizeWindow, None),
     ]);
+    let next = SwitchToNextInProgress;
+    let previous = SwitchToPreviousInProgress;
+    cx.bind_keys(
+        [
+            switcher_keys("tab", "ctrl-tab", next.clone()),
+            switcher_keys("down", "ctrl-down", next.clone()),
+            switcher_keys("j", "ctrl-j", next),
+            switcher_keys("shift-tab", "ctrl-shift-tab", previous.clone()),
+            switcher_keys("up", "ctrl-up", previous.clone()),
+            switcher_keys("k", "ctrl-k", previous),
+            switcher_keys("enter", "ctrl-enter", OpenHighlightedInProgress),
+            switcher_keys("p", "ctrl-p", TogglePinInProgress),
+            switcher_keys("x", "ctrl-x", RemoveInProgress),
+            switcher_keys("escape", "ctrl-escape", ClosePanel),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+}
+
+/// Binds a key of the switcher twice, since control is still down while the shortcut that opened
+/// it is held.
+fn switcher_keys(
+    key: &'static str,
+    held_key: &'static str,
+    action: impl Action + Clone,
+) -> [KeyBinding; 2] {
+    [key, held_key]
+        .map(|key| KeyBinding::new(key, action.clone(), Some(IN_PROGRESS_SWITCHER_CONTEXT)))
 }
 
 /// Installs the macOS menu bar and the app-level actions it dispatches.
@@ -242,6 +293,7 @@ pub fn set_app_menus(cx: &mut App) {
         Menu::new("View").items([
             MenuItem::action("Command Palette…", OpenCommandPalette),
             MenuItem::action("Search Pull Requests…", OpenPullRequestSearch),
+            MenuItem::action("Pull Requests in Progress…", SwitchToNextInProgress),
             MenuItem::action("Toggle Pull Request Inbox", TogglePullRequestInbox),
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
             MenuItem::separator(),
@@ -263,56 +315,13 @@ fn update_active_window(cx: &mut App, update: impl FnOnce(&mut gpui::Window)) {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PanelTab {
-    Overview,
-    Diff,
-    Commits,
-    Checks,
-    Actions,
-    Logs,
-}
-
-impl PanelTab {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::Overview,
-        Self::Diff,
-        Self::Commits,
-        Self::Checks,
-        Self::Actions,
-        Self::Logs,
-    ];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Overview => "Overview",
-            Self::Diff => "Diff",
-            Self::Commits => "Commits",
-            Self::Checks => "Checks",
-            Self::Actions => "Actions",
-            Self::Logs => "Logs",
-        }
-    }
-
-    pub(crate) fn select_action(self) -> Box<dyn Action> {
-        match self {
-            Self::Overview => Box::new(SelectOverviewPanel),
-            Self::Diff => Box::new(SelectDiffPanel),
-            Self::Commits => Box::new(SelectCommitsPanel),
-            Self::Checks => Box::new(SelectChecksPanel),
-            Self::Actions => Box::new(SelectActionsPanel),
-            Self::Logs => Box::new(SelectLogsPanel),
-        }
-    }
-
-    pub(crate) fn next(self) -> Self {
-        match self {
-            Self::Overview => Self::Diff,
-            Self::Diff => Self::Commits,
-            Self::Commits => Self::Checks,
-            Self::Checks => Self::Actions,
-            Self::Actions => Self::Logs,
-            Self::Logs => Self::Overview,
-        }
+pub(crate) fn select_panel_tab_action(tab: PanelTab) -> Box<dyn Action> {
+    match tab {
+        PanelTab::Overview => Box::new(SelectOverviewPanel),
+        PanelTab::Diff => Box::new(SelectDiffPanel),
+        PanelTab::Commits => Box::new(SelectCommitsPanel),
+        PanelTab::Checks => Box::new(SelectChecksPanel),
+        PanelTab::Actions => Box::new(SelectActionsPanel),
+        PanelTab::Logs => Box::new(SelectLogsPanel),
     }
 }

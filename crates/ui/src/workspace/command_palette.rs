@@ -27,10 +27,19 @@ fn palette_groups(pull_request_open: bool, main_view: MainView) -> Vec<PaletteGr
     };
     let navigation = PanelTab::ALL
         .into_iter()
-        .map(|tab| (format!("Go to {}", tab.label()).into(), tab.select_action()))
+        .map(|tab| {
+            (
+                format!("Go to {}", tab.label()).into(),
+                select_panel_tab_action(tab),
+            )
+        })
         .chain(command_list([
             ("Search Pull Requests…", Box::new(OpenPullRequestSearch)),
             ("Switch Repository…", Box::new(ToggleRepositorySwitcher)),
+            (
+                "Pull Requests in Progress…",
+                Box::new(SwitchToNextInProgress),
+            ),
             (
                 "Toggle Pull Request Inbox",
                 Box::new(TogglePullRequestInbox),

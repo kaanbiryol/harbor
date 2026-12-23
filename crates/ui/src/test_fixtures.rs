@@ -25,6 +25,16 @@ pub(crate) fn patched_diff_file() -> DiffFile {
     file
 }
 
+/// A changed file whose diff is `line_count` unchanged lines.
+pub(crate) fn numbered_diff_file(path: &str, line_count: usize) -> DiffFile {
+    let mut file = diff_file(path, FileStatus::Modified);
+    file.patch = Some(format!(
+        "@@ -1,{line_count} +1,{line_count} @@\n{}",
+        " line\n".repeat(line_count)
+    ));
+    file
+}
+
 pub(crate) fn check_run(status: CheckStatus, conclusion: Option<CheckConclusion>) -> CheckRun {
     CheckRun {
         id: None,

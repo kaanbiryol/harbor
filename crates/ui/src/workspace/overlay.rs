@@ -10,6 +10,7 @@ pub(crate) enum Overlay {
     InboxFilters,
     CommandPalette,
     PullRequestSearch,
+    InProgress,
 }
 
 impl AppView {

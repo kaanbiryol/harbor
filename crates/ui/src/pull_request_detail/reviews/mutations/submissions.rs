@@ -1,18 +1,22 @@
 use gpui::{Context, Window};
-use harbor_domain::{PullRequest, SubmitPullRequestReviewEvent};
+use harbor_domain::{
+    PullRequest, ReviewCommentRange, SubmitPullRequestReviewEvent, in_progress::LineCommentDraft,
+};
 use harbor_github::GitHubError;
 
 use crate::pull_request_detail::{
     DEFAULT_REQUEST_CHANGES_BODY, PendingReviewSession, PullRequestDetailCacheKey,
-    PullRequestDetailView, ReviewActionCommentTarget, ReviewCommentSubmission, ReviewComposer,
-    ReviewLineSelection,
+    PullRequestDetailEvent, PullRequestDetailView, ReviewActionCommentTarget,
+    ReviewCommentSubmission, ReviewLineSelection,
 };
 
 /// A validated review comment, ready to show optimistically and send.
 pub(in crate::pull_request_detail) struct ReviewCommentRequest {
     pull_request: PullRequest,
-    composer: ReviewComposer,
-    line_selection: Option<ReviewLineSelection>,
+    range: ReviewCommentRange,
+    line_selection: ReviewLineSelection,
+    /// The head whose diff the lines were picked in.
+    head_sha: String,
     body: String,
     /// The pending review the comment joins; only `AddToReview` has one.
     pending_review_node_id: Option<String>,
@@ -23,9 +27,7 @@ struct ReviewCommentRollback {
     detail_key: PullRequestDetailCacheKey,
     optimistic_comment_id: String,
     pending_review_before_increment: Option<PendingReviewSession>,
-    composer: ReviewComposer,
-    line_selection: Option<ReviewLineSelection>,
-    body: String,
+    draft: LineCommentDraft,
 }
 
 impl PullRequestDetailView {
@@ -45,25 +47,20 @@ impl PullRequestDetailView {
             self.rollback_pending_review_comment_count_for_detail(detail_key, Some(pending_review));
         }
 
-        if !self.selected_pull_request_matches(detail_key) {
-            // The composer now belongs to another pull request, so the comment is only
-            // reported, not restored.
+        // The user can then retry without retyping the comment.
+        self.return_composer_draft(
+            rollback.detail_key.pull_request(),
+            |drafts| {
+                drafts.line_comment.get_or_insert(rollback.draft);
+            },
+            cx,
+        );
+        if self.selected_pull_request_matches(&rollback.detail_key) {
+            self.sync_diff_list_items(cx);
+            self.reject_review_comment(message, cx);
+        } else {
             self.report_error(message, cx);
-            return;
         }
-        // Reopen the composer so the user can retry without retyping the comment.
-        // Its lines belong to the pull request's diff, not to a commit's.
-        let composer_state = &self.review_state.review_composer_state;
-        if !self.showing_commit_diff()
-            && composer_state.can_reopen(&composer_state.comment_input, &rollback.body, cx)
-            && let Some(line_selection) = rollback.line_selection
-        {
-            self.review_state
-                .review_composer_state
-                .open_inline(rollback.composer, line_selection);
-        }
-        self.sync_diff_list_items(cx);
-        self.reject_review_comment(message, cx);
     }
 
     pub(in crate::pull_request_detail::reviews) fn reject_review_comment(
@@ -88,8 +85,9 @@ impl PullRequestDetailView {
         body: &str,
     ) -> Result<ReviewCommentRequest, &'static str> {
         let composer_state = &self.review_state.review_composer_state;
-        let composer = composer_state
+        let (composer, (line_selection, head_sha)) = composer_state
             .inline_composer()
+            .zip(composer_state.line_comment_anchor())
             .ok_or("Select diff lines before commenting")?;
         let pull_request = self
             .selected_pull_request()
@@ -112,8 +110,9 @@ impl PullRequestDetailView {
 
         Ok(ReviewCommentRequest {
             pull_request: pull_request.clone(),
-            composer: composer.clone(),
-            line_selection: composer_state.line_selection().cloned(),
+            range: composer.range.clone(),
+            line_selection: line_selection.clone(),
+            head_sha: head_sha.to_string(),
             body: body.to_string(),
             pending_review_node_id,
         })
@@ -141,8 +140,9 @@ impl PullRequestDetailView {
             .to_string();
         let ReviewCommentRequest {
             pull_request: pr,
-            composer,
+            range,
             line_selection,
+            head_sha,
             body,
             pending_review_node_id,
         } = match self.review_comment_request(submission, &body) {
@@ -165,7 +165,7 @@ impl PullRequestDetailView {
 
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&pr);
         let optimistic_comment =
-            self.insert_optimistic_review_thread(composer.range.clone(), body.clone(), cx);
+            self.insert_optimistic_review_thread(range.clone(), body.clone(), cx);
         // Only AddToReview has a pending review here; it was checked above.
         let pending_review_before_increment = pending_review_node_id
             .is_some()
@@ -184,8 +184,11 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
 
         let number = pr.number;
-        let range = composer.range.clone();
-        let sent_body = body.clone();
+        let draft = LineCommentDraft {
+            selection: line_selection,
+            head_sha,
+            body: body.clone(),
+        };
 
         self.spawn_review_mutation(
             detail_key.clone(),
@@ -248,9 +251,7 @@ impl PullRequestDetailView {
                             detail_key,
                             optimistic_comment_id: optimistic_comment.comment_id,
                             pending_review_before_increment,
-                            composer,
-                            line_selection,
-                            body: sent_body,
+                            draft,
                         },
                         format!("Failed to submit review comment on PR #{number}: {error}"),
                         cx,
@@ -306,27 +307,6 @@ impl PullRequestDetailView {
             self.reject_pending_review("Add a review summary or at least one pending comment", cx);
             return false;
         }
-        let open = pr.reference();
-        if dialog_text.is_none()
-            && !body.trim().is_empty()
-            && let Err(typed_on) = self
-                .review_state
-                .review_composer_state
-                .pending_review_body_owner
-                .claim(&open)
-        {
-            self.reject_pending_review(
-                format!(
-                    "This review summary was written on {}#{}. Submit again to submit it on {}#{}.",
-                    typed_on.repo.full_name(),
-                    typed_on.number,
-                    open.repo.full_name(),
-                    open.number
-                ),
-                cx,
-            );
-            return false;
-        }
 
         let body = match event {
             SubmitPullRequestReviewEvent::RequestChanges if body.trim().is_empty() => {
@@ -363,7 +343,11 @@ impl PullRequestDetailView {
                 match result {
                     Ok(()) => {
                         view.clear_pending_review_for_detail(&detail_key);
-                        // The summary input now belongs to whichever pull request is open.
+                        cx.emit(PullRequestDetailEvent::ReviewSubmitted(pr.reference()));
+                        // The summary input belongs to whichever pull request is open.
+                        view.update_parked_drafts(&pr.reference(), |drafts| {
+                            drafts.review_summary.clear();
+                        });
                         if is_still_selected {
                             view.review_state.clear_pending_review_error();
                             view.review_state
@@ -372,10 +356,6 @@ impl PullRequestDetailView {
                                 .update(cx, |input, cx| {
                                     input.set_value("", window, cx);
                                 });
-                            view.review_state
-                                .review_composer_state
-                                .pending_review_body_owner
-                                .clear();
                         }
                         view.set_status(
                             format!("Submitted pending review on PR #{}", pr.number),

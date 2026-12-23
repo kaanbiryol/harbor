@@ -5,7 +5,10 @@ use std::{
 
 use super::*;
 use harbor_domain::{
-    RepoId, preferences::GitHubAuthSource, test_fixtures::pull_request_numbered as pull_request,
+    RepoId,
+    in_progress::{InProgressList, PullRequestResume, SavedPullRequest},
+    preferences::GitHubAuthSource,
+    test_fixtures::{pull_request_numbered as pull_request, test_time},
 };
 
 #[test]
@@ -276,6 +279,45 @@ fn recent_repositories_keep_their_order() {
             .await
             .expect("load stored repositories");
         assert_eq!(stored.recent_repositories, recent);
+
+        cleanup_database(database_path);
+    });
+}
+
+#[test]
+fn in_progress_pull_requests_belong_to_one_account() {
+    smol::block_on(async {
+        let database_path = test_database_path("in-progress");
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .expect("connect sqlite store");
+        let mut list = InProgressList::default();
+        let pull_request = pull_request(1);
+        list.work_on(&pull_request, test_time());
+        let mut resume = PullRequestResume::default();
+        resume.drafts.comment = "Not sent yet".to_string();
+        let saved = [SavedPullRequest {
+            entry: list.entries()[0].clone(),
+            resume,
+        }];
+
+        store
+            .for_account("Alice")
+            .save_in_progress(&saved)
+            .await
+            .expect("save in-progress pull requests");
+
+        let load = async |login| {
+            store
+                .for_account(login)
+                .load_in_progress()
+                .await
+                .expect("load in-progress pull requests")
+        };
+        assert_eq!(load("alice").await, saved);
+        assert_eq!(load("bob").await, []);
 
         cleanup_database(database_path);
     });

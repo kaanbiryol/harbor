@@ -89,6 +89,9 @@ impl PullRequestDetailView {
             .is_some_and(|selected| selected.head_sha != detail.head_sha);
         let started = self.selected.started_sections();
         let detail_key = PullRequestDetailCacheKey::for_pull_request(&detail);
+        if head_changed {
+            self.keep_diff_place();
+        }
         self.replace_selected_pull_request_preserving_row_fields(detail, cx);
 
         if head_changed {
@@ -291,7 +294,8 @@ impl PullRequestDetailView {
             | SyncTarget::SelectedPullRequestMetadata
             | SyncTarget::InvolvedPullRequests
             | SyncTarget::RepositoryActions
-            | SyncTarget::ForYou => {}
+            | SyncTarget::ForYou
+            | SyncTarget::InProgress => {}
         }
         self.load_active_panel_data_if_needed(cx);
     }

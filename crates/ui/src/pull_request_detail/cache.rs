@@ -18,7 +18,7 @@ use super::{
     ChangedFilesUiState, PendingReviewSession, PullRequestDetailLoadedState, PullRequestDetailView,
     state::SelectedPullRequestState,
 };
-use crate::{actions::PanelTab, diff::ParsedDiff};
+use crate::diff::ParsedDiff;
 
 #[cfg(test)]
 mod tests;
@@ -73,7 +73,6 @@ pub(crate) struct PullRequestDetailSnapshot {
     expanded_check_groups: HashSet<String>,
     active_file: usize,
     active_hunk: usize,
-    active_tab: PanelTab,
 }
 
 const MAX_PULL_REQUEST_DETAIL_SNAPSHOTS: usize = 8;
@@ -203,7 +202,7 @@ impl PullRequestDetailView {
             return;
         };
 
-        let snapshot = self.selected.snapshot(pull_request, self.active_tab);
+        let snapshot = self.selected.snapshot(pull_request);
         self.account.detail_cache.insert(key, Arc::new(snapshot));
     }
 
@@ -237,6 +236,7 @@ impl PullRequestDetailView {
         self.apply_detail_snapshot(&snapshot, cx);
 
         self.reset_detail_scrolls();
+        self.resume_diff_place(cx);
         cx.notify();
         self.load_active_panel_data_if_needed(cx);
         true
@@ -265,8 +265,10 @@ impl PullRequestDetailView {
         selected: Option<PullRequest>,
         cx: &mut Context<Self>,
     ) {
+        self.park_open_pull_request(cx);
         self.reset_selection_scoped_state(cx);
         self.set_pull_request(selected);
+        self.resume_open_pull_request(cx);
         let detail = self
             .selected_pull_request_detail_key()
             .and_then(|key| self.account.detail_cache.get(&key).cloned());
@@ -274,10 +276,10 @@ impl PullRequestDetailView {
             self.apply_detail_snapshot(&detail, cx);
         } else {
             self.clear_selected_pull_request_detail_state(cx);
-            self.active_tab = PanelTab::Overview;
             self.sync_diff_list_items(cx);
         }
         self.reset_detail_scrolls();
+        self.resume_diff_place(cx);
         self.load_active_panel_data_if_needed(cx);
         cx.notify();
     }
@@ -290,18 +292,13 @@ impl PullRequestDetailView {
         self.restore_cached_pull_request_metadata(snapshot.pull_request.clone(), cx);
         self.workflow_log_panel.close();
         self.selected.restore(snapshot);
-        self.active_tab = snapshot.active_tab;
         self.sync_diff_list_items(cx);
     }
 }
 
 impl SelectedPullRequestState {
-    /// `pull_request` and `active_tab` are the two snapshot fields the view owns.
-    fn snapshot(
-        &self,
-        pull_request: PullRequest,
-        active_tab: PanelTab,
-    ) -> PullRequestDetailSnapshot {
+    /// `pull_request` is the one snapshot field the view owns.
+    fn snapshot(&self, pull_request: PullRequest) -> PullRequestDetailSnapshot {
         PullRequestDetailSnapshot {
             pull_request,
             files: self.detail.shared_files(),
@@ -322,7 +319,6 @@ impl SelectedPullRequestState {
             expanded_check_groups: self.checks.expanded_groups.clone(),
             active_file: self.file_index(),
             active_hunk: self.hunk_index(),
-            active_tab,
         }
     }
 

@@ -151,7 +151,9 @@ impl PullRequestDetailView {
         // Files and review threads both add diff rows, and a large pull request has hundreds
         // of thousands of them, so the list is synced once for both.
         if files_for_syntax.is_some() {
+            self.reattach_line_comment(cx);
             self.sync_diff_list_with_visible_active_file(cx);
+            self.resume_diff_place(cx);
         } else if applied_reviews {
             self.sync_diff_list_items(cx);
         }

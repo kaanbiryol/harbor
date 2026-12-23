@@ -19,7 +19,8 @@ use crate::{
 };
 
 use super::{
-    ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailView, changed_file_type_filters,
+    ChangedFileTreeRow, ChangedFileTypeFilter, PullRequestDetailEvent, PullRequestDetailView,
+    changed_file_type_filters,
 };
 use crate::pull_request_detail::PullRequestDetailCacheKey;
 
@@ -312,6 +313,9 @@ impl PullRequestDetailView {
             .reviewed_file_paths
             .contains(&path);
         self.set_changed_file_reviewed_by_path(&path, reviewed);
+        if reviewed {
+            cx.emit(PullRequestDetailEvent::WorkedOn(pull_request.reference()));
+        }
 
         let github_api = self.github_api_for_request();
         let pull_request_node_id = pull_request.node_id.clone();

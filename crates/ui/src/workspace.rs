@@ -3,6 +3,7 @@ mod cache;
 mod command_palette;
 mod commands;
 mod for_you;
+mod in_progress;
 mod inbox;
 mod initialization;
 #[cfg(test)]
@@ -83,6 +84,7 @@ pub struct AppView {
     repository_actions: RepositoryActionsUiState,
     active_overlay: Option<Overlay>,
     command_palette: Entity<CommandState>,
+    in_progress_switcher: in_progress::InProgressSwitcher,
     status: String,
     status_expiry: Option<Task<()>>,
     pending_error_toasts: Vec<SharedString>,
@@ -243,6 +245,12 @@ impl AppView {
             PullRequestDetailEvent::OpenLink(url) => self.open_link(url, cx),
             PullRequestDetailEvent::SelectionReset => {
                 self.sync_runtime.clear_selected_pull_request();
+            }
+            PullRequestDetailEvent::WorkedOn(pull_request) => {
+                self.work_on_pull_request(pull_request, cx);
+            }
+            PullRequestDetailEvent::ReviewSubmitted(pull_request) => {
+                self.finish_pull_request_review(pull_request, cx);
             }
             PullRequestDetailEvent::TransientUiOpened => {
                 self.close_workspace_transient_ui();

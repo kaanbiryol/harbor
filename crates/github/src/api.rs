@@ -63,6 +63,10 @@ pub trait PullRequestInboxSource: Send + Sync {
         node_ids: &[String],
     ) -> Result<Vec<PullRequestEnrichment>>;
 
+    /// The current state of the pull requests with these node ids, in any repository.
+    async fn list_pull_requests_by_node_ids(&self, node_ids: &[String])
+    -> Result<Vec<PullRequest>>;
+
     /// The viewer's review requests and own open pull requests, across repositories.
     async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests>;
 

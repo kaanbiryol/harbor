@@ -1,5 +1,5 @@
 use gpui::{Context, Window};
-use harbor_domain::{ReviewThreadId, ReviewThreadState};
+use harbor_domain::{ReviewThreadId, ReviewThreadState, in_progress::ThreadReplyDraft};
 
 use crate::pull_request_detail::{
     PendingReviewSession, PullRequestDetailCacheKey, PullRequestDetailView,
@@ -218,14 +218,16 @@ impl PullRequestDetailView {
                         }
 
                         let message = format!("Failed to post reply on PR #{number}: {error}");
-                        // The reply names its thread, so it reopens with its draft whatever is
-                        // shown now, but never over another composer or another reply's text.
-                        let composer = &view.review_state.review_composer_state;
-                        if composer.can_reopen(&composer.thread_reply_input, &reply_body, cx) {
-                            view.review_state
-                                .review_composer_state
-                                .open_thread_reply(thread_id.clone());
-                        }
+                        view.return_composer_draft(
+                            detail_key.pull_request(),
+                            |drafts| {
+                                drafts.thread_reply.get_or_insert(ThreadReplyDraft {
+                                    thread_id: thread_id.clone(),
+                                    body: reply_body,
+                                });
+                            },
+                            cx,
+                        );
                         if is_still_selected {
                             view.reject_review_thread_reply(thread_id, message, cx);
                         } else {

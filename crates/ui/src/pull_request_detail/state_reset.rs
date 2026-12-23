@@ -9,12 +9,11 @@
 //! 4. `clear` also drops the pull request itself.
 //! 5. `clear_account_content` also drops everything loaded for the signed-in account.
 //!
-//! Drafts that name what they edit survive rungs 1-4: the description edit (its pull request),
-//! a thread reply or comment edit (its thread or comment) and the review dialog (its pull
-//! request and head). They show only next to what they name. Description, reply and comment
-//! edit results match by that name rather than by `is_still_selected`, and the review dialog
-//! checks its pull request when submitted. Only `clear_account_content` drops them, though
-//! choosing another file or commit closes the review composer, replies and edits included.
+//! Drafts survive rungs 1-4. They belong to their pull request: `clear` parks them with it (see
+//! `resume`), as showing another pull request does, and the other rungs leave them in place. A
+//! line comment waits for its diff to come back. The review dialog also stays, and checks its
+//! pull request when submitted. Only `clear_account_content` drops them, though choosing another
+//! file or commit closes the review composer, replies and edits included.
 
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
@@ -57,7 +56,9 @@ impl PullRequestDetailView {
 
     /// Drops the open pull request and everything loaded for it.
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.park_open_pull_request(cx);
         self.set_pull_request(None);
+        self.resume_open_pull_request(cx);
         self.clear_selected_pull_request_detail_state(cx);
         self.sync_diff_list_items(cx);
         cx.notify();
@@ -71,9 +72,9 @@ impl PullRequestDetailView {
         self.action_runtime = Default::default();
         self.review_state.reset_for_account();
         self.pull_request_editor.metadata_options = Default::default();
-        self.pull_request_editor.description_edit = None;
         self.dismiss_review_action_comment_dialog(cx);
         self.set_pull_request(None);
+        self.forget_resumes(cx);
         self.clear_selected_pull_request_detail_state(cx);
         self.overview_state.clear_cached_content();
         self.clear_diff_list_items();
@@ -88,7 +89,6 @@ impl PullRequestDetailView {
     ) {
         self.overview_comment_input
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.overview_comment_owner.clear();
     }
 
     pub(super) fn reset_detail_scrolls(&mut self) {

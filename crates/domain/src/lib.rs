@@ -5,6 +5,7 @@ pub mod changed_files;
 pub mod checks;
 pub mod diff;
 pub mod diff_reviews;
+pub mod in_progress;
 pub mod notifications;
 pub mod pages;
 pub mod preferences;
@@ -24,11 +25,12 @@ pub use checks::{
     checks_summary_from_runs,
 };
 pub use diff::{DiffFile, FileStatus, FileViewedState};
+pub use in_progress::PanelTab;
 pub use repository::{PullRequestRef, RepoId, Repository};
 pub use reviews::{
     PullRequestReview, PullRequestReviewState, ReactionContent, ReviewComment, ReviewCommentId,
-    ReviewCommentPosition, ReviewCommentRange, ReviewReaction, ReviewSide, ReviewThread,
-    ReviewThreadId, ReviewThreadState,
+    ReviewCommentPosition, ReviewCommentRange, ReviewLineSelection, ReviewLineTarget,
+    ReviewReaction, ReviewSide, ReviewThread, ReviewThreadId, ReviewThreadState,
 };
 pub use stacks::{
     PullRequestStack, PullRequestStackMembership, StackMemberStatus, StackMergeAction,

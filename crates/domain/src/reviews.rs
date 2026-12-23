@@ -56,6 +56,21 @@ impl ReviewCommentRange {
     }
 }
 
+/// A diff line picked for a review comment, by its place in the parsed diff.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewLineTarget {
+    pub hunk_index: usize,
+    pub line_index: usize,
+    pub range: ReviewCommentRange,
+}
+
+/// The lines picked for a review comment, in the order they were picked.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ReviewLineSelection {
+    pub anchor: ReviewLineTarget,
+    pub current: ReviewLineTarget,
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum ReactionContent {
     ThumbsUp,

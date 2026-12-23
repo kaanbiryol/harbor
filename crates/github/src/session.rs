@@ -122,6 +122,10 @@ forward_to_client! {
             &self,
             node_ids: &[String],
         ) -> Result<Vec<PullRequestEnrichment>>;
+        async fn list_pull_requests_by_node_ids(
+            &self,
+            node_ids: &[String],
+        ) -> Result<Vec<PullRequest>>;
         async fn list_viewer_pull_requests(&self) -> Result<ViewerPullRequests>;
         async fn count_review_requests(&self) -> Result<usize>;
         custom {

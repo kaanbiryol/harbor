@@ -9,13 +9,16 @@ use harbor_domain::{
 };
 
 use crate::{
-    gpui_component::input::{InputEvent, TextareaState},
+    diff::parse_files,
+    gpui_component::input::TextareaState,
     pull_request_detail::{
         PendingReviewSession, PullRequestAction, PullRequestDetailView, ReviewActionCommentTarget,
         ReviewCommentSubmission, ReviewComposer, ReviewLineSelection, ReviewLineTarget,
         WorkflowAction,
     },
-    test_fixtures::{pull_request, review_comment, review_thread, workflow_run},
+    test_fixtures::{
+        numbered_diff_file, pull_request, review_comment, review_thread, workflow_run,
+    },
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
     },
@@ -85,6 +88,7 @@ fn compose_review_comment(
             anchor: target.clone(),
             current: target,
         },
+        pull_request().head_sha,
     );
     let input = detail
         .review_state
@@ -760,6 +764,9 @@ async fn failed_review_comment_is_removed_and_reopens_the_composer(cx: &mut Test
     api.push_create_pull_request_review_comment(Err(github_error("comment rejected")));
 
     view.update_in(cx, |detail, window, cx| {
+        let files = vec![numbered_diff_file("src/lib.rs", 3)];
+        let diffs = parse_files(&files);
+        detail.selected.detail.replace_diff_files(files, diffs);
         compose_review_comment(detail, "Needs a test.", window, cx);
         detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
     });
@@ -929,36 +936,6 @@ fn submit_pending_review(
             cx,
         );
     });
-}
-
-#[gpui::test]
-async fn review_summary_typed_on_another_pull_request_asks_before_submitting(
-    cx: &mut TestAppContext,
-) {
-    let api = Arc::new(FakeGitHubApi::default());
-    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
-    api.push_submit_pull_request_review(Ok(()));
-
-    view.update_in(cx, |detail, window, cx| {
-        detail
-            .review_state
-            .review_composer_state
-            .pending_review_body_input
-            .update(cx, |input, cx| {
-                input.set_value("Summary", window, cx);
-                cx.emit(InputEvent::Change);
-            });
-    });
-    view.update(cx, |detail, _| {
-        detail.set_pull_request(Some(pull_request_in_another_repository()));
-    });
-    submit_pending_review(&view, pending_review(1), "Summary", cx);
-    cx.run_until_parked();
-    assert!(!called(&api, "submit_pull_request_review"));
-
-    submit_pending_review(&view, pending_review(1), "Summary", cx);
-    cx.run_until_parked();
-    assert!(called(&api, "submit_pull_request_review"));
 }
 
 #[gpui::test]
