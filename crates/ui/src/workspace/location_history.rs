@@ -171,7 +171,7 @@ impl AppView {
 
     fn show_visit(&mut self, visit: Visit, cx: &mut Context<Self>) {
         if visit.pull_request.is_none() {
-            self.pull_request_inbox.set_visible(true);
+            self.show_list();
         }
         match visit.location {
             // What was done to a pull request may have taken it off the list.

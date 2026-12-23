@@ -5,10 +5,12 @@ use harbor_domain::{PullRequest, PullRequestState, RepoId};
 use harbor_storage::{SqliteStore, StorageConfig};
 
 use crate::{
+    actions::TogglePullRequestInbox,
     test_fixtures::{pull_request, pull_request_numbered},
     workspace::{
         AppView, GitHubAuthSource, GitHubAuthStatus, Overlay,
         in_progress::TAP_LIMIT,
+        switchers::PullRequestSwitcherResult,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
 };
@@ -456,6 +458,83 @@ async fn the_list_and_its_drafts_survive_a_restart(cx: &mut TestAppContext) {
         assert_eq!(input.read(cx).value(), "Not sent yet");
     });
     std::fs::remove_dir_all(directory).expect("remove the test database");
+}
+
+fn toggle_inbox(view: &Entity<AppView>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.toggle_pull_request_inbox(&TogglePullRequestInbox, window, cx)
+        })
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+async fn toggling_the_inbox_opens_and_lists_the_selected_pull_request(cx: &mut TestAppContext) {
+    let (view, cx) = open_workspace(cx, Arc::new(FakeGitHubApi::default()));
+    view.update(cx, |view, cx| {
+        view.set_inbox_rows(vec![pull_request_numbered(5)], cx)
+    });
+
+    toggle_inbox(&view, cx);
+    assert_eq!(open_number(&view, cx), Some(5));
+    assert_eq!(listed_numbers(&view, cx), [5]);
+
+    toggle_inbox(&view, cx);
+    assert_eq!(open_number(&view, cx), None);
+}
+
+#[gpui::test]
+async fn toggling_the_inbox_without_a_selection_opens_nothing(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_workspace(cx, api.clone());
+    toggle_inbox(&view, cx);
+
+    api.push_open_pull_requests(Ok(vec![pull_request_numbered(7)]));
+    view.update(cx, |view, cx| view.reload_pull_request_inbox(cx));
+    cx.run_until_parked();
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.selected_pull_request_number()),
+        Some(7)
+    );
+    assert_eq!(open_number(&view, cx), None);
+}
+
+#[gpui::test]
+async fn a_removed_pull_request_is_listed_again_when_its_inbox_loads_to_open_it(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_workspace(cx, api.clone());
+    open(&view, pull_request_numbered(1), cx);
+    view.update(cx, |view, cx| {
+        let list = &mut view.account.in_progress.list;
+        list.remove(&pull_request_numbered(1).reference());
+        view.sync_in_progress(cx);
+    });
+    cx.simulate_keystrokes("escape");
+    api.push_open_pull_requests(Ok(Vec::new()));
+    view.update(cx, |view, cx| {
+        view.load_pull_requests(RepoId::new("acme", "elsewhere"), cx)
+    });
+    cx.run_until_parked();
+    assert!(listed_numbers(&view, cx).is_empty());
+
+    api.push_open_pull_requests(Ok(vec![pull_request_numbered(1)]));
+    view.update(cx, |view, cx| {
+        view.select_pull_request_switcher_result(
+            PullRequestSwitcherResult {
+                inbox_index: None,
+                pull_request: pull_request_numbered(1),
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    assert_eq!(open_number(&view, cx), Some(1));
+    assert_eq!(listed_numbers(&view, cx), [1]);
 }
 
 #[gpui::test]

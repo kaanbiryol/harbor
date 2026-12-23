@@ -243,7 +243,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
             view.repository_actions.workflows_load.start();
             view.repository_actions.runs_load.start();
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail.selected_mut_for_test().detail.files_load.start();
             });
@@ -312,7 +312,7 @@ async fn initial_panel_loads_use_skeleton_rows(cx: &mut TestAppContext) {
     );
 
     view_entity.update(cx, |view, cx| {
-        view.pull_request_inbox.set_visible(true);
+        view.show_list();
         view.main_view = MainView::Actions;
         cx.notify();
     });
@@ -406,7 +406,7 @@ async fn workflow_output_scrolls_both_axes_and_stays_visible_during_refresh(
                 source: GitHubAuthSource::GhCli,
             };
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail
                     .selected_mut_for_test()
@@ -736,7 +736,7 @@ fn inbox_groups_rows_and_opens_pull_requests_list_first(cx: &mut TestAppContext)
         failing.number = 2;
         failing.checks_summary.failed = 1;
         view.set_inbox_rows(vec![in_review, failing], cx);
-        view.pull_request_inbox.set_visible(true);
+        view.show_list();
 
         assert_eq!(
             view.pull_request_inbox_list_rows(),

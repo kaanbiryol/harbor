@@ -184,7 +184,7 @@ async fn stack_header_action_submits_the_whole_stack_and_displays_the_result(
             let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
             view.update(cx, |view, cx| {
                 view.set_inbox_rows(vec![stack.pull_requests[0].clone()], cx);
-                view.pull_request_inbox.set_visible(false);
+                view.show_open_pull_request(cx);
                 view.update_detail(cx, |detail, cx| {
                     detail.set_active_tab_for_test(PanelTab::Diff);
                     detail.refresh_selected_pull_request_metadata_only(cx);
@@ -294,7 +294,7 @@ async fn stack_queue_status_appears_in_the_inbox_and_updates_on_refresh(cx: &mut
     assert!(cx.debug_bounds("pr-queued-8").is_none());
 
     view.update(cx, |view, cx| {
-        view.pull_request_inbox.set_visible(false);
+        view.show_open_pull_request(cx);
         view.update_detail(cx, |detail, _| {
             detail.set_active_tab_for_test(PanelTab::Diff)
         });
@@ -365,7 +365,7 @@ async fn header_removes_queued_pull_requests_and_stacks(cx: &mut TestAppContext)
             view.update(cx, |view, cx| {
                 view.set_configured_repository(selected.repo.clone(), cx);
                 view.set_inbox_rows(rows, cx);
-                view.pull_request_inbox.set_visible(false);
+                view.show_open_pull_request(cx);
                 view.update_detail(cx, |detail, _| {
                     detail.set_active_tab_for_test(PanelTab::Diff);
                     if stacked {
@@ -468,7 +468,7 @@ async fn draft_actions_update_only_the_selected_pull_request(cx: &mut TestAppCon
             view.update(cx, |view, cx| {
                 view.set_configured_repository(draft.repo.clone(), cx);
                 view.set_inbox_rows(vec![draft.clone(), stack.pull_requests[1].clone()], cx);
-                view.pull_request_inbox.set_visible(false);
+                view.show_open_pull_request(cx);
                 view.update_detail(cx, |detail, cx| {
                     detail.set_active_tab_for_test(PanelTab::Diff);
                     if stacked {

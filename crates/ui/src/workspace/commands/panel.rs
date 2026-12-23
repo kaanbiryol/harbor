@@ -12,11 +12,14 @@ impl AppView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_pull_request_open() && self.main_view != MainView::PullRequests {
+        if self.is_pull_request_open() {
+            self.show_list();
+        } else if self.main_view != MainView::PullRequests {
             self.show_main_view(MainView::PullRequests, cx);
             return;
+        } else {
+            self.show_open_pull_request(cx);
         }
-        self.pull_request_inbox.toggle_visible();
         self.close_transient_ui(cx);
         if self.is_main_view_open(MainView::ForYou) {
             self.refresh_for_you(cx);
@@ -49,7 +52,7 @@ impl AppView {
         let is_open = self.toggle_overlay(Overlay::RepositorySwitcher, cx);
         if is_open {
             // The switcher lives in the list sidebar, so it needs the list on screen.
-            self.pull_request_inbox.set_visible(true);
+            self.show_list();
             self.repository_state
                 .repository_search_input
                 .update(cx, |input, cx| {
@@ -101,12 +104,8 @@ impl AppView {
             self.active_overlay.is_some() || self.detail.read(cx).has_transient_ui();
         // Escape inside a text field (a comment draft, a search box) belongs to that field.
         let workspace_has_focus = self.focus_handle.is_focused(window);
-        if !transient_ui_open
-            && workspace_has_focus
-            && !self.pull_request_inbox.is_visible()
-            && self.has_selected_pull_request()
-        {
-            self.pull_request_inbox.set_visible(true);
+        if !transient_ui_open && workspace_has_focus && self.is_pull_request_open() {
+            self.show_list();
             self.scroll_selected_pull_request_into_view(gpui::ScrollStrategy::Center);
             // What was done to the pull request may have taken it off the list.
             if self.main_view == MainView::ForYou {

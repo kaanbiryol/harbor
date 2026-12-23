@@ -34,6 +34,10 @@ impl AppView {
             SelectionChange::Clear | SelectionChange::ClearAccount => None,
         };
         self.selected_pull_request = pull_request.map(PullRequest::reference);
+        if self.selected_pull_request.is_none() {
+            // Otherwise the next row to be selected would open by itself.
+            self.show_list();
+        }
         self.sync_detail_context(cx);
         if !matches!(change, SelectionChange::Keep(_)) {
             self.sync_runtime.clear_selected_pull_request();
@@ -102,6 +106,23 @@ impl AppView {
         !self.pull_request_inbox.is_visible() && self.has_selected_pull_request()
     }
 
+    /// Swaps the list for the selected pull request, which counts as opening it.
+    pub(in crate::workspace) fn show_open_pull_request(&mut self, cx: &mut Context<Self>) {
+        if self.has_selected_pull_request() {
+            self.pull_request_inbox.set_visible(false);
+            self.sync_in_progress(cx);
+            cx.notify();
+        }
+    }
+
+    /// Leaves the open pull request, if there is one, for the list.
+    pub(in crate::workspace) fn show_list(&mut self) {
+        if !self.pull_request_inbox.is_visible() {
+            self.pull_request_inbox.set_visible(true);
+            self.account.in_progress.list.close();
+        }
+    }
+
     /// Selects the pull request and swaps the list for its full-window detail view.
     pub(in crate::workspace) fn open_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(pull_request) = self.pull_request_inbox.rows().get(index).cloned() {
@@ -120,14 +141,7 @@ impl AppView {
         } else {
             self.update_detail(cx, |detail, cx| detail.load_if_needed(cx));
         }
-        if self.has_selected_pull_request() {
-            if self.pull_request_inbox.is_visible() {
-                self.account.in_progress.list.close();
-            }
-            self.pull_request_inbox.set_visible(false);
-            self.sync_in_progress(cx);
-            cx.notify();
-        }
+        self.show_open_pull_request(cx);
     }
 
     pub(crate) fn select_pull_request(&mut self, index: usize, cx: &mut Context<Self>) {

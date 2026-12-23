@@ -406,8 +406,6 @@ impl AppView {
         self.repository_state.clear();
         self.pull_request_inbox.reset_load();
         self.pull_request_inbox.clear_rows();
-        // The next account starts on its inbox, not on the pull request the last one had open.
-        self.pull_request_inbox.set_visible(true);
         self.reset_pull_request_filters();
         self.change_selection(SelectionChange::ClearAccount, cx);
         self.inbox_ui.switcher_selection = 0;

@@ -747,7 +747,7 @@ async fn arrow_keys_move_between_files_in_the_diff_tab(cx: &mut TestAppContext) 
         let view = cx.new(|cx| AppView::new_with_github_api(api.clone(), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![selected.clone(), next], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, cx| {
                 let files = files.to_vec();
                 let diffs = parse_files(&files);

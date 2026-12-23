@@ -41,7 +41,7 @@ async fn pull_request_header_spans_details_and_panel(cx: &mut TestAppContext) {
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Diff);
             });
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             cx.notify();
         });
         Root::new(view, window, cx)
@@ -129,7 +129,7 @@ async fn queued_pull_request_keeps_admin_bypass_in_the_actions_menu(cx: &mut Tes
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Diff);
             });
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             cx.notify();
         });
         view
@@ -173,7 +173,7 @@ async fn panel_tab_height_stays_stable_when_counts_load(cx: &mut TestAppContext)
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Overview);
             });
@@ -242,7 +242,7 @@ async fn changed_files_column_resizes_horizontally(cx: &mut TestAppContext) {
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Diff);
             });
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             cx.notify();
         });
         view
@@ -299,7 +299,7 @@ async fn non_diff_panel_uses_full_workspace_width(cx: &mut TestAppContext) {
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Checks);
             });
@@ -385,7 +385,7 @@ async fn stack_popover_reveals_current_and_blocking_members(cx: &mut TestAppCont
                 })
                 .collect::<Vec<_>>();
             view.set_inbox_rows(vec![members[49].clone()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail.selected_mut_for_test().detail.stack = Some(Arc::new(PullRequestStack {
                     number: 101,
@@ -475,7 +475,7 @@ async fn stack_rows_keep_titles_and_statuses_inside_the_popover(cx: &mut TestApp
                 detail.selected_mut_for_test().detail.stack_load.succeed();
             });
             view.update_detail(cx, |detail, cx| detail.open_overlay(DetailOverlay::Stack, cx));
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view.update_detail(cx, |detail, _| {
                 detail.set_active_tab_for_test(PanelTab::Overview);
             });
@@ -548,7 +548,7 @@ async fn stack_rows_show_long_pull_request_numbers_in_full(cx: &mut TestAppConte
                 detail.open_overlay(DetailOverlay::Stack, cx);
                 detail.set_active_tab_for_test(PanelTab::Overview);
             });
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             cx.notify();
         });
         view
@@ -569,7 +569,7 @@ async fn clicking_the_commit_chip_copies_the_head_sha(cx: &mut TestAppContext) {
             .new(|cx| AppView::new_with_github_api(Arc::new(FakeGitHubApi::default()), window, cx));
         view.update(cx, |view, cx| {
             view.set_inbox_rows(vec![pull_request()], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             cx.notify();
         });
         view
@@ -620,7 +620,7 @@ async fn long_diffs_scroll_horizontally_and_return_to_wrapping(cx: &mut TestAppC
     let started = std::time::Instant::now();
     let width_task = view.update(cx, |view, cx| {
         view.set_inbox_rows(vec![pull_request()], cx);
-        view.pull_request_inbox.set_visible(false);
+        view.show_open_pull_request(cx);
         view.update_detail(cx, |detail, _| {
             detail.set_active_tab_for_test(PanelTab::Diff);
         });

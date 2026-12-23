@@ -436,10 +436,6 @@ impl PullRequestInboxState {
         self.visible = visible;
     }
 
-    pub(crate) fn toggle_visible(&mut self) {
-        self.visible = !self.visible;
-    }
-
     pub(crate) fn mode(&self) -> PullRequestInboxMode {
         self.mode
     }

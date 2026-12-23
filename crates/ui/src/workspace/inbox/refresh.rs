@@ -216,7 +216,7 @@ impl AppView {
             .mark_rows_enriched(key, self.pull_request_inbox.rows());
         self.finish_inbox_refresh(selection.pull_request, reload_detail, cx);
         if had_pending {
-            self.pull_request_inbox.set_visible(false);
+            self.show_open_pull_request(cx);
         }
         cx.notify();
     }
@@ -253,7 +253,7 @@ impl AppView {
         });
         self.finish_inbox_refresh(selection.pull_request, selection.changed, cx);
         if had_pending {
-            self.pull_request_inbox.set_visible(false);
+            self.show_open_pull_request(cx);
         }
     }
 

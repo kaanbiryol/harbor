@@ -90,7 +90,7 @@ async fn refresh_shortcut_refreshes_the_open_pull_request(cx: &mut TestAppContex
             let mut view = AppView::new_with_github_api(api.clone(), window, cx);
             view.set_configured_repository(pull_request.repo.clone(), cx);
             view.set_inbox_rows(vec![pull_request], cx);
-            view.pull_request_inbox.set_visible(false);
+            view.show_open_pull_request(cx);
             view
         })
     });
