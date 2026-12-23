@@ -16,7 +16,7 @@ pub(crate) fn render_workflow_run_row(run: &WorkflowRun) -> Div {
         .min_w_0()
         .border_b_1()
         .border_color(color::border_subtle())
-        .px_3()
+        .px_5()
         .py_2()
         .flex()
         .items_center()

@@ -1,6 +1,5 @@
 use crate::gpui_component::{
     Icon, Sizable,
-    avatar::Avatar,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     list::ListItem,
@@ -8,7 +7,7 @@ use crate::gpui_component::{
     scroll::ScrollableElement,
     spinner::Spinner,
 };
-use crate::people::render_initial_avatar;
+use crate::people::render_avatar;
 use crate::widgets::parse_label_color;
 use crate::widgets::render_inline_error;
 use crate::{
@@ -248,7 +247,7 @@ fn render_metadata_choice_list(
                 render_metadata_choice_leading(
                     field,
                     &name,
-                    choice.avatar_url.clone(),
+                    choice.avatar_url.as_deref(),
                     choice.label_color.as_deref(),
                 ),
                 name,
@@ -393,21 +392,12 @@ fn label_choices(labels: &[Label], applied: bool) -> Vec<MetadataChoice> {
 fn render_metadata_choice_leading(
     field: PullRequestMetadataField,
     name: &str,
-    avatar_url: Option<String>,
+    avatar_url: Option<&str>,
     label_color: Option<&str>,
 ) -> AnyElement {
     match field {
         PullRequestMetadataField::Reviewer | PullRequestMetadataField::Assignee => {
-            if let Some(avatar_url) = avatar_url {
-                Avatar::new()
-                    .rounded_full()
-                    .src(avatar_url)
-                    .name(name.to_string())
-                    .with_size(px(18.0))
-                    .into_any_element()
-            } else {
-                render_initial_avatar(name, 18.0).into_any_element()
-            }
+            render_avatar(name, avatar_url, 18.0)
         }
         PullRequestMetadataField::Label => div()
             .size(px(10.0))

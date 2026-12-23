@@ -128,6 +128,8 @@ pub(crate) fn render_loading_panel_skeleton(
         .flex_col()
         .flex_1()
         .min_h_0()
+        // With the rows' own padding, lines up with the loaded rows.
+        .px_2()
         .overflow_hidden()
         .child(render_loading_skeleton_rows(
             selector, row_count, row_height,

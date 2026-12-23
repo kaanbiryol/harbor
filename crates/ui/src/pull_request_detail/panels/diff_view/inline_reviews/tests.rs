@@ -2,12 +2,13 @@ use crate::gpui_component::{Root, input::TextareaState};
 use gpui::{
     Context, Entity, IntoElement, Modifiers, Render, TestAppContext, VisualTestContext, Window,
 };
-use harbor_domain::ReviewThreadState;
+use harbor_domain::{ReviewCommentRange, ReviewSide, ReviewThreadState};
 
 use crate::test_fixtures::review_thread as test_review_thread;
 use crate::{
     pull_request_detail::{
-        PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction, ReviewThreadUiError,
+        PullRequestDetailView, ReviewCommentUiError, ReviewLineTarget, ReviewReactionAction,
+        ReviewThreadUiError,
     },
     test_support::init_test_theme,
 };
@@ -83,6 +84,124 @@ async fn comment_edit_cancel_exits_edit_mode(cx: &mut TestAppContext) {
             .active_comment_edit()
             .is_none()
     }));
+}
+
+#[gpui::test]
+async fn reply_box_grows_with_its_text(cx: &mut TestAppContext) {
+    let (view_entity, _, cx) = init_visual_review_test(cx);
+    let input = cx.update(|window, app| {
+        view_entity.update(app, |view, cx| {
+            view.open_review_thread_reply("thread-1".to_string(), window, cx);
+            view.review_state
+                .review_composer_state
+                .thread_reply_input
+                .clone()
+        })
+    });
+    let send_button_top = |cx: &mut VisualTestContext| {
+        render_inline_review_harness(cx);
+        render_inline_review_harness(cx);
+        cx.debug_bounds("inline-review-reply-submit-thread-1")
+            .expect("reply box should render")
+            .origin
+            .y
+    };
+    let empty_top = send_button_top(cx);
+
+    set_five_lines(&input, cx);
+
+    assert!(send_button_top(cx) > empty_top + px(40.0));
+}
+
+#[gpui::test]
+async fn line_comment_box_grows_with_its_text(cx: &mut TestAppContext) {
+    init_test_theme(cx);
+    let mut input = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view_entity = cx.new(|cx| {
+            PullRequestDetailView::new(
+                std::sync::Arc::new(crate::test_support::FakeGitHubApi::signed_out()),
+                window,
+                cx,
+            )
+        });
+        input = Some(
+            view_entity
+                .read(cx)
+                .review_state
+                .review_composer_state
+                .comment_input
+                .clone(),
+        );
+        let harness = cx.new(|_| LineCommentHarness { view_entity });
+        Root::new(harness, window, cx)
+    });
+    let input = input.expect("test comment input should be created");
+    let height = |cx: &mut VisualTestContext| {
+        render_inline_review_harness(cx);
+        render_inline_review_harness(cx);
+        cx.debug_bounds("line-comment-harness")
+            .expect("comment box should render")
+            .size
+            .height
+    };
+    let empty_height = height(cx);
+
+    set_five_lines(&input, cx);
+
+    assert!(height(cx) > empty_height + px(20.0));
+}
+
+fn set_five_lines(input: &Entity<TextareaState>, cx: &mut VisualTestContext) {
+    cx.update(|window, app| {
+        input.update(app, |input, cx| {
+            input.set_value("one\ntwo\nthree\nfour\nfive", window, cx);
+        });
+    });
+}
+
+struct LineCommentHarness {
+    view_entity: Entity<PullRequestDetailView>,
+}
+
+impl Render for LineCommentHarness {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let target = ReviewLineTarget {
+            hunk_index: 0,
+            line_index: 2,
+            range: ReviewCommentRange {
+                path: "src/lib.rs".to_string(),
+                line: 3,
+                side: ReviewSide::Right,
+                start_line: None,
+                start_side: None,
+            },
+        };
+        let input = self
+            .view_entity
+            .read(cx)
+            .review_state
+            .review_composer_state
+            .comment_input
+            .clone();
+
+        div()
+            .debug_selector(|| "line-comment-harness".to_string())
+            .child(render_review_composer_inline(ReviewComposerRenderState {
+                composer: ReviewComposer {
+                    range: target.range.clone(),
+                    anchor: target,
+                },
+                has_pending_review: false,
+                input,
+                body_empty: true,
+                is_submitting: false,
+                error: None,
+                line_number_width: 44.0,
+                review_marker_width: 20.0,
+                view_entity: self.view_entity.clone(),
+            }))
+    }
 }
 
 fn init_visual_review_test(

@@ -73,6 +73,7 @@ pub(super) fn render_auth_switch_status(
                                 Button::new("settings-copy-github-oauth-code")
                                     .accessibility_label("Copy device code")
                                     .small()
+                                    .outline()
                                     .child("Copy")
                                     .on_click({
                                         let view = view.clone();
@@ -90,6 +91,7 @@ pub(super) fn render_auth_switch_status(
                                 Button::new("settings-open-github-oauth-code")
                                     .accessibility_label("Open GitHub verification page")
                                     .small()
+                                    .outline()
                                     .child("Open")
                                     .on_click({
                                         let view = view.clone();

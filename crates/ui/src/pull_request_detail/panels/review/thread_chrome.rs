@@ -3,7 +3,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
     input::{Textarea, TextareaState},
 };
-use gpui::{AnyElement, Entity, IntoElement, Pixels, div, prelude::*};
+use gpui::{AnyElement, Entity, IntoElement, div, prelude::*};
 use harbor_domain::{ReviewComment, ReviewThread, ReviewThreadState};
 
 use crate::widgets::{
@@ -82,7 +82,6 @@ pub(crate) struct ReviewThreadReplyComposerState {
     pub(crate) ids: ReviewThreadReplyComposerIds,
     pub(crate) thread_id: String,
     pub(crate) input: Entity<TextareaState>,
-    pub(crate) input_height: Pixels,
     pub(crate) disabled: bool,
     pub(crate) submitting: bool,
     pub(crate) error: Option<String>,
@@ -266,7 +265,6 @@ pub(crate) fn render_review_thread_reply_composer(
         ids,
         thread_id,
         input,
-        input_height,
         disabled,
         submitting,
         error,
@@ -291,7 +289,6 @@ pub(crate) fn render_review_thread_reply_composer(
                 .child(
                     Textarea::new(&input)
                         .w_full()
-                        .h(input_height)
                         .appearance(false)
                         .bordered(false),
                 )

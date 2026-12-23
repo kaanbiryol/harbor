@@ -39,7 +39,7 @@ impl PullRequestSearchScope {
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
             Self::Loaded => "Filter loaded pull requests…",
-            Self::GitHub => "Search GitHub or paste a PR link…",
+            Self::GitHub => "Search GitHub or paste a pull request link…",
         }
     }
 }

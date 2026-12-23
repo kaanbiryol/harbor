@@ -78,7 +78,7 @@ pub(crate) fn render_actions_panel(
                     cx.processor(|view, index: usize, _window, _cx| {
                         view.selected.detail.workflow_runs().get(index).map_or_else(
                             || div().into_any_element(),
-                            |run| render_workflow_run_row(run).px_5().into_any_element(),
+                            |run| render_workflow_run_row(run).into_any_element(),
                         )
                     }),
                 )
@@ -104,7 +104,7 @@ fn render_selected_pull_request_workflow_actions(
     let can_rerun = pr.is_some()
         && !is_loading
         && error.is_none()
-        && rerun_target.is_some()
+        && rerun_target.is_some_and(WorkflowRun::failed)
         && running_action.is_none();
     let can_dispatch = pr.is_some_and(|pr| !pr.is_cross_repository)
         && !is_loading
@@ -161,7 +161,7 @@ fn render_selected_pull_request_workflow_actions(
                         .gap_2()
                         .child(
                             Button::new("trigger-build")
-                                .icon(Octicon::Sync)
+                                .icon(Octicon::Play)
                                 .label("Trigger build")
                                 .small()
                                 .outline()

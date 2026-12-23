@@ -273,8 +273,8 @@ impl ReviewActionCommentTarget {
 
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Self::Approve => "Leave an approval comment",
-            Self::RequestChanges => "Describe the requested changes",
+            Self::Approve => "Leave an approval comment…",
+            Self::RequestChanges => "Describe the requested changes…",
         }
     }
 

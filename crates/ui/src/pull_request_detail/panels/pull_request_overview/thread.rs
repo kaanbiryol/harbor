@@ -148,7 +148,6 @@ pub(super) fn render_overview_thread(state: OverviewThreadRenderState<'_>) -> An
                                 ids: ReviewThreadReplyComposerIds::overview(&thread.id),
                                 thread_id: thread.id.clone(),
                                 input: reply_input.clone(),
-                                input_height: px(64.0),
                                 disabled: ui_state.reply_disabled,
                                 submitting: false,
                                 error: reply_error.clone(),

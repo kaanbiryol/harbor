@@ -995,3 +995,32 @@ async fn description_task_toggles_save_revert_on_failure_and_keep_newer_github_e
         ]
     );
 }
+
+#[gpui::test]
+async fn overview_reply_box_grows_with_its_text(cx: &mut TestAppContext) {
+    let (view, cx) = open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request());
+    view.update_in(cx, |detail, window, cx| {
+        detail
+            .replace_loaded_review_threads(vec![review_thread(ReviewThreadState::Unresolved)], cx);
+        detail.open_review_thread_reply("thread-1".to_string(), window, cx);
+    });
+    let send_button_top = |cx: &mut VisualTestContext| {
+        cx.refresh().expect("test window should refresh");
+        cx.run_until_parked();
+        cx.refresh().expect("test window should refresh");
+        cx.debug_bounds("overview-submit-thread-reply-thread-1")
+            .expect("reply box should render")
+            .origin
+            .y
+    };
+    let empty_top = send_button_top(cx);
+
+    view.update_in(cx, |detail, window, cx| {
+        let input = &detail.review_state.review_composer_state.thread_reply_input;
+        input.clone().update(cx, |input, cx| {
+            input.set_value("one\ntwo\nthree\nfour\nfive", window, cx);
+        });
+    });
+
+    assert!(send_button_top(cx) > empty_top + px(40.0));
+}

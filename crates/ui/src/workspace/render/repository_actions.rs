@@ -25,8 +25,6 @@ impl AppView {
             .flex()
             .min_h_0()
             .min_w_0()
-            .gap_2()
-            .p_3()
             .text_sm()
             .bg(color::panel_background())
             .overflow_hidden();

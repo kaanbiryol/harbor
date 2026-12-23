@@ -4,7 +4,7 @@ use super::*;
 use crate::async_updates::SessionUpdateExt;
 use crate::icons::Octicon;
 use crate::pull_request_detail::panels::render_review_markdown_state;
-use crate::widgets::palette_overlay::render_key_hint;
+use crate::widgets::{palette_overlay::render_submit_key_hint, render_composer_frame};
 
 impl PullRequestDetailView {
     pub(super) fn render_description_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -97,12 +97,7 @@ impl PullRequestDetailView {
             .min_w_0()
             // Styled like the comment box: one bordered field with its actions inside it.
             .child(
-                div()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(color::border())
-                    .bg(color::input_background())
-                    .px_1()
+                render_composer_frame()
                     .child(
                         Textarea::new(&description_input)
                             .w_full()
@@ -120,7 +115,7 @@ impl PullRequestDetailView {
                             .child(
                                 Button::new("cancel-pull-request-description")
                                     .label("Cancel")
-                                    .xsmall()
+                                    .small()
                                     .ghost()
                                     .disabled(saving)
                                     .on_click(cx.listener(|view, _, window, cx| {
@@ -129,19 +124,12 @@ impl PullRequestDetailView {
                             )
                             .child(
                                 Button::new("save-pull-request-description")
-                                    .xsmall()
-                                    .ghost()
+                                    .label("Save")
+                                    .child(render_submit_key_hint())
+                                    .small()
+                                    .outline()
                                     .loading(saving)
                                     .disabled(saving)
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_1()
-                                            .child("Save")
-                                            .child(render_key_hint("⌘"))
-                                            .child(render_key_hint("↵")),
-                                    )
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.save_pull_request_description(window, cx);
                                     })),

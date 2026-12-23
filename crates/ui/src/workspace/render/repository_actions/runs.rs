@@ -50,9 +50,12 @@ pub(in crate::workspace::render) fn render_repository_workflow_runs(
         .flex_col()
         .min_h_0()
         .min_w_0()
-        .gap_2()
         .child(
             div()
+                .px_5()
+                .py_3()
+                .border_b_1()
+                .border_color(color::border_subtle())
                 .flex()
                 .items_center()
                 .justify_between()
@@ -91,7 +94,7 @@ pub(in crate::workspace::render) fn render_repository_workflow_runs(
             ))
         })
         .when_some(error.map(str::to_string), |element, error| {
-            element.child(render_error_panel_card(error))
+            element.child(div().px_5().py_3().child(render_error_panel_card(error)))
         })
         .when(
             !is_loading && error.is_none() && workflow_runs.is_empty(),
@@ -139,7 +142,7 @@ pub(in crate::workspace::render) fn render_repository_workflow_runs(
                                 .flex_none()
                                 .border_t_1()
                                 .border_color(color::border_subtle())
-                                .px_3()
+                                .px_5()
                                 .py_2()
                                 .flex()
                                 .flex_col()

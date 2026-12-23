@@ -200,7 +200,7 @@ fn check_run_groups(
             .push(index);
     }
 
-    indices_by_group
+    let mut groups = indices_by_group
         .into_iter()
         .map(|(name, check_indices)| {
             let summary = checks_summary_for_indices(check_runs, &check_indices);
@@ -213,7 +213,9 @@ fn check_run_groups(
                 expanded,
             }
         })
-        .collect()
+        .collect::<Vec<_>>();
+    groups.sort_by_key(|group| group.name == UNGROUPED_CHECKS);
+    groups
 }
 
 fn check_run_matches_filter(check_run: &CheckRun, active_filter: CheckRunFilter) -> bool {
@@ -249,6 +251,9 @@ fn checks_summary_for_indices(check_runs: &[CheckRun], check_indices: &[usize]) 
     )
 }
 
+/// The group for checks whose name has no workflow in front, listed after the others.
+const UNGROUPED_CHECKS: &str = "Other checks";
+
 fn check_group_name(check_name: &str) -> &str {
     check_name
         .split_once(" / ")
@@ -257,7 +262,7 @@ fn check_group_name(check_name: &str) -> &str {
             let check_name = check_name.trim();
             (!group_name.is_empty() && !check_name.is_empty()).then_some(group_name)
         })
-        .unwrap_or("other checks")
+        .unwrap_or(UNGROUPED_CHECKS)
 }
 
 pub fn check_run_display_name(check_run: &CheckRun) -> String {
@@ -369,8 +374,8 @@ mod tests {
             row_labels(&rows),
             vec![
                 "group:ci:2:closed",
-                "group:other checks:1:closed",
                 "group:security:1:closed",
+                "group:Other checks:1:closed",
             ]
         );
     }
@@ -433,7 +438,7 @@ mod tests {
             named_check("external", CheckStatus::Queued, None),
         ];
 
-        let expanded_groups = HashSet::from(["ci".to_string(), "other checks".to_string()]);
+        let expanded_groups = HashSet::from(["ci".to_string(), "Other checks".to_string()]);
         let rows = check_panel_rows(&checks, &expanded_groups, CheckRunFilter::Failed);
 
         assert_eq!(row_labels(&rows), vec!["group:ci:1:open", "check:1"]);
@@ -442,7 +447,7 @@ mod tests {
 
         assert_eq!(
             row_labels(&rows),
-            vec!["group:other checks:1:open", "check:3"]
+            vec!["group:Other checks:1:open", "check:3"]
         );
     }
 

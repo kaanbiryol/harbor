@@ -142,16 +142,16 @@ impl PullRequestDetailView {
                     .clean_on_escape()
             })
         };
-        let review_comment_input = textarea((3, 8), "Leave a comment", window, cx);
-        let review_thread_reply_input = textarea((2, 5), "Reply to thread", window, cx);
-        let review_comment_edit_input = textarea((2, 6), "Edit comment", window, cx);
-        let pending_review_body_input = textarea((2, 6), "Review summary", window, cx);
-        let review_action_comment_input = textarea((3, 8), "Review comment", window, cx);
+        let review_comment_input = textarea((3, 8), "Leave a comment…", window, cx);
+        let review_thread_reply_input = textarea((2, 5), "Reply…", window, cx);
+        let review_comment_edit_input = textarea((2, 6), "Edit comment…", window, cx);
+        let pending_review_body_input = textarea((2, 6), "Review summary…", window, cx);
+        let review_action_comment_input = textarea((3, 8), "Review comment…", window, cx);
         // Escape closes this field's dialog, which clearing the text would keep it from reaching.
         review_action_comment_input.update(cx, |input, _| input.set_clean_on_escape(false));
         let overview_comment_input = textarea((1, 12), "Leave a comment…", window, cx);
         let pull_request_description_input =
-            textarea((3, 24), "Pull request description", window, cx);
+            textarea((3, 24), "Pull request description…", window, cx);
         let metadata_input =
             |field: PullRequestMetadataField, window: &mut Window, cx: &mut Context<Self>| {
                 cx.new(|cx| {

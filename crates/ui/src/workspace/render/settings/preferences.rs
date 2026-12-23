@@ -287,6 +287,7 @@ fn render_local_development_preferences(
                 .child(
                     Button::new("settings-worktree-choose")
                         .small()
+                        .outline()
                         .label("Choose…")
                         .disabled(disabled)
                         .on_click(move |_, _, cx| {
@@ -407,6 +408,7 @@ fn choice<T: Copy + PartialEq + 'static>(
         .unwrap_or_else(|| "Custom".to_string());
     Button::new(id)
         .small()
+        .outline()
         .label(label)
         .dropdown_caret(true)
         .disabled(disabled)

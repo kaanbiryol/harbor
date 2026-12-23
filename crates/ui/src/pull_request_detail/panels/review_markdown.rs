@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::actions::OpenMarkdownLink;
 
-use crate::visual::{Tone, color, font, tone_colors};
+use crate::visual::{Tone, color, font, layout, tone_colors};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ReviewSuggestionContext {
@@ -91,16 +91,16 @@ fn render_review_suggestion(
         .w_full()
         .min_w_0()
         .overflow_hidden()
-        .rounded_xs()
+        .rounded_md()
         .border_1()
-        .border_color(color::border_strong())
+        .border_color(color::border())
         .child(
             div()
                 .w_full()
                 .px_2()
                 .py_1()
                 .border_b_1()
-                .border_color(color::border_strong())
+                .border_color(color::border())
                 .bg(color::elevated_background())
                 .text_xs()
                 .font_medium()
@@ -122,8 +122,8 @@ fn render_review_suggestion(
                         .items_stretch()
                         .bg(line_colors.background)
                         .font_family(font::MONO)
-                        .text_size(px(12.0))
-                        .line_height(px(20.0))
+                        .text_size(layout::scaled(12.0))
+                        .line_height(layout::scaled(20.0))
                         .text_color(color::text_primary())
                         .when(show_line_numbers, |element| {
                             element.child(

@@ -22,7 +22,9 @@ pub(in crate::workspace::render) fn render_workflow_sidebar(
     let error = load.error();
     div()
         .size_full()
-        .pr_2()
+        .px_2()
+        .pt_1()
+        .pb_3()
         .border_r_1()
         .border_color(color::border_subtle())
         .flex()

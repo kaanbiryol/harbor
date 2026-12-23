@@ -86,7 +86,6 @@ pub(super) fn render_review_composer_inline(state: ReviewComposerRenderState) ->
             .child(
                 Textarea::new(&input)
                     .w_full()
-                    .h(px(DIFF_ROW_HEIGHT * 3.0))
                     .appearance(false)
                     .bordered(false),
             )
@@ -314,7 +313,6 @@ pub(super) fn render_review_thread_inline(
                             ids: ReviewThreadReplyComposerIds::inline(&thread_id),
                             thread_id: thread_id.clone(),
                             input: review_thread_reply_input.clone(),
-                            input_height: px(DIFF_ROW_HEIGHT * 2.0),
                             disabled: ui_state.reply_disabled,
                             submitting: false,
                             error: reply_error.clone(),

@@ -101,7 +101,7 @@ impl AppView {
                     .outline()
                     .child(
                         Button::new("search-loaded-pull-requests")
-                            .label("Loaded PRs")
+                            .label("Loaded")
                             .selected(!github_scope)
                             .tab_stop(true),
                     )
@@ -273,7 +273,8 @@ impl AppView {
                                 .ghost()
                                 .small()
                                 .compact()
-                                .label("More")
+                                .icon(Octicon::ChevronDown)
+                                .label("Load more")
                                 .loading(search.is_loading_more())
                                 .disabled(search.is_loading_more())
                                 .on_click(cx.listener(|view, _, _, cx| {
