@@ -10,7 +10,7 @@ use crate::{
     people::{render_avatar, render_profile_name, render_time_metadata},
     pull_request_detail::PullRequestDetailView,
     visual::{Tone, color, font, tone_colors},
-    widgets::render_status_pill,
+    widgets::render_status_indicator,
 };
 
 pub(super) fn render_overview_commit_event(
@@ -245,7 +245,7 @@ pub(super) fn render_overview_review_event(
     markdown: Option<AnyElement>,
 ) -> AnyElement {
     let selector = format!("overview-review-{}", review.id);
-    let (action, status, tone) = overview_review_state(review.state);
+    let (action, status, icon, tone) = overview_review_state(review.state);
     let colors = tone_colors(tone);
 
     render_timeline_row(
@@ -296,7 +296,12 @@ pub(super) fn render_overview_review_event(
                                 ),
                             }),
                     )
-                    .child(render_status_pill(status, tone)),
+                    .child(render_status_indicator(
+                        "overview-review-state",
+                        icon,
+                        tone,
+                        status,
+                    )),
             )
             .when_some(markdown, |element, markdown| {
                 element.child(

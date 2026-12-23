@@ -4,7 +4,6 @@ use crate::gpui_component::{
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle},
     skeleton::Skeleton,
     tab::Tab,
-    tag::Tag,
     tooltip::Tooltip,
 };
 use gpui::{
@@ -333,21 +332,21 @@ pub(crate) fn render_tab_count(count: usize, tone: Tone) -> impl IntoElement {
         .child(count.to_string())
 }
 
-pub(crate) fn render_status_pill(label: impl Into<SharedString>, tone: Tone) -> Tag {
-    let colors = tone_colors(tone);
-
-    Tag::custom(
-        colors.background.into(),
-        colors.text.into(),
-        colors.border.into(),
-    )
-    .flex_none()
-    .rounded_xs()
-    .px_1()
-    .py_0p5()
-    .text_xs()
-    .font_medium()
-    .child(label.into())
+/// A status spelled out next to its icon, in the color of its tone.
+pub(crate) fn render_status_label(
+    icon: Octicon,
+    label: impl Into<SharedString>,
+    tone: Tone,
+) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_1()
+        .text_xs()
+        .text_color(tone_colors(tone).text)
+        .child(Icon::new(icon).size(px(14.)))
+        .child(label.into())
 }
 
 pub(crate) fn render_inline_error(message: impl Into<SharedString>) -> Div {

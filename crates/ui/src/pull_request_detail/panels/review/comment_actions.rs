@@ -15,14 +15,14 @@ use super::{
     reactions::render_review_reactions,
     thread_chrome::{ReviewCommentListRenderState, review_comment_ui_state},
 };
-use crate::widgets::render_inline_error;
+use crate::widgets::{render_inline_error, render_status_indicator};
 use crate::{
     icons::Octicon,
     people::render_time_metadata,
     pull_request_detail::{
         PullRequestDetailView, ReviewCommentUiError, review_comment_pending_sync,
     },
-    visual::color,
+    visual::{Tone, color},
     widgets::{
         ImmediateTooltip,
         dropdown::dropdown_menu_surface,
@@ -91,16 +91,12 @@ pub(crate) fn render_review_comment_content(state: ReviewCommentContentState<'_>
                             metadata_color,
                         ))
                         .when(review_comment_pending_sync(comment), |element| {
-                            element.child(
-                                div()
-                                    .rounded_xs()
-                                    .border_1()
-                                    .border_color(color::border_strong())
-                                    .bg(color::row_selected_subtle())
-                                    .px_1()
-                                    .text_color(color::accent())
-                                    .child("Syncing…"),
-                            )
+                            element.child(render_status_indicator(
+                                "review-comment-syncing",
+                                Octicon::Sync,
+                                Tone::Info,
+                                "Syncing…",
+                            ))
                         }),
                 )
                 .child(render_review_comment_actions_menu(

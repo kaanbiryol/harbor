@@ -11,15 +11,32 @@ use crate::pull_request_detail::overview_model::OverviewTimelineMessage;
 
 pub(super) fn overview_review_state(
     state: PullRequestReviewState,
-) -> (&'static str, &'static str, Tone) {
+) -> (&'static str, &'static str, Octicon, Tone) {
     match state {
-        PullRequestReviewState::Pending => ("started a review", "pending", Tone::Warning),
-        PullRequestReviewState::Commented => ("reviewed changes", "commented", Tone::Info),
-        PullRequestReviewState::Approved => ("approved changes", "approved", Tone::Success),
-        PullRequestReviewState::ChangesRequested => {
-            ("requested changes", "changes requested", Tone::Danger)
+        PullRequestReviewState::Pending => {
+            ("started a review", "Pending", Octicon::Clock, Tone::Warning)
         }
-        PullRequestReviewState::Dismissed => ("had a review dismissed", "dismissed", Tone::Neutral),
+        PullRequestReviewState::Commented => {
+            ("reviewed changes", "Commented", Octicon::Eye, Tone::Info)
+        }
+        PullRequestReviewState::Approved => (
+            "approved changes",
+            "Approved",
+            Octicon::Check,
+            Tone::Success,
+        ),
+        PullRequestReviewState::ChangesRequested => (
+            "requested changes",
+            "Changes requested",
+            Octicon::X,
+            Tone::Danger,
+        ),
+        PullRequestReviewState::Dismissed => (
+            "had a review dismissed",
+            "Dismissed",
+            Octicon::Skip,
+            Tone::Neutral,
+        ),
     }
 }
 

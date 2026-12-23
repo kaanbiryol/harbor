@@ -6,7 +6,7 @@ use crate::{
         PullRequestDetailView,
         panels::review::thread_chrome::{
             ReviewThreadActionIds, ReviewThreadActionsState, render_review_thread_actions,
-            render_review_thread_status_pill,
+            render_review_thread_status_label,
         },
     },
     visual::color,
@@ -57,7 +57,7 @@ pub(super) fn render_review_thread_header(state: ReviewThreadHeaderState) -> imp
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(render_review_thread_status_pill(thread_state)),
+                .child(render_review_thread_status_label(thread_state)),
         )
         .child(render_review_thread_actions(ReviewThreadActionsState {
             ids: ReviewThreadActionIds::inline(&thread_id),

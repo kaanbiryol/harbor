@@ -11,7 +11,7 @@ use crate::{
     icons::Octicon,
     pull_request_detail::{PullRequestDetailView, ReviewCommentUiError, ReviewReactionAction},
     visual::{Tone, color},
-    widgets::render_status_pill,
+    widgets::render_status_label,
 };
 
 use super::review_comment_action_visibility;
@@ -233,19 +233,19 @@ pub(crate) fn review_thread_state_presentation(
     state: ReviewThreadState,
 ) -> (&'static str, Tone, Octicon) {
     match state {
-        ReviewThreadState::Unresolved => ("unresolved", Tone::Warning, Octicon::CommentDiscussion),
-        ReviewThreadState::Resolved => ("resolved", Tone::Success, Octicon::CheckCircle),
+        ReviewThreadState::Unresolved => ("Unresolved", Tone::Warning, Octicon::CommentDiscussion),
+        ReviewThreadState::Resolved => ("Resolved", Tone::Success, Octicon::CheckCircle),
     }
 }
 
 // Inline diff threads mute resolved threads so open discussions stand out in the diff.
-pub(crate) fn render_review_thread_status_pill(state: ReviewThreadState) -> AnyElement {
-    let (label, tone, _) = review_thread_state_presentation(state);
+pub(crate) fn render_review_thread_status_label(state: ReviewThreadState) -> AnyElement {
+    let (label, tone, icon) = review_thread_state_presentation(state);
     if state != ReviewThreadState::Resolved {
-        return render_status_pill(label, tone).into_any_element();
+        return render_status_label(icon, label, tone).into_any_element();
     }
 
-    render_status_pill(label, Tone::Neutral)
+    render_status_label(icon, label, Tone::Neutral)
         .text_color(color::text_disabled())
         .into_any_element()
 }
