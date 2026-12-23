@@ -175,7 +175,6 @@ impl PullRequestDetailView {
             .filter(|_| !visible_files.contains(&self.active_file_index()));
         if let Some(file_index) = reselected_file_index {
             self.selected.select_file_index(file_index);
-            self.review_state.clear_composer();
         }
         self.sync_diff_list_items(cx);
 
@@ -239,7 +238,6 @@ impl PullRequestDetailView {
         if self.selected.detail.files().get(index).is_some() {
             self.selected.select_file_index(index);
             self.active_tab = PanelTab::Diff;
-            self.review_state.clear_composer();
             self.sync_diff_list_items(cx);
             if let Some(row_index) = self.file_tree_row_index_for_file(index, cx) {
                 self.file_list_scroll

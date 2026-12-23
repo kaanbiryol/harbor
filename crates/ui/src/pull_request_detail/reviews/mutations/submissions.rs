@@ -243,6 +243,9 @@ impl PullRequestDetailView {
                         if is_still_selected {
                             view.review_state.clear_review_comment_error();
                             view.set_status(submission.success_status(number), cx);
+                            if view.reopen_detached_composer(cx) {
+                                view.sync_diff_list_items(cx);
+                            }
                         }
                     }
                     Err(error) => view.rollback_review_comment_submission(

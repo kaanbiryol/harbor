@@ -54,6 +54,7 @@ impl PullRequestDetailView {
             .update(cx, |input, cx| {
                 input.set_value("", window, cx);
             });
+        self.reopen_detached_composer(cx);
         self.sync_diff_list_items(cx);
         if let Some(comment_id) = active_comment_id {
             self.remeasure_overview_thread_item_for_comment(&comment_id);
@@ -167,6 +168,9 @@ impl PullRequestDetailView {
                             .is_some()
                         {
                             view.review_state.clear_review_comment_edit_error();
+                            if view.reopen_detached_composer(cx) {
+                                view.sync_diff_list_items(cx);
+                            }
                         }
                     }
                     Err(error) => {

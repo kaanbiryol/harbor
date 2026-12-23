@@ -186,7 +186,7 @@ impl PullRequestDetailView {
                         body: text(&composer.comment_input)?,
                     })
                 }),
-            thread_reply: composer.active_thread_reply().and_then(|thread_id| {
+            thread_reply: composer.thread_reply_anchor().and_then(|thread_id| {
                 Some(ThreadReplyDraft {
                     thread_id: thread_id.to_string(),
                     body: text(&composer.thread_reply_input)?,
@@ -261,6 +261,7 @@ impl PullRequestDetailView {
         set_text(&composer.pending_review_body_input, drafts.review_summary);
 
         composer.clear();
+        composer.take_detached_thread_reply();
         let (anchor, text) = drafts
             .line_comment
             .map(|draft| ((draft.selection, draft.head_sha), draft.body))
@@ -280,7 +281,8 @@ impl PullRequestDetailView {
         set_text(&composer.comment_edit_input, text.unwrap_or_default());
         if let Some(thread_id) = &thread_id {
             composer.open_thread_reply(thread_id.clone());
-        } else if let Some(comment_id) = &comment_id {
+        }
+        if let Some(comment_id) = &comment_id {
             composer.open_comment_edit(comment_id.clone());
         }
 
@@ -367,6 +369,24 @@ impl PullRequestDetailView {
             );
         }
         false
+    }
+
+    /// Reopens the line comment or reply that made way for the composer that closed. Returns
+    /// whether one opened, which needs a diff list sync.
+    pub(super) fn reopen_detached_composer(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.reattach_line_comment(cx) {
+            return true;
+        }
+        let composer = &mut self.review_state.review_composer_state;
+        if !composer.is_idle() {
+            return false;
+        }
+        let Some(thread_id) = composer.take_detached_thread_reply() else {
+            return false;
+        };
+        composer.open_thread_reply(thread_id.clone());
+        self.remeasure_overview_thread_item(&thread_id);
+        true
     }
 
     fn reading_place(&self) -> ReadingPlace {

@@ -6,7 +6,7 @@ use harbor_domain::{PullRequest, ReviewCommentRange, ReviewLineTarget, ReviewSid
 use crate::{
     actions::PanelTab,
     gpui_component::input::TextareaState,
-    pull_request_detail::{PullRequestDetailView, ReviewCommentSubmission},
+    pull_request_detail::{PullRequestDetailView, ReviewCommentSubmission, panels::DiffListItem},
     test_fixtures::{numbered_diff_file, pull_request_numbered},
     test_support::{FakeGitHubApi, github_error, open_detail_view},
 };
@@ -264,4 +264,237 @@ async fn a_comment_that_fails_after_switching_returns_to_its_pull_request(cx: &m
     show(&view, &api, first, cx);
     assert_eq!(composer_line(&view, cx), Some(41));
     assert_eq!(line_comment_body(&view, cx), "Why?");
+}
+
+fn type_line_comment(view: &Entity<PullRequestDetailView>, text: &str, cx: &mut VisualTestContext) {
+    type_text(
+        view,
+        |detail| &detail.review_state.review_composer_state.comment_input,
+        text,
+        cx,
+    );
+}
+
+fn open_reply(view: &Entity<PullRequestDetailView>, thread_id: &str, cx: &mut VisualTestContext) {
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_thread_reply(thread_id.to_string(), window, cx)
+    });
+}
+
+fn type_reply(view: &Entity<PullRequestDetailView>, text: &str, cx: &mut VisualTestContext) {
+    type_text(
+        view,
+        |detail| &detail.review_state.review_composer_state.thread_reply_input,
+        text,
+        cx,
+    );
+}
+
+/// The thread being replied to and the reply's text.
+fn open_reply_text(
+    view: &Entity<PullRequestDetailView>,
+    cx: &VisualTestContext,
+) -> Option<(String, String)> {
+    view.read_with(cx, |detail, cx| {
+        let composer = &detail.review_state.review_composer_state;
+        let text = composer.thread_reply_input.read(cx).value().to_string();
+        composer
+            .active_thread_reply()
+            .map(|thread_id| (thread_id.to_string(), text))
+    })
+}
+
+fn reply(thread_id: &str, text: &str) -> Option<(String, String)> {
+    Some((thread_id.to_string(), text.to_string()))
+}
+
+/// Whether the diff list has a row for the line comment being written.
+fn composer_row_shown(view: &Entity<PullRequestDetailView>, cx: &VisualTestContext) -> bool {
+    view.read_with(cx, |detail, _| {
+        detail
+            .diff_list_items
+            .iter()
+            .any(|item| matches!(item, DiffListItem::ReviewComposer { .. }))
+    })
+}
+
+#[gpui::test]
+async fn unsent_comments_stay_open_when_another_file_is_selected(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    select_line(&view, 40, cx);
+    type_line_comment(&view, "Why?", cx);
+
+    view.update(cx, |detail, cx| detail.select_file(0, cx));
+    assert_eq!(composer_line(&view, cx), Some(41));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+    assert!(composer_row_shown(&view, cx));
+
+    open_reply(&view, "thread", cx);
+    type_reply(&view, "Because", cx);
+    view.update(cx, |detail, cx| detail.select_file(1, cx));
+    assert_eq!(open_reply_text(&view, cx), reply("thread", "Because"));
+}
+
+#[gpui::test]
+async fn unsent_comments_return_after_a_commit_diff(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    select_line(&view, 40, cx);
+    type_line_comment(&view, "Why?", cx);
+
+    for sha in ["first", "second"] {
+        api.push_files(Ok(vec![numbered_diff_file("src/b.rs", 100)]));
+        view.update(cx, |detail, cx| detail.select_commit(sha.to_string(), cx));
+        cx.run_until_parked();
+        assert_eq!(composer_line(&view, cx), None);
+    }
+    view.update(cx, |detail, cx| detail.show_full_pull_request_diff(cx));
+    assert_eq!(composer_line(&view, cx), Some(41));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+    assert!(composer_row_shown(&view, cx));
+}
+
+#[gpui::test]
+async fn unsent_line_comment_returns_with_its_filtered_out_file(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    view.update(cx, |detail, cx| detail.select_file(1, cx));
+    select_line(&view, 40, cx);
+    type_line_comment(&view, "Why?", cx);
+
+    for (only_owned, shown) in [(true, false), (false, true)] {
+        view.update(cx, |detail, cx| {
+            let changed_files = &mut detail.selected.changed_files;
+            changed_files.owned_file_paths = ["src/a.rs".to_string()].into();
+            changed_files.show_files_owned_by_current_user = only_owned;
+            detail.sync_diff_list_with_visible_active_file(cx);
+        });
+        assert_eq!(composer_row_shown(&view, cx), shown);
+    }
+    assert_eq!(composer_line(&view, cx), Some(41));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+}
+
+#[gpui::test]
+async fn unsent_line_comment_moves_to_newly_selected_lines(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    select_line(&view, 40, cx);
+    type_line_comment(&view, "Why?", cx);
+
+    select_line(&view, 10, cx);
+    assert_eq!(composer_line(&view, cx), Some(11));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+
+    // Lines that cannot take a comment leave it where it was.
+    view.update_in(cx, |detail, window, cx| {
+        let mut other_file = line_target(20);
+        other_file.range.path = "src/a.rs".to_string();
+        detail.start_review_line_selection(line_target(20), cx);
+        detail.extend_review_line_selection(other_file, cx);
+        detail.finish_review_line_selection(window, cx);
+    });
+    assert_eq!(composer_line(&view, cx), Some(11));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+}
+
+#[gpui::test]
+async fn unsent_reply_moves_to_another_thread(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    open_reply(&view, "first", cx);
+    type_reply(&view, "Because", cx);
+
+    open_reply(&view, "second", cx);
+    assert_eq!(open_reply_text(&view, cx), reply("second", "Because"));
+
+    view.update_in(cx, |detail, window, cx| {
+        let quoted = "Really?".to_string();
+        detail.open_review_thread_quote_reply("second".to_string(), quoted, window, cx);
+    });
+    assert_eq!(
+        open_reply_text(&view, cx),
+        reply("second", "Because\n\n> Really?\n\n")
+    );
+
+    // The next reply starts empty again.
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_thread_reply(window, cx)
+    });
+    open_reply(&view, "first", cx);
+    assert_eq!(open_reply_text(&view, cx), reply("first", ""));
+}
+
+#[gpui::test]
+async fn a_line_comment_and_a_reply_make_way_for_each_other(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let pull_request = pull_request_numbered(1);
+    show(&view, &api, pull_request.clone(), cx);
+    select_line(&view, 40, cx);
+    type_line_comment(&view, "Why?", cx);
+
+    open_reply(&view, "thread", cx);
+    assert_eq!(composer_line(&view, cx), None);
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_thread_reply(window, cx)
+    });
+    assert_eq!(composer_line(&view, cx), Some(41));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+
+    open_reply(&view, "thread", cx);
+    type_reply(&view, "Because", cx);
+    select_line(&view, 10, cx);
+    assert_eq!(composer_line(&view, cx), Some(11));
+    assert_eq!(line_comment_body(&view, cx), "Why?");
+
+    // Both survive leaving the pull request.
+    show(&view, &api, pull_request_numbered(2), cx);
+    show(&view, &api, pull_request, cx);
+    assert_eq!(open_reply_text(&view, cx), reply("thread", "Because"));
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_thread_reply(window, cx)
+    });
+    assert_eq!(composer_line(&view, cx), Some(11));
+
+    open_reply(&view, "thread", cx);
+    type_reply(&view, "Because", cx);
+    select_line(&view, 12, cx);
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_composer(window, cx)
+    });
+    assert_eq!(open_reply_text(&view, cx), reply("thread", "Because"));
+}
+
+#[gpui::test]
+async fn sending_a_line_comment_reopens_the_reply_it_interrupted(cx: &mut TestAppContext) {
+    for result in [Ok(()), Err(github_error("offline"))] {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_view(cx, api.clone());
+        show(&view, &api, pull_request_numbered(1), cx);
+        open_reply(&view, "thread", cx);
+        type_reply(&view, "Because", cx);
+        select_line(&view, 40, cx);
+        type_line_comment(&view, "Why?", cx);
+
+        let failed = result.is_err();
+        api.push_create_pull_request_review_comment(result);
+        view.update(cx, |detail, cx| {
+            detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(open_reply_text(&view, cx), reply("thread", "Because"));
+
+        // A comment that could not be sent comes back once the reply is done.
+        view.update_in(cx, |detail, window, cx| {
+            detail.cancel_review_thread_reply(window, cx)
+        });
+        assert_eq!(composer_line(&view, cx), failed.then_some(41));
+    }
 }

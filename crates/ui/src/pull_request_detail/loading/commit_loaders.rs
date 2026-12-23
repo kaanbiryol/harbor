@@ -39,7 +39,7 @@ impl PullRequestDetailView {
 
         // Leaving the commit restores the pull request's files from this snapshot.
         self.cache_current_pull_request_detail_snapshot();
-        self.review_state.clear_composer();
+        self.review_state.clear_line_anchored_composer();
         self.active_tab = PanelTab::Diff;
         self.selected.active_commit_sha = Some(sha.clone());
         self.selected.detail.files_load.start();

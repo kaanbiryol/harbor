@@ -64,9 +64,13 @@ pub(crate) struct ReviewComposerState {
     pub(crate) thread_reply_input: Entity<TextareaState>,
     pub(crate) comment_edit_input: Entity<TextareaState>,
     pub(crate) pending_review_body_input: Entity<TextareaState>,
-    /// A line comment whose diff was replaced under it, with the head its lines belong to. Its
-    /// text stays in `comment_input` until the lines are found again or others are picked.
+    /// A line comment whose diff was replaced under it, or that made way for another composer,
+    /// with the head its lines belong to. Its text stays in `comment_input` until the composer
+    /// reopens there or other lines are picked.
     detached_line_comment: Option<(ReviewLineSelection, String)>,
+    /// The thread of a reply that made way for another composer. Its text stays in
+    /// `thread_reply_input`.
+    detached_thread_reply: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,10 +107,12 @@ impl ReviewComposerState {
             comment_edit_input,
             pending_review_body_input,
             detached_line_comment: None,
+            detached_thread_reply: None,
         }
     }
 
     pub(crate) fn start_line_selection(&mut self, target: ReviewLineTarget) {
+        self.set_aside();
         self.mode = ReviewComposerMode::Selecting {
             line_selection: ReviewLineSelection {
                 anchor: target.clone(),
@@ -145,11 +151,25 @@ impl ReviewComposerState {
     }
 
     pub(crate) fn open_thread_reply(&mut self, thread_id: String) {
+        self.set_aside();
+        self.detached_thread_reply = None;
         self.mode = ReviewComposerMode::ThreadReply { thread_id };
     }
 
     pub(crate) fn open_comment_edit(&mut self, comment_id: String) {
+        self.set_aside();
         self.mode = ReviewComposerMode::CommentEdit { comment_id };
+    }
+
+    /// Detaches the comment or reply being written, so another composer can open without losing
+    /// its text.
+    fn set_aside(&mut self) {
+        self.clear_line_anchored();
+        if let ReviewComposerMode::ThreadReply { thread_id } =
+            std::mem::replace(&mut self.mode, ReviewComposerMode::Idle)
+        {
+            self.detached_thread_reply = Some(thread_id);
+        }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -199,6 +219,16 @@ impl ReviewComposerState {
 
     pub(crate) fn take_detached_line_comment(&mut self) -> Option<(ReviewLineSelection, String)> {
         self.detached_line_comment.take()
+    }
+
+    /// The thread of the reply being written, detached or not.
+    pub(crate) fn thread_reply_anchor(&self) -> Option<&str> {
+        self.active_thread_reply()
+            .or(self.detached_thread_reply.as_deref())
+    }
+
+    pub(crate) fn take_detached_thread_reply(&mut self) -> Option<String> {
+        self.detached_thread_reply.take()
     }
 
     pub(crate) fn inline_composer(&self) -> Option<&ReviewComposer> {
@@ -323,6 +353,7 @@ impl PullRequestDetailView {
             Err(message) => {
                 self.review_state.review_composer_state.clear();
                 self.reject_review_comment(message, cx);
+                self.reopen_detached_composer(cx);
             }
         }
 
@@ -342,6 +373,7 @@ impl PullRequestDetailView {
             .update(cx, |input, cx| {
                 input.set_value("", window, cx);
             });
+        self.reopen_detached_composer(cx);
         self.sync_diff_list_items(cx);
         cx.notify();
     }

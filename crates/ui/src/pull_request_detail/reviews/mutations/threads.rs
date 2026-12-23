@@ -23,15 +23,17 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         let overview_thread_id = thread_id.clone();
-        self.review_state
-            .review_composer_state
-            .open_thread_reply(thread_id);
+        let composer = &mut self.review_state.review_composer_state;
+        let has_unsent_reply = composer.thread_reply_anchor().is_some();
+        composer.open_thread_reply(thread_id);
         self.review_state.clear_review_thread_reply_error();
         self.review_state
             .review_composer_state
             .thread_reply_input
             .update(cx, |input, cx| {
-                input.set_value("", window, cx);
+                if !has_unsent_reply {
+                    input.set_value("", window, cx);
+                }
                 input.focus(window, cx);
             });
         self.sync_diff_list_items(cx);
@@ -52,7 +54,13 @@ impl PullRequestDetailView {
             .review_composer_state
             .thread_reply_input
             .update(cx, |input, cx| {
-                input.set_value(quoted_body, window, cx);
+                let unsent = input.value();
+                let body = if unsent.trim().is_empty() {
+                    quoted_body
+                } else {
+                    format!("{}\n\n{quoted_body}", unsent.trim_end())
+                };
+                input.set_value(body, window, cx);
                 input.focus(window, cx);
             });
         cx.notify();
@@ -76,6 +84,7 @@ impl PullRequestDetailView {
             .update(cx, |input, cx| {
                 input.set_value("", window, cx);
             });
+        self.reopen_detached_composer(cx);
         self.sync_diff_list_items(cx);
         if let Some(thread_id) = overview_thread_id.as_deref() {
             self.remeasure_overview_thread_item(thread_id);
@@ -202,6 +211,9 @@ impl PullRequestDetailView {
                     Ok(()) => {
                         if is_still_selected {
                             view.set_status(format!("Posted reply on PR #{number}"), cx);
+                            if view.reopen_detached_composer(cx) {
+                                view.sync_diff_list_items(cx);
+                            }
                         }
                     }
                     Err(error) => {
