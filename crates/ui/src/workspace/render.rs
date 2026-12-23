@@ -19,6 +19,7 @@ mod auth_gate;
 mod error_log;
 mod github_auth;
 pub(crate) mod header;
+mod in_progress_switcher;
 mod inbox;
 mod rate_limits;
 mod region;

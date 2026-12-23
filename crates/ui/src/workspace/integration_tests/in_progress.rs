@@ -267,9 +267,7 @@ async fn moving_the_highlight_leaves_the_caret_blinking(cx: &mut TestAppContext)
 
     // The input repaints when its caret appears or disappears, which is every 500 ms.
     let blinks = Rc::new(Cell::new(0));
-    let input = view.read_with(cx, |view, _| {
-        view.in_progress_switcher.search_input_for_test().clone()
-    });
+    let input = view.read_with(cx, |view, _| view.in_progress_switcher.search_input.clone());
     let _subscription = cx.update(|_, cx| {
         let blinks = blinks.clone();
         cx.observe(&input, move |_, _| blinks.set(blinks.get() + 1))
