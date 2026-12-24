@@ -23,6 +23,7 @@ harbor-github = { path = "../github" }
 harbor-logs = { path = "../logs" }
 harbor-storage = { path = "../storage" }
 harbor-sync = { path = "../sync" }
+image.workspace = true
 markdown.workspace = true
 tracing.workspace = true
 tree-sitter-swift.workspace = true

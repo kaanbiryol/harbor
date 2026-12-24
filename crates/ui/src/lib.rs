@@ -4,6 +4,7 @@ use gpui_kit::component as gpui_component;
 
 mod actions;
 mod async_updates;
+mod comment_images;
 mod date_time;
 mod diff;
 mod icons;

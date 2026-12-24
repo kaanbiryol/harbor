@@ -18,7 +18,7 @@ use super::{
     ChangedFilesUiState, PendingReviewSession, PullRequestDetailLoadedState, PullRequestDetailView,
     state::SelectedPullRequestState,
 };
-use crate::diff::ParsedDiff;
+use crate::{comment_images::release_comment_images, diff::ParsedDiff};
 
 #[cfg(test)]
 mod tests;
@@ -298,6 +298,7 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.park_open_pull_request(cx);
+        release_comment_images(cx);
         self.reset_selection_scoped_state(cx);
         self.set_pull_request(selected);
         self.resume_open_pull_request(cx);

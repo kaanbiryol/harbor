@@ -100,3 +100,17 @@ pub(crate) fn review_reaction(
         viewer_has_reacted,
     }
 }
+
+/// `frames` one-pixel patches, each of which still decodes to a whole canvas.
+pub(crate) fn gif(side: u16, frames: usize) -> Vec<u8> {
+    let mut gif = b"GIF89a".to_vec();
+    gif.extend(side.to_le_bytes());
+    gif.extend(side.to_le_bytes());
+    gif.extend([0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+    for _ in 0..frames {
+        gif.extend([0x21, 0xF9, 4, 0, 2, 0, 0, 0]);
+        gif.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]);
+    }
+    gif.push(0x3B);
+    gif
+}

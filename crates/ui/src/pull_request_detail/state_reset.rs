@@ -18,7 +18,7 @@
 use gpui::{Context, ListOffset, ScrollStrategy, Window};
 
 use super::{DetailOverlay, PullRequestDetailEvent, PullRequestDetailView, view::DetailAccount};
-use crate::actions::PanelTab;
+use crate::{actions::PanelTab, comment_images::release_comment_images};
 
 impl PullRequestDetailView {
     /// Drops loaded detail and errors while another inbox loads from scratch.
@@ -74,6 +74,7 @@ impl PullRequestDetailView {
         self.pull_request_editor.metadata_options = Default::default();
         self.dismiss_review_action_comment_dialog(cx);
         self.set_pull_request(None);
+        release_comment_images(cx);
         self.forget_resumes(cx);
         self.clear_selected_pull_request_detail_state(cx);
         self.overview_state.clear_cached_content();

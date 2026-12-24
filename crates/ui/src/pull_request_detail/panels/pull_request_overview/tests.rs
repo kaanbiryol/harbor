@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Context, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px, test::TestWindowExt,
+    App, AppContext, AssetLogger, Context, Entity, Modifiers, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext,
+    http_client::{AsyncBody, FakeHttpClient, Response},
+    point, px,
+    test::TestWindowExt,
 };
 use harbor_domain::{
     Label, MergeQueueState, MergeState, PullRequest, PullRequestComment, PullRequestCommit,
@@ -11,9 +14,10 @@ use harbor_domain::{
 };
 
 use crate::actions::{ConfirmMergePullRequest, OpenApproveCommentDialog, PanelTab};
+use crate::comment_images::{CommentImage, MAX_DOWNLOAD_BYTES};
 use crate::gpui_component::{WindowExt, text::TextViewState};
 use crate::pull_request_detail::PullRequestDetailView;
-use crate::test_fixtures::{pull_request, review_thread, test_time};
+use crate::test_fixtures::{gif, pull_request, review_thread, test_time};
 use crate::test_support::{FakeGitHubApi, init_test_theme, open_detail_view, open_detail_window};
 
 /// Opens `pull_request` on the overview tab, with `setup` run before the first frame.
@@ -94,6 +98,105 @@ async fn deeply_nested_descriptions_and_comments_render_as_plain_text(cx: &mut T
         cx.debug_bounds("pull-request-overview-description")
             .is_some()
     );
+}
+
+fn frame_count(uri: &'static str, cx: &mut App) -> Option<usize> {
+    let image = cx.fetch_asset::<AssetLogger<CommentImage>>(&uri.into())?;
+    image.ok().map(|image| image.frame_count())
+}
+
+#[gpui::test]
+async fn comment_images_load_over_https_within_limits(cx: &mut TestAppContext) {
+    let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let client = FakeHttpClient::create({
+        let requests = requests.clone();
+        move |request| {
+            let uri = request.uri().to_string();
+            requests
+                .lock()
+                .expect("requests mutex should not be poisoned")
+                .push(uri.clone());
+            async move {
+                let response = Response::builder();
+                Ok(match uri.as_str() {
+                    "https://a.test/redirect" => response
+                        .status(302)
+                        .header("location", "http://127.0.0.1:9999/admin")
+                        .body(AsyncBody::empty())?,
+                    "https://a.test/moved" => response
+                        .status(302)
+                        .header("location", "/small.gif")
+                        .body(AsyncBody::empty())?,
+                    "https://a.test/bomb.gif" => response.body(gif(2000, 40).into())?,
+                    "https://a.test/huge.gif" => response.body(gif(u16::MAX, 1).into())?,
+                    "https://a.test/heavy" => {
+                        response.body(vec![0; MAX_DOWNLOAD_BYTES as usize + 1].into())?
+                    }
+                    _ => response.body(gif(10, 3).into())?,
+                })
+            }
+        }
+    });
+    cx.update(|cx| cx.set_http_client(client));
+    let mut pull_request = pull_request();
+    pull_request.body = Some(
+        [
+            "https://a.test/redirect",
+            "https://a.test/moved",
+            "https://a.test/bomb.gif",
+            "https://a.test/huge.gif",
+            "https://a.test/heavy",
+            "http://127.0.0.1:9999/image.png",
+            "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+        ]
+        .map(|uri| format!("![image]({uri})"))
+        .join(" "),
+    );
+    let (view, cx) = open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request);
+    for _ in 0..3 {
+        cx.refresh().expect("test window should refresh");
+        cx.run_until_parked();
+    }
+
+    cx.update(|_, cx| {
+        assert_eq!(frame_count("https://a.test/moved", cx), Some(3));
+        assert_eq!(frame_count("https://a.test/bomb.gif", cx), Some(1));
+        for refused in [
+            "https://a.test/redirect",
+            "https://a.test/huge.gif",
+            "https://a.test/heavy",
+            "http://127.0.0.1:9999/image.png",
+            "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+        ] {
+            assert_eq!(frame_count(refused, cx), None, "{refused}");
+        }
+    });
+    let mut requests = std::mem::take(
+        &mut *requests
+            .lock()
+            .expect("requests mutex should not be poisoned"),
+    );
+    requests.retain(|uri| !uri.starts_with("https://github.com/"));
+    requests.sort();
+    assert_eq!(
+        requests,
+        [
+            "https://a.test/bomb.gif",
+            "https://a.test/heavy",
+            "https://a.test/huge.gif",
+            "https://a.test/moved",
+            "https://a.test/redirect",
+            "https://a.test/small.gif",
+        ]
+    );
+
+    view.update(cx, |detail, cx| {
+        detail.show_pull_request(crate::test_fixtures::pull_request_numbered(8), cx)
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert!(!cx.has_asset::<AssetLogger<CommentImage>>(&"https://a.test/moved".into()));
+    });
 }
 
 #[gpui::test]

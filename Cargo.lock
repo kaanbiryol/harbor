@@ -3598,6 +3598,7 @@ dependencies = [
  "harbor-logs",
  "harbor-storage",
  "harbor-sync",
+ "image",
  "markdown",
  "tracing",
  "tree-sitter-swift",

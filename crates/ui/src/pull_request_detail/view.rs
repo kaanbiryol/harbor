@@ -14,6 +14,7 @@ use harbor_sync::SyncTarget;
 
 use crate::{
     actions::PanelTab,
+    comment_images::release_comment_images,
     pull_request_detail::{PullRequestMetadataField, panels::DiffListItem},
 };
 
@@ -311,6 +312,7 @@ impl PullRequestDetailView {
             != pull_request.as_ref().map(PullRequest::reference);
         if switches {
             self.park_open_pull_request(cx);
+            release_comment_images(cx);
         }
         let current = self.pull_request.take();
         self.pull_request = pull_request.map(|mut row| {
@@ -461,6 +463,9 @@ impl PullRequestDetailView {
     /// loaded fresh otherwise.
     pub(crate) fn show_pull_request(&mut self, pull_request: PullRequest, cx: &mut Context<Self>) {
         self.park_open_pull_request(cx);
+        if !self.is_open_pull_request(&pull_request.reference()) {
+            release_comment_images(cx);
+        }
         self.overview_state.cache_current_content();
         self.selected.reset();
         self.set_pull_request(Some(pull_request));

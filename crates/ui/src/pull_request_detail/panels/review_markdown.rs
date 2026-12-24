@@ -8,7 +8,7 @@ use gpui::{
     rems,
 };
 
-use crate::actions::OpenMarkdownLink;
+use crate::{actions::OpenMarkdownLink, comment_images::comment_image_source};
 
 use crate::visual::{Tone, color, font, layout, tone_colors};
 
@@ -73,6 +73,7 @@ fn render_review_markdown_text(id: String, body: String) -> impl IntoElement {
     TextView::markdown(id, body)
         .style(review_markdown_style())
         .on_link_click(open_markdown_link)
+        .image_source(comment_image_source)
         .selectable(true)
         .min_w_0()
         .flex_none()
@@ -216,6 +217,7 @@ pub(crate) fn render_review_markdown_state(state: &Entity<TextViewState>) -> Tex
     TextView::new(state)
         .style(review_markdown_style())
         .on_link_click(open_markdown_link)
+        .image_source(comment_image_source)
         .selectable(true)
         .min_w_0()
         .flex_none()
