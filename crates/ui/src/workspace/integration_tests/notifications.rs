@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{SystemNotificationResponse, TestAppContext};
+use harbor_domain::{MergeState, PullRequest, ReviewDecision};
 use harbor_github::ConditionalFetch;
 
 use crate::{
@@ -109,6 +110,72 @@ async fn involved_pull_request_check_notifies_about_other_repositories(cx: &mut 
             "count_review_requests",
         ]
     );
+}
+
+/// The titles of the notifications posted while the involved pull requests go through `states`.
+fn notification_titles(states: Vec<PullRequest>, cx: &mut TestAppContext) -> Vec<String> {
+    let api = Arc::new(FakeGitHubApi::default());
+    let checks = states.len();
+    for state in states {
+        api.push_involved_pull_requests(Ok(vec![state]));
+        api.push_review_request_count(Ok(0));
+    }
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    for _ in 0..checks {
+        view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+        cx.run_until_parked();
+    }
+    cx.shown_system_notifications()
+        .iter()
+        .map(|notification| notification.title.to_string())
+        .collect()
+}
+
+#[gpui::test]
+async fn an_approval_after_new_commits_notifies_again(cx: &mut TestAppContext) {
+    let with = |head_sha: &str, review_decision| PullRequest {
+        head_sha: head_sha.to_string(),
+        review_decision: Some(review_decision),
+        ..pull_request()
+    };
+
+    let titles = notification_titles(
+        vec![
+            with("first", ReviewDecision::ReviewRequired),
+            with("first", ReviewDecision::Approved),
+            with("second", ReviewDecision::ReviewRequired),
+            with("second", ReviewDecision::Approved),
+        ],
+        cx,
+    );
+
+    let approvals = titles
+        .iter()
+        .filter(|title| title.contains("approved"))
+        .count();
+    assert_eq!(approvals, 2, "{titles:?}");
+}
+
+#[gpui::test]
+async fn a_merge_state_github_recomputes_is_not_a_change(cx: &mut TestAppContext) {
+    let with = |merge_state| PullRequest {
+        merge_state: Some(merge_state),
+        ..pull_request()
+    };
+
+    let titles = notification_titles(
+        vec![
+            with(MergeState::Clean),
+            with(MergeState::Unknown),
+            with(MergeState::Clean),
+            with(MergeState::Unknown),
+            with(MergeState::Dirty),
+        ],
+        cx,
+    );
+
+    assert_eq!(titles, ["Merge state changed #7"]);
 }
 
 #[gpui::test]

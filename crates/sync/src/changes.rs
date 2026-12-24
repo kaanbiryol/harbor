@@ -196,7 +196,12 @@ fn detect_review_decision_change(
         ),
         None => (PullRequestChangeKind::ReviewDecisionChanged, "None"),
     };
-    events.push(event(current, kind, version.to_string()));
+    // The head makes an approval after new commits a change of its own.
+    events.push(event(
+        current,
+        kind,
+        format!("{}:{version}", current.head_sha),
+    ));
 }
 
 fn detect_review_activity(
@@ -262,11 +267,12 @@ fn detect_merge_state_change(
     current: &PullRequest,
     events: &mut Vec<PullRequestChangeEvent>,
 ) {
-    if previous.merge_state != current.merge_state {
+    let merge_state = MergeState::latest_known(current.merge_state, previous.merge_state);
+    if previous.merge_state != merge_state {
         events.push(event(
             current,
             PullRequestChangeKind::MergeStateChanged,
-            merge_state_version(current.merge_state),
+            format!("{}:{}", current.head_sha, merge_state_version(merge_state)),
         ));
     }
 }
@@ -443,7 +449,7 @@ mod tests {
         let mut current = previous.clone();
         current.state = PullRequestState::Merged;
         current.review_decision = Some(ReviewDecision::ChangesRequested);
-        current.merge_state = None;
+        current.merge_state = Some(MergeState::Dirty);
 
         let keys = detect_pull_request_changes(&[previous], &[current], None)
             .iter()
@@ -454,8 +460,8 @@ mod tests {
             keys,
             [
                 "acme/app#7:Merged:Merged",
-                "acme/app#7:ChangesRequested:Some(ChangesRequested)",
-                "acme/app#7:MergeStateChanged:none",
+                "acme/app#7:ChangesRequested:abc123:Some(ChangesRequested)",
+                "acme/app#7:MergeStateChanged:abc123:Dirty",
             ]
         );
     }
