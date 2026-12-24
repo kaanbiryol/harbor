@@ -180,11 +180,19 @@ fn indexes_large_logs() {
 fn matches_sanitized_archive_job_names() {
     let chunk = parse_workflow_log(
         1,
-        "profile _ branch\tOutput\tbuild output\nother\tOutput\tother output",
+        "profile _ branch\tOutput\tbuild output\nBuild windows-2025 node-\tOutput\tother output",
     );
     assert_eq!(
         filter_log_lines(&chunk, Some(&("profile / branch".into(), None)), ""),
         vec![0]
+    );
+    assert_eq!(
+        filter_log_lines(
+            &chunk,
+            Some(&("Build: \"windows-2025\" node-*\n".into(), None)),
+            ""
+        ),
+        vec![1]
     );
 }
 

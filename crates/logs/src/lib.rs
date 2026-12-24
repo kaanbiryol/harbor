@@ -103,9 +103,11 @@ pub fn parse_workflow_log_with_jobs(run_id: u64, text: &str, jobs: &[WorkflowJob
     chunk
 }
 
-/// Log archives store job and step files with `/` replaced, so names must be matched that way.
+/// Log archives name job and step files with `/` replaced and some characters left out, so
+/// names must be matched that way.
 fn archive_name(name: &str) -> String {
     name.replace('/', "_")
+        .replace([':', '"', '*', '\r', '\n'], "")
 }
 
 struct WorkflowLogParser {
