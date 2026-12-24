@@ -7,6 +7,7 @@ pub(crate) struct WorkspaceTasks {
     repository_workflows_task: Option<Task<()>>,
     repository_runs_task: Option<Task<()>>,
     repository_task: Option<Task<()>>,
+    repository_lookup_task: Option<Task<()>>,
     local_task: Option<Task<()>>,
     sync_task: Option<Task<()>>,
     auth_task: Option<Task<()>>,
@@ -16,6 +17,7 @@ impl WorkspaceTasks {
     /// Cancels every task that loads data for the signed-in account.
     pub(crate) fn cancel_account_tasks(&mut self) {
         self.repository_task = None;
+        self.repository_lookup_task = None;
         self.pull_request_list_task = None;
         self.cancel_repository_actions_tasks();
     }
@@ -51,6 +53,10 @@ impl WorkspaceTasks {
 
     pub(crate) fn set_repository_task(&mut self, task: Task<()>) {
         self.repository_task = Some(task);
+    }
+
+    pub(crate) fn set_repository_lookup_task(&mut self, task: Task<()>) {
+        self.repository_lookup_task = Some(task);
     }
 
     pub(crate) fn set_local_task(&mut self, task: Task<()>) {

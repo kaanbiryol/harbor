@@ -199,6 +199,10 @@ impl FakeGitHubApi {
         api
     }
 
+    pub(crate) fn push_repositories(&self, result: Result<RepositoryList>) {
+        push_result(&self.repositories, result);
+    }
+
     pub(crate) fn push_repository_lookup(&self, result: Result<RepoId>) {
         push_result(&self.repository_lookups, result);
     }

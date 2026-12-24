@@ -327,7 +327,7 @@ impl AppView {
                         view.repository_state.clear_error();
                         view.repository_state.clear_notice();
                         view.status.clear();
-                        view.load_pull_requests(repository, cx);
+                        view.select_repository_from_switcher(repository, cx);
                     }
                     Err(error) => {
                         let repository = requested_repository.full_name();
@@ -339,7 +339,7 @@ impl AppView {
             },
             cx,
         );
-        self.tasks.set_repository_task(task);
+        self.tasks.set_repository_lookup_task(task);
     }
 }
 
@@ -378,10 +378,42 @@ mod tests {
     use std::sync::Arc;
 
     use gpui::TestAppContext;
+    use harbor_github::RepositoryList;
     use harbor_storage::{SqliteStore, StorageConfig};
 
     use super::*;
-    use crate::workspace::test_support::{FakeGitHubApi, init_workspace_service_test};
+    use crate::workspace::{
+        MainView,
+        test_support::{FakeGitHubApi, init_workspace_service_test},
+    };
+
+    #[gpui::test]
+    async fn a_typed_repository_opens_from_for_you_and_keeps_the_list_loading(
+        cx: &mut TestAppContext,
+    ) {
+        let typed = RepoId::new("acme", "typed");
+        let listed = RepoId::new("acme", "listed");
+        let api = Arc::new(FakeGitHubApi::default());
+        api.push_repositories(Ok(RepositoryList {
+            repositories: vec![listed.clone()],
+            possibly_limited: false,
+        }));
+        api.push_repository_lookup(Ok(typed.clone()));
+        let (view, cx) = init_workspace_service_test(cx, api);
+
+        view.update(cx, |view, cx| {
+            view.show_main_view(MainView::ForYou, cx);
+            view.refresh_repositories_from_github(cx);
+            view.open_typed_repository_from_switcher(typed.clone(), cx);
+        });
+        cx.run_until_parked();
+
+        view.read_with(cx, |view, _| {
+            assert!(view.is_main_view_open(MainView::PullRequests));
+            assert_eq!(view.current_repository(), Some(&typed));
+            assert!(view.repository_state.repositories().contains(&listed));
+        });
+    }
 
     #[gpui::test(iterations = 5)]
     async fn repository_writes_land_in_the_order_they_were_made(cx: &mut TestAppContext) {
