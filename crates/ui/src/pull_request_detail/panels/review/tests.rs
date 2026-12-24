@@ -61,6 +61,32 @@ fn builds_diff_preview_for_inline_review_comments() {
 }
 
 #[test]
+fn outdated_threads_preview_no_code() {
+    let mut thread = review_thread();
+    thread
+        .comments
+        .first_mut()
+        .expect("test thread should have a comment")
+        .body = "```suggestion\nreplacement\n```".to_string();
+    thread.is_outdated = true;
+    let (files, diffs) = review_diff_fixture();
+
+    assert_eq!(
+        review_thread_diff_preview(&thread, &files, &diffs),
+        Some(ReviewDiffPreview {
+            lines: vec![ReviewDiffPreviewLine {
+                line: Some(12),
+                marker: "",
+                text: "diff context unavailable".to_string(),
+                tone: Tone::Neutral,
+                is_leading_context: false,
+            }],
+            suggestion_context: None,
+        })
+    );
+}
+
+#[test]
 fn builds_diff_preview_for_selected_review_ranges() {
     let mut thread = review_thread();
     thread

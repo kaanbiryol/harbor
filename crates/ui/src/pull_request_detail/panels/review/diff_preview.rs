@@ -123,6 +123,10 @@ fn review_comment_diff_preview(
         }],
         suggestion_context: None,
     };
+    // Its line numbers belong to an older diff and now name other code.
+    if thread.is_outdated {
+        return Some(fallback());
+    }
     let Some((_, diff)) = files.iter().zip(diffs.iter()).find(|(file, _)| {
         file.path == target.path || file.previous_path.as_deref() == Some(target.path.as_str())
     }) else {
