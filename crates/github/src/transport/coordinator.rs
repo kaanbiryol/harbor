@@ -235,6 +235,9 @@ impl Drop for RequestGuard<'_> {
         if self.kind == GitHubRequestKind::Mutation {
             state.mutation_active = false;
             state.last_mutation_completed_at = Some(Instant::now());
+            // Reads sent before the change may answer with the old state, so later ones must not
+            // join them.
+            state.in_flight_json_reads.clear();
         }
 
         self.coordinator.state_changed.notify_all();

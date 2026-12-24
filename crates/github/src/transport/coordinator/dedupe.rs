@@ -146,7 +146,11 @@ impl InFlightJsonRequest {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::mpsc, thread, time::Duration};
+    use std::{
+        sync::{atomic::AtomicBool, mpsc},
+        thread,
+        time::Duration,
+    };
 
     use serde_json::json;
 
@@ -249,6 +253,28 @@ mod tests {
         assert!(is_cancelled_error(&leader.join().unwrap().unwrap_err()));
         assert_eq!(follower.join().unwrap().unwrap(), json!({ "id": 2 }));
         assert!(!has_in_flight_reads(&coordinator));
+    }
+
+    #[test]
+    fn a_read_after_a_mutation_does_not_join_one_from_before_it() {
+        let coordinator = Arc::new(RequestCoordinator::default());
+        let (release, leader) = spawn_blocked_leader(&coordinator, || Ok(json!({ "id": 1 })));
+
+        drop(
+            coordinator
+                .acquire(GitHubRequestKind::Mutation, &AtomicBool::new(false))
+                .unwrap(),
+        );
+        let role =
+            coordinator.json_dedupe_role(GitHubRequestKind::Read, Some(READ_KEY.to_string()));
+        release.send(()).unwrap();
+
+        assert!(matches!(role, JsonDedupeRole::Leader(..)));
+        assert_eq!(leader.join().unwrap().unwrap(), json!({ "id": 1 }));
+        assert!(
+            has_in_flight_reads(&coordinator),
+            "the older read must not release the newer one"
+        );
     }
 
     #[test]
