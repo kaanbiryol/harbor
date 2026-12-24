@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{ListOffset, px};
 
-use crate::list_sync::list_splice;
+use crate::list_sync::sync_list_rows;
 use harbor_domain::{
     PullRequestComment, PullRequestCommit, PullRequestReview, ReviewThread, ReviewThreadState,
     reviews::{OverviewTimelineItem, overview_timeline_items},
@@ -121,10 +121,10 @@ pub(crate) fn sync_overview_list_items(
         return;
     }
 
-    let Some((replaced, inserted_count)) = list_splice(previous_keys, &next_keys) else {
+    if *previous_keys == next_keys {
         return;
-    };
-    list_state.splice(replaced, inserted_count);
+    }
+    sync_list_rows(list_state, previous_keys, &next_keys);
     if was_at_top {
         list_state.scroll_to(ListOffset::default());
     }

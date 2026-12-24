@@ -103,6 +103,40 @@ fn sync_diff_list_state_preserves_scroll_top_when_inline_composer_is_inserted() 
 }
 
 #[test]
+fn moving_the_inline_composer_keeps_the_lines_being_read() {
+    let line = |line_index| DiffListItem::Line {
+        file_index: 0,
+        hunk_index: 0,
+        line_index,
+    };
+    let with_composer_after = |line_index: usize| {
+        let mut items = (0..500).map(line).collect::<Vec<_>>();
+        items.insert(
+            line_index + 1,
+            DiffListItem::ReviewComposer {
+                file_index: 0,
+                hunk_index: 0,
+                line_index,
+            },
+        );
+        items
+    };
+    let mut items: Arc<[DiffListItem]> = with_composer_after(10).into();
+    let list_state = ListState::new(items.len(), ListAlignment::Top, px(0.0));
+    list_state.scroll_to(ListOffset {
+        item_ix: 451,
+        offset_in_item: px(3.0),
+    });
+    assert_eq!(items[451], line(450));
+
+    sync_diff_list_state(&list_state, &mut items, with_composer_after(480));
+
+    let top = list_state.logical_scroll_top();
+    assert_eq!(items[top.item_ix], line(450));
+    assert_eq!(top.offset_in_item, px(3.0));
+}
+
+#[test]
 fn builds_diff_items_across_visible_files() {
     let files = vec![
         test_file("src/a.rs"),

@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use gpui::{ListState, Pixels, px};
 use harbor_domain::{DiffFile, ReviewThread, diff_reviews::ReviewThreadIndex};
 
-use crate::{diff::ParsedDiff, list_sync::list_splice, pull_request_detail::ReviewComposer};
+use crate::{diff::ParsedDiff, list_sync::sync_list_rows, pull_request_detail::ReviewComposer};
 
 use super::{
     DIFF_CODE_FONT_SIZE, LINE_NUMBER_DIGIT_WIDTH, LINE_NUMBER_PADDING, MIN_LINE_NUMBER_WIDTH,
@@ -143,9 +143,7 @@ pub(crate) fn sync_diff_list_state(
         return false;
     }
 
-    if let Some((old_range, inserted_item_count)) = list_splice(previous_items, &next_items) {
-        list_state.splice(old_range, inserted_item_count);
-    }
+    sync_list_rows(list_state, previous_items, &next_items);
     *previous_items = next_items.into();
     true
 }
