@@ -47,6 +47,12 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
+                    // The workspace and its unsent drafts live in the window, so closing it only
+                    // hides the app, and a Dock click brings both back.
+                    window.on_window_should_close(cx, |_, cx| {
+                        cx.hide();
+                        false
+                    });
                     let view = cx.new(|cx| AppView::new(github_api, window, cx));
                     let storage_view = view.downgrade();
                     cx.spawn(async move |cx| {
