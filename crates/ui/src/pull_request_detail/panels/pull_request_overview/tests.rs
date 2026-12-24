@@ -78,6 +78,25 @@ async fn overview_markdown_state_survives_virtual_row_recreation(cx: &mut TestAp
 }
 
 #[gpui::test]
+async fn deeply_nested_descriptions_and_comments_render_as_plain_text(cx: &mut TestAppContext) {
+    let nested = "> ".repeat(2_000);
+    let mut pull_request = pull_request();
+    pull_request.body = Some(nested.clone());
+    let (view, cx) = open_loaded_overview(cx, Arc::new(FakeGitHubApi::default()), pull_request);
+    view.update(cx, |detail, cx| {
+        detail.ensure_overview_markdown_state("comment:1".to_string(), &nested, cx);
+    });
+
+    cx.refresh().expect("test window should refresh");
+    cx.run_until_parked();
+
+    assert!(
+        cx.debug_bounds("pull-request-overview-description")
+            .is_some()
+    );
+}
+
+#[gpui::test]
 async fn overview_uses_skeletons_until_initial_data_finishes(cx: &mut TestAppContext) {
     let mut pull_request = pull_request();
     pull_request.merge_capabilities.queue_state = MergeQueueState::Disabled;

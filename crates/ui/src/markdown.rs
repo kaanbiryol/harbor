@@ -1,6 +1,7 @@
 use markdown::{ParseOptions, mdast::Node};
 use std::ops::Range;
 
+mod nesting;
 pub(crate) mod tasks;
 
 #[derive(Clone, Copy)]
@@ -29,6 +30,8 @@ pub(crate) fn review_markdown_body(body: &str, language_registered: fn(&str) -> 
 
     if body.is_empty() {
         "empty comment".to_string()
+    } else if nesting::nests_too_deep(body) {
+        nesting::as_plain_text(body)
     } else {
         normalize_review_markdown(body, language_registered)
     }
