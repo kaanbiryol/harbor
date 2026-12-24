@@ -19,7 +19,7 @@ use super::{
     file_section::{render_diff_file_section_header, render_diff_unavailable_row},
     inline_review_layout::{
         review_comment_range_matches_file, review_comment_range_matches_line,
-        review_line_target_for_line,
+        review_line_target_for_line, review_threads_cover_line,
     },
     inline_reviews::{
         ReviewCommentListRenderState, ReviewComposerRenderState, ReviewThreadRenderState,
@@ -144,11 +144,7 @@ fn render_diff_line_item(
     let dragging_for_comment = active_selection_range
         .as_ref()
         .is_some_and(|range| review_comment_range_matches_line(file, range, line));
-    let has_thread_range = row_state
-        .review_threads
-        .iter()
-        .filter_map(|thread| thread.range.as_ref())
-        .any(|range| review_comment_range_matches_line(file, range, line));
+    let has_thread_range = review_threads_cover_line(row_state.review_threads, file, line);
 
     render_diff_line(DiffLineRenderInput {
         item_index,

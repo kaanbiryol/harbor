@@ -1,4 +1,6 @@
-use harbor_domain::{DiffFile, ReviewCommentRange, ReviewSide, diff_reviews::file_path_matches};
+use harbor_domain::{
+    DiffFile, ReviewCommentRange, ReviewSide, ReviewThread, diff_reviews::file_path_matches,
+};
 
 use crate::{
     diff::{DiffLine, DiffLineKind},
@@ -62,6 +64,20 @@ pub(super) fn review_comment_range_matches_line(
     }
 }
 
+/// Whether one of `threads` is about `line`. The range of an outdated thread counts lines of an
+/// older version of the file.
+pub(super) fn review_threads_cover_line(
+    threads: &[ReviewThread],
+    file: &DiffFile,
+    line: &DiffLine,
+) -> bool {
+    threads
+        .iter()
+        .filter(|thread| !thread.is_outdated)
+        .filter_map(|thread| thread.range.as_ref())
+        .any(|range| review_comment_range_matches_line(file, range, line))
+}
+
 pub(super) fn review_comment_range_matches_file(
     file: &DiffFile,
     range: &ReviewCommentRange,
@@ -84,9 +100,12 @@ pub(super) fn review_comment_range_label(range: &ReviewCommentRange) -> String {
 
 #[cfg(test)]
 mod tests {
-    use harbor_domain::{FileStatus, FileViewedState, ReviewSide};
+    use harbor_domain::{FileStatus, FileViewedState, ReviewSide, ReviewThreadState};
 
-    use crate::{diff::parse_unified_diff, pull_request_detail::review_range_from_targets};
+    use crate::{
+        diff::parse_unified_diff, pull_request_detail::review_range_from_targets,
+        test_fixtures::review_thread,
+    };
 
     use super::*;
 
@@ -163,6 +182,28 @@ mod tests {
         };
 
         assert!(review_comment_range_matches_file(&file, &range));
+    }
+
+    #[test]
+    fn outdated_threads_cover_no_line() {
+        let file = test_file("src/lib.rs");
+        let diff = parse_unified_diff("@@ -1 +1,2 @@\n context\n+added\n");
+        let line = &diff.hunks[0].lines[1];
+        let mut thread = review_thread(ReviewThreadState::Unresolved);
+        thread.range = Some(ReviewCommentRange {
+            path: "src/lib.rs".to_string(),
+            line: 2,
+            side: ReviewSide::Right,
+            start_line: None,
+            start_side: None,
+        });
+
+        let covers = |thread: &ReviewThread| {
+            review_threads_cover_line(std::slice::from_ref(thread), &file, line)
+        };
+        assert!(covers(&thread));
+        thread.is_outdated = true;
+        assert!(!covers(&thread));
     }
 
     #[test]
