@@ -61,8 +61,7 @@ fn palette_groups(pull_request_open: bool, main_view: MainView) -> Vec<PaletteGr
             Box::new(OpenPullRequestInBrowser),
         ),
         ("Check Out Pull Request", Box::new(CheckoutPullRequest)),
-        ("Approve", Box::new(ApprovePullRequest)),
-        ("Approve with Comment…", Box::new(OpenApproveCommentDialog)),
+        ("Approve…", Box::new(OpenApproveCommentDialog)),
         (
             "Request Changes…",
             Box::new(OpenRequestChangesCommentDialog),

@@ -150,9 +150,12 @@ impl ReviewReadiness {
     }
 }
 
-pub fn review_action_blocker(pr: &PullRequest) -> Option<String> {
+/// Why the viewer cannot approve `pr` or request changes on it.
+pub fn review_action_blocker(pr: &PullRequest, viewer: Option<&str>) -> Option<String> {
     if pr.state != PullRequestState::Open {
         Some(format!("PR #{} is not open", pr.number))
+    } else if viewer.is_some_and(|viewer| viewer.eq_ignore_ascii_case(&pr.author)) {
+        Some("You can't approve or request changes on your own pull request".to_string())
     } else {
         None
     }

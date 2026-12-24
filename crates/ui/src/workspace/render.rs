@@ -181,8 +181,6 @@ impl Render for AppView {
             .on_action(cx.listener(Self::refresh_view))
             .on_action(cx.listener(Self::checkout_pr))
             .on_action(cx.listener(Self::open_in_browser))
-            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::approve_pr)))
-            .on_action(cx.listener(forward_to_detail(PullRequestDetailView::request_changes)))
             .on_action(cx.listener(Self::open_approve_comment_dialog))
             .on_action(cx.listener(forward_to_detail(
                 PullRequestDetailView::open_request_changes_comment_dialog,

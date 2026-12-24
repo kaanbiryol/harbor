@@ -16,7 +16,6 @@ use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestState,
     pull_request_signals::{
         MergeActionPlan, MergeControl, PullRequestMergeQueueStatus, merge_action_plan,
-        review_action_blocker,
     },
 };
 
@@ -206,12 +205,14 @@ impl PullRequestDetailView {
         let pull_request_action_running = self.action_runtime.pull_request_action_running();
         let review_action_running =
             self.action_runtime.pull_request_action_kind() == Some(PullRequestActionKind::Review);
+        let review_blocker = self.review_action_blocker(pr);
         let review_action_disabled =
-            overview_loading || pull_request_action_running || review_action_blocker(pr).is_some();
+            overview_loading || pull_request_action_running || review_blocker.is_some();
         let approve_tooltip = if overview_loading {
-            "Loading overview…"
+            "Loading overview…".to_string()
         } else {
-            "Approve pull request, with an optional comment"
+            review_blocker
+                .unwrap_or_else(|| "Approve pull request, with an optional comment".to_string())
         };
         let merge_plan = pr.stack.is_none().then(|| {
             merge_action_plan(

@@ -636,6 +636,30 @@ async fn command_palette_runs_the_confirmed_workspace_action(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn approving_from_the_command_palette_asks_first(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_workspace_window(cx, |window, cx| {
+        crate::actions::bind_keys(cx);
+        cx.new(|cx| {
+            let mut view = AppView::new_with_github_api(api.clone(), window, cx);
+            view.set_inbox_rows(vec![pull_request()], cx);
+            view
+        })
+    });
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("cmd-shift-p");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| view.is_overlay_open(Overlay::CommandPalette)));
+    cx.simulate_input("approve");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(api.mutations().is_empty());
+}
+
+#[gpui::test]
 async fn escape_closes_the_command_palette_and_pull_request_search(cx: &mut TestAppContext) {
     let (view, cx) = open_workspace_window(cx, |window, cx| {
         crate::actions::bind_keys(cx);

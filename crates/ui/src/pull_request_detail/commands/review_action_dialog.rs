@@ -1,5 +1,5 @@
 use gpui::{Context, Window};
-use harbor_domain::pull_request_signals::review_action_blocker;
+use harbor_domain::{PullRequest, pull_request_signals};
 
 use crate::{
     actions::{OpenApproveCommentDialog, OpenRequestChangesCommentDialog},
@@ -11,6 +11,13 @@ use crate::{
 };
 
 impl PullRequestDetailView {
+    pub(in crate::pull_request_detail) fn review_action_blocker(
+        &self,
+        pull_request: &PullRequest,
+    ) -> Option<String> {
+        pull_request_signals::review_action_blocker(pull_request, self.context.login.as_deref())
+    }
+
     /// Reopens the review dialog with text that failed to post, for the pull request and head
     /// it named, while that pull request is open and no popover of the detail view or dialog
     /// is open. Like any review dialog, it closes the workspace's popovers.
@@ -70,7 +77,10 @@ impl PullRequestDetailView {
             self.report_error("Select a pull request before reviewing".to_string(), cx);
             return;
         };
-        if let Some(blocker) = self.selected_pull_request().and_then(review_action_blocker) {
+        if let Some(blocker) = self
+            .selected_pull_request()
+            .and_then(|pull_request| self.review_action_blocker(pull_request))
+        {
             self.set_status(blocker, cx);
             return;
         }

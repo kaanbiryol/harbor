@@ -92,10 +92,6 @@ actions!(
         CheckoutPullRequest,
         /// Opens the selected pull request in the browser.
         OpenPullRequestInBrowser,
-        /// Approves the selected pull request.
-        ApprovePullRequest,
-        /// Requests changes on the selected pull request.
-        RequestChanges,
         /// Opens the approval comment dialog.
         OpenApproveCommentDialog,
         /// Opens the request-changes comment dialog.

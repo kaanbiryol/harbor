@@ -3,9 +3,9 @@ use std::sync::Arc;
 use crate::gpui_component::WindowExt;
 use gpui::{App, Entity, TestAppContext, VisualTestContext, Window};
 use harbor_domain::{
-    MergeMethod, MergeQueueState, PullRequestMergeCapabilities, ReviewComment,
-    ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread, ReviewThreadState,
-    SubmitPullRequestReviewEvent,
+    MergeMethod, MergeQueueState, PullRequest, PullRequestMergeCapabilities, PullRequestState,
+    ReviewComment, ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread,
+    ReviewThreadState, SubmitPullRequestReviewEvent,
 };
 
 use crate::{
@@ -998,6 +998,46 @@ async fn submitting_a_pending_review_clears_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn pending_approval_needs_an_open_pull_request_of_someone_else(cx: &mut TestAppContext) {
+    let merged = PullRequest {
+        state: PullRequestState::Merged,
+        ..pull_request()
+    };
+    let own = PullRequest {
+        author: "Octocat".to_string(),
+        ..pull_request()
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+
+    for (pull_request, reason) in [(merged, "not open"), (own, "your own")] {
+        view.update_in(cx, |detail, window, cx| {
+            detail.context.login = Some("octocat".to_string());
+            detail.set_pull_request(Some(pull_request));
+            detail
+                .selected
+                .reviews
+                .set_pending_review(pending_review(1));
+            for event in [
+                SubmitPullRequestReviewEvent::Approve,
+                SubmitPullRequestReviewEvent::RequestChanges,
+            ] {
+                assert!(!detail.submit_pending_pull_request_review(event, None, window, cx));
+                assert!(
+                    detail
+                        .review_state
+                        .pending_review_error()
+                        .is_some_and(|error| error.contains(reason))
+                );
+            }
+        });
+    }
+    cx.run_until_parked();
+
+    assert!(api.mutations().is_empty());
+}
+
+#[gpui::test]
 async fn failed_pending_approval_reopens_its_dialog_with_its_text(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
@@ -1164,7 +1204,7 @@ async fn approve_dialog_text_goes_with_the_pending_review(cx: &mut TestAppContex
     );
 }
 
-fn mergeable_pull_request() -> harbor_domain::PullRequest {
+fn mergeable_pull_request() -> PullRequest {
     let mut pull_request = pull_request();
     pull_request.merge_capabilities = PullRequestMergeCapabilities {
         queue_state: MergeQueueState::Disabled,
@@ -1185,7 +1225,7 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
     let success_api = Arc::new(FakeGitHubApi::default());
     success_api.push_merge_pull_request(Ok(()));
     let mut merged = mergeable_pull_request();
-    merged.state = harbor_domain::PullRequestState::Merged;
+    merged.state = PullRequestState::Merged;
     success_api.push_pull_request_detail(Ok(merged));
     let (success_view, cx) = open_detail_view(cx, success_api.clone());
     let reports = DetailReports::record(&success_view, cx);
@@ -1208,7 +1248,7 @@ async fn merge_reports_success_and_failure(cx: &mut TestAppContext) {
             detail
                 .selected_pull_request()
                 .map(|pull_request| pull_request.state),
-            Some(harbor_domain::PullRequestState::Merged)
+            Some(PullRequestState::Merged)
         );
     });
     assert_eq!(
@@ -1417,8 +1457,8 @@ async fn rerun_failed_jobs_reports_success_and_failure(cx: &mut TestAppContext) 
 }
 
 /// The fixture's number in another repository, which only the full detail key tells apart.
-fn pull_request_in_another_repository() -> harbor_domain::PullRequest {
-    harbor_domain::PullRequest {
+fn pull_request_in_another_repository() -> PullRequest {
+    PullRequest {
         repo: harbor_domain::RepoId::new("acme", "other"),
         ..mergeable_pull_request()
     }

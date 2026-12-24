@@ -4,15 +4,14 @@ use harbor_domain::{
     MergeMethod, PullRequestRef, PullRequestState,
     pull_request_signals::{
         MergeBlocker, merge_blocker, merge_when_ready_blocker, merge_without_requirements_blocker,
-        review_action_blocker,
     },
 };
 use harbor_github::GitHubApi;
 
 use crate::{
     actions::{
-        ApprovePullRequest, MergePullRequest, MergePullRequestWithMergeCommit, RebasePullRequest,
-        RequestChanges, ToggleMergeRequirementsBypass,
+        MergePullRequest, MergePullRequestWithMergeCommit, RebasePullRequest,
+        ToggleMergeRequirementsBypass,
     },
     pull_request_detail::{
         DEFAULT_REQUEST_CHANGES_BODY, PullRequestAction, PullRequestActionKind,
@@ -67,7 +66,7 @@ impl PullRequestDetailView {
                 Ok(PullRequestActionRequest::Comment { pull_request, body })
             }
             PullRequestAction::Approve { body } => {
-                if let Some(blocker) = review_action_blocker(pr) {
+                if let Some(blocker) = self.review_action_blocker(pr) {
                     return Err(blocker);
                 }
 
@@ -78,7 +77,7 @@ impl PullRequestDetailView {
                 })
             }
             PullRequestAction::RequestChanges { body } => {
-                if let Some(blocker) = review_action_blocker(pr) {
+                if let Some(blocker) = self.review_action_blocker(pr) {
                     return Err(blocker);
                 }
 
@@ -342,24 +341,6 @@ impl PullRequestDetailView {
             ),
             _ => {}
         }
-    }
-
-    pub(crate) fn approve_pr(
-        &mut self,
-        _: &ApprovePullRequest,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.run_pull_request_action(PullRequestAction::Approve { body: None }, window, cx);
-    }
-
-    pub(crate) fn request_changes(
-        &mut self,
-        _: &RequestChanges,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.run_pull_request_action(PullRequestAction::RequestChanges { body: None }, window, cx);
     }
 
     pub(in crate::pull_request_detail) fn submit_overview_comment(

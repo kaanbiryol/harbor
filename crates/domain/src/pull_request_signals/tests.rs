@@ -148,7 +148,7 @@ fn drafts_and_finished_pull_requests_have_no_action_signal() {
 
 #[test]
 fn allows_review_actions_for_open_pull_requests() {
-    assert_eq!(review_action_blocker(&pull_request()), None);
+    assert_eq!(review_action_blocker(&pull_request(), None), None);
 }
 
 #[test]

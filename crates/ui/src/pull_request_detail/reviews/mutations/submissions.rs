@@ -292,6 +292,13 @@ impl PullRequestDetailView {
             return false;
         };
 
+        if event != SubmitPullRequestReviewEvent::Comment
+            && let Some(blocker) = self.review_action_blocker(&pr)
+        {
+            self.reject_pending_review(blocker, cx);
+            return false;
+        }
+
         // Text passed in came from the review dialog, which reopens with it on failure.
         let dialog_text = body.clone();
         let body = body.unwrap_or_else(|| {
