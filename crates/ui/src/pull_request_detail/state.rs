@@ -155,6 +155,7 @@ mod tests {
         let sections = PullRequestDetailLoadedState {
             details: LoadStatus::Loaded,
             files: LoadStatus::Idle,
+            viewed_states: LoadStatus::Loaded,
             checks: LoadStatus::Failed("checks failed".into()),
             commits: LoadStatus::Loaded,
             workflows: LoadStatus::Idle,

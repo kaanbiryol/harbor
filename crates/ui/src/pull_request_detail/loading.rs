@@ -199,6 +199,7 @@ impl PullRequestDetailView {
         if self.selected.detail.files_load.should_load() {
             self.spawn_pull_request_files_loader(detail_key.clone(), cx);
         }
+        self.load_file_viewed_states_if_needed(cx);
 
         match self.active_tab {
             PanelTab::Overview | PanelTab::Diff => {

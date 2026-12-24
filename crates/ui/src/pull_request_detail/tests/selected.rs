@@ -7,7 +7,7 @@ use crate::{
     actions::PanelTab,
     diff::parse_files,
     pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
-    test_fixtures::{patched_diff_file, pull_request, workflow_run},
+    test_fixtures::{patched_diff_file, pull_request, pull_request_numbered, workflow_run},
     test_support::{DetailReports, FakeGitHubApi, open_detail_view},
     workflow_logs::WorkflowLogView,
 };
@@ -358,6 +358,86 @@ async fn files_show_before_their_viewed_states_arrive(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+async fn viewed_states_load_again_when_the_pull_request_was_left_before_they_arrived(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    let _never_arrives = show_files_without_viewed_states(&view, &api, cx);
+    let viewed = |api: &FakeGitHubApi| {
+        api.pending_file_viewed_states()
+            .send(Ok(HashMap::from([(
+                "src/lib.rs".to_string(),
+                FileViewedState::Viewed,
+            )])))
+            .expect("viewed states receiver should be waiting");
+    };
+
+    view.update(cx, |detail, cx| {
+        detail.show_pull_request(pull_request_numbered(8), cx);
+    });
+    cx.run_until_parked();
+    viewed(&api);
+    view.update(cx, |detail, cx| {
+        detail.show_pull_request(pull_request(), cx)
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
+
+    // The same goes for a commit's diff that was open when they arrived.
+    let arrives_over_commit = show_files_without_viewed_states(&view, &api, cx);
+    view.update(cx, |detail, cx| {
+        detail.select_commit("commit-sha".to_string(), cx);
+    });
+    cx.run_until_parked();
+    arrives_over_commit
+        .send(Ok(HashMap::new()))
+        .expect("viewed states receiver should be waiting");
+    cx.run_until_parked();
+    viewed(&api);
+    view.update(cx, |detail, cx| detail.show_full_pull_request_diff(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
+}
+
+#[gpui::test]
+async fn a_file_marked_before_older_viewed_states_arrive_stays_marked(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    let viewed_states = show_files_without_viewed_states(&view, &api, cx);
+    api.push_mark_file_viewed(Ok(()));
+
+    view.update(cx, |detail, cx| detail.toggle_changed_file_reviewed(0, cx));
+    viewed_states
+        .send(Ok(HashMap::new()))
+        .expect("viewed states receiver should be waiting");
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
+}
+
+/// Loads the open pull request with one file, whose viewed states wait for the returned sender.
+fn show_files_without_viewed_states(
+    view: &Entity<PullRequestDetailView>,
+    api: &FakeGitHubApi,
+    cx: &mut VisualTestContext,
+) -> futures::channel::oneshot::Sender<harbor_github::Result<HashMap<String, FileViewedState>>> {
+    api.push_files(Ok(vec![patched_diff_file()]));
+    let viewed_states = api.pending_file_viewed_states();
+    view.update(cx, |detail, cx| {
+        detail.selected.detail.reset_for_selection();
+        detail.selected.detail.apply_details_success();
+        detail.selected.detail.stack_load.succeed();
+        detail.spawn_pull_request_files_loader(
+            PullRequestDetailCacheKey::for_pull_request(&pull_request()),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    viewed_states
+}
+
 fn file_viewed_states(detail: &PullRequestDetailView) -> Vec<(String, FileViewedState)> {
     detail
         .selected
@@ -384,6 +464,7 @@ async fn leaving_a_commit_diff_only_brings_back_the_pull_request_files(cx: &mut 
             .replace_diff_files(files.clone(), parse_files(&files));
         detail.selected.detail.apply_details_success();
         detail.selected.detail.files_load.succeed();
+        detail.selected.detail.viewed_states_load.succeed();
         detail.cache_current_pull_request_detail_snapshot();
         detail.select_commit("commit-sha".to_string(), cx);
     });

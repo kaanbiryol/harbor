@@ -343,6 +343,11 @@ fn mark_detail_sections_loaded(view: &mut AppView, cx: &mut Context<AppView>) {
             .detail
             .apply_details_success();
         detail.selected_mut_for_test().detail.files_load.succeed();
+        detail
+            .selected_mut_for_test()
+            .detail
+            .viewed_states_load
+            .succeed();
         detail.selected_mut_for_test().detail.checks_load.succeed();
         detail
             .selected_mut_for_test()

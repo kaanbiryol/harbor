@@ -2,7 +2,7 @@ use crate::gpui_component::ActiveTheme;
 use std::collections::HashMap;
 
 use gpui::{AppContext, Context, ScrollStrategy, Task};
-use harbor_domain::{DiffFile, FileViewedState};
+use harbor_domain::{DiffFile, FileViewedState, PullRequestRef};
 use harbor_storage::{AccountCache, StorageError};
 use harbor_sync::{SyncTarget, cache_pull_request_files, refresh_pull_request_metadata};
 
@@ -75,15 +75,7 @@ impl PullRequestDetailView {
         let number = pull_request.number;
         // Viewed states page through GraphQL one request at a time, so on a large pull request
         // they arrive long after the files, which show without waiting for them.
-        let viewed_states = cx.background_spawn({
-            let github_api = github_api.clone();
-            let pull_request = pull_request.clone();
-            async move {
-                github_api
-                    .list_pull_request_file_viewed_states(&pull_request)
-                    .await
-            }
-        });
+        let viewed_states = self.fetch_file_viewed_states(&pull_request, cx);
         let viewed_states_key = detail_key.clone();
         self.spawn_diff_files_load(
             detail_key,
@@ -99,11 +91,49 @@ impl PullRequestDetailView {
                 let shown = view.apply_pull_request_files_result(number, result, cx);
                 if shown {
                     view.spawn_file_viewed_states_load(viewed_states_key, viewed_states, cx);
+                } else {
+                    view.selected.detail.viewed_states_load.reset();
                 }
                 shown
             },
             cx,
         );
+    }
+
+    fn fetch_file_viewed_states(
+        &mut self,
+        pull_request: &PullRequestRef,
+        cx: &mut Context<Self>,
+    ) -> Task<harbor_github::Result<HashMap<String, FileViewedState>>> {
+        self.selected.detail.start_viewed_states_load();
+        let github_api = self.github_api_for_request();
+        let pull_request = pull_request.clone();
+        cx.background_spawn(async move {
+            github_api
+                .list_pull_request_file_viewed_states(&pull_request)
+                .await
+        })
+    }
+
+    /// Loads the viewed states of files that are shown without them, such as when the pull
+    /// request was left before they arrived.
+    pub(in crate::pull_request_detail) fn load_file_viewed_states_if_needed(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        let detail = &self.selected.detail;
+        if self.showing_commit_diff()
+            || !detail.files_load.is_loaded()
+            || !detail.viewed_states_load.should_load()
+            || detail.files().is_empty()
+        {
+            return;
+        }
+        let Some(detail_key) = self.selected_pull_request_detail_key() else {
+            return;
+        };
+        let viewed_states = self.fetch_file_viewed_states(detail_key.pull_request(), cx);
+        self.spawn_file_viewed_states_load(detail_key, viewed_states, cx);
     }
 
     fn spawn_file_viewed_states_load(
@@ -122,17 +152,27 @@ impl PullRequestDetailView {
                 // The pull request's files only come back from the snapshot taken before the
                 // commit was shown.
                 if view.showing_commit_diff() {
+                    view.selected.detail.viewed_states_load.reset();
                     return;
                 }
                 match result {
-                    Ok(viewed_states) => view.apply_file_viewed_states(&viewed_states, cx),
-                    Err(error) => tracing::warn!(
-                        %error,
-                        "showing pull request files without their viewed states"
-                    ),
-                }
-                if let Some(store) = store {
-                    view.cache_pull_request_files(store, detail_key, cx);
+                    Ok(viewed_states) => {
+                        view.apply_file_viewed_states(&viewed_states, cx);
+                        view.selected.detail.viewed_states_load.succeed();
+                        if let Some(store) = store {
+                            view.cache_pull_request_files(store, detail_key, cx);
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            %error,
+                            "showing pull request files without their viewed states"
+                        );
+                        view.selected
+                            .detail
+                            .viewed_states_load
+                            .fail(error.to_string());
+                    }
                 }
             },
             cx,

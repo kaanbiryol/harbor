@@ -39,6 +39,7 @@ fn other_pull_request() -> PullRequest {
 fn mark_sections_loaded(detail: &mut PullRequestDetailView) {
     detail.selected.detail.apply_details_success();
     detail.selected.detail.files_load.succeed();
+    detail.selected.detail.viewed_states_load.succeed();
     detail.selected.detail.checks_load.succeed();
     detail.selected.detail.workflows_load.succeed();
     detail.selected.reviews.apply_reviews_success();

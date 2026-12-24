@@ -19,6 +19,7 @@ impl PullRequestDetailView {
             self.selected.detail.files_load.reset();
             self.load_active_panel_data_if_needed(cx);
         }
+        self.load_file_viewed_states_if_needed(cx);
         self.reset_changed_file_filters();
         self.sync_reviewed_file_paths_from_files();
         self.select_first_visible_file(cx);
@@ -42,6 +43,10 @@ impl PullRequestDetailView {
         self.review_state.clear_line_anchored_composer();
         self.active_tab = PanelTab::Diff;
         self.selected.active_commit_sha = Some(sha.clone());
+        if self.selected.detail.files_load.is_loading() {
+            // The commit's load replaces the files load that would have applied them.
+            self.selected.detail.viewed_states_load.reset();
+        }
         self.selected.detail.files_load.start();
         cx.notify();
         self.spawn_diff_files_load(
