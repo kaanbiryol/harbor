@@ -356,13 +356,13 @@ where
             "/repos/{}/{}/commits/{sha}",
             repository.owner, repository.name
         );
-        let response = self.transport.rest_get(&path, &[]).await?;
-        let files = response
-            .get("files")
-            .cloned()
-            .ok_or_else(|| GitHubError::Mapping("missing files in commit response".to_string()))?;
-
-        dto::diff_files_from_value(files)
+        self.rest_get_pages(&path, &[], PULL_REQUEST_FILE_PAGE_LIMIT, |mut response| {
+            let files = response.get_mut("files").map(Value::take).ok_or_else(|| {
+                GitHubError::Mapping("missing files in commit response".to_string())
+            })?;
+            dto::diff_files_from_value(files)
+        })
+        .await
     }
 
     pub async fn list_pull_request_commits(

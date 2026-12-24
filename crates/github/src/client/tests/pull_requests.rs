@@ -687,6 +687,46 @@ fn enriches_twenty_five_pull_requests_in_one_request() {
 }
 
 #[test]
+fn lists_every_page_of_the_files_in_a_commit() {
+    let page = |numbers: std::ops::Range<usize>| {
+        let files = numbers
+            .map(|number| {
+                json!({
+                    "filename": format!("src/{number}.rs"),
+                    "status": "modified",
+                    "additions": 1,
+                    "deletions": 0,
+                    "changes": 1,
+                })
+            })
+            .collect::<Vec<_>>();
+        json!({ "sha": "abc123", "files": files })
+    };
+    let transport = RecordingTransport::default();
+    *transport
+        .get_responses
+        .lock()
+        .expect("get responses mutex should not be poisoned") = vec![page(0..100), page(100..101)];
+    *transport
+        .get_response
+        .lock()
+        .expect("get response mutex should not be poisoned") = Some(page(0..0));
+    let client = GitHubClient::new(transport.clone());
+
+    let files =
+        smol::block_on(client.list_commit_files(&RepoId::new("acme", "app"), "abc123")).unwrap();
+
+    assert_eq!(files.len(), 101);
+    assert_eq!(files[100].path, "src/100.rs");
+    let gets = transport
+        .gets
+        .lock()
+        .expect("gets mutex should not be poisoned");
+    assert_eq!(gets[1].0, "/repos/acme/app/commits/abc123");
+    assert!(gets[1].1.contains(&("page".to_string(), "2".to_string())));
+}
+
+#[test]
 fn lists_pull_request_files_without_loading_viewed_states() {
     let transport = RecordingTransport::default();
     *transport
