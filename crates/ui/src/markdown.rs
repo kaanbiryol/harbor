@@ -237,17 +237,27 @@ fn normalize_review_markdown_segment(
 ) -> String {
     let mut normalized = String::with_capacity(markdown.len());
     let mut fence = None;
+    let mut lines = markdown.split_inclusive('\n').peekable();
 
-    for line in markdown.split_inclusive('\n') {
-        let (line, newline) = line
-            .strip_suffix('\n')
-            .map_or((line, ""), |line| (line, "\n"));
+    while let Some(line) = lines.next() {
+        let text = line.trim_end_matches(['\r', '\n']);
+        let line_end = &line[text.len()..];
+        let starts_in_fence = fence.is_some();
         normalized.push_str(&normalize_review_markdown_line(
-            line,
+            text,
             &mut fence,
             language_registered,
         ));
-        normalized.push_str(newline);
+        let breaks_line = !starts_in_fence
+            && fence.is_none()
+            && !text.trim().is_empty()
+            && !text.ends_with('\\')
+            && lines.peek().is_some_and(|next| !next.trim().is_empty());
+        if breaks_line {
+            // GitHub shows every line break of a comment, markdown only those after two spaces.
+            normalized.push_str("  ");
+        }
+        normalized.push_str(line_end);
     }
 
     normalized
@@ -579,9 +589,17 @@ mod tests {
             vec![
                 "## Summary",
                 "First paragraph.",
-                "- First item\n- Second item",
+                "- First item  \n- Second item",
                 "Final paragraph."
             ]
+        );
+    }
+
+    #[test]
+    fn line_breaks_in_text_are_kept() {
+        assert_eq!(
+            review_markdown_body("one\ntwo\r\nthree\\\nfour\n\n```\na\nb\n```\nfive\nsix"),
+            "one  \ntwo  \r\nthree\\\nfour\n\n```\na\nb\n```\nfive  \nsix"
         );
     }
 

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    Context, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
-    px, test::TestWindowExt,
+    AppContext, Context, Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, test::TestWindowExt,
 };
 use harbor_domain::{
     Label, MergeQueueState, MergeState, PullRequest, PullRequestComment, PullRequestCommit,
@@ -11,10 +11,10 @@ use harbor_domain::{
 };
 
 use crate::actions::{ConfirmMergePullRequest, OpenApproveCommentDialog, PanelTab};
-use crate::gpui_component::WindowExt;
+use crate::gpui_component::{WindowExt, text::TextViewState};
 use crate::pull_request_detail::PullRequestDetailView;
 use crate::test_fixtures::{pull_request, review_thread, test_time};
-use crate::test_support::{FakeGitHubApi, open_detail_view, open_detail_window};
+use crate::test_support::{FakeGitHubApi, init_test_theme, open_detail_view, open_detail_window};
 
 /// Opens `pull_request` on the overview tab, with `setup` run before the first frame.
 fn open_overview(
@@ -1088,4 +1088,24 @@ async fn merged_pull_request_offers_no_approval_or_merge(cx: &mut TestAppContext
 
     assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
     assert!(view.read_with(cx, |detail, _| detail.review_action_comment.open.is_none()));
+}
+
+#[gpui::test]
+async fn descriptions_show_single_line_breaks(cx: &mut TestAppContext) {
+    init_test_theme(cx);
+    for (body, shown) in [
+        ("one\ntwo\r\nthree", "one\ntwo\nthree\n"),
+        ("> one\n> two", "one\ntwo\n\n"),
+        ("Title\n---", "Title\n"),
+        ("| a | b |\n|---|---|\n| c | d |", "a b\nc d\n\n"),
+    ] {
+        let blocks = crate::pull_request_detail::panels::overview_markdown_blocks(body);
+        let state = cx.new(|cx| TextViewState::markdown(&blocks.join("\n\n"), cx));
+        cx.run_until_parked();
+        assert_eq!(
+            state.read_with(cx, |state, _| state.rendered_text().as_str().to_string()),
+            shown,
+            "{body}"
+        );
+    }
 }
