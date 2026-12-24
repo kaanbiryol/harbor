@@ -4,6 +4,8 @@ use crate::{GitHubTransport, RepositoryList, Result, dto};
 
 use super::{GitHubClient, REST_PAGE_SIZE, REST_PAGE_SIZE_QUERY};
 
+const METADATA_OPTION_PAGE_LIMIT: usize = 20;
+
 impl<T> GitHubClient<T>
 where
     T: GitHubTransport,
@@ -52,23 +54,17 @@ where
         );
         let assignees_path = format!("/repos/{}/{}/assignees", repository.owner, repository.name);
         let labels_path = format!("/repos/{}/{}/labels", repository.owner, repository.name);
-        let reviewers = self
-            .transport
-            .rest_get(&collaborators_path, &[("per_page", "100")])
-            .await?;
-        let assignees = self
-            .transport
-            .rest_get(&assignees_path, &[("per_page", "100")])
-            .await?;
-        let labels = self
-            .transport
-            .rest_get(&labels_path, &[("per_page", "100")])
-            .await?;
+        let limit = METADATA_OPTION_PAGE_LIMIT;
+        let (reviewers, assignees, labels) = futures::try_join!(
+            self.rest_get_pages(&collaborators_path, &[], limit, dto::reviewers_from_value),
+            self.rest_get_pages(&assignees_path, &[], limit, dto::people_from_value),
+            self.rest_get_pages(&labels_path, &[], limit, dto::labels_from_value),
+        )?;
 
         Ok(PullRequestMetadataOptions {
-            reviewers: dto::reviewers_from_value(reviewers)?,
-            assignees: dto::people_from_value(assignees)?,
-            labels: dto::labels_from_value(labels)?,
+            reviewers: reviewers.into_iter().flatten().collect(),
+            assignees,
+            labels,
         })
     }
 }

@@ -143,3 +143,38 @@ fn lists_pull_request_metadata_options() {
     assert_eq!(gets[1].0, "/repos/acme/app/assignees");
     assert_eq!(gets[2].0, "/repos/acme/app/labels");
 }
+
+#[test]
+fn lists_metadata_options_past_the_first_page() {
+    let page = |count: usize, item: fn(usize) -> Value| (0..count).map(item).collect::<Value>();
+    let label = |index| json!({ "name": format!("label-{index}"), "color": "d73a4a" });
+    // The first cannot review and still counts towards a full page.
+    let collaborator =
+        |index| json!({ "login": format!("user-{index}"), "permissions": { "push": index > 0 } });
+    for (responses, reviewers, labels) in [
+        (
+            vec![json!([]), json!([]), page(100, label), page(1, label)],
+            0,
+            101,
+        ),
+        (vec![page(100, collaborator), page(2, collaborator)], 100, 0),
+    ] {
+        let transport = RecordingTransport::default();
+        *transport
+            .get_responses
+            .lock()
+            .expect("get responses mutex should not be poisoned") = responses;
+        *transport
+            .get_response
+            .lock()
+            .expect("get response mutex should not be poisoned") = Some(json!([]));
+        let client = GitHubClient::new(transport);
+
+        let options =
+            smol::block_on(client.list_pull_request_metadata_options(&RepoId::new("acme", "app")))
+                .unwrap();
+
+        assert_eq!(options.reviewers.len(), reviewers);
+        assert_eq!(options.labels.len(), labels);
+    }
+}

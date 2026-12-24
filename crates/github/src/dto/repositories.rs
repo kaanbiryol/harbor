@@ -60,17 +60,18 @@ pub fn people_from_value(value: Value) -> Result<Vec<PullRequestPerson>> {
     Ok(people.into_iter().map(ApiUser::into_domain).collect())
 }
 
-pub fn reviewers_from_value(value: Value) -> Result<Vec<PullRequestPerson>> {
+/// One entry per collaborator, `None` for those who cannot review, so that paging can tell
+/// whether the page was full.
+pub fn reviewers_from_value(value: Value) -> Result<Vec<Option<PullRequestPerson>>> {
     let collaborators: Vec<ApiCollaborator> = from_json(value)?;
     Ok(collaborators
         .into_iter()
-        .filter(|collaborator| {
+        .map(|collaborator| {
             collaborator
                 .permissions
-                .as_ref()
                 .is_some_and(|permissions| permissions.push)
+                .then(|| collaborator.user.into_domain())
         })
-        .map(|collaborator| collaborator.user.into_domain())
         .collect())
 }
 
