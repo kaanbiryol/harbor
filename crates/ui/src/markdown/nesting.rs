@@ -1,36 +1,95 @@
-/// Parsing and rendering markdown recurse once per nested block or mark, so a body
-/// that nests far enough overflows the stack. A dev build overflows between 50 and 75
-/// nested list items on the 8 MB main thread; other constructs get deeper.
+use std::thread;
+
+use markdown::{ParseOptions, mdast::Node};
+
+/// Parsing and rendering markdown recurse once per nested block or mark, so a body that nests
+/// far enough overflows the stack. Longer bodies parse on background threads, which have only
+/// 512 KB of it: an optimized build overflows there somewhat above 100 levels.
 const MAX_NESTING: usize = 50;
 
-/// Whether `markdown` may nest deeper than the markdown view can render. The estimate
-/// never parses, because parsing is what overflows, and errs on the high side.
-pub(super) fn nests_too_deep(markdown: &str) -> bool {
-    let mut list_columns = Vec::new();
-    let mut tags = Vec::new();
-    let mut emphasis = Emphasis::default();
+/// Room to parse whatever fits in the 64 KB GitHub accepts. Only the part in use takes memory.
+const MEASURING_STACK_BYTES: usize = 1 << 30;
 
-    for line in markdown.lines() {
-        let (quotes, content) = enter_containers(line, &mut list_columns);
-        let mut open_tags = 0;
-        if content.trim().is_empty() {
-            // A blank line ends paragraphs and HTML blocks, except for these elements.
-            if !tags
-                .iter()
-                .any(|tag: &String| matches!(tag.as_str(), "pre" | "script" | "style" | "textarea"))
-            {
-                tags.clear();
+/// Whether `markdown` nests deeper than the markdown view can parse and render.
+pub(super) fn nests_too_deep(markdown: &str) -> bool {
+    // Parsing thousands of nested quotes or lists takes seconds, so they are found without it.
+    let containers = container_depth(markdown);
+    if containers > MAX_NESTING {
+        return true;
+    }
+    // Every other level takes at least one of these, so most bodies are not parsed here.
+    let marks = markdown
+        .bytes()
+        .filter(|byte| matches!(byte, b'*' | b'_' | b'~' | b'[' | b'<'))
+        .count();
+    if containers + marks <= MAX_NESTING {
+        return false;
+    }
+
+    thread::scope(|scope| {
+        let measured = thread::Builder::new()
+            .stack_size(MEASURING_STACK_BYTES)
+            .spawn_scoped(scope, || {
+                markdown::to_mdast(markdown, &ParseOptions::gfm())
+                    .is_ok_and(|root| nesting(&root, &mut Vec::new()) > MAX_NESTING)
+            });
+        match measured {
+            Ok(measured) => measured.join().unwrap_or(true),
+            Err(error) => {
+                tracing::warn!(%error, "showing markdown as text because its nesting is unknown");
+                true
             }
-            emphasis = Emphasis::default();
-        } else {
-            open_tags = track_tags(content, &mut tags);
-            emphasis.track(content);
         }
-        if quotes + list_columns.len() + open_tags + emphasis.depth() > MAX_NESTING {
-            return true;
+    })
+}
+
+/// How many quotes and list items the lines of `markdown` nest at most.
+fn container_depth(markdown: &str) -> usize {
+    let mut list_columns = Vec::new();
+    markdown
+        .lines()
+        // A carriage return alone ends a line in markdown too.
+        .flat_map(|line| line.split('\r'))
+        .map(|line| enter_containers(line, &mut list_columns) + list_columns.len())
+        .max()
+        .unwrap_or_default()
+}
+
+/// The most levels open at once in `node`, counting the HTML `tags` its siblings left open.
+fn nesting(node: &Node, tags: &mut Vec<String>) -> usize {
+    if let Node::Html(html) = node {
+        return track_tags(&html.value, tags);
+    }
+    let Some(children) = node.children() else {
+        return tags.len();
+    };
+    match node {
+        Node::Emphasis(_)
+        | Node::Strong(_)
+        | Node::Delete(_)
+        | Node::Link(_)
+        | Node::LinkReference(_) => {
+            1 + children
+                .iter()
+                .map(|child| nesting(child, tags))
+                .max()
+                .unwrap_or_default()
+        }
+        // Tags pair up within one block only.
+        _ => {
+            let mut tags = Vec::new();
+            let inner = children
+                .iter()
+                .map(|child| nesting(child, &mut tags))
+                .max()
+                .unwrap_or_default();
+            let is_container = matches!(
+                node,
+                Node::Blockquote(_) | Node::ListItem(_) | Node::FootnoteDefinition(_)
+            );
+            inner + usize::from(is_container)
         }
     }
-    false
 }
 
 /// Shows `markdown` as it was written, in a code block no line of it can close.
@@ -45,8 +104,8 @@ pub(super) fn as_plain_text(markdown: &str) -> String {
 }
 
 /// Counts the quote markers that start `line` and updates the columns at which the
-/// content of the open list items starts. Returns the rest of the line too.
-fn enter_containers<'a>(line: &'a str, list_columns: &mut Vec<usize>) -> (usize, &'a str) {
+/// content of the open list items starts.
+fn enter_containers(line: &str, list_columns: &mut Vec<usize>) -> usize {
     let mut quotes = 0;
     let mut column = 0;
     let mut rest = line;
@@ -64,7 +123,7 @@ fn enter_containers<'a>(line: &'a str, list_columns: &mut Vec<usize>) -> (usize,
             continue;
         }
         let Some(marker) = list_marker_len(rest).filter(|_| !is_thematic_break(rest)) else {
-            return (quotes, rest);
+            return quotes;
         };
         list_columns.retain(|content_column| *content_column <= column);
         column += marker;
@@ -124,46 +183,6 @@ fn track_tags(content: &str, tags: &mut Vec<String>) -> usize {
     deepest
 }
 
-/// The emphasis markers of one paragraph.
-#[derive(Default)]
-struct Emphasis {
-    open: usize,
-    most_open: usize,
-    closed: usize,
-}
-
-impl Emphasis {
-    fn track(&mut self, content: &str) {
-        let mut previous = None;
-        let mut characters = content.chars().peekable();
-        while let Some(marker) = characters.next() {
-            if !matches!(marker, '*' | '_' | '~') {
-                previous = Some(marker);
-                continue;
-            }
-            let mut length = 1;
-            while characters.next_if_eq(&marker).is_some() {
-                length += 1;
-            }
-            let opens = characters.peek().is_some_and(|next| !next.is_whitespace())
-                && !previous.is_some_and(char::is_alphanumeric);
-            if opens {
-                self.open += length;
-                self.most_open = self.most_open.max(self.open);
-            } else {
-                self.open = self.open.saturating_sub(length);
-                self.closed += length;
-            }
-            previous = Some(marker);
-        }
-    }
-
-    /// Markers that nothing closes stay text, so pointers and globs do not count.
-    fn depth(&self) -> usize {
-        self.most_open.min(self.closed)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,6 +205,14 @@ mod tests {
             format!("a {}deep{}", "<b>".repeat(200), "</b>".repeat(200)),
             format!("{}deep{}", "*a **b ".repeat(100), " c** d*".repeat(100)),
             format!("{}deep{}", "*".repeat(200), "*".repeat(200)),
+            format!("{}deep{}", " *(".repeat(200), ")*".repeat(200)),
+            format!("{}deep{}", " ~~(".repeat(200), ")~~".repeat(200)),
+            format!("|a|\n|-|\n|{}deep{}|", " _(".repeat(200), ")_".repeat(200)),
+            format!("{}deep{}", "*a [b*](c) ".repeat(200), " d*".repeat(200)),
+            format!("{}deep{}", "*a `b*` ".repeat(200), " d*".repeat(200)),
+            format!("a\r\r{}", "> ".repeat(200)),
+            format!("<?x>\n{}", "<blockquote>a\n\n".repeat(200)),
+            format!("<![CDATA[>\n{}", "<blockquote>a\n\n".repeat(200)),
         ] {
             assert!(nests_too_deep(&body), "{body}");
         }
@@ -203,6 +230,12 @@ mod tests {
             "Returns `Vec<String>`.<br>\n\n".repeat(200),
             "a **bold** and *slanted* `snake_case_name`\n".repeat(200),
             "char *name;\n".repeat(200),
+            "**`name`**: text\n".repeat(200),
+            format!("|a|b|\n|-|-|\n{}", "|**x**|<b>y</b>|\n".repeat(200)),
+            format!(
+                "```\n{}```",
+                "at <rustc_middle::Ty as Trait>::call\n".repeat(200)
+            ),
         ] {
             assert!(!nests_too_deep(&body), "{body}");
         }

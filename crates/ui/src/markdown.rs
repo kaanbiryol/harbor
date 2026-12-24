@@ -29,12 +29,17 @@ pub(crate) fn review_markdown_body(body: &str, language_registered: fn(&str) -> 
     let body = body.trim();
 
     if body.is_empty() {
-        "empty comment".to_string()
-    } else if nesting::nests_too_deep(body) {
-        nesting::as_plain_text(body)
-    } else {
-        normalize_review_markdown(body, language_registered)
+        return "empty comment".to_string();
     }
+    if nesting::nests_too_deep(body) {
+        return nesting::as_plain_text(body);
+    }
+    let normalized = normalize_review_markdown(body, language_registered);
+    // Tags that are left out can have kept the text after them from being quotes or lists.
+    if normalized != body && nesting::nests_too_deep(&normalized) {
+        return nesting::as_plain_text(body);
+    }
+    normalized
 }
 
 pub(crate) fn overview_markdown_blocks(
@@ -570,6 +575,18 @@ mod tests {
             review_markdown_body("```suggestion\nlet value = 1;\n```\n\n```mermaid\ngraph TD\n```"),
             "```text\nlet value = 1;\n```\n\n```text\ngraph TD\n```"
         );
+    }
+
+    #[test]
+    fn nesting_that_only_shows_without_its_tags_is_plain_text() {
+        for marker in ["> ", "- "] {
+            let markdown = format!("<sub></sub>{}deep", marker.repeat(200));
+
+            assert_eq!(
+                review_markdown_body(&markdown),
+                format!("```text\n{markdown}\n```")
+            );
+        }
     }
 
     #[test]
