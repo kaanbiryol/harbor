@@ -11,7 +11,7 @@ use crate::{
     async_updates::SessionUpdateExt,
     icons::Octicon,
     visual::{color, layout},
-    workspace::{AppView, MainView, state::RepositorySignals},
+    workspace::{AppView, MainView, for_you::RepositorySignals},
 };
 
 const REPOSITORY_ROW_GROUP: &str = "repository-sidebar-row";
@@ -104,12 +104,7 @@ impl AppView {
     ) -> Stateful<Div> {
         let current =
             self.main_view != MainView::ForYou && self.current_repository() == Some(repository);
-        let signals = self
-            .account
-            .repository_signals
-            .get(repository)
-            .copied()
-            .unwrap_or_default();
+        let signals = self.account.for_you.repository_signals(repository);
         if self.inbox_ui.sidebar_collapsed {
             self.render_repository_rail_tile(repository, current, signals, cx)
         } else {

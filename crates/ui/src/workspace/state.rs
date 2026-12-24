@@ -3,7 +3,7 @@ mod error_log;
 mod repository;
 mod sync_runtime;
 mod tasks;
-pub(crate) use account::{AccountState, RepositorySignals};
+pub(crate) use account::AccountState;
 pub(crate) use error_log::ErrorLog;
 pub(crate) use repository::RepositoryUiState;
 pub(crate) use sync_runtime::SyncRuntimeState;

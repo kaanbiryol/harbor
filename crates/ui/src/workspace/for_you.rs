@@ -1,6 +1,6 @@
 mod state;
 
-pub(crate) use state::{ForYouItem, ForYouRow, ForYouState};
+pub(crate) use state::{ForYouItem, ForYouRow, ForYouState, RepositorySignals};
 
 use gpui::{Context, Entity, ScrollStrategy, Window};
 use harbor_domain::{

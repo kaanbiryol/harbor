@@ -4,7 +4,7 @@ use gpui::Context;
 use harbor_domain::RepoId;
 use harbor_storage::RecentRepository;
 
-use crate::workspace::AppView;
+use crate::{load_status::LoadStatus, workspace::AppView};
 use harbor_github::GitHubApi;
 
 impl AppView {
@@ -54,14 +54,11 @@ impl AppView {
                         );
                     }
 
-                    let current_repository = view.current_repository().cloned();
-                    let repositories = view
-                        .repository_state
-                        .sidebar_repositories()
-                        .filter(|repository| Some(*repository) != current_repository.as_ref())
-                        .cloned()
-                        .collect();
-                    view.prefetch_repository_signals(repositories, cx);
+                    // The sidebar counts come with it, and nothing else loads it when
+                    // refreshing is manual.
+                    if matches!(view.account.for_you.load, LoadStatus::Idle) {
+                        view.refresh_for_you(cx);
+                    }
                     view.refresh_repositories_from_github(cx);
                 }
                 Err(error) => {
@@ -174,9 +171,6 @@ impl AppView {
     ) {
         let pinned = !self.repository_state.is_pinned(&repository);
         self.repository_state.set_pinned(repository.clone(), pinned);
-        if pinned {
-            self.prefetch_repository_signals(vec![repository.clone()], cx);
-        }
         let Some(store) = self.storage() else {
             cx.notify();
             return;

@@ -1,9 +1,9 @@
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 
 use chrono::{DateTime, Utc};
 use gpui::{ScrollStrategy, Task, UniformListScrollHandle};
 use harbor_domain::{
-    PullRequest, PullRequestRef, PullRequestState,
+    PullRequest, PullRequestRef, PullRequestState, RepoId,
     notifications::{NotificationReason, NotificationSubject, NotificationThread},
     preferences::ForYouLayout,
     pull_request_signals::{PullRequestInboxGroup, authored_pull_request_needing_viewer},
@@ -72,11 +72,20 @@ impl ForYouSelection {
     }
 }
 
+/// What waits on the viewer in one repository, as the repository sidebar shows it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct RepositorySignals {
+    pub(crate) review_requests: usize,
+    pub(crate) failing: usize,
+    pub(crate) ready: usize,
+}
+
 /// The pull requests and notifications that wait on the viewer, across repositories.
 #[derive(Default)]
 pub(crate) struct ForYouState {
     /// Everything loaded, including what the layout hides.
     pull_requests: Vec<WaitingPullRequest>,
+    repository_signals: HashMap<RepoId, RepositorySignals>,
     notifications: Vec<NotificationThread>,
     /// In display order.
     rows: Vec<ForYouRow>,
@@ -123,8 +132,28 @@ impl ForYouState {
                 waiting_since: own.waiting_since,
             })
         }));
+        self.repository_signals.clear();
+        for waiting in &waiting {
+            let signals = self
+                .repository_signals
+                .entry(waiting.pull_request.repo.clone())
+                .or_default();
+            match waiting.group {
+                PullRequestInboxGroup::NeedsYourReview => signals.review_requests += 1,
+                PullRequestInboxGroup::FailingChecks => signals.failing += 1,
+                PullRequestInboxGroup::ReadyToMerge => signals.ready += 1,
+                _ => {}
+            }
+        }
         self.pull_requests = waiting;
         self.arrange(layout);
+    }
+
+    pub(crate) fn repository_signals(&self, repository: &RepoId) -> RepositorySignals {
+        self.repository_signals
+            .get(repository)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Takes over the unread notifications that ask something of the viewer, and returns

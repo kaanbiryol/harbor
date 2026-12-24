@@ -55,6 +55,7 @@ impl RepositoryUiState {
     }
 
     /// The repositories the inbox sidebar lists: the pinned ones, then the recent ones.
+    #[cfg(test)]
     pub(crate) fn sidebar_repositories(&self) -> impl Iterator<Item = &RepoId> {
         self.pinned_repositories()
             .chain(self.sidebar_recent_repositories())

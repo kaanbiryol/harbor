@@ -6,12 +6,11 @@ mod data;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use harbor_domain::{
-    CheckRun, DiffFile, FileViewedState, MergeMethod, MergeState, PullRequest, PullRequestComment,
+    CheckRun, DiffFile, FileViewedState, MergeMethod, PullRequest, PullRequestComment,
     PullRequestCommit, PullRequestEnrichment, PullRequestMetadataOptions, PullRequestRef,
     PullRequestReview, PullRequestStack, PullRequestState, ReactionContent, RepoId,
-    ReviewCommentId, ReviewCommentRange, ReviewDecision, ReviewThread, ReviewThreadId,
-    StackMergeAction, StackMergeOutcome, SubmitPullRequestReviewEvent, Workflow, WorkflowJob,
-    WorkflowRun,
+    ReviewCommentId, ReviewCommentRange, ReviewThread, ReviewThreadId, StackMergeAction,
+    StackMergeOutcome, SubmitPullRequestReviewEvent, Workflow, WorkflowJob, WorkflowRun,
     notifications::{NotificationThread, NotificationThreadAction},
     preferences::{GitHubAuthSource, InboxSections},
 };
@@ -138,15 +137,6 @@ impl DemoGitHubApi {
             PullRequestListFilter::NeedsReview => open && review_requested,
             PullRequestListFilter::Authored => open && authored,
             PullRequestListFilter::Drafts => open && pull_request.is_draft,
-            PullRequestListFilter::AuthoredFailingChecks => {
-                open && authored && pull_request.checks_summary.failed > 0
-            }
-            PullRequestListFilter::AuthoredReadyToMerge => {
-                open && authored
-                    && !pull_request.is_draft
-                    && pull_request.review_decision == Some(ReviewDecision::Approved)
-                    && pull_request.merge_state == Some(MergeState::Clean)
-            }
         }
     }
 

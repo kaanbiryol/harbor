@@ -1,7 +1,3 @@
-use std::collections::HashMap;
-
-use harbor_domain::RepoId;
-
 use crate::workspace::PullRequestInboxCache;
 use crate::workspace::for_you::ForYouState;
 use crate::workspace::in_progress::InProgressState;
@@ -20,16 +16,4 @@ pub(crate) struct AccountState {
     pub(crate) for_you: ForYouState,
     pub(crate) in_progress: InProgressState,
     pub(crate) location_history: LocationHistory,
-    pub(crate) repository_signals: HashMap<RepoId, RepositorySignals>,
-}
-
-/// What waits on the viewer in one repository, as the repository sidebar shows it.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct RepositorySignals {
-    /// Open pull requests that request the viewer's review.
-    pub(crate) review_requests: usize,
-    /// The viewer's open pull requests with failing checks.
-    pub(crate) failing: usize,
-    /// The viewer's open pull requests that are approved with passing checks.
-    pub(crate) ready: usize,
 }

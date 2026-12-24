@@ -144,12 +144,6 @@ impl AppView {
             );
         }
         self.spawn_pull_request_inbox_refresh(key, cx);
-        let repositories = self
-            .repository_state
-            .sidebar_repositories()
-            .cloned()
-            .collect();
-        self.prefetch_repository_signals(repositories, cx);
     }
 
     fn involved_pull_request_check_decision(&self) -> SyncDecision {

@@ -15,7 +15,8 @@ use crate::{
     test_support::github_error,
     workspace::{
         AppView, GitHubAuthSource, GitHubAuthStatus, MainView,
-        test_support::{FakeGitHubApi, open_workspace_window},
+        for_you::RepositorySignals,
+        test_support::{FakeGitHubApi, init_workspace_service_test, open_workspace_window},
     },
 };
 
@@ -106,6 +107,53 @@ fn listed_numbers(view: &AppView) -> Vec<u64> {
         .iter()
         .filter_map(|row| Some(row.pull_request()?.number))
         .collect()
+}
+
+#[gpui::test]
+async fn sidebar_signals_come_from_the_for_you_load(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut failing = pull_request_in("api", 9);
+    failing.checks_summary.failed = 1;
+    api.push_viewer_pull_requests(Ok((
+        vec![
+            pull_request_in("app", 7),
+            pull_request_in("app", 8),
+            pull_request_in("api", 10),
+        ],
+        vec![failing],
+    )));
+    let (view, cx) = init_workspace_service_test(cx, api.clone());
+
+    view.update(cx, |view, cx| view.refresh_for_you(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        let signals = |repository| {
+            view.account
+                .for_you
+                .repository_signals(&RepoId::new("acme", repository))
+        };
+        assert_eq!(
+            signals("app"),
+            RepositorySignals {
+                review_requests: 2,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            signals("api"),
+            RepositorySignals {
+                review_requests: 1,
+                failing: 1,
+                ready: 0,
+            }
+        );
+        assert_eq!(signals("web"), RepositorySignals::default());
+    });
+    assert!(
+        !api.calls()
+            .contains(&"count_repository_pull_requests".to_string())
+    );
 }
 
 #[gpui::test]
