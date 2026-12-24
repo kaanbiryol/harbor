@@ -351,7 +351,6 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
         .when_some(review_line_target, move |element, target| {
             let view_entity = view_entity.clone();
             let move_view_entity = view_entity.clone();
-            let up_view_entity = view_entity.clone();
             let down_target = target.clone();
             let move_target = target.clone();
 
@@ -373,12 +372,6 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
                     move_view_entity.update(cx, move |view, cx| {
                         view.extend_review_line_selection(target, cx);
                     });
-                })
-                .on_mouse_up(MouseButton::Left, move |_, window, cx| {
-                    up_view_entity.update(cx, move |view, cx| {
-                        view.finish_review_line_selection(window, cx);
-                    });
-                    cx.stop_propagation();
                 })
         })
 }

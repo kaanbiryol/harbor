@@ -13,7 +13,7 @@ use crate::gpui_component::{
     button::{Button, ButtonVariants},
     scroll::Scrollbar,
 };
-use gpui::{Context, IntoElement, ListState, div, list, prelude::*, px};
+use gpui::{Context, IntoElement, ListState, MouseButton, div, list, prelude::*, px};
 use harbor_domain::{DiffFile, PullRequestCommit, short_commit_sha};
 
 use crate::icons::Octicon;
@@ -157,6 +157,15 @@ pub(crate) fn render_diff_panel(
         .flex_1()
         .min_h_0()
         .min_w_0()
+        // A drag that selects lines can end anywhere, also outside the rows and the panel.
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|view, _, window, cx| view.finish_review_line_selection(window, cx)),
+        )
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(|view, _, window, cx| view.finish_review_line_selection(window, cx)),
+        )
         .when_some(commit_scope, |element, scope| element.child(scope))
         .child(
             div()

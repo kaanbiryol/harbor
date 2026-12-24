@@ -143,13 +143,13 @@ impl ReviewComposerState {
         }
     }
 
+    /// Ends the line drag, if there is one.
     pub(crate) fn take_line_selection(&mut self) -> Option<ReviewLineSelection> {
-        let ReviewComposerMode::Selecting { line_selection } =
-            std::mem::replace(&mut self.mode, ReviewComposerMode::Idle)
-        else {
+        let ReviewComposerMode::Selecting { line_selection } = &self.mode else {
             return None;
         };
-
+        let line_selection = line_selection.clone();
+        self.mode = ReviewComposerMode::Idle;
         Some(line_selection)
     }
 

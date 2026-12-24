@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use crate::gpui_component::WindowExt;
 use gpui::{
-    App, Context, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, Window,
+    App, Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, TestAppContext,
+    VisualTestContext, Window, point, px,
 };
 use harbor_domain::{
-    MergeMethod, MergeQueueState, PullRequest, PullRequestMergeCapabilities, PullRequestState,
-    ReviewComment, ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread,
-    ReviewThreadState, SubmitPullRequestReviewEvent,
+    DiffFile, MergeMethod, MergeQueueState, PullRequest, PullRequestMergeCapabilities,
+    PullRequestState, ReviewComment, ReviewCommentPosition, ReviewCommentRange, ReviewSide,
+    ReviewThread, ReviewThreadState, SubmitPullRequestReviewEvent,
 };
 
 use crate::{
@@ -25,6 +26,7 @@ use crate::{
     },
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
+        open_detail_window,
     },
 };
 
@@ -1810,4 +1812,54 @@ async fn review_dialog_edits_the_pending_review_summary(cx: &mut TestAppContext)
             )]
         );
     }
+}
+
+#[gpui::test]
+async fn releasing_a_line_drag_outside_the_diff_ends_it(cx: &mut TestAppContext) {
+    let (view, cx) = open_detail_window(cx, Arc::new(FakeGitHubApi::default()), |detail, cx| {
+        let files = vec![DiffFile {
+            patch: Some(format!("@@ -1,40 +1,40 @@\n{}", " line\n".repeat(40))),
+            ..numbered_diff_file("src/lib.rs", 1)
+        }];
+        let diffs = parse_files(&files);
+        detail.set_pull_request(Some(pull_request()));
+        detail.selected.detail.replace_diff_files(files, diffs);
+        detail.selected.detail.files_load.succeed();
+        detail.active_tab = PanelTab::Diff;
+        detail.sync_diff_list_items(cx);
+    });
+    cx.refresh().expect("test window should refresh");
+    let diff = cx
+        .debug_bounds("diff-horizontal-viewport")
+        .expect("diff should be shown");
+    let row = |index: f32| diff.origin + point(px(200.), px(54. + 20. * index));
+    let above = diff.origin + point(px(200.), px(-10.));
+    let drag = |from, to, end, cx: &mut VisualTestContext| {
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let commented_lines = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |detail, _| {
+            detail
+                .review_state
+                .review_composer_state
+                .inline_composer()
+                .map(|composer| (composer.range.start_line, composer.range.line))
+        })
+    };
+
+    drag(row(3.), row(5.), above, cx);
+    let selected = commented_lines(cx);
+    assert!(matches!(selected, Some((Some(start), end)) if start < end));
+
+    // Only the release of a line drag counts, so the open comment stays.
+    drag(above, row(1.), row(2.), cx);
+    assert_eq!(commented_lines(cx), selected);
+
+    // A new drag replaces it only once it is released.
+    drag(row(1.), row(2.), row(2.), cx);
+    assert_ne!(commented_lines(cx), selected);
 }
