@@ -9,7 +9,9 @@ use crate::{
     icons::Octicon,
     pull_request_detail::{PullRequestDetailView, ReviewActionCommentTarget},
     visual::color,
-    widgets::palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
+    widgets::palette_overlay::{
+        dialog_buttons, palette_dialog, render_palette_hints, render_palette_title,
+    },
 };
 
 impl PullRequestDetailView {
@@ -67,11 +69,7 @@ impl PullRequestDetailView {
                     render_palette_hints(&[("⌘↵", target.submit_label()), ("Esc", "Cancel")])
                         .h(px(44.))
                         .child(
-                            div()
-                                .ml_auto()
-                                .flex()
-                                .items_center()
-                                .gap_1()
+                            dialog_buttons()
                                 .child(
                                     Button::new("cancel-review-action-comment")
                                         .label("Cancel")

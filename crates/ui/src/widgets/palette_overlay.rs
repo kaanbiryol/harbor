@@ -4,7 +4,10 @@ use gpui::{
     deferred, div, prelude::*, px, rgba,
 };
 
-use crate::visual::{color, layout};
+use crate::{
+    actions::DIALOG_BUTTONS_CONTEXT,
+    visual::{color, layout},
+};
 
 pub(crate) fn render_key_hint(key: impl Into<SharedString>) -> Div {
     div()
@@ -94,6 +97,16 @@ pub(crate) fn palette_dialog(dialog: Dialog, width: f32) -> Dialog {
         .gap_0()
         .bg(color::elevated_background())
         .border_color(color::border_strong())
+}
+
+/// The buttons of a palette-framed dialog, where Enter presses the focused one.
+pub(crate) fn dialog_buttons() -> Div {
+    div()
+        .key_context(DIALOG_BUTTONS_CONTEXT)
+        .ml_auto()
+        .flex()
+        .items_center()
+        .gap_1()
 }
 
 /// The title row of a palette-framed dialog, matching the search field row of the palettes.

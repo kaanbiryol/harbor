@@ -29,7 +29,9 @@ use crate::{
     widgets::{
         ImmediateTooltip,
         dropdown::dropdown_menu_surface,
-        palette_overlay::{palette_dialog, render_palette_hints, render_palette_title},
+        palette_overlay::{
+            dialog_buttons, palette_dialog, render_palette_hints, render_palette_title,
+        },
     },
 };
 
@@ -343,11 +345,7 @@ impl PullRequestDetailView {
                     render_palette_hints(&[("↵", "Delete"), ("Esc", "Cancel")])
                         .h(px(44.))
                         .child(
-                            div()
-                                .ml_auto()
-                                .flex()
-                                .items_center()
-                                .gap_1()
+                            dialog_buttons()
                                 .child(
                                     Button::new("cancel-delete-comment")
                                         .label("Cancel")

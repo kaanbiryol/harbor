@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::gpui_component::WindowExt;
-use gpui::{App, Entity, TestAppContext, VisualTestContext, Window};
+use gpui::{App, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, Window};
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestMergeCapabilities, PullRequestState,
     ReviewComment, ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread,
@@ -9,6 +9,7 @@ use harbor_domain::{
 };
 
 use crate::{
+    actions::ConfirmMergePullRequest,
     diff::parse_files,
     gpui_component::input::{InputEvent, TextareaState},
     pull_request_detail::{
@@ -625,6 +626,51 @@ async fn deleting_a_review_comment_asks_first(cx: &mut TestAppContext) {
         api.mutations(),
         vec!["delete_review_comment(\"comment-1\",)"]
     );
+}
+
+#[gpui::test]
+async fn enter_presses_the_focused_button_of_a_dialog(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let mut thread = review_thread(ReviewThreadState::Unresolved);
+    thread.comments[0].viewer_can_delete = true;
+    let comment_id = thread.comments[0].id.clone();
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread]);
+    cx.update(|_, cx| crate::actions::bind_keys(cx));
+    api.push_approve_pull_request(Ok(()));
+    let press_enter_after = |tabs: usize, cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| window.has_active_dialog(cx)));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        for _ in 0..tabs {
+            cx.simulate_keystrokes("tab");
+        }
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(KeyUpEvent {
+            keystroke: Keystroke::parse("enter").expect("keystroke"),
+        });
+        cx.run_until_parked();
+        assert!(!cx.update(|window, cx| window.has_active_dialog(cx)));
+    };
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.confirm_delete_review_comment(comment_id, window, cx);
+    });
+    press_enter_after(1, cx);
+    view.update_in(cx, |detail, window, cx| {
+        let mut mergeable = pull_request();
+        mergeable.merge_capabilities.queue_state = MergeQueueState::Disabled;
+        detail.set_pull_request(Some(mergeable));
+        detail.confirm_merge_pull_request(&ConfirmMergePullRequest, window, cx);
+    });
+    press_enter_after(1, cx);
+    assert!(api.mutations().is_empty(), "{:?}", api.mutations());
+    assert!(!api.calls().iter().any(|call| call.contains("merge")));
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_action_comment_dialog(ReviewActionCommentTarget::Approve, window, cx);
+    });
+    press_enter_after(2, cx);
+    assert_eq!(api.mutations().len(), 1, "{:?}", api.mutations());
 }
 
 #[gpui::test]

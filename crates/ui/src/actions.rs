@@ -1,5 +1,6 @@
 use gpui::{
-    Action, App, KeyBinding, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions,
+    Action, App, KeyBinding, Menu, MenuItem, NoAction, OsAction, SharedString, SystemMenuType,
+    actions,
 };
 
 use crate::gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
@@ -25,6 +26,7 @@ const COMMAND_PALETTE_CONTEXT: &str = "HarborWorkspace > Command";
 /// The switcher over the workspace, whose keys must not reach the pull request behind it.
 pub(crate) const IN_PROGRESS_SWITCHER_CONTEXT: &str = "InProgressSwitcher";
 const IN_PROGRESS_SEARCH_CONTEXT: &str = "InProgressSwitcher > Input";
+pub(crate) const DIALOG_BUTTONS_CONTEXT: &str = "DialogButtons";
 pub(crate) const INBOX_SECTION_REORDER_CONTEXT: &str = "InboxSectionReorder";
 
 actions!(
@@ -231,6 +233,8 @@ pub fn bind_keys(cx: &mut App) {
             SwitchToPreviousInProgress,
             Some(KEY_CONTEXT),
         ),
+        // Enter confirms a dialog wherever the focus is, so it would also confirm on Cancel.
+        KeyBinding::new("enter", NoAction, Some(DIALOG_BUTTONS_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOtherApps, None),
