@@ -1767,3 +1767,47 @@ async fn resolve_that_fails_after_a_new_head_is_undone(cx: &mut TestAppContext) 
         assert_eq!(detail.selected.reviews.review_threads(), [thread]);
     });
 }
+
+#[gpui::test]
+async fn review_dialog_edits_the_pending_review_summary(cx: &mut TestAppContext) {
+    for (typed, sent) in [
+        (None, Some("Long summary")),
+        (Some("Edited"), Some("Edited")),
+        (Some(""), None),
+    ] {
+        let api = Arc::new(FakeGitHubApi::default());
+        let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+        api.push_submit_pull_request_review(Ok(()));
+        view.update_in(cx, |detail, window, cx| {
+            detail
+                .selected
+                .reviews
+                .set_pending_review(pending_review(1));
+            let summary = detail
+                .review_state
+                .review_composer_state
+                .pending_review_body_input
+                .clone();
+            set_text(&summary, "Long summary", window, cx);
+            detail.open_review_action_comment_dialog(
+                ReviewActionCommentTarget::Approve,
+                window,
+                cx,
+            );
+            let input = detail.review_action_comment.input.clone();
+            assert_eq!(input.read(cx).value(), "Long summary");
+            if let Some(typed) = typed {
+                set_text(&input, typed, window, cx);
+            }
+            detail.submit_review_action_comment_dialog(window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            api.mutations(),
+            [format!(
+                "submit_pull_request_review{:?}",
+                ("review-node", SubmitPullRequestReviewEvent::Approve, sent)
+            )]
+        );
+    }
+}

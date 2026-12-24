@@ -90,8 +90,18 @@ impl PullRequestDetailView {
             target,
             pull_request,
         });
+        // The dialog submits a pending review, so it shows the summary already typed for one.
+        let summary = if self.selected.reviews.has_pending_review() {
+            self.review_state
+                .review_composer_state
+                .pending_review_body_input
+                .read(cx)
+                .value()
+        } else {
+            Default::default()
+        };
         self.review_action_comment.input.update(cx, |input, cx| {
-            input.set_value("", window, cx);
+            input.set_value(summary, window, cx);
             input.set_placeholder(target.placeholder(), window, cx);
         });
         self.open_review_action_comment_dialog_window(window, cx);
@@ -181,7 +191,8 @@ impl PullRequestDetailView {
             .value()
             .trim()
             .to_string();
-        let body = (!body.is_empty()).then_some(body);
+        // Without a body a pending review sends the summary typed for it, which was cleared here.
+        let body = (!body.is_empty() || self.selected.reviews.has_pending_review()).then_some(body);
         let action = match target {
             ReviewActionCommentTarget::Approve => PullRequestAction::Approve { body },
             ReviewActionCommentTarget::RequestChanges => PullRequestAction::RequestChanges { body },
