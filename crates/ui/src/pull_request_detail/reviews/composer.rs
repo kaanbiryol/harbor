@@ -76,6 +76,9 @@ pub(crate) struct ReviewComposerState {
     /// The thread of a reply that made way for another composer. Its text stays in
     /// `thread_reply_input`.
     detached_thread_reply: Option<String>,
+    /// The comment whose edit made way for another composer. Its text stays in
+    /// `comment_edit_input`.
+    detached_comment_edit: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -113,6 +116,7 @@ impl ReviewComposerState {
             pending_review_body_input,
             detached_line_comment: None,
             detached_thread_reply: None,
+            detached_comment_edit: None,
         }
     }
 
@@ -163,17 +167,24 @@ impl ReviewComposerState {
 
     pub(crate) fn open_comment_edit(&mut self, comment_id: String) {
         self.set_aside();
+        self.detached_comment_edit = None;
         self.mode = ReviewComposerMode::CommentEdit { comment_id };
     }
 
-    /// Detaches the comment or reply being written, so another composer can open without losing
+    /// Detaches the comment, reply or edit being written, so another composer can open without losing
     /// its text.
     fn set_aside(&mut self) {
         self.clear_line_anchored();
-        if let ReviewComposerMode::ThreadReply { thread_id } =
-            std::mem::replace(&mut self.mode, ReviewComposerMode::Idle)
-        {
-            self.detached_thread_reply = Some(thread_id);
+        match std::mem::replace(&mut self.mode, ReviewComposerMode::Idle) {
+            ReviewComposerMode::ThreadReply { thread_id } => {
+                self.detached_thread_reply = Some(thread_id);
+            }
+            ReviewComposerMode::CommentEdit { comment_id } => {
+                self.detached_comment_edit = Some(comment_id);
+            }
+            ReviewComposerMode::Idle
+            | ReviewComposerMode::Selecting { .. }
+            | ReviewComposerMode::Inline { .. } => {}
         }
     }
 
@@ -232,8 +243,22 @@ impl ReviewComposerState {
             .or(self.detached_thread_reply.as_deref())
     }
 
+    pub(crate) fn set_detached_thread_reply(&mut self, thread_id: String) {
+        self.detached_thread_reply = Some(thread_id);
+    }
+
     pub(crate) fn take_detached_thread_reply(&mut self) -> Option<String> {
         self.detached_thread_reply.take()
+    }
+
+    /// The comment being edited, detached or not.
+    pub(crate) fn comment_edit_anchor(&self) -> Option<&str> {
+        self.active_comment_edit()
+            .or(self.detached_comment_edit.as_deref())
+    }
+
+    pub(crate) fn take_detached_comment_edit(&mut self) -> Option<String> {
+        self.detached_comment_edit.take()
     }
 
     pub(crate) fn inline_composer(&self) -> Option<&ReviewComposer> {
@@ -276,22 +301,14 @@ impl ReviewComposerState {
         }
     }
 
-    pub(crate) fn take_active_comment_edit_if(
-        &mut self,
-        predicate: impl FnOnce(&str) -> bool,
-    ) -> Option<String> {
-        let ReviewComposerMode::CommentEdit { comment_id } = &self.mode else {
-            return None;
-        };
-        if !predicate(comment_id) {
-            return None;
+    /// Ends the edit of a comment, detached or not. Returns whether it was open.
+    pub(crate) fn finish_comment_edit(&mut self, comment_id: &str) -> bool {
+        self.detached_comment_edit.take_if(|id| id == comment_id);
+        let is_open = self.active_comment_edit() == Some(comment_id);
+        if is_open {
+            self.clear();
         }
-        let ReviewComposerMode::CommentEdit { comment_id } =
-            std::mem::replace(&mut self.mode, ReviewComposerMode::Idle)
-        else {
-            return None;
-        };
-        Some(comment_id)
+        is_open
     }
 }
 

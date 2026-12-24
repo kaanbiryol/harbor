@@ -19,18 +19,19 @@ impl PullRequestDetailView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.review_state
-            .review_composer_state
-            .open_comment_edit(comment_id.clone());
+        let composer = &mut self.review_state.review_composer_state;
+        let has_unsaved_edit = composer.comment_edit_anchor() == Some(comment_id.as_str());
+        composer.open_comment_edit(comment_id.clone());
+        composer.comment_edit_input.update(cx, |input, cx| {
+            if has_unsaved_edit {
+                input.focus(window, cx);
+                return;
+            }
+            let cursor_position = review_comment_edit_cursor_position(&body);
+            input.set_value(body, window, cx);
+            input.set_cursor_position(cursor_position, window, cx);
+        });
         self.review_state.clear_review_comment_edit_error();
-        self.review_state
-            .review_composer_state
-            .comment_edit_input
-            .update(cx, |input, cx| {
-                let cursor_position = review_comment_edit_cursor_position(&body);
-                input.set_value(body, window, cx);
-                input.set_cursor_position(cursor_position, window, cx);
-            });
         self.sync_diff_list_items(cx);
         self.remeasure_overview_thread_item_for_comment(&comment_id);
         cx.notify();
@@ -164,8 +165,7 @@ impl PullRequestDetailView {
                         if view
                             .review_state
                             .review_composer_state
-                            .take_active_comment_edit_if(|active_id| active_id == comment_id)
-                            .is_some()
+                            .finish_comment_edit(&comment_id)
                         {
                             view.review_state.clear_review_comment_edit_error();
                             if view.reopen_detached_composer(cx) {
@@ -248,7 +248,7 @@ impl PullRequestDetailView {
                         view.drop_parked_comment_edit(&pr.reference(), &comment_id);
                         view.review_state
                             .review_composer_state
-                            .take_active_comment_edit_if(|active_id| active_id == comment_id);
+                            .finish_comment_edit(&comment_id);
                     }
                     Err(error) => {
                         let message = format!("Failed to delete review comment: {error}");

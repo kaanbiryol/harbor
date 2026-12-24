@@ -498,3 +498,63 @@ async fn sending_a_line_comment_reopens_the_reply_it_interrupted(cx: &mut TestAp
         assert_eq!(composer_line(&view, cx), failed.then_some(41));
     }
 }
+
+fn open_edit(view: &Entity<PullRequestDetailView>, cx: &mut VisualTestContext) {
+    view.update_in(cx, |detail, window, cx| {
+        detail.open_review_comment_edit("comment".to_string(), "Posted".to_string(), window, cx);
+    });
+}
+
+/// The comment being edited and the edit's text.
+fn open_edit_text(
+    view: &Entity<PullRequestDetailView>,
+    cx: &VisualTestContext,
+) -> Option<(String, String)> {
+    view.read_with(cx, |detail, cx| {
+        let composer = &detail.review_state.review_composer_state;
+        let text = composer.comment_edit_input.read(cx).value().to_string();
+        composer
+            .active_comment_edit()
+            .map(|comment_id| (comment_id.to_string(), text))
+    })
+}
+
+#[gpui::test]
+async fn an_unsaved_comment_edit_returns_after_another_composer(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    let pull_request = pull_request_numbered(1);
+    show(&view, &api, pull_request.clone(), cx);
+    open_edit(&view, cx);
+    type_text(
+        &view,
+        |detail| &detail.review_state.review_composer_state.comment_edit_input,
+        "Reworded",
+        cx,
+    );
+    let edit = Some(("comment".to_string(), "Reworded".to_string()));
+
+    select_line(&view, 40, cx);
+    assert_eq!(open_edit_text(&view, cx), None);
+    view.read_with(cx, |detail, cx| {
+        assert!(detail.has_unsent_draft(&pull_request.reference(), cx));
+    });
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_composer(window, cx)
+    });
+    assert_eq!(open_edit_text(&view, cx), edit);
+
+    open_reply(&view, "thread", cx);
+    open_edit(&view, cx);
+    assert_eq!(open_edit_text(&view, cx), edit);
+
+    // The next edit starts from the posted comment again.
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_comment_edit(window, cx)
+    });
+    open_edit(&view, cx);
+    assert_eq!(
+        open_edit_text(&view, cx),
+        Some(("comment".to_string(), "Posted".to_string()))
+    );
+}

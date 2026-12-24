@@ -442,6 +442,15 @@ async fn failed_reply_leaves_a_composer_opened_meanwhile(cx: &mut TestAppContext
         assert!(composer.inline_composer().is_some());
         assert_eq!(composer.active_thread_reply(), None);
     });
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_composer(window, cx);
+    });
+    view.read_with(cx, |detail, cx| {
+        let composer = &detail.review_state.review_composer_state;
+        assert_eq!(composer.active_thread_reply(), Some(thread.id.as_str()));
+        assert_eq!(composer.thread_reply_input.read(cx).value(), "Reply");
+    });
 }
 
 #[gpui::test]
@@ -467,6 +476,11 @@ async fn saved_comment_edit_leaves_a_reply_opened_meanwhile(cx: &mut TestAppCont
                 .active_thread_reply(),
             Some(thread.id.as_str())
         );
+    });
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_thread_reply(window, cx);
+        assert!(detail.review_state.review_composer_state.is_idle());
     });
 }
 
@@ -729,6 +743,15 @@ async fn failed_review_comment_leaves_a_reply_opened_meanwhile(cx: &mut TestAppC
         let composer = &detail.review_state.review_composer_state;
         assert_eq!(composer.active_thread_reply(), Some(thread.id.as_str()));
         assert!(composer.inline_composer().is_none());
+    });
+
+    view.update_in(cx, |detail, window, cx| {
+        detail.cancel_review_thread_reply(window, cx);
+    });
+    view.read_with(cx, |detail, cx| {
+        let composer = &detail.review_state.review_composer_state;
+        assert!(composer.line_comment_anchor().is_some());
+        assert_eq!(composer.comment_input.read(cx).value(), "Needs a test.");
     });
 }
 

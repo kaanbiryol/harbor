@@ -148,8 +148,8 @@ impl PullRequestDetailView {
         }
     }
 
-    /// Returns a comment or reply that failed to post to its pull request, unless another
-    /// composer took its place there.
+    /// Returns a comment or reply that failed to post to its pull request. Where another
+    /// composer is open it waits for that one to close, unless newer text took its input.
     pub(super) fn return_composer_draft(
         &mut self,
         pull_request: &PullRequestRef,
@@ -157,7 +157,13 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         let open = self.is_open_pull_request(pull_request);
-        if open && !self.review_state.review_composer_state.is_idle() {
+        if open && !self.resume.drafts_pending && !self.review_state.review_composer_state.is_idle()
+        {
+            let mut returned = PullRequestDrafts::default();
+            put_back(&mut returned);
+            self.defer_in_window(cx, |view, window, cx| {
+                view.detach_returned_drafts(returned, window, cx);
+            });
             return;
         }
         let mut resume = self.resume_of(pull_request, cx);
@@ -165,6 +171,31 @@ impl PullRequestDetailView {
         self.resume.parked.insert(pull_request.clone(), resume);
         if open {
             self.load_parked_drafts(cx);
+        }
+    }
+
+    fn detach_returned_drafts(
+        &mut self,
+        returned: PullRequestDrafts,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let composer = &mut self.review_state.review_composer_state;
+        if let Some(draft) = returned.line_comment
+            && composer.line_comment_anchor().is_none()
+        {
+            composer.set_detached_line_comment(Some((draft.selection, draft.head_sha)));
+            composer
+                .comment_input
+                .update(cx, |input, cx| input.set_value(draft.body, window, cx));
+        }
+        if let Some(draft) = returned.thread_reply
+            && composer.thread_reply_anchor().is_none()
+        {
+            composer.set_detached_thread_reply(draft.thread_id);
+            composer
+                .thread_reply_input
+                .update(cx, |input, cx| input.set_value(draft.body, window, cx));
         }
     }
 
@@ -192,7 +223,7 @@ impl PullRequestDetailView {
                     body: text(&composer.thread_reply_input)?,
                 })
             }),
-            comment_edit: composer.active_comment_edit().and_then(|comment_id| {
+            comment_edit: composer.comment_edit_anchor().and_then(|comment_id| {
                 let body = text(&composer.comment_edit_input)?;
                 let untouched = self
                     .selected
@@ -224,14 +255,22 @@ impl PullRequestDetailView {
     /// Moves the open pull request's parked drafts into the inputs, or empties them.
     fn load_parked_drafts(&mut self, cx: &mut Context<Self>) {
         self.resume.drafts_pending = true;
+        self.defer_in_window(cx, |view, window, cx| view.apply_parked_drafts(window, cx));
+    }
+
+    /// Deferred because the window is leased while one of its handlers runs.
+    fn defer_in_window(
+        &self,
+        cx: &mut Context<Self>,
+        update: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let window = self.review_action_comment.window;
         let view = cx.entity().downgrade();
-        // Deferred because the window is leased while one of its handlers runs.
         cx.defer(move |cx| {
-            let loaded = window.update(cx, |_, window, cx| {
-                view.update(cx, |view, cx| view.apply_parked_drafts(window, cx))
+            let updated = window.update(cx, |_, window, cx| {
+                view.update(cx, |view, cx| update(view, window, cx))
             });
-            if let Err(error) = loaded.flatten() {
+            if let Err(error) = updated.flatten() {
                 tracing::debug!(%error, "window closed before its drafts loaded");
             }
         });
@@ -262,6 +301,7 @@ impl PullRequestDetailView {
 
         composer.clear();
         composer.take_detached_thread_reply();
+        composer.take_detached_comment_edit();
         let (anchor, text) = drafts
             .line_comment
             .map(|draft| ((draft.selection, draft.head_sha), draft.body))
@@ -371,7 +411,7 @@ impl PullRequestDetailView {
         false
     }
 
-    /// Reopens the line comment or reply that made way for the composer that closed. Returns
+    /// Reopens the line comment, reply or edit that made way for the composer that closed. Returns
     /// whether one opened, which needs a diff list sync.
     pub(super) fn reopen_detached_composer(&mut self, cx: &mut Context<Self>) -> bool {
         if self.reattach_line_comment(cx) {
@@ -381,12 +421,17 @@ impl PullRequestDetailView {
         if !composer.is_idle() {
             return false;
         }
-        let Some(thread_id) = composer.take_detached_thread_reply() else {
-            return false;
-        };
-        composer.open_thread_reply(thread_id.clone());
-        self.remeasure_overview_thread_item(&thread_id);
-        true
+        if let Some(thread_id) = composer.take_detached_thread_reply() {
+            composer.open_thread_reply(thread_id.clone());
+            self.remeasure_overview_thread_item(&thread_id);
+            return true;
+        }
+        if let Some(comment_id) = composer.take_detached_comment_edit() {
+            composer.open_comment_edit(comment_id.clone());
+            self.remeasure_overview_thread_item_for_comment(&comment_id);
+            return true;
+        }
+        false
     }
 
     fn reading_place(&self) -> ReadingPlace {
