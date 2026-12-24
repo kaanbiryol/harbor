@@ -345,20 +345,12 @@ impl AppView {
                     });
                     return;
                 };
-                if self.repository_state.configured_repo() != Some(&target.repo) {
-                    cx.activate(true);
-                    if view_checks {
-                        self.select_panel_tab(PanelTab::Checks, cx);
-                    }
-                    self.account.pending_pull_request = Some(pull_request);
-                    self.load_pull_requests(target.repo, cx);
-                    return;
-                }
                 pull_request
             }
         };
 
         cx.activate(true);
+        self.switch_to_repository_of(&pull_request, cx);
         self.open_pull_request_value(pull_request, cx);
         if view_checks {
             self.select_panel_tab(PanelTab::Checks, cx);

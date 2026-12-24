@@ -192,7 +192,48 @@ async fn clicking_notification_for_another_repository_opens_it_in_harbor(cx: &mu
                 .map(|pull_request| pull_request.number),
             Some(42)
         );
-        assert!(view.account.pending_pull_request.is_none());
+    });
+}
+
+#[gpui::test]
+async fn viewing_checks_in_another_repository_does_not_wait_for_its_inbox(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let current = pull_request();
+    let mut target = pull_request();
+    target.repo = harbor_domain::RepoId::new("acme", "api");
+    target.number = 42;
+    target.node_id = "pr-node-42".to_string();
+    api.push_involved_pull_requests(Ok(vec![target.clone()]));
+    api.push_open_pull_requests(Err(crate::test_support::github_error("offline")));
+    enqueue_successful_detail_load(&api, &target);
+    let (view_entity, cx) = init_workspace_service_test(cx, api);
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(current.repo.clone(), cx);
+        view.set_inbox_rows(vec![current.clone()], cx);
+        view.check_involved_pull_requests(cx);
+    });
+    cx.run_until_parked();
+
+    view_entity.update(cx, |view, cx| {
+        view.open_pull_request_target(
+            crate::workspace::notifications::NotificationPullRequest {
+                repo: target.repo.clone(),
+                number: target.number,
+                failed_checks: true,
+            },
+            true,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    view_entity.read_with(cx, |view, cx| {
+        assert!(view.is_pull_request_open());
+        assert_eq!(view.selected_pull_request_number(), Some(42));
+        assert_eq!(
+            view.detail.read(cx).active_tab(),
+            crate::actions::PanelTab::Checks
+        );
     });
 }
 

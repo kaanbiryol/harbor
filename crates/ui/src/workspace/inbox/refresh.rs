@@ -198,10 +198,7 @@ impl AppView {
             .install_open_sections(pages, sections);
         self.pull_request_inbox
             .show_open_sections(self.pull_request_inbox_layout().sections);
-        let pending = self.take_pending_pull_request(key.repository());
-        let had_pending = pending.is_some();
         let selection = selection_after_refresh(SelectionCandidates {
-            pending,
             refreshed_row: self.refreshed_selected_pull_request(),
             previous: self.selected_pull_request(cx),
             keep_previous: true,
@@ -210,14 +207,11 @@ impl AppView {
                 .first()
                 .and_then(|first| self.pull_request_inbox.rows().get(*first)),
         });
-        let reload_detail = (had_pending || selection.changed) && selection.pull_request.is_some();
+        let reload_detail = selection.changed && selection.pull_request.is_some();
         self.account
             .inbox_cache
             .mark_rows_enriched(key, self.pull_request_inbox.rows());
         self.finish_inbox_refresh(selection.pull_request, reload_detail, cx);
-        if had_pending {
-            self.show_open_pull_request(cx);
-        }
         cx.notify();
     }
 
@@ -240,21 +234,15 @@ impl AppView {
         self.account.inbox_cache.clear_row_enrichment_attempts();
         self.pull_request_inbox
             .install_first_page(pull_requests, page_info.clone());
-        let pending = self.take_pending_pull_request(key.repository());
-        let had_pending = pending.is_some();
         self.update_pull_request_inbox_count(key.clone(), &page_info);
 
         let selection = selection_after_refresh(SelectionCandidates {
-            pending,
             refreshed_row: self.refreshed_selected_pull_request(),
             previous: self.selected_pull_request(cx),
             keep_previous,
             first_row: self.pull_request_inbox.rows().first(),
         });
         self.finish_inbox_refresh(selection.pull_request, selection.changed, cx);
-        if had_pending {
-            self.show_open_pull_request(cx);
-        }
     }
 
     /// Moves the selection to what a refresh left. `reload_detail` loads the selection
@@ -298,8 +286,6 @@ impl AppView {
 
 /// The pull requests competing for the selection after an inbox refresh, in precedence order.
 struct SelectionCandidates<'a> {
-    /// Opened from another repository while its inbox was loading.
-    pending: Option<PullRequest>,
     /// The freshly loaded row of the previous selection.
     refreshed_row: Option<&'a PullRequest>,
     previous: Option<&'a PullRequest>,
@@ -317,18 +303,15 @@ struct SelectionAfterRefresh {
 
 fn selection_after_refresh(candidates: SelectionCandidates<'_>) -> SelectionAfterRefresh {
     let SelectionCandidates {
-        pending,
         refreshed_row,
         previous,
         keep_previous,
         first_row,
     } = candidates;
-    let pull_request = pending.or_else(|| {
-        refreshed_row
-            .or(previous.filter(|_| keep_previous))
-            .or(first_row)
-            .cloned()
-    });
+    let pull_request = refreshed_row
+        .or(previous.filter(|_| keep_previous))
+        .or(first_row)
+        .cloned();
     let changed = !previous.is_some_and(|previous| {
         pull_request.as_ref().is_some_and(|selected| {
             selected.number == previous.number && selected.head_sha == previous.head_sha
@@ -351,7 +334,6 @@ mod tests {
         first_row: Option<&'a PullRequest>,
     ) -> SelectionCandidates<'a> {
         SelectionCandidates {
-            pending: None,
             refreshed_row: None,
             previous,
             keep_previous: true,
@@ -360,12 +342,11 @@ mod tests {
     }
 
     #[test]
-    fn selection_after_refresh_prefers_pending_then_refreshed_row() {
+    fn selection_after_refresh_prefers_the_refreshed_row() {
         let previous = pull_request_numbered(1);
         let mut refreshed = pull_request_numbered(1);
         refreshed.title = "Refreshed".to_string();
         let first = pull_request_numbered(2);
-        let pending = pull_request_numbered(3);
 
         let selection = selection_after_refresh(SelectionCandidates {
             refreshed_row: Some(&refreshed),
@@ -373,14 +354,6 @@ mod tests {
         });
         assert_eq!(selection.pull_request.as_ref(), Some(&refreshed));
         assert!(!selection.changed);
-
-        let selection = selection_after_refresh(SelectionCandidates {
-            pending: Some(pending.clone()),
-            refreshed_row: Some(&refreshed),
-            ..candidates(Some(&previous), Some(&first))
-        });
-        assert_eq!(selection.pull_request, Some(pending));
-        assert!(selection.changed);
     }
 
     #[test]

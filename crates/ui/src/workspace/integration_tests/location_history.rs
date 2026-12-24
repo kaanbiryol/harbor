@@ -185,25 +185,13 @@ async fn going_back_from_a_text_field_keeps_the_draft(cx: &mut TestAppContext) {
     input.read_with(cx, |input, _| assert_eq!(input.value(), "Draft"));
 }
 
-fn open_from_a_notification(
-    view: &Entity<AppView>,
-    pull_request: PullRequest,
-    cx: &mut VisualTestContext,
-) {
-    update(view, cx, |view, cx| {
-        let repository = pull_request.repo.clone();
-        view.account.pending_pull_request = Some(pull_request);
-        view.load_pull_requests(repository, cx);
-    });
-}
-
 #[gpui::test]
 async fn an_inbox_passed_through_to_reach_its_pull_request_is_not_a_place(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     api.push_open_pull_requests(Ok(vec![in_other_repository(7)]));
     let (view, cx) = open_workspace_with_api(cx, api);
     open(&view, pull_request_numbered(1), cx);
-    open_from_a_notification(&view, in_other_repository(7), cx);
+    open(&view, in_other_repository(7), cx);
     assert_eq!(place(&view, cx), "api #7 Overview");
 
     press(BACK, cx);
@@ -215,16 +203,17 @@ async fn an_inbox_that_failed_to_load_does_not_stop_the_history(cx: &mut TestApp
     let api = Arc::new(FakeGitHubApi::default());
     api.push_open_pull_requests(Err(github_error("offline")));
     let (view, cx) = open_workspace_with_api(cx, api);
-    open_from_a_notification(&view, in_other_repository(7), cx);
-    assert_eq!(place(&view, cx), "api inbox Open");
+    open(&view, in_other_repository(7), cx);
+    assert_eq!(place(&view, cx), "api #7 Overview");
     update(&view, cx, |view, cx| {
+        view.show_list();
         view.show_main_view(MainView::Actions, cx)
     });
     update(&view, cx, |view, cx| {
         view.show_main_view(MainView::ForYou, cx)
     });
 
-    for expected in ["api actions", "api inbox Open", "app inbox Open"] {
+    for expected in ["api actions", "api #7 Overview", "app inbox Open"] {
         press(BACK, cx);
         assert_eq!(place(&view, cx), expected);
     }

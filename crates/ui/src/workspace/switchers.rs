@@ -258,19 +258,12 @@ impl AppView {
     ) {
         self.close_overlay(Overlay::PullRequestSearch);
         self.close_overlay(Overlay::InboxFilters);
-        if result.inbox_index.is_none()
-            && self.repository_state.configured_repo() != Some(&result.pull_request.repo)
-        {
-            let repository = result.pull_request.repo.clone();
-            self.account.pending_pull_request = Some(result.pull_request);
-            self.load_pull_requests(repository, cx);
-            cx.notify();
-            return;
-        }
-
         match result.inbox_index {
             Some(index) => self.open_pull_request(index, cx),
-            None => self.open_pull_request_value(result.pull_request, cx),
+            None => {
+                self.switch_to_repository_of(&result.pull_request, cx);
+                self.open_pull_request_value(result.pull_request, cx);
+            }
         }
         cx.notify();
     }

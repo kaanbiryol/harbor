@@ -1,15 +1,17 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{AppContext, TestAppContext, test::TestWindowExt};
+use harbor_domain::{PullRequest, RepoId};
 use harbor_github::{PullRequestListFilter, PullRequestPage, PullRequestPageCursor};
 use harbor_sync::PullRequestInboxPageInfo;
 
 use crate::{
     actions::OpenPullRequestSearch,
-    test_fixtures::pull_request,
+    test_fixtures::{pull_request, pull_request_numbered},
     workspace::{
         AppView, Overlay, PullRequestInboxMode,
         inbox::PullRequestSearchScope,
+        switchers::PullRequestSwitcherResult,
         test_support::{FakeGitHubApi, open_workspace_window},
     },
 };
@@ -336,7 +338,7 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
     let api = Arc::new(FakeGitHubApi::default());
     let current = pull_request();
     let mut linked = pull_request();
-    linked.repo = harbor_domain::RepoId::new("acme", "api");
+    linked.repo = RepoId::new("acme", "api");
     linked.number = 42;
     linked.node_id = "pr-node-42".to_string();
     api.push_pull_request_detail(Ok(linked.clone()));
@@ -375,6 +377,48 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
             view.selected_pull_request(cx)
                 .map(|pull_request| pull_request.number),
             Some(42)
+        );
+    });
+}
+
+#[gpui::test]
+async fn search_opens_a_pull_request_whose_inbox_was_left_on_a_later_page(cx: &mut TestAppContext) {
+    let (view, cx) = init_workspace_service_test(cx, Arc::new(FakeGitHubApi::default()));
+    let current = pull_request();
+    let in_other_repository = |number| PullRequest {
+        repo: RepoId::new("acme", "api"),
+        ..pull_request_numbered(number)
+    };
+
+    view.update(cx, |view, cx| {
+        view.set_configured_repository(RepoId::new("acme", "api"), cx);
+        view.set_inbox_rows(vec![in_other_repository(1)], cx);
+        view.pull_request_inbox
+            .set_page_info(PullRequestInboxPageInfo::default());
+        view.pull_request_inbox.record_page(
+            2,
+            vec![in_other_repository(1), in_other_repository(2)],
+            PullRequestInboxPageInfo::default(),
+        );
+        view.pull_request_inbox.select_page(2);
+        view.load_pull_requests(current.repo.clone(), cx);
+        view.set_inbox_rows(vec![current.clone()], cx);
+    });
+
+    view.update(cx, |view, cx| {
+        view.select_pull_request_switcher_result(
+            PullRequestSwitcherResult {
+                pull_request: in_other_repository(7),
+                inbox_index: None,
+            },
+            cx,
+        );
+        assert!(view.is_pull_request_open());
+        assert_eq!(view.pull_request_inbox.pagination().current_page(), 2);
+        assert_eq!(
+            view.selected_pull_request(cx)
+                .map(|pull_request| (pull_request.repo.name.as_str(), pull_request.number)),
+            Some(("api", 7))
         );
     });
 }

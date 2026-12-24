@@ -76,15 +76,6 @@ impl AppView {
     /// Adds what is on screen to the history when it is a new place. Runs after every update
     /// of the workspace or the detail view, so no way of getting somewhere has to report it.
     pub(in crate::workspace) fn record_location(&mut self, cx: &App) {
-        // The inbox shown while its pull request loads is only passed through.
-        let passing_through = self.account.pending_pull_request.is_some()
-            && self.pull_request_inbox.load.is_loading();
-        if !passing_through {
-            self.push_current_location(cx);
-        }
-    }
-
-    fn push_current_location(&mut self, cx: &App) {
         if let Some(location) = self.current_location(cx)
             && !self.account.location_history.is_at(&location)
         {
@@ -147,13 +138,11 @@ impl AppView {
         if self.github_auth_gate_visible() || window.has_active_dialog(cx) {
             return;
         }
-        self.push_current_location(cx);
+        self.record_location(cx);
         let Some(visit) = self.account.location_history.step(delta) else {
             return;
         };
 
-        // It would open over the place gone to once its inbox loads.
-        self.account.pending_pull_request = None;
         self.close_transient_ui(cx);
         window.focus(&self.focus_handle, cx);
         self.show_visit(visit, cx);
