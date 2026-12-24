@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext, test::TestWindowExt};
 use harbor_domain::{
-    PullRequest, RepoId, ReviewDecision,
+    MergeState, PullRequest, PullRequestState, RepoId, ReviewDecision,
     notifications::{NotificationReason, NotificationSubject, NotificationThread},
     preferences::ForYouLayout,
     pull_request_signals::PullRequestInboxGroup,
@@ -107,6 +107,52 @@ fn listed_numbers(view: &AppView) -> Vec<u64> {
         .iter()
         .filter_map(|row| Some(row.pull_request()?.number))
         .collect()
+}
+
+#[gpui::test]
+async fn sidebar_counts_failing_pull_requests_whatever_else_they_need(cx: &mut TestAppContext) {
+    let failing = |number| {
+        let mut pull_request = pull_request_in("api", number);
+        pull_request.checks_summary.failed = 1;
+        pull_request
+    };
+    let conflicting = PullRequest {
+        merge_state: Some(MergeState::Dirty),
+        ..failing(7)
+    };
+    let changes_requested = PullRequest {
+        review_decision: Some(ReviewDecision::ChangesRequested),
+        ..failing(8)
+    };
+    let draft = PullRequest {
+        is_draft: true,
+        ..failing(9)
+    };
+    let merged = PullRequest {
+        state: PullRequestState::Merged,
+        ..failing(10)
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    api.push_viewer_pull_requests(Ok((
+        Vec::new(),
+        vec![conflicting, changes_requested, draft, merged],
+    )));
+    let (view, cx) = init_workspace_service_test(cx, api);
+
+    view.update(cx, |view, cx| view.refresh_for_you(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.account
+                .for_you
+                .repository_signals(&RepoId::new("acme", "api")),
+            RepositorySignals {
+                failing: 3,
+                ..Default::default()
+            }
+        );
+    });
 }
 
 #[gpui::test]

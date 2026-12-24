@@ -125,6 +125,19 @@ impl ForYouState {
                 waiting_since: requested.waiting_since,
             })
             .collect::<Vec<_>>();
+        self.repository_signals.clear();
+        // The groups show one reason each and leave out drafts, so they miss failing checks.
+        for own in &authored {
+            let pull_request = &own.pull_request;
+            if pull_request.state == PullRequestState::Open
+                && pull_request.checks_summary.failed > 0
+            {
+                self.repository_signals
+                    .entry(pull_request.repo.clone())
+                    .or_default()
+                    .failing += 1;
+            }
+        }
         waiting.extend(authored.into_iter().filter_map(|own| {
             Some(WaitingPullRequest {
                 group: authored_pull_request_needing_viewer(&own.pull_request)?,
@@ -132,7 +145,6 @@ impl ForYouState {
                 waiting_since: own.waiting_since,
             })
         }));
-        self.repository_signals.clear();
         for waiting in &waiting {
             let signals = self
                 .repository_signals
@@ -140,7 +152,6 @@ impl ForYouState {
                 .or_default();
             match waiting.group {
                 PullRequestInboxGroup::NeedsYourReview => signals.review_requests += 1,
-                PullRequestInboxGroup::FailingChecks => signals.failing += 1,
                 PullRequestInboxGroup::ReadyToMerge => signals.ready += 1,
                 _ => {}
             }
