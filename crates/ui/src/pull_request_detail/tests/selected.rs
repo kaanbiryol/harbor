@@ -8,7 +8,7 @@ use crate::{
     diff::parse_files,
     pull_request_detail::{PullRequestDetailCacheKey, PullRequestDetailView},
     test_fixtures::{patched_diff_file, pull_request, pull_request_numbered, workflow_run},
-    test_support::{DetailReports, FakeGitHubApi, open_detail_view},
+    test_support::{DetailReports, FakeGitHubApi, github_error, open_detail_view},
     workflow_logs::WorkflowLogView,
 };
 
@@ -539,4 +539,113 @@ async fn expired_workflow_logs_report_an_error(cx: &mut TestAppContext) {
             .first()
             .is_some_and(|error| error.starts_with("Logs for this run are no longer available"))
     );
+}
+
+fn show_files_with_viewed_states(
+    view: &Entity<PullRequestDetailView>,
+    api: &FakeGitHubApi,
+    cx: &mut VisualTestContext,
+) {
+    show_files_without_viewed_states(view, api, cx)
+        .send(Ok(HashMap::new()))
+        .expect("states receiver");
+    cx.run_until_parked();
+    view.update(cx, |detail, _| {
+        detail.cache_current_pull_request_detail_snapshot()
+    });
+}
+
+fn mark_first_file(view: &Entity<PullRequestDetailView>, cx: &mut VisualTestContext) {
+    view.update(cx, |detail, cx| detail.toggle_changed_file_reviewed(0, cx));
+}
+
+fn leave_and_return(view: &Entity<PullRequestDetailView>, cx: &mut VisualTestContext) {
+    for shown in [pull_request_numbered(8), pull_request()] {
+        view.update(cx, |detail, cx| {
+            detail.cache_current_pull_request_detail_snapshot();
+            detail.show_pull_request(shown, cx);
+        });
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+async fn a_mark_made_before_leaving_during_a_refresh_is_kept(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    show_files_with_viewed_states(&view, &api, cx);
+    api.push_mark_file_viewed(Ok(()));
+
+    mark_first_file(&view, cx);
+    let _threads = api.pending_review_threads();
+    view.update(cx, |detail, cx| detail.load_selected_review_data(cx));
+    cx.run_until_parked();
+    leave_and_return(&view, cx);
+
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
+}
+
+#[gpui::test]
+async fn a_mark_made_in_a_commit_diff_is_kept(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    show_files_with_viewed_states(&view, &api, cx);
+    api.push_files(Ok(vec![patched_diff_file()]));
+    api.push_mark_file_viewed(Ok(()));
+
+    view.update(cx, |detail, cx| detail.select_commit("c".to_string(), cx));
+    cx.run_until_parked();
+    mark_first_file(&view, cx);
+    cx.run_until_parked();
+    view.update(cx, |detail, cx| detail.show_full_pull_request_diff(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
+}
+
+#[gpui::test]
+async fn a_mark_that_fails_after_leaving_is_taken_back(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    show_files_with_viewed_states(&view, &api, cx);
+    api.push_mark_file_viewed(Err(github_error("mark failed")));
+
+    mark_first_file(&view, cx);
+    leave_and_return(&view, cx);
+
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 0));
+}
+
+#[gpui::test]
+async fn viewed_states_newer_than_the_snapshot_load_again_after_a_commit(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_with_pull_request(cx, api.clone());
+    let states = show_files_without_viewed_states(&view, &api, cx);
+    let viewed = || {
+        Ok(HashMap::from([(
+            patched_diff_file().path,
+            FileViewedState::Viewed,
+        )]))
+    };
+    let _threads = api.pending_review_threads();
+    view.update(cx, |detail, cx| {
+        // Left before the states arrived.
+        detail.selected.detail.viewed_states_load.reset();
+        detail.cache_current_pull_request_detail_snapshot();
+        detail.selected.detail.start_viewed_states_load();
+        detail.load_selected_review_data(cx);
+    });
+    states.send(viewed()).expect("states receiver");
+    cx.run_until_parked();
+
+    api.push_files(Ok(vec![patched_diff_file()]));
+    view.update(cx, |detail, cx| detail.select_commit("c".to_string(), cx));
+    cx.run_until_parked();
+    api.pending_file_viewed_states()
+        .send(viewed())
+        .expect("states receiver");
+    view.update(cx, |detail, cx| detail.show_full_pull_request_diff(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| assert_eq!(detail.reviewed_file_count(), 1));
 }

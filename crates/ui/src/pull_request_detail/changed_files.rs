@@ -216,14 +216,16 @@ impl PullRequestDetailView {
 
     fn set_changed_file_reviewed_by_path(&mut self, path: &str, reviewed: bool) {
         self.selected.changed_files.set_reviewed(path, reviewed);
-        let viewed_state = if reviewed {
-            FileViewedState::Viewed
-        } else {
-            FileViewedState::Unviewed
-        };
         self.selected
             .detail
-            .set_file_viewed_state(path, viewed_state);
+            .set_file_viewed_state(path, FileViewedState::from_viewed(reviewed));
+        // The next snapshot can be a while away: none is taken while anything loads or a commit
+        // is shown.
+        if let Some(key) = self.selected_pull_request_detail_key() {
+            self.account
+                .detail_cache
+                .set_file_viewed(&key, path, reviewed);
+        }
     }
 
     pub(in crate::pull_request_detail) fn reset_changed_file_filters(&mut self) {
@@ -318,8 +320,9 @@ impl PullRequestDetailView {
         let github_api = self.github_api_for_request();
         let pull_request_node_id = pull_request.node_id.clone();
         let sync_path = path.clone();
+        let detail_key = PullRequestDetailCacheKey::for_pull_request(&pull_request);
         self.spawn_for_pull_request(
-            PullRequestDetailCacheKey::for_pull_request(&pull_request),
+            detail_key.clone(),
             "failed to update pull request file viewed state",
             {
                 let sync_path = sync_path.clone();
@@ -340,13 +343,16 @@ impl PullRequestDetailView {
                     return;
                 };
 
-                if is_still_selected
-                    && view
-                        .selected
-                        .changed_files
-                        .reviewed_file_paths
-                        .contains(&sync_path)
-                        == reviewed
+                if !is_still_selected {
+                    view.account
+                        .detail_cache
+                        .set_file_viewed(&detail_key, &sync_path, !reviewed);
+                } else if view
+                    .selected
+                    .changed_files
+                    .reviewed_file_paths
+                    .contains(&sync_path)
+                    == reviewed
                 {
                     view.set_changed_file_reviewed_by_path(&sync_path, !reviewed);
                     view.sync_diff_list_items(cx);

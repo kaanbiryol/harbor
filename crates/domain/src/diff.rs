@@ -21,6 +21,12 @@ pub enum FileViewedState {
     Viewed,
 }
 
+impl FileViewedState {
+    pub fn from_viewed(viewed: bool) -> Self {
+        if viewed { Self::Viewed } else { Self::Unviewed }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct DiffFile {
     pub path: String,

@@ -5,8 +5,8 @@ use std::{
 
 use gpui::Context;
 use harbor_domain::{
-    CheckRun, DiffFile, PullRequest, PullRequestComment, PullRequestCommit, PullRequestRef,
-    PullRequestReview, ReviewThread, WorkflowJob, WorkflowRun,
+    CheckRun, DiffFile, FileViewedState, PullRequest, PullRequestComment, PullRequestCommit,
+    PullRequestRef, PullRequestReview, ReviewThread, WorkflowJob, WorkflowRun,
     reviews::{
         remove_review_comment_from_threads, rollback_pending_review_comment_count,
         unresolved_review_thread_count,
@@ -107,6 +107,24 @@ impl PullRequestDetailCache {
         key: &PullRequestDetailCacheKey,
     ) -> Option<&Arc<PullRequestDetailSnapshot>> {
         self.snapshots.get(key)
+    }
+
+    pub(crate) fn set_file_viewed(
+        &mut self,
+        key: &PullRequestDetailCacheKey,
+        path: &str,
+        viewed: bool,
+    ) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            let snapshot = Arc::make_mut(snapshot);
+            snapshot.changed_files_state.set_reviewed(path, viewed);
+            if let Some(file) = Arc::make_mut(&mut snapshot.files)
+                .iter_mut()
+                .find(|file| file.path == path)
+            {
+                file.viewed_state = FileViewedState::from_viewed(viewed);
+            }
+        }
     }
 
     pub(crate) fn remove_optimistic_comment(
@@ -245,16 +263,23 @@ impl PullRequestDetailView {
     /// Puts back the pull request's own files, which stay cached while a commit's diff
     /// replaces them on screen. Returns whether they were there.
     pub(in crate::pull_request_detail) fn restore_cached_pull_request_files(&mut self) -> bool {
-        let Some((files, diffs)) = self
+        let Some((files, diffs, viewed_states)) = self
             .selected_pull_request_detail_key()
             .and_then(|key| self.account.detail_cache.get(&key))
             .filter(|snapshot| snapshot.detail_loaded.files.is_loaded())
-            .map(|snapshot| (snapshot.files.clone(), snapshot.diffs.clone()))
+            .map(|snapshot| {
+                (
+                    snapshot.files.clone(),
+                    snapshot.diffs.clone(),
+                    snapshot.detail_loaded.viewed_states.clone(),
+                )
+            })
         else {
             return false;
         };
         self.selected.detail.restore_diff_files(files, diffs);
         self.selected.detail.files_load.succeed();
+        self.selected.detail.viewed_states_load = viewed_states;
         true
     }
 
