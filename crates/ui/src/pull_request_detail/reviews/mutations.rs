@@ -15,8 +15,8 @@ use crate::pull_request_detail::{
 
 impl PullRequestDetailView {
     /// Sends a review mutation for the pull request `detail_key` names. `settle` gets the
-    /// result and whether that pull request is still the open one; after a success there,
-    /// the reviews reload so GitHub's version replaces the local one.
+    /// result and whether that pull request is still the open one at the same head. GitHub's
+    /// version then replaces the local one: at once, or when that pull request is opened again.
     fn spawn_review_mutation<T: Send + 'static>(
         &self,
         detail_key: PullRequestDetailCacheKey,
@@ -26,13 +26,19 @@ impl PullRequestDetailView {
         cx: &mut Context<Self>,
     ) {
         self.spawn_for_pull_request(
-            detail_key,
+            detail_key.clone(),
             context,
             request,
-            |view, result, is_still_selected, cx| {
+            move |view, result, is_still_selected, cx| {
                 let succeeded = result.is_ok();
                 settle(view, result, is_still_selected, cx);
-                if succeeded && is_still_selected {
+                if !is_still_selected {
+                    view.account.detail_cache.mark_reviews_stale(&detail_key);
+                }
+                // At a new head the local change is still shown, so a failure reloads there too.
+                if view.is_open_pull_request(detail_key.pull_request())
+                    && (succeeded || !is_still_selected)
+                {
                     view.load_selected_review_data(cx);
                 }
             },

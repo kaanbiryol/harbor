@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use crate::gpui_component::WindowExt;
-use gpui::{App, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, Window};
+use gpui::{
+    App, Context, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, Window,
+};
 use harbor_domain::{
     MergeMethod, MergeQueueState, PullRequest, PullRequestMergeCapabilities, PullRequestState,
     ReviewComment, ReviewCommentPosition, ReviewCommentRange, ReviewSide, ReviewThread,
@@ -9,7 +11,7 @@ use harbor_domain::{
 };
 
 use crate::{
-    actions::ConfirmMergePullRequest,
+    actions::{ConfirmMergePullRequest, PanelTab},
     diff::parse_files,
     gpui_component::input::{InputEvent, TextareaState},
     pull_request_detail::{
@@ -18,7 +20,8 @@ use crate::{
         WorkflowAction,
     },
     test_fixtures::{
-        numbered_diff_file, pull_request, review_comment, review_thread, workflow_run,
+        numbered_diff_file, pull_request, pull_request_numbered, review_comment, review_thread,
+        workflow_run,
     },
     test_support::{
         DetailReports, FakeGitHubApi, assert_calls_unordered, github_error, open_detail_view,
@@ -1685,4 +1688,82 @@ async fn command_enter_sends_a_reply_an_edit_and_a_pending_review(cx: &mut TestA
         ),
         "{mutations:?}"
     );
+}
+
+fn leave_diff_tab(detail: &mut PullRequestDetailView, cx: &mut Context<PullRequestDetailView>) {
+    detail.selected.detail.files_load.succeed();
+    detail.selected.detail.viewed_states_load.succeed();
+    detail.selected.detail.apply_details_success();
+    detail.active_tab = PanelTab::Diff;
+    detail.cache_current_pull_request_detail_snapshot();
+    detail.show_pull_request(pull_request_numbered(8), cx);
+}
+
+#[gpui::test]
+async fn comment_posted_after_leaving_is_replaced_by_githubs_on_return(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_with_threads(cx, &api, Vec::new());
+    api.push_create_pull_request_review_comment(Ok(()));
+    view.update_in(cx, |detail, window, cx| {
+        compose_review_comment(detail, "Needs a test.", window, cx);
+        detail.submit_review_comment(ReviewCommentSubmission::SingleComment, cx);
+        leave_diff_tab(detail, cx);
+    });
+    cx.run_until_parked();
+
+    enqueue_review_data(&api, vec![posted_thread("Needs a test.")]);
+    view.update(cx, |detail, cx| {
+        detail.show_pull_request(pull_request(), cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(
+            detail.selected.reviews.review_threads(),
+            [posted_thread("Needs a test.")]
+        );
+    });
+}
+
+#[gpui::test]
+async fn resolve_that_fails_after_leaving_is_undone_on_return(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_resolve_review_thread(Err(github_error("resolve failed")));
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), true, cx);
+        leave_diff_tab(detail, cx);
+    });
+    cx.run_until_parked();
+
+    enqueue_review_data(&api, vec![thread.clone()]);
+    view.update(cx, |detail, cx| {
+        detail.show_pull_request(pull_request(), cx)
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.reviews.review_threads(), [thread]);
+    });
+}
+
+#[gpui::test]
+async fn resolve_that_fails_after_a_new_head_is_undone(cx: &mut TestAppContext) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let thread = review_thread(ReviewThreadState::Unresolved);
+    let (view, cx) = open_detail_with_threads(cx, &api, vec![thread.clone()]);
+    api.push_resolve_review_thread(Err(github_error("resolve failed")));
+    enqueue_review_data(&api, vec![thread.clone()]);
+    view.update(cx, |detail, cx| {
+        detail.set_review_thread_resolved(thread.id.clone(), true, cx);
+        let mut pushed = pull_request();
+        pushed.head_sha = "pushed-head".to_string();
+        detail.set_pull_request(Some(pushed));
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |detail, _| {
+        assert_eq!(detail.selected.reviews.review_threads(), [thread]);
+    });
 }

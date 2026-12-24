@@ -127,6 +127,13 @@ impl PullRequestDetailCache {
         }
     }
 
+    /// Makes the reviews load again when the snapshot is restored.
+    pub(crate) fn mark_reviews_stale(&mut self, key: &PullRequestDetailCacheKey) {
+        if let Some(snapshot) = self.snapshots.get_mut(key) {
+            Arc::make_mut(snapshot).detail_loaded.reviews.reset();
+        }
+    }
+
     pub(crate) fn remove_optimistic_comment(
         &mut self,
         key: &PullRequestDetailCacheKey,
