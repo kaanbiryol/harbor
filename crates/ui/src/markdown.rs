@@ -37,38 +37,11 @@ pub(crate) fn review_markdown_body(body: &str, language_registered: fn(&str) -> 
     }
 }
 
-pub(crate) fn overview_markdown_body(body: &str, language_registered: fn(&str) -> bool) -> String {
-    let body = review_markdown_body(body, language_registered);
-    let mut normalized = String::with_capacity(body.len());
-    let mut fence = None;
-
-    for line in body.split_inclusive('\n') {
-        let (line, newline) = line
-            .strip_suffix('\n')
-            .map_or((line, ""), |line| (line, "\n"));
-
-        if let Some(active_fence) = fence {
-            if closes_markdown_fence(line, active_fence) {
-                fence = None;
-            }
-            normalized.push_str(line);
-        } else if let Some((marker, length, _)) = markdown_fence_opening(line) {
-            fence = Some(MarkdownFence { marker, length });
-            normalized.push_str(line);
-        } else {
-            normalized.extend(line.chars().filter(|character| *character != '`'));
-        }
-        normalized.push_str(newline);
-    }
-
-    normalized
-}
-
 pub(crate) fn overview_markdown_blocks(
     body: &str,
     language_registered: fn(&str) -> bool,
 ) -> Vec<String> {
-    let source = overview_markdown_body(body, language_registered);
+    let source = review_markdown_body(body, language_registered);
     let root = match markdown::to_mdast(&source, &ParseOptions::gfm()) {
         Ok(Node::Root(root)) => root,
         Ok(_) => return vec![source],
@@ -518,9 +491,6 @@ mod tests {
     fn review_markdown_body(body: &str) -> String {
         super::review_markdown_body(body, |language| language == "rust")
     }
-    fn overview_markdown_body(body: &str) -> String {
-        super::overview_markdown_body(body, |language| language == "rust")
-    }
     fn overview_markdown_blocks(body: &str) -> Vec<String> {
         super::overview_markdown_blocks(body, |language| language == "rust")
     }
@@ -553,10 +523,10 @@ mod tests {
     }
 
     #[test]
-    fn removes_inline_code_decoration_from_overview_markdown() {
+    fn overview_markdown_keeps_inline_code() {
         assert_eq!(
-            overview_markdown_body("- `cargo fmt --all`\n\n```rust\nlet value = 1;\n```"),
-            "- cargo fmt --all\n\n```rust\nlet value = 1;\n```"
+            overview_markdown_blocks("Returns `Vec<String>` not `__init__`\n\n- `cargo fmt`"),
+            ["Returns `Vec<String>` not `__init__`", "- `cargo fmt`"]
         );
     }
 

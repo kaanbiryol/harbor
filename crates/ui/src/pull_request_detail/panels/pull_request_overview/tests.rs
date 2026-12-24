@@ -909,13 +909,13 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
     );
 }
 
-// Inline code renders without its backticks, so `[ ]` shows a checkbox that is no task in
-// the description text.
+// Footnotes render below every block, so one with a task shows more checkboxes than the
+// description text has.
 #[gpui::test]
 async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
     cx: &mut TestAppContext,
 ) {
-    let body = "- `[ ]` marks an open item\n- [ ] Ship it";
+    let body = "- [ ] Ship it[^1]\n\nThen rest[^1]\n\n[^1]: - [ ] Really";
     let api = Arc::new(FakeGitHubApi::default());
     let mut pull_request = pull_request();
     pull_request.body = Some(body.to_string());
