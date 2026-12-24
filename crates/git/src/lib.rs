@@ -166,6 +166,8 @@ pub fn create_or_update_pr_worktree_in(
             [
                 OsString::from("worktree"),
                 OsString::from("add"),
+                // Git still lists a worktree whose folder was deleted by hand.
+                OsString::from("--force"),
                 OsString::from("--detach"),
                 worktree_path.as_os_str().to_os_string(),
                 OsString::from(reference),
@@ -260,11 +262,22 @@ where
     S: AsRef<OsStr>,
 {
     Command::new("git")
+        .env("PATH", path_with_package_managers(std::env::var_os("PATH")))
+        // There is no terminal to answer in, so a missing credential has to fail instead.
+        .env("GIT_TERMINAL_PROMPT", "0")
         .arg("-C")
         .arg(repo_path)
         .args(args)
         .output()
         .map_err(|error| GitError::Command(format!("failed to run git: {error}")))
+}
+
+/// An app opened from Finder does not get the shell's PATH, and git needs it to find helpers such
+/// as git-lfs.
+fn path_with_package_managers(path: Option<OsString>) -> OsString {
+    let mut path = path.unwrap_or_else(|| "/usr/bin:/bin".into());
+    path.push(":/opt/homebrew/bin:/usr/local/bin:/opt/local/bin");
+    path
 }
 
 fn command_output_message(command: &str, output: &Output) -> String {
@@ -442,6 +455,28 @@ mod tests {
         );
 
         fixture.cleanup();
+    }
+
+    #[test]
+    fn creates_a_worktree_again_after_its_folder_was_deleted() {
+        let fixture = LocalGitFixture::new("deleted-worktree");
+        fixture.commit_and_publish_pull_request("first\n");
+        let create = || create_or_update_pr_worktree_in(&fixture.source, "acme", "app", 7, None);
+        let worktree = create().expect("create worktree");
+        std::fs::remove_dir_all(&worktree).expect("delete worktree folder");
+
+        assert_eq!(create().expect("create worktree again"), worktree);
+        assert!(worktree.join("README.md").exists());
+
+        fixture.cleanup();
+    }
+
+    #[test]
+    fn git_searches_the_package_managers_after_the_inherited_path() {
+        assert_eq!(
+            path_with_package_managers(Some("/usr/bin:/bin".into())),
+            "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin"
+        );
     }
 
     #[test]
