@@ -66,6 +66,8 @@ pub(crate) struct PreferencesState {
     pub(crate) value: AppPreferences,
     pub(crate) error: Option<String>,
     pub(crate) loading: bool,
+    /// The stored settings could not be read. Saving would replace them with the defaults.
+    stored_unreadable: bool,
     revision: u64,
     save_task: Option<Task<()>>,
 }
@@ -203,6 +205,7 @@ impl AppView {
                         }
                     }
                     Err(error) => {
+                        view.preferences.stored_unreadable = true;
                         view.preferences.error = Some(format!("Could not load settings: {error}"))
                     }
                 }
@@ -218,6 +221,13 @@ impl AppView {
 
     fn save_preferences(&mut self, cx: &mut Context<Self>) {
         if self.preferences.save_task.is_some() {
+            return;
+        }
+        if self.preferences.stored_unreadable {
+            self.preferences.error = Some(
+                "Settings apply for this session only, because the saved ones could not be read."
+                    .to_string(),
+            );
             return;
         }
         let Some(store) = self.storage() else {
@@ -395,6 +405,51 @@ mod tests {
                 std::fs::remove_file(path).expect("remove test database");
             })
             .await;
+    }
+
+    #[gpui::test]
+    async fn changes_do_not_replace_saved_settings_that_could_not_be_read(cx: &mut TestAppContext) {
+        use harbor_storage::{SqliteStore, StorageConfig};
+        // SQLite wakes futures from threads outside GPUI's test dispatcher.
+        cx.executor().allow_parking();
+        let database_path = std::env::temp_dir().join(format!(
+            "harbor-unreadable-preferences-{}.sqlite3",
+            std::process::id()
+        ));
+        let store = SqliteStore::connect(StorageConfig {
+            database_path: database_path.clone(),
+        })
+        .await
+        .expect("test store");
+        let saved = r#"{"code_font_size":"from a newer version"}"#;
+        store
+            .save_app_setting("preferences", saved)
+            .await
+            .expect("save settings");
+        cx.update(crate::gpui_component::init);
+        let (view, cx) = cx.add_window_view(AppView::new_without_startup_tasks);
+
+        view.update(cx, |view, cx| {
+            view.set_storage(store.clone(), cx);
+            view.load_preferences(cx);
+        });
+        cx.condition(&view, |view, _| view.preferences.error.is_some())
+            .await;
+        view.update(cx, |view, cx| {
+            view.update_preferences(|preferences| preferences.wrap_diff_lines = false, cx);
+            assert!(view.preferences.save_task.is_none());
+            assert!(!view.preferences.value.wrap_diff_lines);
+        });
+
+        assert_eq!(
+            store
+                .load_app_setting("preferences")
+                .await
+                .expect("load settings")
+                .as_deref(),
+            Some(saved)
+        );
+        std::fs::remove_file(database_path).expect("remove test database");
     }
 
     #[test]
