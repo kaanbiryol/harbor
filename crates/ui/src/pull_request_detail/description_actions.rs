@@ -130,9 +130,9 @@ impl PullRequestDetailView {
         };
         let detail_key = PullRequestDetailCacheKey::for_pull_request(pull_request);
         let previous_body = pull_request.body.clone();
-        // Tasks are counted on the rendered description but set in its text. Rendering drops
-        // inline code backticks and repeats footnotes, so a count that differs would set
-        // another task than the one clicked.
+        // Tasks are counted on the rendered description but set in its text. Rendering leaves out
+        // some HTML tags, which can turn other text into a task, so a count that differs would
+        // set another task than the one clicked.
         if self.overview_state.description_task_total()
             != task_count(previous_body.as_deref().unwrap_or_default())
         {

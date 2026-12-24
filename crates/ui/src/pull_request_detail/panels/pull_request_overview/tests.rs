@@ -915,7 +915,7 @@ async fn overview_sidebar_scrolls_independently(cx: &mut TestAppContext) {
 async fn description_task_toggle_refuses_checkboxes_the_text_does_not_have(
     cx: &mut TestAppContext,
 ) {
-    let body = "- [ ] Ship it[^1]\n\nThen rest[^1]\n\n[^1]: - [ ] Really";
+    let body = "- [ ] Ship it\n\n- <sub></sub>[ ] Really";
     let api = Arc::new(FakeGitHubApi::default());
     let mut pull_request = pull_request();
     pull_request.body = Some(body.to_string());

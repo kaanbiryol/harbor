@@ -1,5 +1,8 @@
 use markdown::{ParseOptions, mdast::Node};
-use std::ops::Range;
+use std::{
+    collections::{BTreeSet, HashMap},
+    ops::Range,
+};
 
 mod nesting;
 pub(crate) mod tasks;
@@ -55,32 +58,56 @@ pub(crate) fn overview_markdown_blocks(
             return vec![source];
         }
     };
-    let definitions = root
-        .children
-        .iter()
-        .filter(|node| matches!(node, Node::Definition(_) | Node::FootnoteDefinition(_)))
-        .filter_map(|node| markdown_node_source(&source, node))
-        .collect::<Vec<_>>()
-        .join("\n\n");
+    // A block is parsed alone, so it needs the link definitions it refers to. The first
+    // definition of a name wins, as in CommonMark.
+    let mut definitions = HashMap::new();
+    for node in &root.children {
+        if let Node::Definition(definition) = node
+            && let Some(definition_source) = markdown_node_source(&source, node)
+        {
+            definitions
+                .entry(definition.identifier.as_str())
+                .or_insert(definition_source);
+        }
+    }
     let mut blocks = root
         .children
         .iter()
-        .filter(|node| !matches!(node, Node::Definition(_) | Node::FootnoteDefinition(_)))
-        .filter_map(|node| markdown_node_source(&source, node))
-        .map(str::to_string)
+        .filter(|node| !matches!(node, Node::Definition(_)))
+        .filter_map(|node| {
+            let mut block = markdown_node_source(&source, node)?.to_string();
+            let mut references = BTreeSet::new();
+            collect_references(node, &mut references);
+            for definition in references
+                .into_iter()
+                .filter_map(|name| definitions.get(name))
+            {
+                block.push_str("\n\n");
+                block.push_str(definition);
+            }
+            Some(block)
+        })
         .collect::<Vec<_>>();
-
-    if !definitions.is_empty() {
-        for block in &mut blocks {
-            block.push_str("\n\n");
-            block.push_str(&definitions);
-        }
-    }
 
     if blocks.is_empty() && !source.is_empty() {
         blocks.push(source);
     }
     blocks
+}
+
+fn collect_references<'a>(node: &'a Node, references: &mut BTreeSet<&'a str>) {
+    match node {
+        Node::LinkReference(reference) => {
+            references.insert(&reference.identifier);
+        }
+        Node::ImageReference(reference) => {
+            references.insert(&reference.identifier);
+        }
+        _ => {}
+    }
+    for child in node.children().into_iter().flatten() {
+        collect_references(child, references);
+    }
 }
 
 fn markdown_node_source<'a>(source: &'a str, node: &Node) -> Option<&'a str> {
@@ -559,14 +586,20 @@ mod tests {
     }
 
     #[test]
-    fn keeps_reference_definitions_available_to_each_overview_block() {
-        let blocks = overview_markdown_blocks(
-            "Read the [guide][docs].\n\nMore context.\n\n[docs]: https://example.com/docs",
+    fn overview_blocks_carry_only_the_definitions_they_use() {
+        assert_eq!(
+            overview_markdown_blocks(
+                "Read the [guide][Docs] and ![logo].\n\nMore[^1] context.\n\n[^1]: The note\n\n\
+                 [docs]: https://example.com/docs\n[logo]: https://example.com/logo.png\n\
+                 [docs]: https://example.com/second"
+            ),
+            [
+                "Read the [guide][Docs] and ![logo].\n\n[docs]: https://example.com/docs\n\n\
+                 [logo]: https://example.com/logo.png",
+                "More[^1] context.",
+                "[^1]: The note",
+            ]
         );
-
-        assert_eq!(blocks.len(), 2);
-        assert!(blocks[0].ends_with("[docs]: https://example.com/docs"));
-        assert!(blocks[1].ends_with("[docs]: https://example.com/docs"));
     }
 
     #[test]
