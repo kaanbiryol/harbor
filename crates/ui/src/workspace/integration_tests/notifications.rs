@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{SystemNotificationResponse, TestAppContext};
-use harbor_domain::{MergeState, PullRequest, ReviewDecision};
+use harbor_domain::{ChecksSummary, MergeState, PullRequest, ReviewDecision};
 use harbor_github::ConditionalFetch;
 
 use crate::{
@@ -155,6 +155,114 @@ async fn an_approval_after_new_commits_notifies_again(cx: &mut TestAppContext) {
         .filter(|title| title.contains("approved"))
         .count();
     assert_eq!(approvals, 2, "{titles:?}");
+}
+
+#[gpui::test]
+async fn a_rerun_that_ends_the_same_way_notifies_again(cx: &mut TestAppContext) {
+    let with = |passed, failed, pending| {
+        let mut pull_request = pull_request();
+        pull_request.checks_summary = ChecksSummary {
+            total: 3,
+            passed,
+            failed,
+            pending,
+            ..ChecksSummary::default()
+        };
+        pull_request
+    };
+
+    let titles = notification_titles(
+        vec![
+            with(2, 0, 1),
+            with(2, 1, 0),
+            with(2, 0, 1),
+            with(2, 1, 0),
+            with(2, 0, 1),
+            with(3, 0, 0),
+            with(2, 0, 1),
+            with(3, 0, 0),
+        ],
+        cx,
+    );
+
+    assert_eq!(
+        titles,
+        [
+            "Checks failed #7",
+            "Checks failed #7",
+            "Checks passed #7",
+            "Checks passed #7"
+        ]
+    );
+}
+
+#[gpui::test]
+async fn an_approval_both_lists_see_at_different_heads_notifies_once(cx: &mut TestAppContext) {
+    let requested = PullRequest {
+        review_decision: Some(ReviewDecision::ReviewRequired),
+        ..pull_request()
+    };
+    let approved = PullRequest {
+        review_decision: Some(ReviewDecision::Approved),
+        ..pull_request()
+    };
+    let pushed = PullRequest {
+        head_sha: "pushed".to_string(),
+        ..approved.clone()
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request().repo, cx);
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+    });
+    for (involved, inbox) in [(&requested, &requested), (&approved, &pushed)] {
+        api.push_involved_pull_requests(Ok(vec![involved.clone()]));
+        api.push_review_request_count(Ok(0));
+        view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+        cx.run_until_parked();
+        api.push_open_pull_requests(Ok(vec![inbox.clone()]));
+        view_entity.update(cx, |view, cx| {
+            view.refresh_pull_requests_light(pull_request().repo, cx)
+        });
+        cx.run_until_parked();
+    }
+
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].title, "Pull request approved #7");
+}
+
+#[gpui::test]
+async fn an_inbox_change_from_before_the_involved_list_had_it_notifies(cx: &mut TestAppContext) {
+    let mut failed = pull_request();
+    failed.checks_summary.failed = 1;
+    let api = Arc::new(FakeGitHubApi::default());
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request().repo, cx);
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+    });
+    for (involved, inbox) in [
+        (None, pull_request()),
+        (Some(failed.clone()), failed.clone()),
+    ] {
+        api.push_involved_pull_requests(Ok(involved.into_iter().collect()));
+        api.push_review_request_count(Ok(0));
+        view_entity.update(cx, |view, cx| view.check_involved_pull_requests(cx));
+        cx.run_until_parked();
+        api.push_open_pull_requests(Ok(vec![inbox]));
+        view_entity.update(cx, |view, cx| {
+            view.refresh_pull_requests_light(pull_request().repo, cx)
+        });
+        cx.run_until_parked();
+    }
+
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].title, "Checks failed #7");
 }
 
 #[gpui::test]

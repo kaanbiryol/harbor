@@ -7,10 +7,12 @@ use content::{OPEN_ON_GITHUB_ACTION, VIEW_CHECKS_ACTION, mention_key, mention_no
 pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent, notification_subject_icon};
 pub(crate) use state::{InvolvedPullRequests, NotificationState};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use harbor_domain::{MergeState, PullRequest, notifications::NotificationThread};
 use harbor_sync::fetch_notification_inbox;
-use harbor_sync::{PullRequestChangeEvent, SyncTarget, detect_pull_request_changes};
+use harbor_sync::{
+    PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_pull_request_changes,
+};
 
 use std::cell::Cell;
 
@@ -44,9 +46,29 @@ impl DockBadge {
 impl Global for DockBadge {}
 
 impl AppView {
-    pub(in crate::workspace) fn handle_pull_request_change_events(
+    /// Notifies about changes the open inbox shows since `previous_checked_at`, except for
+    /// those the cross-repository check reports.
+    pub(in crate::workspace) fn handle_inbox_change_events(
+        &mut self,
+        mut events: Vec<PullRequestChangeEvent>,
+        previous_checked_at: Option<DateTime<Utc>>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(since) = previous_checked_at {
+            let state = &self.account.notification_state;
+            events.retain(|event| {
+                !state.reports_changes_since(&event.repo.pull_request(event.number), since)
+            });
+        }
+        // Each inbox and filter keeps its own rows, so several can show the same change.
+        self.notify_of_pull_request_changes(events, |_| true, cx);
+    }
+
+    /// `is_shared` tells which changes another list can report too, and so count only once.
+    fn notify_of_pull_request_changes(
         &mut self,
         events: Vec<PullRequestChangeEvent>,
+        is_shared: impl Fn(&PullRequestChangeEvent) -> bool,
         cx: &mut Context<Self>,
     ) {
         let preferences = &self.preferences.value.notifications;
@@ -54,20 +76,19 @@ impl AppView {
             return;
         }
 
+        let dedupe = &mut self.account.notification_state.notification_dedupe;
         let events = events
             .into_iter()
             .filter(|event| {
                 event.kind.enabled_by(preferences)
-                    && self
-                        .account
-                        .notification_state
-                        .notification_dedupe
-                        .insert(event.dedupe_key())
+                    && (!is_shared(event) || dedupe.insert(event.dedupe_key()))
             })
             .collect::<Vec<_>>();
-        let Some(notification) = HarborNotification::from_pull_request_changes(&events) else {
+        let Some(mut notification) = HarborNotification::from_pull_request_changes(&events) else {
             return;
         };
+        // The same change can happen again, such as checks that fail after a re-run.
+        notification.tag = format!("{}@{}", notification.tag, Utc::now().timestamp_micros()).into();
         self.show_notification(notification, None, cx);
     }
 
@@ -253,7 +274,7 @@ impl AppView {
     fn apply_involved_pull_requests(
         &mut self,
         mut pull_requests: Vec<PullRequest>,
-        checked_at: chrono::DateTime<Utc>,
+        checked_at: DateTime<Utc>,
         cx: &mut Context<Self>,
     ) {
         // Otherwise a state that GitHub recomputes counts as a change once it is back.
@@ -269,15 +290,20 @@ impl AppView {
                 }
             }
         }
+        let involved = InvolvedPullRequests::new(
+            pull_requests,
+            checked_at,
+            self.account
+                .notification_state
+                .involved_pull_requests
+                .as_ref(),
+        );
         // The first result only sets the baseline; everything in it predates this session.
         let Some(previous) = self
             .account
             .notification_state
             .involved_pull_requests
-            .replace(InvolvedPullRequests {
-                pull_requests,
-                checked_at,
-            })
+            .replace(involved)
         else {
             return;
         };
@@ -293,7 +319,12 @@ impl AppView {
             current,
             Some(previous.checked_at),
         );
-        self.handle_pull_request_change_events(events, cx);
+        // The inbox leaves every other change here, and each one happened since the last check.
+        self.notify_of_pull_request_changes(
+            events,
+            |event| event.kind == PullRequestChangeKind::NewPullRequest,
+            cx,
+        );
     }
 
     /// Posting right away makes macOS ask for permission while the user is looking at the

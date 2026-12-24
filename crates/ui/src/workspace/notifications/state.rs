@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, Utc};
 use gpui::{SharedString, Task};
-use harbor_domain::PullRequest;
+use harbor_domain::{PullRequest, PullRequestRef};
 
 use crate::workspace::notifications::NotificationPullRequest;
 
@@ -49,11 +49,50 @@ impl NotificationState {
             .iter()
             .find(|pull_request| &pull_request.repo == repo && pull_request.number == number)
     }
+
+    /// Whether the cross-repository check reports what happened to a pull request after `since`.
+    pub(crate) fn reports_changes_since(
+        &self,
+        pull_request: &PullRequestRef,
+        since: DateTime<Utc>,
+    ) -> bool {
+        self.involved_pull_requests
+            .as_ref()
+            .and_then(|involved| involved.watched_since.get(pull_request))
+            .is_some_and(|watched_since| *watched_since <= since)
+    }
 }
 
 pub(crate) struct InvolvedPullRequests {
     pub(crate) pull_requests: Vec<PullRequest>,
     pub(crate) checked_at: DateTime<Utc>,
+    /// When each of them was first listed; changes before that went unnoticed here.
+    watched_since: HashMap<PullRequestRef, DateTime<Utc>>,
+}
+
+impl InvolvedPullRequests {
+    pub(crate) fn new(
+        pull_requests: Vec<PullRequest>,
+        checked_at: DateTime<Utc>,
+        previous: Option<&Self>,
+    ) -> Self {
+        let watched_since = pull_requests
+            .iter()
+            .map(|pull_request| {
+                let reference = pull_request.reference();
+                let since = previous
+                    .and_then(|previous| previous.watched_since.get(&reference))
+                    .copied()
+                    .unwrap_or(checked_at);
+                (reference, since)
+            })
+            .collect();
+        Self {
+            pull_requests,
+            checked_at,
+            watched_since,
+        }
+    }
 }
 
 #[derive(Default)]

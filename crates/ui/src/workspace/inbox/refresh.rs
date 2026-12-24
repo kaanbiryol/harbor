@@ -133,7 +133,7 @@ impl AppView {
                     self.pull_request_inbox.rows(),
                     previous_checked_at,
                 );
-                self.handle_pull_request_change_events(events, cx);
+                self.handle_inbox_change_events(events, previous_checked_at, cx);
             }
             Ok(PullRequestInboxRefresh::NotModified) => {
                 self.account.inbox_cache.clear_row_enrichment_attempts();
@@ -161,7 +161,7 @@ impl AppView {
                         cx,
                     );
                 }
-                self.handle_pull_request_change_events(change_events, cx);
+                self.handle_inbox_change_events(change_events, previous_checked_at, cx);
             }
             Err(error) => {
                 let mut status = pull_request_inbox_failed_status(&repo, mode);
