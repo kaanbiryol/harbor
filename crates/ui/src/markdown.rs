@@ -292,7 +292,13 @@ fn markdown_fence_opening(line: &str) -> Option<(u8, usize, &str)> {
         return None;
     }
 
-    Some((marker, length, &trimmed[length..]))
+    let info = &trimmed[length..];
+    // Backticks later on the line make it inline code.
+    if marker == b'`' && info.contains('`') {
+        return None;
+    }
+
+    Some((marker, length, info))
 }
 
 fn closes_markdown_fence(line: &str, fence: MarkdownFence) -> bool {
@@ -564,6 +570,13 @@ mod tests {
             review_markdown_body("```suggestion\nlet value = 1;\n```\n\n```mermaid\ngraph TD\n```"),
             "```text\nlet value = 1;\n```\n\n```text\ngraph TD\n```"
         );
+    }
+
+    #[test]
+    fn inline_code_in_triple_backticks_does_not_open_a_fence() {
+        let markdown = "```npm install``` fixes it.\n\nThen run the tests.";
+
+        assert_eq!(review_markdown_body(markdown), markdown);
     }
 
     #[test]
