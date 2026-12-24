@@ -338,10 +338,14 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
     let api = Arc::new(FakeGitHubApi::default());
     let current = pull_request();
     let mut linked = pull_request();
-    linked.repo = RepoId::new("acme", "api");
+    linked.repo = RepoId::new("acme", "API");
     linked.number = 42;
     linked.node_id = "pr-node-42".to_string();
-    api.push_pull_request_detail(Ok(linked.clone()));
+    // The client answers with the repository as the link spells it.
+    let mut as_linked = linked.clone();
+    as_linked.repo = RepoId::new("acme", "api");
+    api.push_pull_request_detail(Ok(as_linked));
+    api.push_repository_lookup(Ok(linked.repo.clone()));
     api.push_open_pull_requests(Ok(Vec::new()));
     super::enqueue_successful_detail_load(&api, &linked);
     let (view, cx) = init_workspace_service_test(cx, api.clone());
@@ -364,7 +368,7 @@ async fn pasted_pull_request_link_opens_a_pull_request_from_another_repository(
         assert_eq!(results[0].inbox_index, None);
         results[0].clone()
     });
-    assert_eq!(api.calls(), vec!["get_pull_request"]);
+    assert_eq!(api.calls(), vec!["get_pull_request", "get_repository"]);
 
     view.update(cx, |view, cx| {
         view.select_pull_request_switcher_result(result, cx)
@@ -431,6 +435,7 @@ async fn inbox_refresh_keeps_a_pull_request_opened_from_search(cx: &mut TestAppC
     searched.number = 42;
     searched.node_id = "pr-node-42".to_string();
     api.push_pull_request_detail(Ok(searched.clone()));
+    api.push_repository_lookup(Ok(searched.repo.clone()));
     super::enqueue_successful_detail_load(&api, &searched);
     let (view, cx) = init_workspace_service_test(cx, api.clone());
 

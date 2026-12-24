@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui::{Context, ScrollStrategy, Window};
 use harbor_domain::PullRequestRef;
-use harbor_github::PullRequestPage;
+use harbor_github::{GitHubError, PullRequestPage};
 
 use crate::workspace::{AppView, Overlay, inbox::PullRequestSearchScope};
 
@@ -136,7 +136,16 @@ impl AppView {
 
         let task = self.spawn_in_session(
             "failed to update linked pull request lookup",
-            async move { github_api.get_pull_request(&pull_request).await },
+            async move {
+                // Links work in any casing, but the rest of the app compares repository names
+                // exactly, so the result takes the name GitHub uses.
+                let (mut found, repository) = futures::try_join!(
+                    github_api.get_pull_request(&pull_request),
+                    github_api.get_repository(&pull_request.repo),
+                )?;
+                found.repo = repository;
+                Ok::<_, GitHubError>(found)
+            },
             move |view, result, cx| {
                 if !view.inbox_ui.search.matches(request_id, &query) {
                     return;
