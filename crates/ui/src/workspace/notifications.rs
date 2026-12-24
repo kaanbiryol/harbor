@@ -8,7 +8,7 @@ pub(crate) use inbox::{NotificationInbox, NotificationInboxEvent, notification_s
 pub(crate) use state::{InvolvedPullRequests, NotificationState};
 
 use chrono::{DateTime, Utc};
-use harbor_domain::{MergeState, PullRequest, notifications::NotificationThread};
+use harbor_domain::{PullRequest, keep_known_merge_states, notifications::NotificationThread};
 use harbor_sync::fetch_notification_inbox;
 use harbor_sync::{
     PullRequestChangeEvent, PullRequestChangeKind, SyncTarget, detect_pull_request_changes,
@@ -279,16 +279,7 @@ impl AppView {
     ) {
         // Otherwise a state that GitHub recomputes counts as a change once it is back.
         if let Some(previous) = &self.account.notification_state.involved_pull_requests {
-            for pull_request in &mut pull_requests {
-                if let Some(known) = previous
-                    .pull_requests
-                    .iter()
-                    .find(|known| known.is_same_pull_request(pull_request))
-                {
-                    pull_request.merge_state =
-                        MergeState::latest_known(pull_request.merge_state, known.merge_state);
-                }
-            }
+            keep_known_merge_states(&mut pull_requests, &previous.pull_requests);
         }
         let involved = InvolvedPullRequests::new(
             pull_requests,

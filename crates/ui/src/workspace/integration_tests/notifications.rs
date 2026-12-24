@@ -287,6 +287,44 @@ async fn a_merge_state_github_recomputes_is_not_a_change(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+async fn the_inbox_keeps_a_merge_state_github_recomputes(cx: &mut TestAppContext) {
+    let with = |merge_state| PullRequest {
+        merge_state: Some(merge_state),
+        ..pull_request()
+    };
+    let api = Arc::new(FakeGitHubApi::default());
+    cx.update(|cx| cx.set_app_identity("com.kaanbiryol.harbor.tests", "Harbor"));
+    let (view_entity, cx) = init_workspace_service_test(cx, api.clone());
+    view_entity.update(cx, |view, cx| {
+        view.set_configured_repository(pull_request().repo, cx);
+        view.pull_request_inbox.set_mode(PullRequestInboxMode::Open);
+        view.set_inbox_rows(vec![with(MergeState::Clean)], cx);
+    });
+
+    for (incoming, shown) in [
+        (MergeState::Unknown, MergeState::Clean),
+        (MergeState::Clean, MergeState::Clean),
+        (MergeState::Dirty, MergeState::Dirty),
+    ] {
+        api.push_open_pull_requests(Ok(vec![with(incoming)]));
+        view_entity.update(cx, |view, cx| {
+            view.refresh_pull_requests_light(pull_request().repo, cx)
+        });
+        cx.run_until_parked();
+        view_entity.read_with(cx, |view, _| {
+            assert_eq!(view.pull_request_inbox.rows()[0].merge_state, Some(shown));
+        });
+    }
+
+    let titles = cx
+        .shown_system_notifications()
+        .iter()
+        .map(|notification| notification.title.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(titles, ["Merge state changed #7"]);
+}
+
+#[gpui::test]
 async fn view_checks_notification_action_opens_the_checks_panel(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let pull_request = pull_request();

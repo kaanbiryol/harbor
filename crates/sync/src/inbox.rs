@@ -1,5 +1,5 @@
 use harbor_domain::{
-    PullRequest, RepoId,
+    PullRequest, RepoId, keep_known_merge_states,
     preferences::{InboxSection, InboxSections},
 };
 use harbor_github::{
@@ -121,22 +121,32 @@ where
             Some(section) => section.into(),
             None if !first_page => PullRequestListFilter::OpenOthers,
             None => {
-                return source
+                let mut sections = source
                     .list_open_pull_request_sections(
                         request.repository,
                         request.sections,
                         request.filter_query,
                         PULL_REQUEST_INBOX_PAGE_SIZE,
                     )
-                    .await
-                    .map(PullRequestInboxRefresh::Open);
+                    .await?;
+                for page in [
+                    &mut sections.review_requested,
+                    &mut sections.authored,
+                    &mut sections.others,
+                ] {
+                    keep_known_merge_states(
+                        &mut page.pull_requests,
+                        request.previous_pull_requests,
+                    );
+                }
+                return Ok(PullRequestInboxRefresh::Open(sections));
             }
         }
     } else {
         request.mode.list_filter()
     };
     if !request.mode.pages_over_rest(request.filter_query) {
-        let page = fetch_pull_request_inbox_page(
+        let mut page = fetch_pull_request_inbox_page(
             source,
             request.repository,
             list_filter,
@@ -144,6 +154,7 @@ where
             request.page_cursor,
         )
         .await?;
+        keep_known_merge_states(&mut page.pull_requests, request.previous_pull_requests);
 
         if use_sections && first_page {
             let mut sections = OpenPullRequestSections::default();

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -131,6 +133,20 @@ impl MergeState {
         match incoming {
             None | Some(Self::Unknown) => known.or(incoming),
             incoming => incoming,
+        }
+    }
+}
+
+/// Gives each of `pull_requests` whose merge state GitHub is still computing the one it has in
+/// `known`, so the state coming back does not count as a change.
+pub fn keep_known_merge_states(pull_requests: &mut [PullRequest], known: &[PullRequest]) {
+    let known_states = known
+        .iter()
+        .map(|known| ((&known.repo, known.number), known.merge_state))
+        .collect::<HashMap<_, _>>();
+    for pull_request in pull_requests {
+        if let Some(known) = known_states.get(&(&pull_request.repo, pull_request.number)) {
+            pull_request.merge_state = MergeState::latest_known(pull_request.merge_state, *known);
         }
     }
 }
