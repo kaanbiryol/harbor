@@ -365,7 +365,10 @@ fn render_diff_line(input: DiffLineRenderInput<'_>) -> impl IntoElement {
                     });
                     cx.stop_propagation();
                 })
-                .on_mouse_move(move |_, _, cx| {
+                .on_mouse_move(move |event, _, cx| {
+                    if !event.dragging() {
+                        return;
+                    }
                     let target = move_target.clone();
                     move_view_entity.update(cx, move |view, cx| {
                         view.extend_review_line_selection(target, cx);

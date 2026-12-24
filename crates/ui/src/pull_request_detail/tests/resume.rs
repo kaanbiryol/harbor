@@ -404,6 +404,38 @@ async fn unsent_line_comment_moves_to_newly_selected_lines(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+async fn moving_over_the_diff_only_notifies_when_the_selected_lines_change(
+    cx: &mut TestAppContext,
+) {
+    let api = Arc::new(FakeGitHubApi::default());
+    let (view, cx) = open_detail_view(cx, api.clone());
+    show(&view, &api, pull_request_numbered(1), cx);
+    let notifications = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _subscription = cx.update(|_, cx| {
+        let notifications = notifications.clone();
+        cx.observe(&view, move |_, _| {
+            notifications.set(notifications.get() + 1)
+        })
+    });
+    let extend = |line, cx: &mut VisualTestContext| {
+        view.update(cx, |detail, cx| {
+            detail.extend_review_line_selection(line_target(line), cx)
+        });
+        cx.run_until_parked();
+        notifications.replace(0)
+    };
+
+    assert_eq!(extend(20, cx), 0, "nothing is being selected");
+    view.update(cx, |detail, cx| {
+        detail.start_review_line_selection(line_target(20), cx)
+    });
+    cx.run_until_parked();
+    notifications.set(0);
+    assert_eq!(extend(20, cx), 0, "the selection already ends here");
+    assert_eq!(extend(21, cx), 1);
+}
+
+#[gpui::test]
 async fn unsent_reply_moves_to_another_thread(cx: &mut TestAppContext) {
     let api = Arc::new(FakeGitHubApi::default());
     let (view, cx) = open_detail_view(cx, api.clone());

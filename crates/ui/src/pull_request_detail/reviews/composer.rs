@@ -130,9 +130,16 @@ impl ReviewComposerState {
         };
     }
 
-    pub(crate) fn extend_line_selection(&mut self, target: ReviewLineTarget) {
-        if let ReviewComposerMode::Selecting { line_selection } = &mut self.mode {
-            line_selection.current = target;
+    /// Returns whether that changed the selected lines.
+    pub(crate) fn extend_line_selection(&mut self, target: ReviewLineTarget) -> bool {
+        match &mut self.mode {
+            ReviewComposerMode::Selecting { line_selection }
+                if line_selection.current != target =>
+            {
+                line_selection.current = target;
+                true
+            }
+            _ => false,
         }
     }
 
@@ -336,10 +343,13 @@ impl PullRequestDetailView {
         target: ReviewLineTarget,
         cx: &mut Context<Self>,
     ) {
-        self.review_state
+        if self
+            .review_state
             .review_composer_state
-            .extend_line_selection(target);
-        cx.notify();
+            .extend_line_selection(target)
+        {
+            cx.notify();
+        }
     }
 
     pub(in crate::pull_request_detail) fn finish_review_line_selection(
